@@ -30,6 +30,7 @@ import {
   currencySymbolFor,
   formatCompact,
   formatCurrencySymbol,
+  formatWholePercent,
 } from "@lib/formatters"
 import { CHART_PALETTE } from "@lib/chartPalette"
 
@@ -287,7 +288,7 @@ export default function PlanFiOverviewTab({
         />
         <KpiCard
           label="Success Rate"
-          value={hasMc ? `${mcSuccessRate!.toFixed(0)}%` : "—"}
+          value={hasMc ? formatWholePercent(mcSuccessRate!) : "—"}
           sub={
             hasMc
               ? `${mcResult!.iterations.toLocaleString()} MC runs`

@@ -70,10 +70,14 @@ export const formatPercentValue = (
  */
 export const formatWholePercent = (value: number): string => {
   const rounded = Math.round(value)
-  if (rounded <= 0 && value > 0) return "<1%"
-  if (rounded >= 100 && value < 100) return ">99%"
+  if (rounded === 0 && value > 0) return "<1%"
+  if (rounded === 100 && value < 100) return ">99%"
   return `${rounded}%`
 }
+
+/** `count` out of `total` as a whole percent, e.g. 170 of 1000 -> "17%". */
+export const formatShare = (count: number, total: number): string =>
+  formatWholePercent((count / total) * 100)
 
 /** A date with no time component, e.g. "2026-08-04". */
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/

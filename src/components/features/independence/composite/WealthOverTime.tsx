@@ -31,7 +31,7 @@ import {
   deriveJourneyRibbon,
   fromCompositeRows,
 } from "@lib/independence/journeyRibbon"
-import { formatCompact, formatWholePercent } from "@lib/formatters"
+import { formatCompact, formatShare, formatWholePercent } from "@lib/formatters"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
 import WealthPointTooltip from "./WealthPointTooltip"
 import {
@@ -627,10 +627,9 @@ export default function WealthOverTime(): React.ReactElement | null {
               label="Ran out"
               value={
                 mc.result.depletionAgeDistribution.depletedCount > 0
-                  ? formatWholePercent(
-                      (mc.result.depletionAgeDistribution.depletedCount /
-                        mc.result.iterations) *
-                        100,
+                  ? formatShare(
+                      mc.result.depletionAgeDistribution.depletedCount,
+                      mc.result.iterations,
                     )
                   : "Never"
               }
@@ -652,13 +651,12 @@ export default function WealthOverTime(): React.ReactElement | null {
 
         {mc.result && mc.result.liquidatedCount > 0 && (
           <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
-            {`Property sold to cover spending in ${formatWholePercent(
-              (mc.result.liquidatedCount / mc.result.iterations) * 100,
-            )} of markets${
-              mc.result.medianLiquidationAge
-                ? `, typically around age ${mc.result.medianLiquidationAge}`
-                : ""
-            }.`}
+            Property sold to cover spending in{" "}
+            {formatShare(mc.result.liquidatedCount, mc.result.iterations)} of
+            markets
+            {mc.result.medianLiquidationAge != null &&
+              `, typically around age ${mc.result.medianLiquidationAge}`}
+            .
           </p>
         )}
       </div>

@@ -4,7 +4,7 @@ import Spinner from "@components/ui/Spinner"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { compositeOutlook } from "@lib/independence/compositeOutlook"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
-import { formatCompact } from "@lib/formatters"
+import { formatCompact, formatWholePercent } from "@lib/formatters"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
 
 const HIDDEN_VALUE = "****"
@@ -210,7 +210,7 @@ export default function PlanVerdict(): React.ReactElement | null {
         />
         <KpiCard
           label="Survives bad markets"
-          value={successRate != null ? `${successRate.toFixed(0)}%` : "—"}
+          value={successRate != null ? formatWholePercent(successRate) : "—"}
           tone={
             successRate == null
               ? "default"

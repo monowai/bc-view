@@ -5,6 +5,7 @@ import {
   formatDate,
   formatFxRate,
   formatQuantity,
+  formatShare,
   formatSignedPercent,
   formatWholePercent,
   localIsoDate,
@@ -196,5 +197,15 @@ describe("formatWholePercent", () => {
     [100, "100%"],
   ])("formats %d as %s", (value, expected) => {
     expect(formatWholePercent(value)).toBe(expected)
+  })
+})
+
+describe("formatShare", () => {
+  it.each([
+    [170, 1000, "17%"],
+    [3, 1000, "<1%"],
+    [997, 1000, ">99%"],
+  ])("formats %d of %d as %s", (count, total, expected) => {
+    expect(formatShare(count, total)).toBe(expected)
   })
 })
