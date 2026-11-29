@@ -31,7 +31,7 @@ import {
   deriveJourneyRibbon,
   fromCompositeRows,
 } from "@lib/independence/journeyRibbon"
-import { formatCompact } from "@lib/formatters"
+import { formatCompact, formatWholePercent } from "@lib/formatters"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
 import WealthPointTooltip from "./WealthPointTooltip"
 import {
@@ -595,7 +595,7 @@ export default function WealthOverTime(): React.ReactElement | null {
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
             <StressStat
               label="Money held out"
-              value={`${mc.result.successRate.toFixed(0)}%`}
+              value={formatWholePercent(mc.result.successRate)}
               sub={`of ${mc.result.iterations.toLocaleString()} markets`}
               tone={mc.result.successRate >= 80 ? "good" : "warn"}
             />
@@ -627,11 +627,11 @@ export default function WealthOverTime(): React.ReactElement | null {
               label="Ran out"
               value={
                 mc.result.depletionAgeDistribution.depletedCount > 0
-                  ? `${(
+                  ? formatWholePercent(
                       (mc.result.depletionAgeDistribution.depletedCount /
                         mc.result.iterations) *
-                      100
-                    ).toFixed(0)}%`
+                        100,
+                    )
                   : "Never"
               }
               sub={
@@ -648,6 +648,18 @@ export default function WealthOverTime(): React.ReactElement | null {
               }
             />
           </dl>
+        )}
+
+        {mc.result && mc.result.liquidatedCount > 0 && (
+          <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
+            {`Property sold to cover spending in ${formatWholePercent(
+              (mc.result.liquidatedCount / mc.result.iterations) * 100,
+            )} of markets${
+              mc.result.medianLiquidationAge
+                ? `, typically around age ${mc.result.medianLiquidationAge}`
+                : ""
+            }.`}
+          </p>
         )}
       </div>
     </section>

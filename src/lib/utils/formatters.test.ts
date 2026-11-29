@@ -6,6 +6,7 @@ import {
   formatFxRate,
   formatQuantity,
   formatSignedPercent,
+  formatWholePercent,
   localIsoDate,
   signOf,
   todayIso,
@@ -181,5 +182,19 @@ describe("formatFxRate", () => {
   it("quotes a rate to four decimals", () => {
     expect(formatFxRate(1.7)).toBe("1.7000")
     expect(formatFxRate(0.584795)).toBe("0.5848")
+  })
+})
+
+describe("formatWholePercent", () => {
+  it.each([
+    [0, "0%"],
+    [0.3, "<1%"],
+    [0.5, "1%"],
+    [17.4, "17%"],
+    [99.4, "99%"],
+    [99.7, ">99%"],
+    [100, "100%"],
+  ])("formats %d as %s", (value, expected) => {
+    expect(formatWholePercent(value)).toBe(expected)
   })
 })
