@@ -561,10 +561,10 @@ const TradeInputForm: React.FC<{
     }
 
     // Search can return a listing on another market; the trade must follow it.
-    const knownMarket = marketsData?.data?.some(
-      (m: { code: string }) => m.code === option.market,
-    )
-    if (option.market && knownMarket) {
+    if (
+      option.market &&
+      marketsData?.data?.some((m: { code: string }) => m.code === option.market)
+    ) {
       setValue("market", option.market)
     }
 
