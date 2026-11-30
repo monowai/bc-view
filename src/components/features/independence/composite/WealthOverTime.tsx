@@ -591,7 +591,7 @@ export default function WealthOverTime(): React.ReactElement | null {
           <span className="text-sm text-gray-700 dark:text-gray-300">
             Never sell my property to cover spending
             <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
-              Spends only from savings. CPF is already left alone.
+              Spends only from savings.
             </span>
           </span>
         </label>
