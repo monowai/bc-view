@@ -74,6 +74,7 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
       payslip?.cpfAssetId && !inputsChanged
         ? {
             cpfAssetId: payslip.cpfAssetId,
+            employeeContribution: payslip.employeeContribution,
             buckets: payslip.buckets,
             currency: payslip.currency,
           }

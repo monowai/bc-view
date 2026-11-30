@@ -112,6 +112,13 @@ describe("records page", () => {
     expect(screen.getByText("new payslip")).toBeInTheDocument()
   })
 
+  it("offers to record a payslip alongside the recorded ones", () => {
+    mockPayslips.payslips = [makePayslip({ batch: "ps-2" })]
+    render(<Page />)
+    fireEvent.click(screen.getByRole("button", { name: "Enter Payslip" }))
+    expect(screen.getByText("new payslip")).toBeInTheDocument()
+  })
+
   it("says so when payslips fail to load", () => {
     mockPayslips = {
       payslips: [],

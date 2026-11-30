@@ -53,6 +53,15 @@ describe("PayslipEditor", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument()
   })
 
+  it("says the payslip is gone when the load returns none", () => {
+    serve({ data: { data: undefined } })
+    render(
+      <PayslipEditor batch="rp-1" payDate="2026-11-25" onClose={jest.fn()} />,
+    )
+    expect(screen.getByText(/payslip was not found/)).toBeInTheDocument()
+    expect(screen.queryByText("Loading…")).not.toBeInTheDocument()
+  })
+
   it("says so when the payslip cannot be loaded", () => {
     serve({ error: { message: "Payslip not found" } })
     render(

@@ -1,4 +1,4 @@
-import { DefinedContributionBucket } from "@components/features/independence/useDefinedContribution"
+import type { DefinedContributionBucket } from "@components/features/independence/useDefinedContribution"
 import type { PayslipRequest } from "types/beancounter"
 import { roundMoney } from "@lib/money"
 

@@ -15,6 +15,7 @@ export interface PayslipCpfInput {
    */
   recorded?: {
     cpfAssetId: string
+    employeeContribution: number
     buckets: Record<string, number>
     /** The recorded pay currency. */
     currency: string
@@ -84,7 +85,7 @@ export function payslipCpf(input: PayslipCpfInput): PayslipCpf {
   const employeeContribution =
     input.employeeOverride !== ""
       ? parseAmount(input.employeeOverride)
-      : computed?.employeeContribution
+      : (recorded?.employeeContribution ?? computed?.employeeContribution)
 
   // Recorded CPF needs no recompute to post; a new one waits for it.
   const hasContribution = recorded !== undefined || computed !== undefined

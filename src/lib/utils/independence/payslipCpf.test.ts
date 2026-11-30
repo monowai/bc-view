@@ -9,6 +9,7 @@ const computed = {
 }
 const recorded = {
   cpfAssetId: "cpf-recorded",
+  employeeContribution: 1400,
   buckets: { OA: 1500, SA: 400 },
   currency: "SGD",
 }
@@ -87,6 +88,12 @@ describe("payslipCpf", () => {
       })
       expect(cpf.showPension).toBe(true)
       expect(cpf.request.cpfAssetId).toBe("cpf-recorded")
+    })
+
+    it("sends the recorded employee contribution when nothing overrides it", () => {
+      const cpf = payslipCpf({ ...base, recorded, computed: undefined })
+      expect(cpf.employeeContribution).toBe(1400)
+      expect(cpf.request.employeeContribution).toBe(1400)
     })
 
     it("drops CPF when pay moves to a non-SGD account", () => {

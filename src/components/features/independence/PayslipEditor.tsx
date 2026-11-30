@@ -29,10 +29,17 @@ export default function PayslipEditor({
       </Dialog>
     )
   }
-  if (isLoading || !payslip) {
+  if (isLoading) {
     return (
       <Dialog title="Edit Payslip" onClose={onClose}>
         <Spinner label="Loading…" />
+      </Dialog>
+    )
+  }
+  if (!payslip) {
+    return (
+      <Dialog title="Edit Payslip" onClose={onClose}>
+        <p className="text-sm text-loss">{"This payslip was not found."}</p>
       </Dialog>
     )
   }

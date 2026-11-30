@@ -23,6 +23,16 @@ export default function PayslipsTab(): React.ReactElement {
   const [editing, setEditing] = useState<Payslip | null>(null)
   const [recording, setRecording] = useState(false)
 
+  const enterButton = (
+    <button
+      type="button"
+      onClick={() => setRecording(true)}
+      className={EDIT_BUTTON}
+    >
+      {"Enter Payslip"}
+    </button>
+  )
+
   const dialogs = (
     <>
       {editing && (
@@ -47,15 +57,7 @@ export default function PayslipsTab(): React.ReactElement {
           icon="fas fa-money-check-dollar"
           title="No payslips recorded"
           description="Record your pay: salary in, deductions out, and your pension contribution credited."
-          action={
-            <button
-              type="button"
-              onClick={() => setRecording(true)}
-              className={EDIT_BUTTON}
-            >
-              {"Enter Payslip"}
-            </button>
-          }
+          action={enterButton}
         />
         {dialogs}
       </>
@@ -64,6 +66,7 @@ export default function PayslipsTab(): React.ReactElement {
 
   return (
     <>
+      <div className="mb-3 flex justify-end">{enterButton}</div>
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">

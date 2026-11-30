@@ -37,6 +37,7 @@ import { CPF_CURRENCY } from "@utils/independence/cpf"
 import {
   createPayslip,
   deletePayslip,
+  payslipKey,
   payslipsKey,
   recurringPayslipKey,
   RecurringPayslipResponse,
@@ -423,6 +424,8 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     // invalidating it the top-line total stays stale after a payslip posts.
     globalMutate(portfoliosKey)
     globalMutate(payslipsKey)
+    // The amended or deleted payslip, as the leg-edit route reads it.
+    if (payslip) globalMutate(payslipKey(payslip.batch, payslip.payDate))
   }
 
   const handleSave = async (): Promise<void> => {
@@ -517,7 +520,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
               label={editingRepeat ? "Save repeat" : "Save"}
               loadingLabel={"Saving..."}
               isSubmitting={isSubmitting}
-              disabled={!canSubmit}
+              disabled={!canSubmit || isDeleting}
             />
           )}
         </>

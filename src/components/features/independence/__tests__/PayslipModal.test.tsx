@@ -855,6 +855,7 @@ describe("PayslipModal", () => {
       await waitFor(() =>
         expect(mockMutate).toHaveBeenCalledWith("/api/payslips"),
       )
+      expect(mockMutate).toHaveBeenCalledWith(payslipUrl)
       // Both the portfolio it moved from and the one it moved to.
       expect(mockMutate).toHaveBeenCalledWith("/api/holdings/SECOND?asAt=today")
       expect(mockMutate).toHaveBeenCalledWith("/api/holdings/MAIN?asAt=today")
@@ -1008,7 +1009,21 @@ describe("PayslipModal", () => {
       await waitFor(() => expect(callTo(payslipUrl, "DELETE")).toBeDefined())
       await waitFor(() => expect(onClose).toHaveBeenCalled())
       expect(mockMutate).toHaveBeenCalledWith("/api/payslips")
+      expect(mockMutate).toHaveBeenCalledWith(payslipUrl)
       expect(mockMutate).toHaveBeenCalledWith("/api/holdings/SECOND?asAt=today")
+    })
+
+    it("cannot save while the delete is in flight", async () => {
+      global.fetch = jest.fn((url: string, init?: RequestInit) =>
+        init?.method === "DELETE"
+          ? new Promise(() => {})
+          : Promise.resolve({ ok: true, json: () => Promise.resolve({}) }),
+      ) as unknown as typeof fetch
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: "Delete payslip" }))
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+      await waitFor(() => expect(callTo(payslipUrl, "DELETE")).toBeDefined())
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
     })
 
     it("offers no delete when recording a new payslip", () => {
