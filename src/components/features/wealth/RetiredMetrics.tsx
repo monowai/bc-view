@@ -252,7 +252,7 @@ export default function RetiredMetrics({
             <p className={NOTE_CLS}>
               {badMarketsLabel}:{" "}
               {lastsTo.badCase != null
-                ? `runs out at ${lastsTo.badCase}`
+                ? `runs out at age ${lastsTo.badCase}`
                 : stillLasts}
             </p>
           </>

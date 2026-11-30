@@ -117,7 +117,7 @@ describe("RetiredMetrics", () => {
     expect(screen.getByText("Money Lasts To")).toBeInTheDocument()
     expect(screen.getByText("95+")).toBeInTheDocument()
     expect(
-      screen.getByText("If things go badly: runs out at 88"),
+      screen.getByText("If things go badly: runs out at age 88"),
     ).toBeInTheDocument()
   })
 
