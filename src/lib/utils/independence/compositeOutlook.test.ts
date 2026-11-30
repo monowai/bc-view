@@ -148,9 +148,9 @@ describe("trajectoryStatement", () => {
   describe("property sale", () => {
     // A plan that only lasts because the house is sold has to say so: the
     // owner is agreeing to move, not just to spend down.
-    it("credits the sale when it lifts a dip back over the target", () => {
+    it("names the sale that falls inside a dip", () => {
       expect(trajectoryStatement(lasts, path(66, 71, 70))).toBe(
-        "Your balance dips under the target at age 66; selling your property at 70 lifts it back above by 71.",
+        "Your balance dips under the target at age 66; your property sells at 70, and the balance is back above it by 71.",
       )
     })
 

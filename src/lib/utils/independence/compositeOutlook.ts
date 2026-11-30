@@ -99,7 +99,7 @@ export function trajectoryStatement(
   const sale = liquidationAge ?? null
   if (dipBelowAge != null && recoveryAge != null) {
     return sale != null && sale > dipBelowAge && sale <= recoveryAge
-      ? `Your balance dips under the target at age ${dipBelowAge}; selling your property at ${sale} lifts it back above by ${recoveryAge}.`
+      ? `Your balance dips under the target at age ${dipBelowAge}; your property sells at ${sale}, and the balance is back above it by ${recoveryAge}.`
       : `Your balance dips under the target at age ${dipBelowAge} and is back above it by ${recoveryAge}.`
   }
   const dip =
