@@ -158,6 +158,12 @@ describe("WealthOverTime stress test results", () => {
     expect(ranOut).not.toHaveTextContent("0%")
   })
 
+  it("names the bottom-10% outcome in the same plain words as the Wealth tab", () => {
+    stressed({})
+    const badly = screen.getByText("If things go badly").parentElement
+    expect(badly).toHaveTextContent("worst 1 in 10")
+  })
+
   it("does not round a handful of failed markets up to 100% held out", () => {
     stressed({ successRate: 99.7, depletionAgeDistribution: depleted(3) })
     const heldOut = screen.getByText("Money held out").parentElement

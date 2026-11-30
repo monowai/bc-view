@@ -34,6 +34,7 @@ import {
 import { formatCompact, formatShare, formatWholePercent } from "@lib/formatters"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
 import WealthPointTooltip from "./WealthPointTooltip"
+import { badMarketsLabel } from "@lib/independence/messages"
 import {
   CHART_PALETTE,
   CHART_SERIES,
@@ -612,7 +613,7 @@ export default function WealthOverTime(): React.ReactElement | null {
               sub="middle outcome"
             />
             <StressStat
-              label="If things go badly"
+              label={badMarketsLabel}
               value={
                 hideValues
                   ? HIDDEN_VALUE

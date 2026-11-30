@@ -117,7 +117,19 @@ describe("RetiredMetrics", () => {
     expect(screen.getByText("Money Lasts To")).toBeInTheDocument()
     expect(screen.getByText("95+")).toBeInTheDocument()
     expect(
-      screen.getByText("Bad case (bottom 10%): age 88"),
+      screen.getByText("If things go badly: runs out at 88"),
+    ).toBeInTheDocument()
+  })
+
+  it("says the money still lasts past life expectancy when even the bad case never runs out", () => {
+    renderCards({
+      monteCarlo: {
+        ...monteCarlo,
+        yearlyBands: [band(66, 900_000, 1_000_000), band(95, 100_000, 400_000)],
+      },
+    })
+    expect(
+      screen.getByText("If things go badly: still lasts past age 95"),
     ).toBeInTheDocument()
   })
 
