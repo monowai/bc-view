@@ -4,6 +4,13 @@
  */
 
 /**
+ * The bottom-10% (p10) simulated outcome, in words a non-financial reader
+ * follows. Shared by the Wealth tab and the independence stress test so both
+ * name the same outcome the same way.
+ */
+export const badMarketsLabel = "If things go badly"
+
+/**
  * Working income is gross: compulsory contributions (the CPF employee share)
  * and taxes come off before anything is invested (svc-retire #338, #347).
  */

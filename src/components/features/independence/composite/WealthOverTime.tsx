@@ -31,9 +31,10 @@ import {
   deriveJourneyRibbon,
   fromCompositeRows,
 } from "@lib/independence/journeyRibbon"
-import { formatCompact } from "@lib/formatters"
+import { formatCompact, formatShare, formatWholePercent } from "@lib/formatters"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
 import WealthPointTooltip from "./WealthPointTooltip"
+import { badMarketsLabel } from "@lib/independence/messages"
 import {
   CHART_PALETTE,
   CHART_SERIES,
@@ -595,7 +596,7 @@ export default function WealthOverTime(): React.ReactElement | null {
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
             <StressStat
               label="Money held out"
-              value={`${mc.result.successRate.toFixed(0)}%`}
+              value={formatWholePercent(mc.result.successRate)}
               sub={`of ${mc.result.iterations.toLocaleString()} markets`}
               tone={mc.result.successRate >= 80 ? "good" : "warn"}
             />
@@ -612,7 +613,7 @@ export default function WealthOverTime(): React.ReactElement | null {
               sub="middle outcome"
             />
             <StressStat
-              label="If things go badly"
+              label={badMarketsLabel}
               value={
                 hideValues
                   ? HIDDEN_VALUE
@@ -627,11 +628,10 @@ export default function WealthOverTime(): React.ReactElement | null {
               label="Ran out"
               value={
                 mc.result.depletionAgeDistribution.depletedCount > 0
-                  ? `${(
-                      (mc.result.depletionAgeDistribution.depletedCount /
-                        mc.result.iterations) *
-                      100
-                    ).toFixed(0)}%`
+                  ? formatShare(
+                      mc.result.depletionAgeDistribution.depletedCount,
+                      mc.result.iterations,
+                    )
                   : "Never"
               }
               sub={
@@ -648,6 +648,17 @@ export default function WealthOverTime(): React.ReactElement | null {
               }
             />
           </dl>
+        )}
+
+        {mc.result && mc.result.liquidatedCount > 0 && (
+          <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
+            Property sold to cover spending in{" "}
+            {formatShare(mc.result.liquidatedCount, mc.result.iterations)} of
+            markets
+            {mc.result.medianLiquidationAge != null &&
+              `, typically around age ${mc.result.medianLiquidationAge}`}
+            .
+          </p>
         )}
       </div>
     </section>

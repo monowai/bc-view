@@ -11,6 +11,7 @@ import {
   MONTHS_PER_YEAR,
   type SpendSummary,
 } from "@lib/independence/spendSummary"
+import { badMarketsLabel } from "@lib/independence/messages"
 
 /** One cell of the dashboard's metric row; shared with the saving-phase row. */
 export const METRIC_CLS = "px-4 first:pl-0 lg:last:pr-0"
@@ -113,6 +114,9 @@ export default function RetiredMetrics({
     : monteCarloUnavailable && SIMULATION_FAILED
   const lifeExpectancy = basis.lifeExpectancy
   const beyondPlan = lifeExpectancy ? `${lifeExpectancy}+` : "Lasts the plan"
+  const stillLasts = lifeExpectancy
+    ? `still lasts past age ${lifeExpectancy}`
+    : "still lasts the whole plan"
 
   return (
     <div className="grid grid-cols-1 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 lg:divide-x lg:divide-gray-100">
@@ -246,10 +250,10 @@ export default function RetiredMetrics({
               )}
             </div>
             <p className={NOTE_CLS}>
-              Bad case (bottom 10%):{" "}
+              {badMarketsLabel}:{" "}
               {lastsTo.badCase != null
-                ? `age ${lastsTo.badCase}`
-                : "lasts the plan"}
+                ? `runs out at age ${lastsTo.badCase}`
+                : stillLasts}
             </p>
           </>
         ) : (

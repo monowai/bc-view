@@ -1,7 +1,11 @@
 import React from "react"
 import { render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
-import type { CompositeProjectionResult } from "types/independence"
+import type {
+  CompositeProjectionResult,
+  MonteCarloResult,
+} from "types/independence"
+import { fixtureMonteCarloResult } from "@components/features/independence/__fixtures__/monteCarloResult"
 import {
   CompositeProjectionProvider,
   type CompositeProjectionValue,
@@ -125,6 +129,67 @@ describe("WealthOverTime crossing marker", () => {
     // moment they arrived. The verdict above the chart says "today".
     renderWithCtx({ projection: projection({ liquidAssets: 2_429_000 }) })
     expect(screen.queryByText(/^Age \d+$/)).not.toBeInTheDocument()
+  })
+})
+
+describe("WealthOverTime stress test results", () => {
+  const stressed = (overrides: Partial<MonteCarloResult>): void =>
+    renderWithCtx({
+      mc: {
+        result: { ...fixtureMonteCarloResult, ...overrides },
+        isRunning: false,
+        error: null,
+        run: jest.fn(),
+      },
+    })
+
+  const depleted = (
+    depletedCount: number,
+  ): MonteCarloResult["depletionAgeDistribution"] => ({
+    ...fixtureMonteCarloResult.depletionAgeDistribution,
+    depletedCount,
+    survivedCount: fixtureMonteCarloResult.iterations - depletedCount,
+  })
+
+  it("does not round a handful of failed markets down to 0%", () => {
+    stressed({ successRate: 99.7, depletionAgeDistribution: depleted(3) })
+    const ranOut = screen.getByText("Ran out").parentElement
+    expect(ranOut).toHaveTextContent("<1%")
+    expect(ranOut).not.toHaveTextContent("0%")
+  })
+
+  it("names the bottom-10% outcome in the same plain words as the Wealth tab", () => {
+    stressed({})
+    const badly = screen.getByText("If things go badly").parentElement
+    expect(badly).toHaveTextContent("worst 1 in 10")
+  })
+
+  it("does not round a handful of failed markets up to 100% held out", () => {
+    stressed({ successRate: 99.7, depletionAgeDistribution: depleted(3) })
+    const heldOut = screen.getByText("Money held out").parentElement
+    expect(heldOut).toHaveTextContent(">99%")
+    expect(heldOut).not.toHaveTextContent("100%")
+  })
+
+  it("says how often and at what age the property was sold", () => {
+    stressed({ liquidatedCount: 170, medianLiquidationAge: 86 })
+    expect(
+      screen.getByText(
+        "Property sold to cover spending in 17% of markets, typically around age 86.",
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("does not round a handful of property sales down to 0%", () => {
+    stressed({ liquidatedCount: 2, medianLiquidationAge: 91 })
+    expect(screen.getByText(/Property sold/)).toHaveTextContent(
+      "in <1% of markets",
+    )
+  })
+
+  it("says nothing about a property sale when no market sold", () => {
+    stressed({ liquidatedCount: 0, medianLiquidationAge: undefined })
+    expect(screen.queryByText(/Property sold/)).not.toBeInTheDocument()
   })
 })
 
