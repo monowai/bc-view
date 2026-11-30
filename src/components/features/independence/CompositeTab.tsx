@@ -68,13 +68,13 @@ export default function CompositeTab({
   mode = "plan",
 }: CompositeTabProps): React.ReactElement {
   const projectionState = useCompositeProjection(plans, settings, activePlanId)
-  const { result, isRunning, error, runSimulation } =
+  const { result, neverSellIlliquid, isRunning, error, runSimulation } =
     useCompositeMonteCarloSimulation()
 
   const contextValue: CompositeProjectionValue = {
     plans,
     ...projectionState,
-    mc: { result, isRunning, error, run: runSimulation },
+    mc: { result, neverSellIlliquid, isRunning, error, run: runSimulation },
   }
 
   return (

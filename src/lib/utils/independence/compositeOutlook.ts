@@ -1,4 +1,5 @@
 import type { CompositeProjectionResult } from "types/independence"
+import type { CompositeAnswers } from "./compositeAnswers"
 
 /**
  * Whether a phased plan holds together, in the two forms the UI needs.
@@ -67,4 +68,51 @@ export function compositeOutlook(
         ? `Your money runs out at age ${age}.`
         : "Your money runs out before the plan ends.",
   }
+}
+
+/**
+ * What the balance does after the verdict, in the sentences that follow
+ * {@link CompositeOutlook.statement}: whether it falls back under the target
+ * after reaching it, and whether the plan sells the property. Null when
+ * neither happens.
+ *
+ * The target is 25× yearly spending, which is a figure for funding a long
+ * retirement. Late in a plan that still lasts, sitting under it is the
+ * spend-down doing its job: fewer years are left to fund. The same crossing in
+ * a plan that runs out is where the slide starts, which makes it the earliest
+ * age to watch.
+ *
+ * A property sale is always named. svc-retire sells it when the liquid
+ * balance runs low, so a plan that lasts may only last because the owner
+ * moves, and that is theirs to agree to.
+ */
+export function trajectoryStatement(
+  outlook: CompositeOutlook,
+  {
+    dipBelowAge,
+    recoveryAge,
+    liquidationAge,
+  }: Pick<CompositeAnswers, "dipBelowAge" | "recoveryAge"> & {
+    liquidationAge?: number
+  },
+): string | null {
+  const sale = liquidationAge ?? null
+  if (dipBelowAge != null && recoveryAge != null) {
+    return sale != null && sale > dipBelowAge && sale <= recoveryAge
+      ? `Your balance dips under the target at age ${dipBelowAge}; your property sells at ${sale}, and the balance is back above it by ${recoveryAge}.`
+      : `Your balance dips under the target at age ${dipBelowAge} and is back above it by ${recoveryAge}.`
+  }
+  const dip =
+    dipBelowAge == null
+      ? null
+      : outlook.sustainable
+        ? `From age ${dipBelowAge} your balance sits below the target. That's expected this late on — there are fewer years left to fund, and the money still lasts.`
+        : `The slide starts at age ${dipBelowAge}, when your balance falls back below the target.`
+  const sold =
+    sale == null
+      ? null
+      : outlook.sustainable
+        ? `The plan sells your property at age ${sale} to keep it going.`
+        : `Even selling your property at ${sale} doesn't stop it running out.`
+  return [dip, sold].filter((s) => s != null).join(" ") || null
 }

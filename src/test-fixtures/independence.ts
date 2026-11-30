@@ -67,7 +67,13 @@ export function makeCompositeCtx(
     isLoading: false,
     isSettled: true,
     error: null,
-    mc: { result: null, isRunning: false, error: null, run: jest.fn() },
+    mc: {
+      result: null,
+      neverSellIlliquid: false,
+      isRunning: false,
+      error: null,
+      run: jest.fn(),
+    },
     ...overrides,
   }
 }

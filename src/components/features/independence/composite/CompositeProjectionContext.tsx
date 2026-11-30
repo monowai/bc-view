@@ -25,6 +25,8 @@ import type { CompositeMonteCarloRunArgs } from "@components/features/independen
  */
 interface CompositeMonteCarloState {
   result: MonteCarloResult | null
+  /** Whether {@link result} ran with the property held back from sale. */
+  neverSellIlliquid: boolean
   isRunning: boolean
   error: Error | null
   run: (args: CompositeMonteCarloRunArgs) => Promise<void>

@@ -114,6 +114,45 @@ describe("PlanVerdict target ending balance", () => {
   })
 })
 
+describe("PlanVerdict dip below the target", () => {
+  const dipping = projection({
+    yearlyProjections: [
+      row(61, 1_900_000),
+      row(73, 1_850_000),
+      row(74, 1_700_000),
+      row(90, 400_000),
+    ],
+  })
+
+  it("names the age the balance falls back under the target", () => {
+    renderWithCtx({ projection: dipping })
+
+    expect(
+      screen.getByText(/from age 74 your balance sits below the target/i),
+    ).toBeInTheDocument()
+  })
+
+  it("hides the dip age in privacy mode", () => {
+    // An age is half the disclosure: "below the target from 74" says as much
+    // about this owner's money as the balance does.
+    jest
+      .requireMock("@hooks/usePrivacyMode")
+      .usePrivacyMode.mockReturnValueOnce({ hideValues: true })
+
+    renderWithCtx({ projection: dipping })
+
+    expect(screen.queryByText(/age 74/i)).not.toBeInTheDocument()
+  })
+
+  it("names the age the plan sells the property", () => {
+    renderWithCtx({ projection: projection({ liquidationAge: 80 }) })
+
+    expect(
+      screen.getByText(/sells your property at age 80/i),
+    ).toBeInTheDocument()
+  })
+})
+
 describe("PlanVerdict milestone tile", () => {
   it("says you are already there when today's wealth is past the target", () => {
     // The crossing age is scanned over drawdown rows only, and those start at

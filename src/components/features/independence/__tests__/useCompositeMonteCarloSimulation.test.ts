@@ -64,6 +64,26 @@ describe("useCompositeMonteCarloSimulation", () => {
     expect(result.current.isRunning).toBe(false)
   })
 
+  it("remembers whether the shown result kept the property", async () => {
+    ;(global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: fixtureMonteCarloResult }),
+    })
+    const { result } = renderHook(() => useCompositeMonteCarloSimulation())
+    expect(result.current.neverSellIlliquid).toBe(false)
+
+    await act(async () => {
+      await result.current.runSimulation({
+        iterations: 1000,
+        phases,
+        displayCurrency: "USD",
+        neverSellIlliquid: true,
+      })
+    })
+
+    expect(result.current.neverSellIlliquid).toBe(true)
+  })
+
   it("omits seed when not provided", async () => {
     ;(global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: true,

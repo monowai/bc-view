@@ -41,7 +41,7 @@ export default function JourneyReportContainer({
   hideValues,
 }: JourneyReportContainerProps): React.ReactElement {
   const projectionState = useCompositeProjection(plans, settings, journeyId)
-  const { result, isRunning, error, runSimulation } =
+  const { result, neverSellIlliquid, isRunning, error, runSimulation } =
     useCompositeMonteCarloSimulation()
   const { projection, phases, displayCurrency, isSettled } = projectionState
 
@@ -73,7 +73,7 @@ export default function JourneyReportContainer({
   const contextValue: CompositeProjectionValue = {
     plans,
     ...projectionState,
-    mc: { result, isRunning, error, run: runSimulation },
+    mc: { result, neverSellIlliquid, isRunning, error, run: runSimulation },
   }
   const stagePlans = projection.phases
     .map((ph) => plans.find((p) => p.id === ph.planId))

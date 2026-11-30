@@ -2,7 +2,10 @@ import React from "react"
 import KpiCard from "@components/ui/KpiCard"
 import Spinner from "@components/ui/Spinner"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
-import { compositeOutlook } from "@lib/independence/compositeOutlook"
+import {
+  compositeOutlook,
+  trajectoryStatement,
+} from "@lib/independence/compositeOutlook"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
 import { formatCompact, formatWholePercent } from "@lib/formatters"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
@@ -44,6 +47,10 @@ export default function PlanVerdict(): React.ReactElement | null {
     hideValues ? HIDDEN_VALUE : formatCompact(v, displayCurrency)
 
   const successRate = mc.result?.successRate
+  const trajectory = trajectoryStatement(outlook, {
+    ...answers,
+    liquidationAge: projection.liquidationAge,
+  })
 
   // A retired owner is drawing down, so "still to save" and "you get there at"
   // answer a question they no longer have: the balance may well cross the
@@ -135,9 +142,7 @@ export default function PlanVerdict(): React.ReactElement | null {
             {hideValues
               ? "Turn off privacy mode to see where this plan lands."
               : outlook.statement}
-            {!hideValues &&
-              answers.dipsBelow &&
-              " Your balance does dip back below the target later on."}
+            {!hideValues && trajectory && ` ${trajectory}`}
           </p>
           {/* Gated on !hideValues, not just on the amounts being masked: the
               word "Surplus"/"Shortfall" and its green/red colour disclose

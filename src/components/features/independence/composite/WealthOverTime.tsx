@@ -24,6 +24,10 @@ import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { ageAxisDomain, ageAxisTicks } from "@lib/independence/ageAxis"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
 import {
+  RAN_OUT,
+  stressPropertyStory,
+} from "@lib/independence/stressPropertyStory"
+import {
   buildWealthJourneyChartData,
   WealthJourneyChartRow,
 } from "@lib/independence/wealthJourneyChartData"
@@ -245,6 +249,12 @@ export default function WealthOverTime(): React.ReactElement | null {
   if (!projection || rows.length === 0) return null
 
   const hasBands = Boolean(mc.result)
+  const propertyStory = mc.result
+    ? stressPropertyStory(mc.result, {
+        neverSell: mc.neverSellIlliquid,
+        projection,
+      })
+    : null
   const activeLens = LENSES.find((l) => l.id === lens)!
   const lensHint =
     activeLens.id === "lasts" && answers?.retired
@@ -581,7 +591,7 @@ export default function WealthOverTime(): React.ReactElement | null {
           <span className="text-sm text-gray-700 dark:text-gray-300">
             Never sell my property to cover spending
             <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
-              Spends only from savings. CPF is already left alone.
+              Spends only from savings.
             </span>
           </span>
         </label>
@@ -625,7 +635,7 @@ export default function WealthOverTime(): React.ReactElement | null {
               sub="worst 1 in 10"
             />
             <StressStat
-              label="Ran out"
+              label={propertyStory?.ranOutLabel ?? RAN_OUT}
               value={
                 mc.result.depletionAgeDistribution.depletedCount > 0
                   ? formatShare(
@@ -650,14 +660,16 @@ export default function WealthOverTime(): React.ReactElement | null {
           </dl>
         )}
 
-        {mc.result && mc.result.liquidatedCount > 0 && (
+        {propertyStory?.note && (
           <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
-            Property sold to cover spending in{" "}
-            {formatShare(mc.result.liquidatedCount, mc.result.iterations)} of
-            markets
-            {mc.result.medianLiquidationAge != null &&
-              `, typically around age ${mc.result.medianLiquidationAge}`}
-            .
+            {propertyStory.note}
+          </p>
+        )}
+
+        {mc.result && mc.neverSellIlliquid !== neverSellIlliquid && (
+          <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+            Run again to apply the property setting — these results{" "}
+            {mc.neverSellIlliquid ? "kept" : "could sell"} your property.
           </p>
         )}
       </div>

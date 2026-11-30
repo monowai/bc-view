@@ -105,7 +105,13 @@ function renderWithCtx(
     isLoading: false,
     isSettled: true,
     error: null,
-    mc: { result: null, isRunning: false, error: null, run: jest.fn() },
+    mc: {
+      result: null,
+      neverSellIlliquid: false,
+      isRunning: false,
+      error: null,
+      run: jest.fn(),
+    },
     ...overrides,
   } as CompositeProjectionValue
 
@@ -133,15 +139,46 @@ describe("WealthOverTime crossing marker", () => {
 })
 
 describe("WealthOverTime stress test results", () => {
-  const stressed = (overrides: Partial<MonteCarloResult>): void =>
+  const stressed = (
+    overrides: Partial<MonteCarloResult>,
+    ctx: Partial<CompositeProjectionValue> = {},
+    neverSellIlliquid = false,
+  ): void =>
     renderWithCtx({
       mc: {
         result: { ...fixtureMonteCarloResult, ...overrides },
+        neverSellIlliquid,
         isRunning: false,
         error: null,
         run: jest.fn(),
       },
+      ...ctx,
     })
+
+  const withProperty = {
+    projection: projection({
+      yearlyProjections: [
+        { ...(row(61, 1_000_000) as object), housingValue: 800_000 },
+        row(62, 1_900_000),
+      ] as never,
+    }),
+  }
+
+  it("says the property was kept when the run never sold it", () => {
+    stressed({ depletionAgeDistribution: depleted(170) }, withProperty, true)
+    expect(screen.getByText("Savings ran out")).toBeInTheDocument()
+    expect(
+      screen.getByText(/your property was kept in every market/i),
+    ).toBeInTheDocument()
+  })
+
+  it("asks for a re-run when the property setting no longer matches", () => {
+    // The checkbox starts unticked; these results kept the property.
+    stressed({ depletionAgeDistribution: depleted(170) }, withProperty, true)
+    expect(
+      screen.getByText(/run again to apply the property setting/i),
+    ).toBeInTheDocument()
+  })
 
   const depleted = (
     depletedCount: number,
@@ -175,7 +212,7 @@ describe("WealthOverTime stress test results", () => {
     stressed({ liquidatedCount: 170, medianLiquidationAge: 86 })
     expect(
       screen.getByText(
-        "Property sold to cover spending in 17% of markets, typically around age 86.",
+        'Property sold to cover spending in 17% of markets, typically around age 86. "Ran out" counts markets where the money ran out even after the sale.',
       ),
     ).toBeInTheDocument()
   })
