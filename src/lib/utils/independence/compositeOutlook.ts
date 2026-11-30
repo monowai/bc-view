@@ -1,4 +1,5 @@
 import type { CompositeProjectionResult } from "types/independence"
+import type { CompositeAnswers } from "./compositeAnswers"
 
 /**
  * Whether a phased plan holds together, in the two forms the UI needs.
@@ -67,4 +68,31 @@ export function compositeOutlook(
         ? `Your money runs out at age ${age}.`
         : "Your money runs out before the plan ends.",
   }
+}
+
+/**
+ * The sentence that follows {@link CompositeOutlook.statement} when the
+ * balance falls back under the target after reaching it. Null when it never
+ * does.
+ *
+ * The target is 25× yearly spending, which is a figure for funding a long
+ * retirement. Late in a plan that still lasts, sitting under it is the
+ * spend-down doing its job: fewer years are left to fund. The same crossing in
+ * a plan that runs out is where the slide starts, which makes it the earliest
+ * age to watch.
+ */
+export function dipStatement(
+  outlook: CompositeOutlook,
+  {
+    dipBelowAge,
+    recoveryAge,
+  }: Pick<CompositeAnswers, "dipBelowAge" | "recoveryAge">,
+): string | null {
+  if (dipBelowAge == null) return null
+  if (recoveryAge != null) {
+    return `Your balance dips under the target at age ${dipBelowAge} and is back above it by ${recoveryAge}.`
+  }
+  return outlook.sustainable
+    ? `From age ${dipBelowAge} your balance sits below the target. That's expected this late on — there are fewer years left to fund, and the money still lasts.`
+    : `The slide starts at age ${dipBelowAge}, when your balance falls back below the target.`
 }

@@ -1,4 +1,7 @@
-import { compositeOutlook } from "@lib/independence/compositeOutlook"
+import {
+  compositeOutlook,
+  dipStatement,
+} from "@lib/independence/compositeOutlook"
 import type { CompositeProjectionResult } from "types/independence"
 
 const projection = (
@@ -96,5 +99,42 @@ describe("compositeOutlook", () => {
       expect(outlook.sustainable).toBe(sustainable)
       expect(outlook.badge.includes("Sustainable")).toBe(sustainable)
     }
+  })
+})
+
+describe("dipStatement", () => {
+  const lasts = compositeOutlook(projection())!
+  const runsOut = compositeOutlook(
+    projection({ isSustainable: false, depletionAge: 82 }),
+  )!
+  const dip = (dipBelowAge: number | null, recoveryAge: number | null = null) =>
+    ({ dipBelowAge, recoveryAge }) as const
+
+  it("says nothing when the balance never dips back under the target", () => {
+    expect(dipStatement(lasts, dip(null))).toBeNull()
+  })
+
+  it("explains a late dip as drawdown, not trouble, when the money lasts", () => {
+    // "Your balance does dip back below the target later on" read as a
+    // warning with no age attached. Below 25x late in a plan that still
+    // lasts is the spend-down working: fewer years are left to fund.
+    expect(dipStatement(lasts, dip(74))).toBe(
+      "From age 74 your balance sits below the target. That's expected this late on — there are fewer years left to fund, and the money still lasts.",
+    )
+  })
+
+  it("marks the dip as the start of the slide when the money runs out", () => {
+    expect(dipStatement(runsOut, dip(74))).toBe(
+      "The slide starts at age 74, when your balance falls back below the target.",
+    )
+  })
+
+  it("says when a temporary dip climbs back over the target", () => {
+    expect(dipStatement(lasts, dip(66, 71))).toBe(
+      "Your balance dips under the target at age 66 and is back above it by 71.",
+    )
+    expect(dipStatement(runsOut, dip(66, 71))).toBe(
+      "Your balance dips under the target at age 66 and is back above it by 71.",
+    )
   })
 })

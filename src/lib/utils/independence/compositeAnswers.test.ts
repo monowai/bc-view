@@ -60,7 +60,30 @@ describe("compositeAnswers", () => {
       60,
     )!
     expect(a.fiCrossingAge).toBe(62)
-    expect(a.dipsBelow).toBe(true)
+    expect(a.dipBelowAge).toBe(63)
+    expect(a.recoveryAge).toBeNull()
+  })
+
+  it("names the age a dip climbs back over the FI line", () => {
+    const a = compositeAnswers(
+      projection({
+        yearlyProjections: [
+          row(61, 1_100_000),
+          row(62, 900_000),
+          row(63, 950_000),
+          row(64, 1_050_000),
+        ] as never,
+      }),
+      60,
+    )!
+    expect(a.dipBelowAge).toBe(62)
+    expect(a.recoveryAge).toBe(64)
+  })
+
+  it("reports no dip while the balance stays over the FI line", () => {
+    const a = compositeAnswers(projection(), 60)!
+    expect(a.dipBelowAge).toBeNull()
+    expect(a.recoveryAge).toBeNull()
   })
 
   it("does not claim a crossing when the balance never gets there", () => {
@@ -72,7 +95,7 @@ describe("compositeAnswers", () => {
     )!
     expect(a.fiCrossingAge).toBeNull()
     expect(a.yearsToFi).toBeNull()
-    expect(a.dipsBelow).toBe(false)
+    expect(a.dipBelowAge).toBeNull()
   })
 
   it("stays quiet when the backend sent no FI number", () => {

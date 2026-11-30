@@ -25,10 +25,12 @@ export interface CompositeAnswers {
   /** Years from today to {@link fiCrossingAge}. */
   yearsToFi: number | null
   /**
-   * True when the trajectory crosses back under the FI line after clearing it.
+   * First age the trajectory crosses back under the FI line after clearing it.
    * Worth saying out loud — "FI at 61" alone would be a half-truth.
    */
-  dipsBelow: boolean
+  dipBelowAge: number | null
+  /** First age after {@link dipBelowAge} back at or over the FI line, if any. */
+  recoveryAge: number | null
   /**
    * The owner is drawing down: their age has reached the retirement age
    * svc-retire resolved (the retired-on date, else the target age). Same test
@@ -56,17 +58,24 @@ export function compositeAnswers(
   const currentLiquid = projection.liquidAssets ?? 0
   const rows = projection.yearlyProjections ?? []
 
-  // One scan, one predicate. These used to be a separate `find` and
-  // `findIndex` carrying the same `>= fiNumber` test, so changing the crossing
-  // rule in one place would have left the headline age and the "dips below"
-  // warning quietly answering different questions.
-  const firstAbove =
-    fiNumber > 0 ? rows.findIndex((r) => r.endingBalance >= fiNumber) : -1
+  // One predicate for every crossing. The headline age and the "dips below"
+  // sentence used to carry separate copies of the `>= fiNumber` test, so
+  // changing the rule in one place would have left them quietly answering
+  // different questions.
+  const reached = (r: (typeof rows)[number]): boolean =>
+    r.endingBalance >= fiNumber
+  const firstAbove = fiNumber > 0 ? rows.findIndex(reached) : -1
   const fiCrossingAge =
     firstAbove === -1 ? null : (rows[firstAbove].age ?? null)
-  const dipsBelow =
-    firstAbove !== -1 &&
-    rows.slice(firstAbove + 1).some((r) => r.endingBalance < fiNumber)
+  const dipIndex =
+    firstAbove === -1
+      ? -1
+      : rows.findIndex((r, i) => i > firstAbove && !reached(r))
+  const recoveryIndex =
+    dipIndex === -1 ? -1 : rows.findIndex((r, i) => i > dipIndex && reached(r))
+  const dipBelowAge = dipIndex === -1 ? null : (rows[dipIndex].age ?? null)
+  const recoveryAge =
+    recoveryIndex === -1 ? null : (rows[recoveryIndex].age ?? null)
 
   const ownerAge = projection.currentAge ?? currentAge
   const retired =
@@ -84,7 +93,8 @@ export function compositeAnswers(
       fiCrossingAge != null && currentAge != null
         ? fiCrossingAge - currentAge
         : null,
-    dipsBelow,
+    dipBelowAge,
+    recoveryAge,
     retired,
   }
 }
