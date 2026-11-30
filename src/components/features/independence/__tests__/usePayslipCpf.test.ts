@@ -1,0 +1,97 @@
+import { act, renderHook } from "@testing-library/react"
+import { usePayslipCpf, UsePayslipCpfArgs } from "../usePayslipCpf"
+import { makePayslip } from "@test-fixtures/beancounter"
+
+const mockUseDc = jest.fn()
+jest.mock("@components/features/independence/useDefinedContribution", () => ({
+  useDefinedContribution: (...args: unknown[]) => mockUseDc(...args),
+}))
+
+const dc = {
+  employeeContribution: 999,
+  employerContribution: 888,
+  buckets: [
+    { code: "OA", amount: 1 },
+    { code: "SA", amount: 2 },
+  ],
+}
+const recorded = makePayslip({
+  cpfAssetId: "cpf-asset",
+  employeeContribution: 1400,
+  buckets: { OA: 1500, SA: 400 },
+})
+const args = (
+  overrides: Partial<UsePayslipCpfArgs> = {},
+): UsePayslipCpfArgs => ({
+  modalOpen: true,
+  payslip: recorded,
+  planCpfAssetId: "cpf-asset",
+  cpfApplies: true,
+  payCurrency: "SGD",
+  grossSalary: 7000,
+  currentAge: 40,
+  ...overrides,
+})
+
+describe("usePayslipCpf", () => {
+  beforeEach(() => {
+    mockUseDc.mockReset()
+    mockUseDc.mockReturnValue({ data: dc })
+  })
+
+  it("computes from gross and age only when CPF applies", () => {
+    renderHook(() => usePayslipCpf(args({ cpfApplies: false })))
+    expect(mockUseDc).toHaveBeenLastCalledWith(0, undefined, "SGD")
+    renderHook(() => usePayslipCpf(args()))
+    expect(mockUseDc).toHaveBeenLastCalledWith(7000, 40, "SGD")
+  })
+
+  it("starts an amend from the recorded contribution and split", () => {
+    const { result } = renderHook(() => usePayslipCpf(args()))
+    expect(result.current.employeeContribution).toBe(1400)
+    expect(result.current.buckets).toEqual([
+      { code: "OA", amount: 1500 },
+      { code: "SA", amount: 400 },
+    ])
+  })
+
+  it("recomputes once a CPF input changes, and still takes overrides", () => {
+    const { result } = renderHook(() => usePayslipCpf(args()))
+    act(() => result.current.onCpfInputChanged())
+    expect(result.current.employeeContribution).toBe(999)
+    expect(result.current.buckets).toEqual(dc.buckets)
+
+    act(() => {
+      result.current.setEmployeeContribution(1000)
+      result.current.setBucket("OA", 50)
+    })
+    expect(result.current.request).toEqual({
+      cpfAssetId: "cpf-asset",
+      employeeContribution: 1000,
+      buckets: [
+        { code: "OA", amount: 50 },
+        { code: "SA", amount: 2 },
+      ],
+    })
+  })
+
+  it("ignores CPF input changes on a new payslip, keeping its overrides", () => {
+    const { result } = renderHook(() =>
+      usePayslipCpf(args({ payslip: undefined })),
+    )
+    act(() => result.current.setBucket("OA", 50))
+    act(() => result.current.onCpfInputChanged())
+    expect(result.current.buckets[0]).toEqual({ code: "OA", amount: 50 })
+  })
+
+  it("restores the recorded CPF when the modal reopens", () => {
+    const { result, rerender } = renderHook(
+      (p: UsePayslipCpfArgs) => usePayslipCpf(p),
+      { initialProps: args() },
+    )
+    act(() => result.current.onCpfInputChanged())
+    rerender(args({ modalOpen: false }))
+    rerender(args({ modalOpen: true }))
+    expect(result.current.employeeContribution).toBe(1400)
+  })
+})

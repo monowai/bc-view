@@ -94,7 +94,11 @@ yarn dev
 
 ### 3. Testing Auth Flow
 
-The app requires authentication. For local testing:
+The app requires authentication. Auth callbacks only target port 3000, but the browser token
+works across bc-view instances on other worktree ports. Before assuming the session is
+unauthenticated, test your testing port in the browser for an active token.
+
+For local testing:
 
 1. Navigate to `http://localhost:3000`
 2. Click login - redirects to Auth0

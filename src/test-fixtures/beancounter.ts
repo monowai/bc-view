@@ -15,6 +15,7 @@
 export * from "./agent"
 export * from "./asset"
 export * from "./holdings"
+export * from "./payslip"
 export * from "./portfolio"
 export * from "./trn"
 export * from "./user"

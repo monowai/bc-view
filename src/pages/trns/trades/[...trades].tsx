@@ -1,4 +1,5 @@
 import { refreshHoldingsSoon } from "@lib/trns/refreshHoldings"
+import { payslipRef } from "@lib/independence/payslipRef"
 import React, { useState, useEffect, useMemo, useCallback } from "react"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import { useRouter } from "next/router"
@@ -43,6 +44,7 @@ import {
 import { useTrnListDelete } from "@components/features/transactions/useTrnListDelete"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
 import { spendWithdrawalMonth } from "@lib/independence/spendWithdrawal"
+import PayslipEditor from "@components/features/independence/PayslipEditor"
 import {
   anyNonZero,
   settlementLabel,
@@ -449,6 +451,19 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
       return <SpendLogDialog initialMonth={spendMonth} onClose={handleClose} />
     }
 
+    // svc-data owns a payslip's legs and refuses edits to one alone, so a leg
+    // opens its payslip, which is amended or deleted whole.
+    const payslip = payslipRef(transaction)
+    if (payslip) {
+      return (
+        <PayslipEditor
+          batch={payslip.batch}
+          payDate={payslip.payDate}
+          onClose={handleClose}
+        />
+      )
+    }
+
     // Use FxEditModal for FX transactions (FX, FX_BUY, FX_SELL)
     const isFxType =
       transaction.trnType === "FX" || transaction.trnType.startsWith("FX_")
@@ -763,7 +778,12 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
                             <TrnRowActions
                               onEdit={() => editTrn(trn)}
                               onCopy={(e) => copyRowToClipboard(trn, e)}
-                              onDelete={() => requestDelete(trn)}
+                              onDelete={
+                                // A payslip leg is deleted with its payslip.
+                                payslipRef(trn)
+                                  ? undefined
+                                  : () => requestDelete(trn)
+                              }
                             />
                           </td>
                         </tr>
