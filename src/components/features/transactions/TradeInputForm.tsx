@@ -560,6 +560,14 @@ const TradeInputForm: React.FC<{
       })
     }
 
+    // Search can return a listing on another market; the trade must follow it.
+    const knownMarket = marketsData?.data?.some(
+      (m: { code: string }) => m.code === option.market,
+    )
+    if (option.market && knownMarket) {
+      setValue("market", option.market)
+    }
+
     // react-hook-form's watch() is a stable, non-memoizable library API; safe to read here.
     // eslint-disable-next-line react-hooks/incompatible-library
     const market = option.market || watch("market")
