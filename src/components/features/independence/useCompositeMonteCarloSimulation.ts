@@ -16,6 +16,8 @@ export interface CompositeMonteCarloRunArgs {
 
 export interface UseCompositeMonteCarloSimulationResult {
   result: MonteCarloResult | null
+  /** Whether {@link result} ran with the property held back from sale. */
+  neverSellIlliquid: boolean
   isRunning: boolean
   error: Error | null
   runSimulation: (args: CompositeMonteCarloRunArgs) => Promise<void>
@@ -30,6 +32,7 @@ export interface UseCompositeMonteCarloSimulationResult {
  */
 export function useCompositeMonteCarloSimulation(): UseCompositeMonteCarloSimulationResult {
   const [result, setResult] = useState<MonteCarloResult | null>(null)
+  const [ranNeverSell, setRanNeverSell] = useState(false)
   const [isRunning, setIsRunning] = useState(false)
   const [error, setError] = useState<Error | null>(null)
   // Each run takes a ticket; only the latest ticket may write state, so a
@@ -78,6 +81,7 @@ export function useCompositeMonteCarloSimulation(): UseCompositeMonteCarloSimula
         const data: MonteCarloResponse = await response.json()
         if (run !== latestRun.current) return
         setResult(data.data)
+        setRanNeverSell(Boolean(neverSellIlliquid))
       } catch (err) {
         if (run !== latestRun.current) return
         setError(err instanceof Error ? err : new Error(String(err)))
@@ -88,7 +92,13 @@ export function useCompositeMonteCarloSimulation(): UseCompositeMonteCarloSimula
     [],
   )
 
-  return { result, isRunning, error, runSimulation }
+  return {
+    result,
+    neverSellIlliquid: ranNeverSell,
+    isRunning,
+    error,
+    runSimulation,
+  }
 }
 
 export default useCompositeMonteCarloSimulation
