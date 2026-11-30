@@ -143,6 +143,14 @@ describe("PlanVerdict dip below the target", () => {
 
     expect(screen.queryByText(/age 74/i)).not.toBeInTheDocument()
   })
+
+  it("names the age the plan sells the property", () => {
+    renderWithCtx({ projection: projection({ liquidationAge: 80 }) })
+
+    expect(
+      screen.getByText(/sells your property at age 80/i),
+    ).toBeInTheDocument()
+  })
 })
 
 describe("PlanVerdict milestone tile", () => {

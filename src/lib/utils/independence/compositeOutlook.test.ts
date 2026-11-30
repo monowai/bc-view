@@ -1,6 +1,6 @@
 import {
   compositeOutlook,
-  dipStatement,
+  trajectoryStatement,
 } from "@lib/independence/compositeOutlook"
 import type { CompositeProjectionResult } from "types/independence"
 
@@ -102,39 +102,74 @@ describe("compositeOutlook", () => {
   })
 })
 
-describe("dipStatement", () => {
+describe("trajectoryStatement", () => {
   const lasts = compositeOutlook(projection())!
   const runsOut = compositeOutlook(
     projection({ isSustainable: false, depletionAge: 82 }),
   )!
-  const dip = (dipBelowAge: number | null, recoveryAge: number | null = null) =>
-    ({ dipBelowAge, recoveryAge }) as const
+  const path = (
+    dipBelowAge: number | null,
+    recoveryAge: number | null = null,
+    liquidationAge?: number,
+  ): Parameters<typeof trajectoryStatement>[1] => ({
+    dipBelowAge,
+    recoveryAge,
+    liquidationAge,
+  })
 
-  it("says nothing when the balance never dips back under the target", () => {
-    expect(dipStatement(lasts, dip(null))).toBeNull()
+  it("says nothing when the balance holds and nothing is sold", () => {
+    expect(trajectoryStatement(lasts, path(null))).toBeNull()
   })
 
   it("explains a late dip as drawdown, not trouble, when the money lasts", () => {
     // "Your balance does dip back below the target later on" read as a
     // warning with no age attached. Below 25x late in a plan that still
     // lasts is the spend-down working: fewer years are left to fund.
-    expect(dipStatement(lasts, dip(74))).toBe(
+    expect(trajectoryStatement(lasts, path(74))).toBe(
       "From age 74 your balance sits below the target. That's expected this late on — there are fewer years left to fund, and the money still lasts.",
     )
   })
 
   it("marks the dip as the start of the slide when the money runs out", () => {
-    expect(dipStatement(runsOut, dip(74))).toBe(
+    expect(trajectoryStatement(runsOut, path(74))).toBe(
       "The slide starts at age 74, when your balance falls back below the target.",
     )
   })
 
   it("says when a temporary dip climbs back over the target", () => {
-    expect(dipStatement(lasts, dip(66, 71))).toBe(
+    expect(trajectoryStatement(lasts, path(66, 71))).toBe(
       "Your balance dips under the target at age 66 and is back above it by 71.",
     )
-    expect(dipStatement(runsOut, dip(66, 71))).toBe(
+    expect(trajectoryStatement(runsOut, path(66, 71))).toBe(
       "Your balance dips under the target at age 66 and is back above it by 71.",
     )
+  })
+
+  describe("property sale", () => {
+    // A plan that only lasts because the house is sold has to say so: the
+    // owner is agreeing to move, not just to spend down.
+    it("credits the sale when it lifts a dip back over the target", () => {
+      expect(trajectoryStatement(lasts, path(66, 71, 70))).toBe(
+        "Your balance dips under the target at age 66; selling your property at 70 lifts it back above by 71.",
+      )
+    })
+
+    it("names the sale the money leans on when it lasts", () => {
+      expect(trajectoryStatement(lasts, path(74, null, 80))).toBe(
+        "From age 74 your balance sits below the target. That's expected this late on — there are fewer years left to fund, and the money still lasts. The plan sells your property at age 80 to keep it going.",
+      )
+    })
+
+    it("names the sale even when the balance never dips", () => {
+      expect(trajectoryStatement(lasts, path(null, null, 80))).toBe(
+        "The plan sells your property at age 80 to keep it going.",
+      )
+    })
+
+    it("says the sale is not enough when the money still runs out", () => {
+      expect(trajectoryStatement(runsOut, path(74, null, 79))).toBe(
+        "The slide starts at age 74, when your balance falls back below the target. Even selling your property at 79 doesn't stop it running out.",
+      )
+    })
   })
 })
