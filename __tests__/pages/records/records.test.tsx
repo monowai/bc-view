@@ -1,0 +1,162 @@
+import React from "react"
+import { render, screen, fireEvent, within } from "@testing-library/react"
+import "@testing-library/jest-dom"
+import RecordsPage from "@pages/records"
+import { makePayslip } from "@test-fixtures/beancounter"
+import { Payslip } from "types/beancounter"
+import { formatDate } from "@lib/formatters"
+
+jest.mock("@auth0/nextjs-auth0/client", () => ({
+  withPageAuthRequired: (Component: React.ComponentType) => Component,
+}))
+
+let mockPayslips: {
+  payslips: Payslip[]
+  isLoading: boolean
+  error: unknown
+} = { payslips: [], isLoading: false, error: undefined }
+jest.mock("@components/features/independence/usePayslips", () => ({
+  usePayslips: () => mockPayslips,
+}))
+
+let mockSheets = {
+  rows: [] as Array<{
+    month: string
+    actual: number
+    budget: number
+    estimated: boolean
+    debitedFrom?: string
+  }>,
+  currency: "SGD",
+  isLoading: false,
+  unavailable: false,
+}
+jest.mock("@components/features/records/useExpenseSheets", () => ({
+  useExpenseSheets: () => mockSheets,
+}))
+
+jest.mock("@components/features/independence/PayslipModal", () => ({
+  __esModule: true,
+  default: ({ payslip }: { payslip?: Payslip }) => (
+    <div role="dialog">
+      {payslip ? `editing payslip ${payslip.batch}` : "new payslip"}
+    </div>
+  ),
+}))
+jest.mock("@components/features/wealth/SpendLogDialog", () => ({
+  __esModule: true,
+  default: ({ initialMonth }: { initialMonth?: string }) => (
+    <div role="dialog">spend log {initialMonth}</div>
+  ),
+}))
+
+const Page = RecordsPage as React.ComponentType
+
+describe("records page", () => {
+  beforeEach(() => {
+    mockPayslips = { payslips: [], isLoading: false, error: undefined }
+    mockSheets = {
+      rows: [],
+      currency: "SGD",
+      isLoading: false,
+      unavailable: false,
+    }
+  })
+
+  it("opens on the Payslips tab", () => {
+    render(<Page />)
+    expect(screen.getByRole("tab", { name: "Payslips" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    expect(screen.getByRole("tab", { name: "Expenses" })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    )
+  })
+
+  it("lists each payslip with the net pay svc-data derived", () => {
+    mockPayslips.payslips = [
+      makePayslip({
+        batch: "ps-2",
+        tradeDate: "2026-11-25",
+        grossSalary: 6000,
+        tax: 500,
+        employeeContribution: 1200,
+        // Deliberately not gross - employee - tax: the view must not recompute.
+        netPay: 4321,
+      }),
+      makePayslip({ batch: "ps-1", tradeDate: "2026-10-25" }),
+    ]
+    render(<Page />)
+    const rows = screen.getAllByRole("row").slice(1)
+    expect(rows).toHaveLength(2)
+    const first = within(rows[0])
+    expect(first.getByText(formatDate("2026-11-25"))).toBeInTheDocument()
+    expect(first.getByText("6,000.00")).toBeInTheDocument()
+    expect(first.getByText("4,321.00")).toBeInTheDocument()
+    expect(first.getByText("SGD Cash")).toBeInTheDocument()
+  })
+
+  it("opens a payslip for amending from its row", () => {
+    mockPayslips.payslips = [makePayslip({ batch: "ps-2" })]
+    render(<Page />)
+    fireEvent.click(screen.getByRole("button", { name: /^Edit payslip/ }))
+    expect(screen.getByText("editing payslip ps-2")).toBeInTheDocument()
+  })
+
+  it("offers to record a payslip when there are none", () => {
+    render(<Page />)
+    expect(screen.getByText("No payslips recorded")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Enter Payslip" }))
+    expect(screen.getByText("new payslip")).toBeInTheDocument()
+  })
+
+  it("says so when payslips fail to load", () => {
+    mockPayslips = {
+      payslips: [],
+      isLoading: false,
+      error: { message: "boom" },
+    }
+    render(<Page />)
+    expect(screen.getByText(/Could not load your payslips/)).toBeInTheDocument()
+  })
+
+  it("lists one expense sheet per month with recorded spend", () => {
+    mockSheets.rows = [
+      {
+        month: "2026-11",
+        actual: 2500,
+        budget: 3000,
+        estimated: false,
+        debitedFrom: "DBS Savings",
+      },
+      { month: "2026-10", actual: 2800, budget: 0, estimated: true },
+    ]
+    render(<Page />)
+    fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
+    const rows = screen.getAllByRole("row").slice(1)
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0]).getByText("November 2026")).toBeInTheDocument()
+    expect(within(rows[0]).getByText("SGD 2,500")).toBeInTheDocument()
+    expect(within(rows[0]).getByText("SGD 3,000")).toBeInTheDocument()
+    expect(within(rows[0]).getByText("DBS Savings")).toBeInTheDocument()
+    expect(within(rows[1]).getByText("Estimated")).toBeInTheDocument()
+  })
+
+  it("opens the spend log at a sheet's month", () => {
+    mockSheets.rows = [
+      { month: "2026-10", actual: 2800, budget: 3000, estimated: false },
+    ]
+    render(<Page />)
+    fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
+    fireEvent.click(screen.getByRole("button", { name: /^Edit spend/ }))
+    expect(screen.getByText("spend log 2026-10")).toBeInTheDocument()
+  })
+
+  it("says when no spend is recorded", () => {
+    render(<Page />)
+    fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
+    expect(screen.getByText("No spend recorded")).toBeInTheDocument()
+  })
+})

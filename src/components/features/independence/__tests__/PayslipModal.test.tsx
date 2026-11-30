@@ -2,7 +2,7 @@ import React from "react"
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import PayslipModal from "../PayslipModal"
-import { SGD, makePortfolio } from "@test-fixtures/beancounter"
+import { SGD, makePayslip, makePortfolio } from "@test-fixtures/beancounter"
 import { formatDate, todayIso } from "@lib/formatters"
 
 // Two portfolios by default → "master" mode where the Portfolio selector is
@@ -288,12 +288,12 @@ describe("PayslipModal", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }))
       await waitFor(() => {
         const trnCall = (global.fetch as jest.Mock).mock.calls.find(
-          (c) => c[0] === "/api/trns",
+          (c) => c[0] === "/api/payslips",
         )
         expect(trnCall).toBeDefined()
       })
       const trnCall = (global.fetch as jest.Mock).mock.calls.find(
-        (c) => c[0] === "/api/trns",
+        (c) => c[0] === "/api/payslips",
       )!
       expect(JSON.parse(trnCall[1].body).portfolioId).toBe("pf-1")
     } finally {
@@ -399,7 +399,7 @@ describe("PayslipModal", () => {
     expect(total).toHaveTextContent("2,220.00")
   })
 
-  it("submits a 4-leg payload with employee-only cash debit and overridden buckets", async () => {
+  it("posts the payslip request with the employee contribution and overridden buckets", async () => {
     mockConfigs = [{ assetId: "cpf-asset", policyType: "CPF" }]
     mockDc = {
       employeeContribution: 1200,
@@ -429,29 +429,29 @@ describe("PayslipModal", () => {
 
     await waitFor(() => {
       const trnCall = (global.fetch as jest.Mock).mock.calls.find(
-        (c) => c[0] === "/api/trns",
+        (c) => c[0] === "/api/payslips",
       )
       expect(trnCall).toBeDefined()
     })
 
     const trnCall = (global.fetch as jest.Mock).mock.calls.find(
-      (c) => c[0] === "/api/trns",
+      (c) => c[0] === "/api/payslips",
     )!
-    const body = JSON.parse(trnCall[1].body)
-    expect(body.portfolioId).toBe("pf-1")
-    expect(body.data.map((l: { trnType: string }) => l.trnType)).toEqual([
-      "INCOME",
-      "DEDUCTION",
-      "DEDUCTION",
-      "ADD",
-    ])
-    // Employee-only cash debit
-    expect(body.data[1].cashAmount).toBe(-1200)
-    // Tax leg
-    expect(body.data[2].cashAmount).toBe(-500)
-    // Overridden buckets → subAccounts
-    expect(body.data[3].subAccounts).toEqual({ OA: 1500, SA: 360, MA: 660 })
-    expect(body.data[3].cashAmount).toBe(0)
+    expect(trnCall[1].method).toBe("POST")
+    expect(JSON.parse(trnCall[1].body)).toEqual({
+      portfolioId: "pf-1",
+      cashAssetId: "cash-sgd",
+      tradeDate: todayIso(),
+      grossSalary: 6000,
+      tax: 500,
+      cpfAssetId: "cpf-asset",
+      employeeContribution: 1200,
+      buckets: { OA: 1500, SA: 360, MA: 660 },
+    })
+    // No legs are built in the browser any more.
+    expect(
+      (global.fetch as jest.Mock).mock.calls.find((c) => c[0] === "/api/trns"),
+    ).toBeUndefined()
 
     // Prefs PATCH on save
     await waitFor(() => {
@@ -470,7 +470,7 @@ describe("PayslipModal", () => {
     )
   })
 
-  it("submits the chosen Pay date as the tradeDate on every leg", async () => {
+  it("submits the chosen Pay date as the tradeDate", async () => {
     render(<PayslipModal modalOpen onClose={jest.fn()} />)
     fireEvent.change(screen.getByLabelText("Gross salary"), {
       target: { value: "4000" },
@@ -485,18 +485,14 @@ describe("PayslipModal", () => {
 
     await waitFor(() => {
       const trnCall = (global.fetch as jest.Mock).mock.calls.find(
-        (c) => c[0] === "/api/trns",
+        (c) => c[0] === "/api/payslips",
       )
       expect(trnCall).toBeDefined()
     })
     const trnCall = (global.fetch as jest.Mock).mock.calls.find(
-      (c) => c[0] === "/api/trns",
+      (c) => c[0] === "/api/payslips",
     )!
-    const body = JSON.parse(trnCall[1].body)
-    expect(body.data.length).toBeGreaterThan(0)
-    body.data.forEach((leg: { tradeDate: string }) => {
-      expect(leg.tradeDate).toBe("2026-08-25")
-    })
+    expect(JSON.parse(trnCall[1].body).tradeDate).toBe("2026-08-25")
   })
 
   it("blocks save when Pay date is cleared", () => {
@@ -510,7 +506,7 @@ describe("PayslipModal", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
   })
 
-  it("submits salary + optional tax only when no CPF asset", async () => {
+  it("sends salary and tax without CPF when there is no CPF asset", async () => {
     render(<PayslipModal modalOpen onClose={jest.fn()} />)
     fireEvent.change(screen.getByLabelText("Gross salary"), {
       target: { value: "4000" },
@@ -522,20 +518,19 @@ describe("PayslipModal", () => {
 
     await waitFor(() => {
       const trnCall = (global.fetch as jest.Mock).mock.calls.find(
-        (c) => c[0] === "/api/trns",
+        (c) => c[0] === "/api/payslips",
       )
       expect(trnCall).toBeDefined()
     })
     const trnCall = (global.fetch as jest.Mock).mock.calls.find(
-      (c) => c[0] === "/api/trns",
+      (c) => c[0] === "/api/payslips",
     )!
     const body = JSON.parse(trnCall[1].body)
-    expect(body.data.map((l: { trnType: string }) => l.trnType)).toEqual([
-      "INCOME",
-      "DEDUCTION",
-    ])
-    expect(body.data[0].cashAmount).toBe(4000)
-    expect(body.data[1].cashAmount).toBe(-300)
+    expect(body.grossSalary).toBe(4000)
+    expect(body.tax).toBe(300)
+    expect(body.cpfAssetId).toBeNull()
+    expect(body.employeeContribution).toBe(0)
+    expect(body.buckets).toEqual({})
   })
   describe("recurring payslip", () => {
     const fetchCalls = (): unknown[][] => (global.fetch as jest.Mock).mock.calls
@@ -593,7 +588,7 @@ describe("PayslipModal", () => {
       fireEvent.click(screen.getByRole("checkbox", { name: /Repeat monthly/ }))
       fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
-      await waitFor(() => expect(callTo("/api/trns", "POST")).toBeDefined())
+      await waitFor(() => expect(callTo("/api/payslips", "POST")).toBeDefined())
       const put = callTo("/api/payslips/recurring", "PUT")!
       expect(JSON.parse((put[1] as RequestInit).body as string)).toEqual({
         portfolioId: "pf-1",
@@ -605,7 +600,7 @@ describe("PayslipModal", () => {
       })
       const urls = fetchCalls().map((c) => c[0])
       expect(urls.indexOf("/api/payslips/recurring")).toBeLessThan(
-        urls.indexOf("/api/trns"),
+        urls.indexOf("/api/payslips"),
       )
     })
 
@@ -615,7 +610,7 @@ describe("PayslipModal", () => {
         target: { value: "4000" },
       })
       fireEvent.click(screen.getByRole("button", { name: "Save" }))
-      await waitFor(() => expect(callTo("/api/trns", "POST")).toBeDefined())
+      await waitFor(() => expect(callTo("/api/payslips", "POST")).toBeDefined())
       expect(callTo("/api/payslips/recurring", "PUT")).toBeUndefined()
     })
 
@@ -632,7 +627,7 @@ describe("PayslipModal", () => {
       fireEvent.click(screen.getByRole("checkbox", { name: /Repeat monthly/ }))
       fireEvent.click(screen.getByRole("button", { name: "Save" }))
       expect(await screen.findByText("Portfolio not found")).toBeInTheDocument()
-      expect(callTo("/api/trns", "POST")).toBeUndefined()
+      expect(callTo("/api/payslips", "POST")).toBeUndefined()
     })
 
     it("shows the active repeat with its next pay date and gross", () => {
@@ -690,7 +685,7 @@ describe("PayslipModal", () => {
         dayOfMonth: 25,
         nextPayDate: "2026-12-25",
       })
-      expect(callTo("/api/trns", "POST")).toBeUndefined()
+      expect(callTo("/api/payslips", "POST")).toBeUndefined()
     })
 
     it("targets the defaults when the repeat's portfolio and account are gone", async () => {
@@ -753,6 +748,274 @@ describe("PayslipModal", () => {
       )
       expect(body.dayOfMonth).toBe(10)
       expect(body.nextPayDate).toBe("2026-12-10")
+    })
+  })
+
+  describe("editing a recorded payslip", () => {
+    const fetchCalls = (): unknown[][] => (global.fetch as jest.Mock).mock.calls
+    const callTo = (url: string, method?: string): unknown[] | undefined =>
+      fetchCalls().find(
+        (c) =>
+          c[0] === url &&
+          (method === undefined ||
+            (c[1] as RequestInit | undefined)?.method === method),
+      )
+    const payslipUrl = "/api/payslips/ps-1/2026-11-25"
+    const recorded = makePayslip({
+      portfolioId: "pf-2",
+      portfolioCode: "SECOND",
+      cashAssetId: "dbs-sgd",
+      tradeDate: "2026-10-27",
+      grossSalary: 7000,
+      tax: 400,
+      employeeContribution: 1400,
+      buckets: { OA: 1500, SA: 400, MA: 690 },
+    })
+
+    beforeEach(() => {
+      mockConfigs = [{ assetId: "cpf-asset", policyType: "CPF" }]
+      // A live recompute that disagrees with what was recorded.
+      mockDc = {
+        employeeContribution: 999,
+        employerContribution: 888,
+        employeeRate: 0.2,
+        cappedSalary: 7000,
+        hasDefinedContribution: true,
+        buckets: [
+          { code: "OA", amount: 1 },
+          { code: "SA", amount: 2 },
+          { code: "MA", amount: 3 },
+        ],
+      }
+    })
+
+    it("pre-fills every field from the recorded payslip", () => {
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      expect(screen.getByText("Edit Payslip")).toBeInTheDocument()
+      const value = (label: string): string =>
+        (screen.getByLabelText(label) as HTMLInputElement).value
+      expect(value("Gross salary")).toBe("7000")
+      expect(value("Tax deducted")).toBe("400")
+      expect(value("Pay date")).toBe("2026-10-27")
+      expect(value("Portfolio")).toBe("pf-2")
+      expect(value("Pay into")).toBe("dbs-sgd")
+      expect(value("Your contribution")).toBe("1400")
+      expect(value("CPF OA")).toBe("1500")
+      expect(value("CPF SA")).toBe("400")
+      expect(value("CPF MA")).toBe("690")
+    })
+
+    it("leaves the recurring payslip alone", () => {
+      mockRecurring = {
+        data: {
+          id: "rp-1",
+          portfolioId: "pf-1",
+          cashAssetId: "cash-sgd",
+          grossSalary: 9000,
+          tax: 0,
+          dayOfMonth: 25,
+          nextPayDate: "2026-12-25",
+        },
+      }
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      expect(screen.queryByTestId("recurring-payslip")).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("checkbox", { name: /Repeat monthly/ }),
+      ).not.toBeInTheDocument()
+    })
+
+    it("saves an amend with PUT to the payslip and refreshes totals", async () => {
+      const onClose = jest.fn()
+      render(<PayslipModal modalOpen payslip={recorded} onClose={onClose} />)
+      fireEvent.change(screen.getByLabelText("Gross salary"), {
+        target: { value: "7500" },
+      })
+      fireEvent.change(screen.getByLabelText("Portfolio"), {
+        target: { value: "pf-1" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => expect(callTo(payslipUrl, "PUT")).toBeDefined())
+      expect(
+        JSON.parse(
+          (callTo(payslipUrl, "PUT")![1] as RequestInit).body as string,
+        ),
+      ).toMatchObject({
+        portfolioId: "pf-1",
+        cashAssetId: "dbs-sgd",
+        tradeDate: "2026-10-27",
+        grossSalary: 7500,
+        tax: 400,
+        cpfAssetId: "cpf-asset",
+      })
+      expect(callTo("/api/payslips", "POST")).toBeUndefined()
+      expect(callTo("/api/payslips/recurring")).toBeUndefined()
+      expect(callTo("/api/me")).toBeUndefined()
+
+      await waitFor(() =>
+        expect(mockMutate).toHaveBeenCalledWith("/api/payslips"),
+      )
+      // Both the portfolio it moved from and the one it moved to.
+      expect(mockMutate).toHaveBeenCalledWith("/api/holdings/SECOND?asAt=today")
+      expect(mockMutate).toHaveBeenCalledWith("/api/holdings/MAIN?asAt=today")
+      expect(mockMutate).toHaveBeenCalledWith(
+        "/api/holdings/aggregated?asAt=today",
+      )
+      expect(mockMutate).toHaveBeenCalledWith("/api/portfolios?inactive=true")
+    })
+
+    const putBody = async (): Promise<Record<string, unknown>> => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(callTo(payslipUrl, "PUT")).toBeDefined())
+      return JSON.parse(
+        (callTo(payslipUrl, "PUT")![1] as RequestInit).body as string,
+      )
+    }
+
+    it("saves the recorded CPF when nothing that drives it changes", async () => {
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      fireEvent.change(screen.getByLabelText("Tax deducted"), {
+        target: { value: "450" },
+      })
+      const body = await putBody()
+      expect(body.employeeContribution).toBe(1400)
+      expect(body.buckets).toEqual({ OA: 1500, SA: 400, MA: 690 })
+    })
+
+    it("recomputes CPF when the amend changes the gross salary", async () => {
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      fireEvent.change(screen.getByLabelText("Gross salary"), {
+        target: { value: "7500" },
+      })
+      expect(
+        (screen.getByLabelText("Your contribution") as HTMLInputElement).value,
+      ).toBe("999")
+      const body = await putBody()
+      expect(body.employeeContribution).toBe(999)
+      expect(body.buckets).toEqual({ OA: 1, SA: 2, MA: 3 })
+    })
+
+    it("recomputes CPF when the amend changes Pay into", async () => {
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      fireEvent.change(screen.getByLabelText("Pay into"), {
+        target: { value: "cash-sgd" },
+      })
+      const body = await putBody()
+      expect(body.employeeContribution).toBe(999)
+      expect(body.buckets).toEqual({ OA: 1, SA: 2, MA: 3 })
+    })
+
+    it.each([
+      ["Pay date", "2026-10-28"],
+      ["Portfolio", "pf-1"],
+    ])(
+      "keeps the recorded CPF when the amend changes %s",
+      async (label, value) => {
+        render(
+          <PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />,
+        )
+        fireEvent.change(screen.getByLabelText(label), { target: { value } })
+        const body = await putBody()
+        expect(body.employeeContribution).toBe(1400)
+        expect(body.buckets).toEqual({ OA: 1500, SA: 400, MA: 690 })
+      },
+    )
+
+    it("still takes a manual CPF override after a recompute", async () => {
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      fireEvent.change(screen.getByLabelText("Gross salary"), {
+        target: { value: "7500" },
+      })
+      fireEvent.change(screen.getByLabelText("Your contribution"), {
+        target: { value: "1000" },
+      })
+      fireEvent.change(screen.getByLabelText("CPF OA"), {
+        target: { value: "50" },
+      })
+      const body = await putBody()
+      expect(body.employeeContribution).toBe(1000)
+      expect(body.buckets).toEqual({ OA: 50, SA: 2, MA: 3 })
+    })
+
+    it("saves edited CPF amounts", async () => {
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      fireEvent.change(screen.getByLabelText("Your contribution"), {
+        target: { value: "1300" },
+      })
+      fireEvent.change(screen.getByLabelText("CPF OA"), {
+        target: { value: "1400" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => expect(callTo(payslipUrl, "PUT")).toBeDefined())
+      const body = JSON.parse(
+        (callTo(payslipUrl, "PUT")![1] as RequestInit).body as string,
+      )
+      expect(body.employeeContribution).toBe(1300)
+      expect(body.buckets).toEqual({ OA: 1400, SA: 400, MA: 690 })
+    })
+
+    it("keeps the recorded CPF while the CPF plan is still loading", async () => {
+      mockConfigs = []
+      mockDc = undefined
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => expect(callTo(payslipUrl, "PUT")).toBeDefined())
+      const body = JSON.parse(
+        (callTo(payslipUrl, "PUT")![1] as RequestInit).body as string,
+      )
+      expect(body.cpfAssetId).toBe("cpf-asset")
+      expect(body.employeeContribution).toBe(1400)
+      expect(body.buckets).toEqual({ OA: 1500, SA: 400, MA: 690 })
+    })
+
+    it("drops CPF when the amend moves pay into a non-SGD account", async () => {
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      fireEvent.change(screen.getByLabelText("Pay into"), {
+        target: { value: "wise-usd" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => expect(callTo(payslipUrl, "PUT")).toBeDefined())
+      const body = JSON.parse(
+        (callTo(payslipUrl, "PUT")![1] as RequestInit).body as string,
+      )
+      expect(body.cpfAssetId).toBeNull()
+      expect(body.buckets).toEqual({})
+    })
+
+    it("shows the server's message when the amend is refused", async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        statusText: "Bad Request",
+        json: () => Promise.resolve({ message: "Portfolio not writable" }),
+      }) as unknown as typeof fetch
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      expect(
+        await screen.findByText("Portfolio not writable"),
+      ).toBeInTheDocument()
+    })
+
+    it("deletes the payslip once confirmed", async () => {
+      const onClose = jest.fn()
+      render(<PayslipModal modalOpen payslip={recorded} onClose={onClose} />)
+      fireEvent.click(screen.getByRole("button", { name: "Delete payslip" }))
+      expect(callTo(payslipUrl, "DELETE")).toBeUndefined()
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+
+      await waitFor(() => expect(callTo(payslipUrl, "DELETE")).toBeDefined())
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      expect(mockMutate).toHaveBeenCalledWith("/api/payslips")
+      expect(mockMutate).toHaveBeenCalledWith("/api/holdings/SECOND?asAt=today")
+    })
+
+    it("offers no delete when recording a new payslip", () => {
+      render(<PayslipModal modalOpen onClose={jest.fn()} />)
+      expect(
+        screen.queryByRole("button", { name: "Delete payslip" }),
+      ).not.toBeInTheDocument()
     })
   })
 })

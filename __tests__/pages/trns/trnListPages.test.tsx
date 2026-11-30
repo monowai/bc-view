@@ -353,6 +353,39 @@ describe("transaction list row actions", () => {
     expect(screen.getAllByTitle("Delete")).toHaveLength(3)
   })
 
+  const lists: [
+    string,
+    (rows: object[]) => void,
+    object[],
+    React.ComponentType,
+  ][] = [
+    ["trades", (rows): void => tradesView(rows), trades, Trades],
+    ["events", eventsView, events, Events],
+    ["cash ladder", ladderView, ladder, CashLadder],
+  ]
+
+  it.each(lists)(
+    "offers no delete on a %s row that is a payslip leg",
+    (_n, view, rows, Page) => {
+      view(rows)
+      const { unmount } = render(<Page />)
+      const deletable = screen.getAllByTitle("Delete").length
+      unmount()
+
+      // svc-data refuses a payslip leg's delete: the payslip is deleted whole.
+      const payslipLeg = {
+        callerRef: {
+          provider: "PAYSLIP",
+          batch: "ps-1",
+          callerId: "2026-02-03-1",
+        },
+      }
+      view(rows.map((r, i) => (i === 0 ? { ...r, ...payslipLeg } : r)))
+      render(<Page />)
+      expect(screen.queryAllByTitle("Delete")).toHaveLength(deletable - 1)
+    },
+  )
+
   it("goes back from the header", () => {
     eventsView(events)
     render(<Events />)

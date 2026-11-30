@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo } from "react"
+import { payslipRef } from "@lib/independence/payslipRef"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import { useRouter } from "next/router"
 import { Transaction } from "types/beancounter"
@@ -328,7 +329,12 @@ export default withPageAuthRequired(function Events(): React.ReactElement {
                           <TrnRowActions
                             onEdit={() => editTrn(trn)}
                             onCopy={(e) => copyRowToClipboard(trn, e)}
-                            onDelete={() => requestDelete(trn)}
+                            onDelete={
+                              // A payslip leg is deleted with its payslip.
+                              payslipRef(trn)
+                                ? undefined
+                                : () => requestDelete(trn)
+                            }
                           />
                         </td>
                       </tr>

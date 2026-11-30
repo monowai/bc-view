@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
 import Dialog from "@components/ui/Dialog"
+import ConfirmDialog from "@components/ui/ConfirmDialog"
 import MathInput from "@components/ui/MathInput"
-import { Asset, Portfolio } from "types/beancounter"
+import { Asset, Payslip, PayslipRequest, Portfolio } from "types/beancounter"
 import { toAssetArray } from "@lib/assets/assetUtils"
 import { PlansResponse, WorkScenariosResponse } from "types/independence"
 import {
@@ -19,17 +20,14 @@ import {
 } from "@components/features/transactions/SettlementAccountSelect"
 import { usePrivateAssetConfigs } from "@lib/assets/usePrivateAssetConfigs"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
-import {
-  DefinedContributionBucket,
-  useDefinedContribution,
-} from "@components/features/independence/useDefinedContribution"
-import { buildPayslipPayload, PayslipPayload } from "@utils/trns/payslipPayload"
+import { usePayslipCpf } from "@components/features/independence/usePayslipCpf"
+import { parseAmount } from "@lib/independence/payslipCpf"
+import { buildPayslipRequest } from "@utils/trns/payslipRequest"
 import { nextPayDate, payDay } from "@utils/trns/payDates"
 import { showPortfolioPicker, solePortfolioId } from "@lib/user/zenMode"
 import { formatCurrency, formatDate, todayIso } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { assetPositionsKey } from "@utils/api/client/assets"
-import { createTrns } from "@utils/api/client/trns"
 import { plansKey, workScenariosKey } from "@utils/api/client/independence"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
@@ -37,20 +35,24 @@ import { updateMe } from "@utils/api/client/account"
 import { readServerMessage } from "@utils/api/client/request"
 import { CPF_CURRENCY } from "@utils/independence/cpf"
 import {
+  createPayslip,
+  deletePayslip,
+  payslipsKey,
   recurringPayslipKey,
   RecurringPayslipResponse,
   saveRecurringPayslip,
   stopRecurringPayslip,
+  updatePayslip,
 } from "@utils/api/client/payslips"
 
 interface PayslipModalProps {
   modalOpen: boolean
   onClose: () => void
-}
-
-const parseNum = (s: string): number => {
-  const n = parseFloat(s)
-  return isNaN(n) ? 0 : n
+  /**
+   * A recorded payslip to amend. Saving replaces its legs (PUT), "Delete
+   * payslip" removes them, and the recurring payslip is left alone.
+   */
+  payslip?: Payslip
 }
 
 const ordinalRules = new Intl.PluralRules("en", { type: "ordinal" })
@@ -79,30 +81,15 @@ const repeatLabel = (payDate: string): string => {
 const failure = async (res: Response, fallback: string): Promise<Error> =>
   new Error((await readServerMessage(res)) || `${fallback}: ${res.statusText}`)
 
-/**
- * Apply per-bucket user overrides on top of the computed defined-contribution
- * buckets. A non-empty override string replaces the computed amount; anything
- * else falls back to the computed value. Pure + hoisted so the React Compiler
- * can memoize the caller without a manual-memoization bailout.
- */
-const applyBucketOverrides = (
-  buckets: DefinedContributionBucket[] | undefined,
-  overrides: Record<string, string>,
-): DefinedContributionBucket[] => {
-  if (!buckets) return []
-  return buckets.map((b) => {
-    const override = overrides[b.code]
-    return {
-      code: b.code,
-      amount:
-        override !== undefined && override !== ""
-          ? parseNum(override)
-          : b.amount,
-    }
-  })
-}
+/** A money field's text: blank for zero, so the placeholder shows. */
+const amountText = (n: number): string => (n ? String(n) : "")
 
-const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
+const PayslipModal: React.FC<PayslipModalProps> = ({
+  modalOpen,
+  onClose,
+  payslip,
+}) => {
+  const editing = payslip !== undefined
   const { preferences } = useUserPreferences()
   const { configs } = usePrivateAssetConfigs()
 
@@ -142,7 +129,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
   )
   // The user's recurring payslip, if one is scheduled (one per user).
   const { data: recurringData } = useSWR<RecurringPayslipResponse>(
-    modalOpen ? recurringPayslipKey : null,
+    modalOpen && !editing ? recurringPayslipKey : null,
     simpleFetcher(recurringPayslipKey),
   )
   const recurring = recurringData?.data ?? null
@@ -207,23 +194,30 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
 
   // Form state. Portfolio + cash asset prefill from saved preferences (also
   // re-applied on each open below).
-  const [grossSalary, setGrossSalary] = useState<string>(() => defaultGross)
+  // A recorded payslip being amended seeds every field from what it holds.
+  const [grossSalary, setGrossSalary] = useState<string>(() =>
+    payslip ? String(payslip.grossSalary) : defaultGross,
+  )
   // Tracks whether the user has typed into Gross salary, so the plan-income
   // default never clobbers a manual entry.
-  const [grossTouched, setGrossTouched] = useState(false)
+  const [grossTouched, setGrossTouched] = useState(editing)
   // Explicit user pick; "" follows the derived default (CPF portfolio first).
-  const [portfolioId, setPortfolioId] = useState<string>("")
-  const [cashAssetId, setCashAssetId] = useState<string>(
-    () => preferences?.defaultPayslipCashAssetId ?? "",
+  const [portfolioId, setPortfolioId] = useState<string>(
+    () => payslip?.portfolioId ?? "",
   )
-  const [tax, setTax] = useState<string>("")
+  const [cashAssetId, setCashAssetId] = useState<string>(
+    () => payslip?.cashAssetId ?? preferences?.defaultPayslipCashAssetId ?? "",
+  )
+  const [tax, setTax] = useState<string>(() =>
+    payslip ? amountText(payslip.tax) : "",
+  )
   // Pay date the legs post on. Defaults to today; editable so a payslip can be
   // recorded on the day it was actually paid.
-  const [payDate, setPayDate] = useState<string>(() => todayIso())
-  // Per-bucket overrides keyed by bucket code; undefined = use computed value.
-  const [bucketOverrides, setBucketOverrides] = useState<
-    Record<string, string>
-  >({})
+  const [payDate, setPayDate] = useState<string>(
+    () => payslip?.tradeDate ?? todayIso(),
+  )
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
   // Repeat this payslip monthly from the Pay date.
   const [repeat, setRepeat] = useState(false)
   // Editing the scheduled repeat: the form holds its values and Save only
@@ -248,16 +242,18 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
   if (modalOpen !== prevOpen) {
     setPrevOpen(modalOpen)
     if (modalOpen) {
-      setGrossSalary(defaultGross)
-      setGrossTouched(false)
-      setTax("")
-      setPayDate(todayIso())
-      setBucketOverrides({})
+      setGrossSalary(payslip ? String(payslip.grossSalary) : defaultGross)
+      setGrossTouched(editing)
+      setTax(payslip ? amountText(payslip.tax) : "")
+      setPayDate(payslip?.tradeDate ?? todayIso())
+      setConfirmDelete(false)
       setRepeat(false)
       setEditingRepeat(false)
       reset()
-      setPortfolioId("")
-      setCashAssetId(preferences?.defaultPayslipCashAssetId ?? "")
+      setPortfolioId(payslip?.portfolioId ?? "")
+      setCashAssetId(
+        payslip?.cashAssetId ?? preferences?.defaultPayslipCashAssetId ?? "",
+      )
     }
   }
 
@@ -302,26 +298,19 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
   )?.currency
   const cpfApplies = hasCpfAsset && payCurrency === CPF_CURRENCY
 
-  const grossNum = parseNum(grossSalary)
-  const { data: dc } = useDefinedContribution(
-    cpfApplies ? grossNum : 0,
-    cpfApplies ? currentAge : undefined,
-    CPF_CURRENCY,
-  )
-
-  // Show the pension box whenever CPF applies — on open, before any gross is
-  // typed, not gated on the live recompute's verdict. The plan's existence
-  // (the CPF asset) and an SGD pay account are the signal; the per-bucket and
-  // total figures fill in once a gross is entered and `dc` resolves. Paired
-  // with `keepPreviousData` in useDefinedContribution, the box stays mounted
-  // across keystrokes (no flash).
-  const showPension = cpfApplies
-
-  // Effective buckets = computed amount unless the user overrode it.
-  const effectiveBuckets: DefinedContributionBucket[] = useMemo(
-    () => applyBucketOverrides(dc?.buckets, bucketOverrides),
-    [dc?.buckets, bucketOverrides],
-  )
+  const grossNum = parseAmount(grossSalary)
+  // CPF: shown whenever it applies (on open, before any gross is typed), and
+  // for an amend the recorded amounts until gross or the pay account change.
+  const cpf = usePayslipCpf({
+    modalOpen,
+    payslip,
+    planCpfAssetId: cpfConfig?.assetId,
+    cpfApplies,
+    payCurrency,
+    grossSalary: grossNum,
+    currentAge,
+  })
+  const dc = cpf.computed
 
   // Zen mode: a single portfolio means nothing to choose — hide the selector
   // and auto-target that portfolio. Master mode shows the picker. Both the
@@ -343,25 +332,14 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
     preferences?.defaultPayslipPortfolioId ||
     ""
 
-  const selectedCashCurrency = useMemo(() => {
-    const opt = [...cashOptions, ...accountOptions].find(
-      (o) => o.value === effectiveCashAssetId,
-    )
-    return opt?.currency ?? ""
-  }, [cashOptions, accountOptions, effectiveCashAssetId])
-
-  const buildPayload = (): PayslipPayload =>
-    buildPayslipPayload({
+  const buildRequest = (): PayslipRequest =>
+    buildPayslipRequest({
       portfolioId: effectivePortfolioId,
       tradeDate: payDate,
       grossSalary: grossNum,
-      tax: parseNum(tax),
+      tax: parseAmount(tax),
       cashAssetId: effectiveCashAssetId,
-      cashCurrency: selectedCashCurrency,
-      cpfAssetId: showPension && dc ? cpfConfig?.assetId : undefined,
-      employeeContribution:
-        showPension && dc ? dc.employeeContribution : undefined,
-      buckets: showPension && dc ? effectiveBuckets : undefined,
+      ...cpf.request,
     })
 
   const canSubmit =
@@ -391,7 +369,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
       portfolioId: effectivePortfolioId,
       cashAssetId: effectiveCashAssetId,
       grossSalary: grossNum,
-      tax: parseNum(tax),
+      tax: parseAmount(tax),
       ...repeatSchedule(),
     })
     if (!response.ok) throw await failure(response, "Failed to repeat payslip")
@@ -433,22 +411,42 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
     }
   }
 
+  // A payslip moves cash, CPF and every total built on them. An amend can
+  // move it between portfolios, so both are refreshed.
+  const refreshTotals = (portfolioIds: string[]): void => {
+    portfolios
+      .filter((p) => portfolioIds.includes(p.id))
+      .forEach((p) => globalMutate(holdingKey(p.code, "today")))
+    globalMutate(aggregatedHoldingsTodayKey)
+    refreshNetWorth()
+    // Wealth screen sums portfolio.marketValue from this list; without
+    // invalidating it the top-line total stays stale after a payslip posts.
+    globalMutate(portfoliosKey)
+    globalMutate(payslipsKey)
+  }
+
   const handleSave = async (): Promise<void> => {
     if (!canSubmit) return
     await handleSubmit(async () => {
+      if (payslip) {
+        const response = await updatePayslip(
+          payslip.batch,
+          payslip.payDate,
+          buildRequest(),
+        )
+        if (!response.ok)
+          throw await failure(response, "Failed to save payslip")
+        refreshTotals([payslip.portfolioId, effectivePortfolioId])
+        return
+      }
+
       // Schedule first: if that fails nothing is posted, so a retry cannot
       // record the payslip twice. The schedule itself is an upsert.
       if (editingRepeat || repeat) await scheduleRepeat()
       if (editingRepeat) return
 
-      const payload = buildPayload()
-      const response = await createTrns(payload)
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}))
-        throw new Error(
-          err.message || err.error || `Failed: ${response.statusText}`,
-        )
-      }
+      const response = await createPayslip(buildRequest())
+      if (!response.ok) throw await failure(response, "Failed to save payslip")
 
       // Remember the selection for next time (best-effort).
       try {
@@ -457,29 +455,50 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
           defaultPayslipCashAssetId: effectiveCashAssetId,
         })
       } catch {
-        // Non-fatal — the transactions already posted.
+        // Non-fatal — the payslip already posted.
       }
-
-      const portfolio = portfolios.find((p) => p.id === effectivePortfolioId)
-      if (portfolio) globalMutate(holdingKey(portfolio.code, "today"))
-      globalMutate(aggregatedHoldingsTodayKey)
-      refreshNetWorth()
-      // Wealth screen sums portfolio.marketValue from this list; without
-      // invalidating it the top-line total stays stale after a payslip posts.
-      globalMutate(portfoliosKey)
+      refreshTotals([effectivePortfolioId])
     })
+  }
+
+  const handleDelete = async (): Promise<void> => {
+    if (!payslip) return
+    setConfirmDelete(false)
+    setIsDeleting(true)
+    setError(null)
+    try {
+      const response = await deletePayslip(payslip.batch, payslip.payDate)
+      if (!response.ok)
+        throw await failure(response, "Failed to delete payslip")
+      refreshTotals([payslip.portfolioId])
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to delete payslip")
+    } finally {
+      setIsDeleting(false)
+    }
   }
 
   if (!modalOpen) return null
 
   return (
     <Dialog
-      title={"Enter Payslip"}
+      title={editing ? "Edit Payslip" : "Enter Payslip"}
       onClose={onClose}
       maxWidth={"lg"}
       scrollable
       footer={
         <>
+          {editing && (
+            <Dialog.SubmitButton
+              onClick={() => setConfirmDelete(true)}
+              label={"Delete payslip"}
+              loadingLabel={"Deleting..."}
+              isSubmitting={isDeleting}
+              disabled={isSubmitting}
+              variant="red"
+            />
+          )}
           <Dialog.CancelButton onClick={onClose} label={"Cancel"} />
           {submitSuccess ? (
             <button
@@ -510,7 +529,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
         }
       </p>
 
-      {recurring && !editingRepeat && (
+      {recurring && !editingRepeat && !editing && (
         <div
           className="rounded-lg border border-gray-200 bg-gray-50 p-3 flex items-center justify-between gap-3"
           data-testid="recurring-payslip"
@@ -549,6 +568,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
           onChange={(value) => {
             setGrossTouched(true)
             setGrossSalary(String(value))
+            cpf.onCpfInputChanged()
           }}
           placeholder={"0.00"}
           aria-label={"Gross salary"}
@@ -568,10 +588,12 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
           id="payslip-pay-date"
           type="date"
           value={payDate}
-          onChange={(e) => setPayDate(e.target.value)}
+          onChange={(e) => {
+            setPayDate(e.target.value)
+          }}
           className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
         />
-        {editingRepeat ? (
+        {editing ? null : editingRepeat ? (
           <p className="mt-1 text-xs text-gray-500">
             {cpfApplies
               ? "Next payslip date. CPF is recalculated from the gross each month."
@@ -604,7 +626,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
           and total figures fill in once `dc` resolves. Hidden while editing
           the repeat: each month's CPF is recalculated from the gross, so
           bucket overrides would not apply. */}
-      {showPension && !editingRepeat && (
+      {cpf.showPension && !editingRepeat && (
         <div
           className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-3"
           data-testid="pension-section"
@@ -618,7 +640,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
             }
           </p>
 
-          {effectiveBuckets.map((b) => (
+          {cpf.buckets.map((b) => (
             <div
               key={b.code}
               className="flex items-center justify-between gap-3"
@@ -630,25 +652,33 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
                 {b.code}
               </label>
               <MathInput
-                value={
-                  bucketOverrides[b.code] !== undefined &&
-                  bucketOverrides[b.code] !== ""
-                    ? parseFloat(bucketOverrides[b.code])
-                    : b.amount
-                }
-                onChange={(value) =>
-                  setBucketOverrides((prev) => ({
-                    ...prev,
-                    [b.code]: String(value),
-                  }))
-                }
+                value={b.amount}
+                onChange={(value) => cpf.setBucket(b.code, value)}
                 aria-label={`CPF ${b.code}`}
                 className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border text-right"
               />
             </div>
           ))}
 
-          {dc && (
+          {editing && (
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-amber-200">
+              <label
+                htmlFor="payslip-employee-contribution"
+                className="text-sm font-medium text-gray-700"
+              >
+                {"Your contribution"}
+              </label>
+              <MathInput
+                id="payslip-employee-contribution"
+                value={cpf.employeeContribution ?? ""}
+                onChange={(value) => cpf.setEmployeeContribution(value)}
+                aria-label={"Your contribution"}
+                className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border text-right"
+              />
+            </div>
+          )}
+
+          {dc && !editing && (
             <div className="pt-2 border-t border-amber-200 text-xs text-gray-600 space-y-1">
               <div className="flex justify-between">
                 <span>{"Your contribution"}</span>
@@ -686,7 +716,9 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
           <select
             id="payslip-portfolio"
             value={effectivePortfolioId}
-            onChange={(e) => setPortfolioId(e.target.value)}
+            onChange={(e) => {
+              setPortfolioId(e.target.value)
+            }}
             className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
           >
             <option value="">{"Select a portfolio..."}</option>
@@ -710,7 +742,10 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
         <select
           id="payslip-cash-asset"
           value={effectiveCashAssetId}
-          onChange={(e) => setCashAssetId(e.target.value)}
+          onChange={(e) => {
+            setCashAssetId(e.target.value)
+            cpf.onCpfInputChanged()
+          }}
           className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
         >
           <option value="">{"Select a cash account..."}</option>
@@ -750,6 +785,20 @@ const PayslipModal: React.FC<PayslipModalProps> = ({ modalOpen, onClose }) => {
       </div>
 
       <Dialog.ErrorAlert message={submitError} />
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title={"Delete payslip"}
+          message={
+            "Delete this payslip? Its salary, deductions and CPF contribution are removed."
+          }
+          confirmLabel={"Delete"}
+          variant="red"
+          zClass="z-[60]"
+          onConfirm={handleDelete}
+          onCancel={() => setConfirmDelete(false)}
+        />
+      )}
     </Dialog>
   )
 }
