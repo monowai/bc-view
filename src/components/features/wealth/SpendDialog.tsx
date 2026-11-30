@@ -9,6 +9,7 @@ import type {
 import { saveSpend } from "@utils/api/client/independence"
 import {
   formatSpendMoney,
+  monthLabel,
   monthOf,
   monthStart,
 } from "@lib/independence/spendSummary"
@@ -64,13 +65,6 @@ const INPUT_CLS =
 
 function shiftMonth(month: string, delta: number): string {
   return monthOf(monthStart(month, delta))
-}
-
-function monthLabel(month: string): string {
-  return monthStart(month).toLocaleString("en-US", {
-    month: "long",
-    year: "numeric",
-  })
 }
 
 /**

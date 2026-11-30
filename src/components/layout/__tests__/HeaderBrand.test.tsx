@@ -153,6 +153,14 @@ describe("HeaderBrand", () => {
     ).toBeInTheDocument()
   })
 
+  it("Plan dropdown links to the payslip and expense records", () => {
+    render(<HeaderBrand />)
+    fireEvent.click(screen.getByRole("button", { name: /^Plan/i }))
+    expect(
+      screen.getByRole("link", { name: /^Payslips & Expenses$/i }),
+    ).toHaveAttribute("href", "/records")
+  })
+
   it("Plan dropdown opens the spend log from Enter Spend", () => {
     render(<HeaderBrand />)
     fireEvent.click(screen.getByRole("button", { name: /^Plan/i }))

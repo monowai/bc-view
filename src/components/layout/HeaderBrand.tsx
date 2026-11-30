@@ -71,6 +71,11 @@ const navSections: NavSection[] = [
         icon: "fa-receipt",
         action: "spend",
       },
+      {
+        href: "/records",
+        label: "Payslips & Expenses",
+        icon: "fa-folder-open",
+      },
     ],
   },
   {

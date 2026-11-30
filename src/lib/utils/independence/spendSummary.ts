@@ -14,6 +14,14 @@ export function monthStart(month: string, offset = 0): Date {
   return new Date(y, m - 1 + offset, 1)
 }
 
+/** "November 2026" for a `YYYY-MM` month. */
+export function monthLabel(month: string): string {
+  return monthStart(month).toLocaleString("en-US", {
+    month: "long",
+    year: "numeric",
+  })
+}
+
 /** Signed whole-unit money with a currency symbol, as the spend views show it. */
 export function formatSpendMoney(n: number, currencySymbol: string): string {
   return `${n < 0 ? "-" : ""}${currencySymbol}${Math.abs(Math.round(n)).toLocaleString()}`
@@ -102,4 +110,38 @@ export function spendSummary(
           0,
         )
   return { monthsEntered, monthsEstimated, actual, budget, annualDraw }
+}
+
+/** One month's expense sheet: what was recorded, against its budget. */
+export interface SpendSheet {
+  /** `YYYY-MM` */
+  month: string
+  actual: number
+  budget: number
+  /** Every actual this month was estimated by svc-retire. */
+  estimated: boolean
+}
+
+/**
+ * The months in the window with recorded spend, newest first, each totalled
+ * by {@link spendSummary} over that month alone.
+ */
+export function spendSheets(
+  entries: SpendEntry[],
+  budgets: Record<string, number>,
+  window: string[],
+): SpendSheet[] {
+  return [...window].reverse().flatMap((month) => {
+    const summary = spendSummary(entries, budgets, undefined, [month])
+    return summary
+      ? [
+          {
+            month,
+            actual: summary.actual,
+            budget: summary.budget,
+            estimated: summary.monthsEstimated > 0,
+          },
+        ]
+      : []
+  })
 }
