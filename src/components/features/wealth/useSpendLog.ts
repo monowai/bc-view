@@ -65,6 +65,7 @@ export function useSpendLog(): SpendLog {
     historyMonths,
     // The remembered account is chosen once, at open, from this list.
     isLoading: Boolean(isLoading) || Boolean(accountsLoading),
-    spendUnavailable: error !== undefined,
+    // A failed refresh keeps the log already loaded.
+    spendUnavailable: error !== undefined && data === undefined,
   }
 }

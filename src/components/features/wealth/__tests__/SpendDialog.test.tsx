@@ -1,12 +1,14 @@
 import React from "react"
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react"
-import { SWRConfig } from "swr"
+import { SWRConfig, useSWRConfig } from "swr"
+import { spendSheetKey } from "@utils/api/client/independence"
 import "@testing-library/jest-dom"
 import SpendDialog from "../SpendDialog"
 import type { SpendSheetResponse } from "types/independence"
@@ -401,6 +403,47 @@ describe("SpendDialog", () => {
     expect(
       screen.queryByRole("button", { name: "Save" }),
     ).not.toBeInTheDocument()
+  })
+
+  it("keeps the form and its edits when only a refresh of the sheet fails", async () => {
+    let refresh: () => Promise<unknown> = () => Promise.resolve()
+    const Refresher = (): null => {
+      const { mutate } = useSWRConfig()
+      refresh = () => mutate(spendSheetKey("2026-11"))
+      return null
+    }
+    render(
+      <SWRConfig
+        value={{
+          provider: () => new Map(),
+          dedupingInterval: 0,
+          shouldRetryOnError: false,
+        }}
+      >
+        <Refresher />
+        <SpendDialog
+          initialMonth="2026-11"
+          sheets={[]}
+          historyMonths={[]}
+          accounts={accounts}
+          onClose={jest.fn()}
+          onSaved={jest.fn()}
+        />
+      </SWRConfig>,
+    )
+    const travelInput = await screen.findByLabelText("Travel actual")
+    fireEvent.focus(travelInput)
+    fireEvent.change(travelInput, { target: { value: "750" } })
+    fireEvent.blur(travelInput)
+    sheetFails = true
+    await act(async () => {
+      await refresh().catch(() => undefined)
+    })
+    expect(
+      screen.queryByText("Could not load your spend. Try again later."),
+    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Travel actual")).toHaveValue("750")
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
   })
 
   it("charts recorded months on the History tab", async () => {

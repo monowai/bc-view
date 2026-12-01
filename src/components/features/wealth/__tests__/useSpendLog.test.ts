@@ -89,4 +89,12 @@ describe("useSpendLog", () => {
     expect(result.current.isLoading).toBe(false)
     expect(result.current.spendUnavailable).toBe(true)
   })
+
+  it("keeps the loaded log when only a refresh of it fails", () => {
+    sheetRows = [makeSpendMonthSummary()]
+    sheetsError = new Error("HTTP 500")
+    const { result } = renderHook(() => useSpendLog())
+    expect(result.current.spendUnavailable).toBe(false)
+    expect(result.current.sheets).toHaveLength(1)
+  })
 })

@@ -129,21 +129,19 @@ export default function SpendDialog(
     key,
     simpleFetcher(key),
   )
-  // A save replaces the whole month, so a form opened over an unloaded sheet
-  // would wipe what is already recorded.
-  if (error !== undefined) {
-    return (
-      <Dialog title={TITLE} onClose={props.onClose}>
-        <p className="text-sm text-loss">
-          Could not load your spend. Try again later.
-        </p>
-      </Dialog>
-    )
-  }
+  // A save replaces the whole month, so no form opens until the month's sheet
+  // has loaded: one over a sheet that failed would wipe what is recorded. A
+  // failed refresh keeps the sheet already loaded, and the edits made over it.
   if (!sheet) {
     return (
       <Dialog title={TITLE} onClose={props.onClose}>
-        <Spinner label="Loading…" />
+        {error === undefined ? (
+          <Spinner label="Loading…" />
+        ) : (
+          <p className="text-sm text-loss">
+            Could not load your spend. Try again later.
+          </p>
+        )}
       </Dialog>
     )
   }
