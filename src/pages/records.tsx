@@ -2,6 +2,7 @@ import React, { useState } from "react"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import PayslipsTab from "@components/features/records/PayslipsTab"
 import ExpensesTab from "@components/features/records/ExpensesTab"
+import { usePayslips } from "@components/features/independence/usePayslips"
 
 const TABS = [
   { id: "payslips", label: "Payslips" },
@@ -12,7 +13,11 @@ type Tab = (typeof TABS)[number]["id"]
 
 /** Recorded payslips and monthly expense sheets, each open for amending. */
 function RecordsPage(): React.ReactElement {
-  const [activeTab, setActiveTab] = useState<Tab>("payslips")
+  const { payslips, isLoading, error } = usePayslips()
+  const [chosenTab, setActiveTab] = useState<Tab | null>(null)
+  // Someone with no payslips, a retiree say, only records spend: open there.
+  const noPayslips = !isLoading && !error && payslips.length === 0
+  const activeTab = chosenTab ?? (noPayslips ? "expenses" : "payslips")
   return (
     <div className="w-full py-4">
       <div className="max-w-5xl mx-auto px-4">

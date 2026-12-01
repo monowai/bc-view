@@ -120,6 +120,19 @@ export interface SpendSheet {
   budget: number
   /** Every actual this month was estimated by svc-retire. */
   estimated: boolean
+  /** The categories recorded this month, largest spend first. */
+  categories: SpendSheetLine[]
+}
+
+/** One category's recorded spend in a month, against its budget. */
+export interface SpendSheetLine {
+  categoryLabelId: string
+  categoryName: string
+  actual: number
+  /** Zero when the plan has no budget for the category. */
+  budget: number
+  /** svc-retire filled this from the budget; the user left it unrecorded. */
+  estimated: boolean
 }
 
 /**
@@ -140,8 +153,31 @@ export function spendSheets(
             actual: summary.actual,
             budget: summary.budget,
             estimated: summary.monthsEstimated > 0,
+            categories: sheetLines(entries, budgets, month),
           },
         ]
       : []
   })
+}
+
+function sheetLines(
+  entries: SpendEntry[],
+  budgets: Record<string, number>,
+  month: string,
+): SpendSheetLine[] {
+  return entries
+    .flatMap((e) =>
+      e.month === month && e.actual != null
+        ? [
+            {
+              categoryLabelId: e.categoryLabelId,
+              categoryName: e.categoryName,
+              actual: e.actual,
+              budget: budgets[e.categoryLabelId] ?? 0,
+              estimated: e.estimated,
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => b.actual - a.actual)
 }

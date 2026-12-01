@@ -26,6 +26,13 @@ let mockSheets = {
     budget: number
     estimated: boolean
     debitedFrom?: string
+    categories: Array<{
+      categoryLabelId: string
+      categoryName: string
+      actual: number
+      budget: number
+      estimated: boolean
+    }>
   }>,
   currency: "SGD",
   isLoading: false,
@@ -63,15 +70,20 @@ describe("records page", () => {
     }
   })
 
-  it("opens on the Payslips tab", () => {
+  it("opens on Payslips when payslips are recorded", () => {
+    mockPayslips.payslips = [makePayslip({ batch: "ps-1" })]
     render(<Page />)
     expect(screen.getByRole("tab", { name: "Payslips" })).toHaveAttribute(
       "aria-selected",
       "true",
     )
+  })
+
+  it("opens on Expenses for someone with no payslips, such as a retiree", () => {
+    render(<Page />)
     expect(screen.getByRole("tab", { name: "Expenses" })).toHaveAttribute(
       "aria-selected",
-      "false",
+      "true",
     )
   })
 
@@ -107,6 +119,7 @@ describe("records page", () => {
 
   it("offers to record a payslip when there are none", () => {
     render(<Page />)
+    fireEvent.click(screen.getByRole("tab", { name: "Payslips" }))
     expect(screen.getByText("No payslips recorded")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Enter Payslip" }))
     expect(screen.getByText("new payslip")).toBeInTheDocument()
@@ -137,8 +150,15 @@ describe("records page", () => {
         budget: 3000,
         estimated: false,
         debitedFrom: "DBS Savings",
+        categories: [],
       },
-      { month: "2026-10", actual: 2800, budget: 0, estimated: true },
+      {
+        month: "2026-10",
+        actual: 2800,
+        budget: 0,
+        estimated: true,
+        categories: [],
+      },
     ]
     render(<Page />)
     fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
@@ -153,12 +173,68 @@ describe("records page", () => {
 
   it("opens the spend log at a sheet's month", () => {
     mockSheets.rows = [
-      { month: "2026-10", actual: 2800, budget: 3000, estimated: false },
+      {
+        month: "2026-10",
+        actual: 2800,
+        budget: 3000,
+        estimated: false,
+        categories: [],
+      },
     ]
     render(<Page />)
     fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
     fireEvent.click(screen.getByRole("button", { name: /^Edit spend/ }))
     expect(screen.getByText("spend log 2026-10")).toBeInTheDocument()
+  })
+
+  it("expands a month into the categories it recorded", () => {
+    mockSheets.rows = [
+      {
+        month: "2026-11",
+        actual: 1330,
+        budget: 1400,
+        estimated: false,
+        categories: [
+          {
+            categoryLabelId: "groceries",
+            categoryName: "Groceries",
+            actual: 1020,
+            budget: 1100,
+            estimated: false,
+          },
+          {
+            categoryLabelId: "utilities",
+            categoryName: "Utilities",
+            actual: 310,
+            budget: 0,
+            estimated: true,
+          },
+        ],
+      },
+    ]
+    render(<Page />)
+    fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
+    const toggle = screen.getByRole("button", {
+      name: "Show categories for November 2026",
+    })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByText("Groceries")).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    const groceries = screen.getByText("Groceries").closest("tr")!
+    expect(within(groceries).getByText("SGD 1,020")).toBeInTheDocument()
+    expect(within(groceries).getByText("SGD 1,100")).toBeInTheDocument()
+    const utilities = screen.getByText("Utilities").closest("tr")!
+    expect(within(utilities).getByText("Estimated")).toBeInTheDocument()
+  })
+
+  it("offers to enter spend from the Expenses tab", () => {
+    render(<Page />)
+    fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
+    fireEvent.click(screen.getByRole("button", { name: "Enter Spend" }))
+    expect(screen.getByRole("dialog")).toHaveTextContent("spend log")
   })
 
   it("says when no spend is recorded", () => {

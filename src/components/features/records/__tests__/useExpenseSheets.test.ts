@@ -45,7 +45,7 @@ describe("useExpenseSheets", () => {
   it("lists the recorded months newest first, naming the account debited", () => {
     const { result } = renderHook(() => useExpenseSheets())
     expect(result.current.currency).toBe("SGD")
-    expect(result.current.rows).toEqual([
+    expect(result.current.rows).toMatchObject([
       {
         month: "2026-11",
         actual: 250,
