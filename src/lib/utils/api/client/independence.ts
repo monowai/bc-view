@@ -25,6 +25,14 @@ export const planPropertiesKey = (planId: string): string =>
 /** The user's monthly spend log, months `from`..`to` inclusive (`YYYY-MM`). */
 export const spendKey = (from: string, to: string): string =>
   `${base}/spend?from=${from}&to=${to}`
+/** One month's spend form (`YYYY-MM`), built by svc-retire. */
+export const spendSheetKey = (month: string): string =>
+  `${base}/spend/${month}/sheet`
+/** Matches every month's spend sheet key, to drop them all after a save. */
+export const isSpendSheetKey = (key: unknown): boolean =>
+  typeof key === "string" &&
+  key.startsWith(`${base}/spend/`) &&
+  key.endsWith("/sheet")
 
 /** The user's journeys (IndependencePlan). */
 export const independencePlansKey = `${base}/independence-plans`

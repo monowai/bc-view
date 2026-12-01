@@ -1,4 +1,4 @@
-import spendMonthHandler from "@pages/api/independence/spend/[month]"
+import spendMonthHandler from "@pages/api/independence/spend/[month]/index"
 
 jest.mock("@lib/auth0", () => ({
   auth0: {

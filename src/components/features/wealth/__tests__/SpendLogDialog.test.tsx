@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import SpendLogDialog from "../SpendLogDialog"
 import { isHoldingsKey, isNetWorthKey } from "@utils/api/client/holdings"
+import { isSpendSheetKey } from "@utils/api/client/independence"
 
 const mockMutate = jest.fn()
 
@@ -28,17 +29,13 @@ describe("SpendLogDialog", () => {
     log = {
       isLoading: false,
       spendUnavailable: false,
-      categories: [],
       budgets: {},
       entries: [],
       debits: [],
       accounts: [],
-      rememberedAccount: null,
       currency: "SGD",
       planCurrency: null,
       historyMonths: [],
-      budgetsUnavailable: false,
-      categoriesUnavailable: false,
       refresh: jest.fn(),
     }
   })
@@ -54,6 +51,15 @@ describe("SpendLogDialog", () => {
     fireEvent.click(screen.getByText("spend form"))
     expect(mockMutate).toHaveBeenCalledWith(isHoldingsKey)
     expect(mockMutate).toHaveBeenCalledWith(isNetWorthKey)
+  })
+
+  it("drops the cached month sheets after a save, so each month reopens fresh", () => {
+    mockMutate.mockClear()
+    render(<SpendLogDialog onClose={jest.fn()} />)
+    fireEvent.click(screen.getByText("spend form"))
+    expect(mockMutate).toHaveBeenCalledWith(isSpendSheetKey, undefined, {
+      revalidate: false,
+    })
   })
 
   it("offers no form when the spend log failed to load, so a save cannot wipe a month", () => {

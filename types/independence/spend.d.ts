@@ -42,3 +42,35 @@ export interface SpendRequest {
   /** The account to debit for the month's actual total; null debits nothing. */
   debit: SpendAccountRef | null
 }
+
+/** One category on a month's spend form (svc-retire `GET /spend/{month}/sheet`). */
+export interface SpendSheetRow {
+  categoryLabelId: string
+  categoryName: string
+  /** The budget plan's monthly budget; null when there is none to compare. */
+  budget: number | null
+  /** Recorded (or estimated); starts at [budget] when the month has none, see [seeded]. */
+  actual: number | null
+  estimated: boolean
+  /** [actual] is the budget, offered because the month has no actual yet. */
+  seeded: boolean
+}
+
+/**
+ * One month's spend form, built by svc-retire: rows in display order (the
+ * owner's categories, then the budget plan's custom ones), the budget of the
+ * phase covering today, the month's withdrawal and the remembered account.
+ */
+export interface SpendSheetResponse {
+  /** YYYY-MM */
+  month: string
+  /** The log's currency, else the budget plan's; null with neither. */
+  currency: string | null
+  /** The budget plan's expenses currency; null without one. Every budget is null when it differs from [currency]. */
+  budgetCurrency: string | null
+  rows: SpendSheetRow[]
+  /** The withdrawal posted for the month; null when none. */
+  debit: (SpendAccountRef & { amount: number; currency: string }) | null
+  /** The account the user last chose to debit; null when none. */
+  account: SpendAccountRef | null
+}

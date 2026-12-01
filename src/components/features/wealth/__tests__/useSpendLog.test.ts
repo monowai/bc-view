@@ -4,14 +4,11 @@ import type { RetirementPlan } from "types/independence"
 
 let spendRows: unknown[] | undefined
 let debitRows: unknown[] | undefined
-let rememberedAccount: unknown
 let accountsLoading = false
 let spendError: Error | undefined
 let accountRows: unknown
-let labelRows: unknown[] | undefined
 let expenseRows: unknown[] | undefined
 let expenseError: Error | undefined
-let labelError: Error | undefined
 let primaryPlan: Partial<RetirementPlan> | undefined
 let planResolved = true
 let reportingCurrencyCode: string | undefined = "NZD"
@@ -24,7 +21,6 @@ jest.mock("swr", () => ({
         data: spendRows && {
           data: spendRows,
           debits: debitRows,
-          account: rememberedAccount,
         },
         isLoading: spendRows === undefined && !spendError,
         error: spendError,
@@ -35,13 +31,6 @@ jest.mock("swr", () => ({
       return {
         data: accountRows && { data: accountRows },
         isLoading: accountsLoading,
-      }
-    }
-    if (typeof key === "string" && key.endsWith("/categories")) {
-      return {
-        data: labelRows && { data: labelRows },
-        isLoading: labelRows === undefined && !labelError,
-        error: labelError,
       }
     }
     if (typeof key === "string" && key.endsWith("/expenses")) {
@@ -74,29 +63,19 @@ describe("useSpendLog", () => {
   beforeEach(() => {
     spendRows = []
     debitRows = undefined
-    rememberedAccount = undefined
     accountsLoading = false
     spendError = undefined
     accountRows = undefined
-    labelRows = [
-      { id: "travel", name: "Travel", sortOrder: 2 },
-      { id: "housing", name: "Housing", sortOrder: 1 },
-    ]
     expenseRows = undefined
     expenseError = undefined
-    labelError = undefined
     primaryPlan = undefined
     planResolved = true
     reportingCurrencyCode = "NZD"
   })
 
-  it("offers every expense category in the user's order, with no plan at all", () => {
+  it("is ready with no budget when there is no plan at all", () => {
     const { result } = renderHook(() => useSpendLog())
     expect(result.current.isLoading).toBe(false)
-    expect(result.current.categories).toEqual([
-      { categoryLabelId: "housing", categoryName: "Housing" },
-      { categoryLabelId: "travel", categoryName: "Travel" },
-    ])
     expect(result.current.budgets).toEqual({})
     expect(result.current.planCurrency).toBeNull()
   })
@@ -172,20 +151,12 @@ describe("useSpendLog", () => {
     expect(result.current.isLoading).toBe(true)
   })
 
-  it("is ready, flagged, when the plan's budget fails to load", () => {
+  it("is ready, with no budget, when the plan's budget fails to load", () => {
     primaryPlan = { id: "p1", expensesCurrency: "SGD" }
     expenseError = new Error("HTTP 500")
     const { result } = renderHook(() => useSpendLog())
     expect(result.current.isLoading).toBe(false)
-    expect(result.current.budgetsUnavailable).toBe(true)
-  })
-
-  it("is ready, flagged, when the categories fail to load", () => {
-    labelRows = undefined
-    labelError = new Error("HTTP 500")
-    const { result } = renderHook(() => useSpendLog())
-    expect(result.current.isLoading).toBe(false)
-    expect(result.current.categoriesUnavailable).toBe(true)
+    expect(result.current.budgets).toEqual({})
   })
 
   it("offers only the private bank accounts in the spend currency", () => {
@@ -217,21 +188,7 @@ describe("useSpendLog", () => {
     expect(result.current.debits).toHaveLength(1)
   })
 
-  it("passes on the account the user last chose", () => {
-    rememberedAccount = { portfolioId: "p1", cashAssetId: "dbs" }
-    const { result } = renderHook(() => useSpendLog())
-    expect(result.current.rememberedAccount).toEqual({
-      portfolioId: "p1",
-      cashAssetId: "dbs",
-    })
-  })
-
-  it("has no remembered account when none was chosen", () => {
-    const { result } = renderHook(() => useSpendLog())
-    expect(result.current.rememberedAccount).toBeNull()
-  })
-
-  it("waits for the bank accounts, so the remembered one can be chosen", () => {
+  it("waits for the bank accounts, so the month's account can be chosen", () => {
     accountsLoading = true
     const { result } = renderHook(() => useSpendLog())
     expect(result.current.isLoading).toBe(true)

@@ -2,6 +2,7 @@ import React from "react"
 import { useSWRConfig } from "swr"
 import { portfoliosKey } from "@utils/api/client/portfolios"
 import { isHoldingsKey, isNetWorthKey } from "@utils/api/client/holdings"
+import { isSpendSheetKey } from "@utils/api/client/independence"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
 import SpendDialog from "@components/features/wealth/SpendDialog"
@@ -45,7 +46,6 @@ export default function SpendLogDialog({
   const currency = log.currency ?? ""
   return (
     <SpendDialog
-      categories={log.categories}
       budgets={log.budgets}
       entries={log.entries}
       currency={currency}
@@ -54,11 +54,7 @@ export default function SpendLogDialog({
       initialMonth={initialMonth ?? monthOf(new Date())}
       historyMonths={log.historyMonths}
       planCurrency={log.planCurrency}
-      budgetsUnavailable={log.budgetsUnavailable}
-      categoriesUnavailable={log.categoriesUnavailable}
       accounts={log.accounts}
-      debits={log.debits}
-      rememberedAccount={log.rememberedAccount}
       onClose={onClose}
       onSaved={() => {
         log.refresh()
@@ -66,6 +62,8 @@ export default function SpendLogDialog({
         void mutate(portfoliosKey)
         void mutate(isHoldingsKey)
         void mutate(isNetWorthKey)
+        // Drop every cached month sheet: a save moves its seeding and account.
+        void mutate(isSpendSheetKey, undefined, { revalidate: false })
         onClose()
       }}
     />

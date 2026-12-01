@@ -7,6 +7,8 @@ import type {
   CompositeProjectionResult,
   IndependencePlan,
   RetirementPlan,
+  SpendSheetResponse,
+  SpendSheetRow,
 } from "types/independence"
 import type { CompositeProjectionValue } from "@components/features/independence/composite/CompositeProjectionContext"
 
@@ -113,6 +115,36 @@ export function makeCompositeProjection(
     isSustainable: true,
     yearlyProjections: [],
     warnings: [],
+    ...overrides,
+  }
+}
+
+/** A month's spend form as svc-retire returns it: no rows, no debit, no account. */
+export function makeSpendSheet(
+  overrides: Partial<SpendSheetResponse> = {},
+): SpendSheetResponse {
+  return {
+    month: "2026-11",
+    currency: "SGD",
+    budgetCurrency: "SGD",
+    rows: [],
+    debit: null,
+    account: null,
+    ...overrides,
+  }
+}
+
+/** One category row of a spend sheet: no budget, no actual. */
+export function makeSpendSheetRow(
+  overrides: Partial<SpendSheetRow> = {},
+): SpendSheetRow {
+  return {
+    categoryLabelId: "housing",
+    categoryName: "Housing",
+    budget: null,
+    actual: null,
+    estimated: false,
+    seeded: false,
     ...overrides,
   }
 }

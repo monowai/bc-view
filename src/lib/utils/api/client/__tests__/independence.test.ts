@@ -13,6 +13,7 @@ import {
   independencePlansKey,
   independenceScenariosKey,
   independenceSettingsKey,
+  isSpendSheetKey,
   lifestyleCatalogKey,
   lumpSumProjectionUrl,
   monteCarloUrl,
@@ -24,6 +25,7 @@ import {
   plansKey,
   projectionKey,
   setPrimaryPlan,
+  spendSheetKey,
   updateIndependenceSettings,
   workScenarioContributionsKey,
   workScenarioKey,
@@ -80,6 +82,21 @@ describe("independence api keys", () => {
       "/api/independence/composite/monte-carlo",
     )
     expect(lumpSumProjectionUrl).toBe("/api/projection/lump-sum")
+  })
+})
+
+describe("spend sheet keys", () => {
+  it("addresses one month's spend sheet", () => {
+    expect(spendSheetKey("2026-11")).toBe(
+      "/api/independence/spend/2026-11/sheet",
+    )
+  })
+
+  it("matches every month's sheet and nothing else in the spend log", () => {
+    expect(isSpendSheetKey(spendSheetKey("2026-11"))).toBe(true)
+    expect(isSpendSheetKey("/api/independence/spend?from=a&to=b")).toBe(false)
+    expect(isSpendSheetKey("/api/independence/spend/2026-11")).toBe(false)
+    expect(isSpendSheetKey(undefined)).toBe(false)
   })
 })
 
