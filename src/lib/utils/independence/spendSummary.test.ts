@@ -174,7 +174,7 @@ describe("spendSheets", () => {
       { food: 400, rent: 1200 },
       months,
     )
-    expect(sheets).toEqual([
+    expect(sheets).toMatchObject([
       { month: "2026-11", actual: 250, budget: 400, estimated: false },
       { month: "2026-09", actual: 1300, budget: 1600, estimated: false },
     ])
@@ -186,8 +186,36 @@ describe("spendSheets", () => {
       { food: 400 },
       months,
     )
-    expect(sheets).toEqual([
+    expect(sheets).toMatchObject([
       { month: "2026-10", actual: 400, budget: 400, estimated: true },
+    ])
+  })
+
+  it("breaks each month into its recorded categories, largest spend first", () => {
+    const sheets = spendSheets(
+      [
+        entry("2026-09", "food", 300),
+        entry("2026-09", "travel", null),
+        entry("2026-09", "rent", 1000, true),
+      ],
+      { food: 400, rent: 1200 },
+      months,
+    )
+    expect(sheets[0].categories).toEqual([
+      {
+        categoryLabelId: "rent",
+        categoryName: "rent",
+        actual: 1000,
+        budget: 1200,
+        estimated: true,
+      },
+      {
+        categoryLabelId: "food",
+        categoryName: "food",
+        actual: 300,
+        budget: 400,
+        estimated: false,
+      },
     ])
   })
 

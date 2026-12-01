@@ -119,17 +119,31 @@ function isEstimatedMonth(entries: SpendEntry[], month: string): boolean {
 }
 
 /**
- * The account a month opens on: the one it was debited from, else the one the
- * user last chose (svc-retire remembers it, "no account" included).
+ * The account a month opens on: the one it was debited from, else the one
+ * chosen earlier in this dialog, else the one the user last saved with
+ * (svc-retire remembers it, "no account" included).
  */
 function defaultAccount(
   monthDebit: SpendDebit | undefined,
+  chosen: string | null,
   remembered: SpendAccountRef | null,
   accounts: SpendAccount[],
 ): string {
-  const id = monthDebit?.cashAssetId ?? remembered?.cashAssetId
-  return accounts.some((a) => a.id === id) ? (id as string) : ""
+  const known = (id: string | undefined): boolean =>
+    accounts.some((a) => a.id === id)
+  if (known(monthDebit?.cashAssetId)) return monthDebit?.cashAssetId as string
+  if (chosen !== null) return chosen
+  return known(remembered?.cashAssetId)
+    ? (remembered?.cashAssetId as string)
+    : ""
 }
+
+/** More categories than this lay out in two columns, not one long list. */
+const SINGLE_COLUMN_MAX = 6
+
+/** Category, budget, copy button, actual input. */
+const ROW_GRID =
+  "grid grid-cols-[minmax(0,1fr)_auto_1.75rem_auto] items-center gap-x-2"
 
 /** The portfolio [ref] posted [accountId] into, when it is that account. */
 const portfolioFor = (
@@ -153,12 +167,16 @@ export default function SpendDialog(
 ): React.ReactElement {
   const [month, setMonth] = useState(props.initialMonth)
   const [tab, setTab] = useState<SpendTab>("month")
+  // The account picked in this dialog carries to the other months it visits.
+  const [chosenAccount, setChosenAccount] = useState<string | null>(null)
   // Keyed by month so each month starts from its own recorded figures.
   return (
     <SpendMonthForm
       key={month}
       {...props}
       month={month}
+      chosenAccount={chosenAccount}
+      onAccountChosen={setChosenAccount}
       onMonthChange={(delta) => setMonth(shiftMonth(month, delta))}
       tab={tab}
       onTabChange={setTab}
@@ -181,6 +199,8 @@ function SpendMonthForm({
   accounts,
   debits,
   rememberedAccount,
+  chosenAccount,
+  onAccountChosen,
   tab,
   onTabChange,
   onClose,
@@ -188,6 +208,8 @@ function SpendMonthForm({
 }: SpendDialogProps & {
   month: string
   onMonthChange: (delta: number) => void
+  chosenAccount: string | null
+  onAccountChosen: (accountId: string) => void
   tab: SpendTab
   onTabChange: (tab: SpendTab) => void
 }): React.ReactElement {
@@ -202,7 +224,7 @@ function SpendMonthForm({
   const [saving, setSaving] = useState(false)
   const monthDebit = debits.find((d) => d.month === month)
   const [accountId, setAccountId] = useState(() =>
-    defaultAccount(monthDebit, rememberedAccount, accounts),
+    defaultAccount(monthDebit, chosenAccount, rememberedAccount, accounts),
   )
   const [portfolioPick, setPortfolioPick] = useState("")
   const holders = useAccountPortfolios(accountId)
@@ -245,6 +267,57 @@ function SpendMonthForm({
 
   const setActual = (id: string, actual: number): void =>
     setRows((prev) => ({ ...prev, [id]: { ...prev[id], actual } }))
+
+  const columns = categories.length > SINGLE_COLUMN_MAX ? 2 : 1
+  const perColumn = Math.ceil(categories.length / columns)
+  const columnGroups = Array.from({ length: columns }, (_, i) =>
+    categories.slice(i * perColumn, (i + 1) * perColumn),
+  )
+
+  const categoryRow = (b: SpendCategory): React.ReactElement => {
+    const budget = budgets[b.categoryLabelId]
+    const actual = rows[b.categoryLabelId].actual
+    return (
+      <div
+        key={b.categoryLabelId}
+        role="row"
+        className={`${ROW_GRID} border-b border-gray-100 px-3 py-1`}
+      >
+        <span role="cell" className="truncate text-gray-900">
+          {b.categoryName}
+        </span>
+        <span
+          role="cell"
+          className="text-right font-mono tabular-nums text-gray-600"
+          data-testid={`budget-${b.categoryLabelId}`}
+        >
+          {moneyOrDash(budget)}
+        </span>
+        <span role="cell" className="flex justify-center">
+          {budget != null && (
+            <button
+              type="button"
+              aria-label={`Use budget for ${b.categoryName}`}
+              title="Use budget"
+              disabled={actual === budget}
+              onClick={() => setActual(b.categoryLabelId, budget)}
+              className="flex h-6 w-6 items-center justify-center rounded text-gray-500 transition-colors hover:bg-gray-100 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500 disabled:pointer-events-none disabled:text-gray-300"
+            >
+              <i className="fas fa-arrow-right text-xs" aria-hidden="true" />
+            </button>
+          )}
+        </span>
+        <span role="cell" className="text-right">
+          <MathInput
+            aria-label={`${b.categoryName} actual`}
+            className={INPUT_CLS}
+            value={actual ?? ""}
+            onChange={(n) => setActual(b.categoryLabelId, n)}
+          />
+        </span>
+      </div>
+    )
+  }
 
   const save = async (): Promise<void> => {
     setSaving(true)
@@ -312,7 +385,7 @@ function SpendMonthForm({
         </span>
       }
       onClose={onClose}
-      maxWidth="2xl"
+      maxWidth={columns === 2 ? "4xl" : "2xl"}
       scrollable
       footer={
         <>
@@ -357,6 +430,7 @@ function SpendMonthForm({
                   value={accountId}
                   onChange={(e) => {
                     setAccountId(e.target.value)
+                    onAccountChosen(e.target.value)
                     setPortfolioPick("")
                   }}
                   className="rounded border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-independence-500"
@@ -445,77 +519,82 @@ function SpendMonthForm({
                 No expense categories yet.
               </p>
             )}
-            <table className="min-w-full text-sm">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-3 py-1.5 text-left text-xs font-medium text-gray-500 uppercase">
-                    Category
-                  </th>
-                  <th className="px-3 py-1.5 text-right text-xs font-medium text-gray-500 uppercase">
-                    Budget
-                  </th>
-                  <th className="px-3 py-1.5 text-right text-xs font-medium text-gray-500 uppercase">
-                    Actual
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {categories.map((b) => (
-                  <tr key={b.categoryLabelId}>
-                    <td className="px-3 py-1 text-gray-900">
-                      {b.categoryName}
-                    </td>
-                    <td
-                      className="px-3 py-1 text-right font-mono tabular-nums text-gray-600"
-                      data-testid={`budget-${b.categoryLabelId}`}
+            <div
+              role="table"
+              aria-label="Spend by category"
+              className="text-sm"
+            >
+              <div
+                className={
+                  columns === 2 ? "sm:grid sm:grid-cols-2 sm:gap-x-6" : ""
+                }
+              >
+                {columnGroups.map((group, i) => (
+                  <div key={i} role="rowgroup">
+                    <div
+                      role="row"
+                      className={`${ROW_GRID} bg-gray-50 px-3 py-1.5 text-xs font-medium uppercase text-gray-500 ${i > 0 ? "hidden sm:grid" : ""}`}
                     >
-                      {moneyOrDash(budgets[b.categoryLabelId])}
-                    </td>
-                    <td className="px-3 py-1 text-right">
-                      <MathInput
-                        aria-label={`${b.categoryName} actual`}
-                        className={INPUT_CLS}
-                        value={rows[b.categoryLabelId].actual ?? ""}
-                        onChange={(n) => setActual(b.categoryLabelId, n)}
-                      />
-                    </td>
-                  </tr>
+                      <span role="columnheader">Category</span>
+                      <span role="columnheader" className="text-right">
+                        Budget
+                      </span>
+                      <span role="columnheader">
+                        <span className="sr-only">Copy budget</span>
+                      </span>
+                      <span role="columnheader" className="text-right">
+                        Actual
+                      </span>
+                    </div>
+                    {group.map(categoryRow)}
+                  </div>
                 ))}
-              </tbody>
-              <tfoot className="border-t-2 border-gray-200 bg-gray-50 font-semibold">
-                <tr>
-                  <td className="px-3 py-1.5 text-gray-900">Total</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">
-                    {moneyOrDash(hasBudget ? totalBudget : null)}
-                  </td>
-                  {/* pr-5 lines the figure up with the inputs' text above. */}
-                  <td
-                    className="py-1.5 pl-3 pr-5 text-right font-mono tabular-nums"
-                    data-testid="total-actual"
+              </div>
+              <div
+                role="rowgroup"
+                className="mt-1 border-t-2 border-gray-200 bg-gray-50 px-3 py-1.5"
+              >
+                <div
+                  role="row"
+                  className="flex flex-wrap items-baseline justify-end gap-x-8 gap-y-1"
+                >
+                  <span
+                    role="rowheader"
+                    className="mr-auto font-semibold text-gray-900"
                   >
-                    {money(totalActual)}
-                  </td>
-                </tr>
-                {hasBudget && (
-                  <tr>
-                    <td
-                      colSpan={2}
-                      className="px-3 py-1.5 font-normal text-gray-500"
+                    Total
+                  </span>
+                  <span role="cell" className="text-gray-500">
+                    Budget{" "}
+                    <span className="font-mono font-semibold tabular-nums text-gray-900">
+                      {moneyOrDash(hasBudget ? totalBudget : null)}
+                    </span>
+                  </span>
+                  <span role="cell" className="text-gray-500">
+                    Actual{" "}
+                    <span
+                      className="font-mono font-semibold tabular-nums text-gray-900"
+                      data-testid="total-actual"
                     >
-                      Actual vs. Budget
-                    </td>
-                    <td
-                      className={`py-1.5 pl-3 pr-5 text-right font-mono tabular-nums ${totalActual > budgetRecorded ? "text-loss" : totalActual < budgetRecorded ? "text-gain" : "text-gray-600"}`}
-                      data-testid="total-variance"
-                    >
-                      {/* Signed, so over and under read without the colour. */}
-                      {totalActual > budgetRecorded ? "+" : ""}
-                      {money(totalActual - budgetRecorded)}
-                    </td>
-                  </tr>
-                )}
-              </tfoot>
-            </table>
+                      {money(totalActual)}
+                    </span>
+                  </span>
+                  {hasBudget && (
+                    <span role="cell" className="text-gray-500">
+                      Actual vs. Budget{" "}
+                      <span
+                        className={`font-mono font-semibold tabular-nums ${totalActual > budgetRecorded ? "text-loss" : totalActual < budgetRecorded ? "text-gain" : "text-gray-600"}`}
+                        data-testid="total-variance"
+                      >
+                        {/* Signed, so over and under read without the colour. */}
+                        {totalActual > budgetRecorded ? "+" : ""}
+                        {money(totalActual - budgetRecorded)}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
           </>
         )}
       </div>
