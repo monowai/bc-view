@@ -1,3 +1,5 @@
+import type { SpendAccountRef } from "./spend"
+
 // ============ User Independence Settings ============
 export interface UserIndependenceSettings {
   id: string
@@ -29,6 +31,8 @@ export interface UserIndependenceSettings {
    * Parse with JSON.parse; guard against null/blank.
    */
   manualAssets?: string | null
+  /** The account the user's expenses are debited from; null until chosen. */
+  spendAccount?: SpendAccountRef | null
   createdDate: string
   updatedDate: string
 }
@@ -59,4 +63,6 @@ export interface UpdateSettingsRequest {
    * (category → value). e.g. '{"CASH":1000,"EQUITY":5000,"RE":200000}'.
    */
   manualAssets?: string | null
+  /** The account to debit expenses from; omit to leave it unchanged. */
+  spendAccount?: SpendAccountRef
 }

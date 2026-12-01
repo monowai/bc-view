@@ -10,6 +10,7 @@ import type {
   SpendMonthSummary,
   SpendSheetResponse,
   SpendSheetRow,
+  UserIndependenceSettings,
 } from "types/independence"
 import type { CompositeProjectionValue } from "@components/features/independence/composite/CompositeProjectionContext"
 
@@ -169,6 +170,21 @@ export function makeSpendMonthSummary(
         estimated: false,
       },
     ],
+    ...overrides,
+  }
+}
+
+/** The user's retirement settings as svc-retire serves them: no spend account yet. */
+export function makeIndependenceSettings(
+  overrides: Partial<UserIndependenceSettings> = {},
+): UserIndependenceSettings {
+  return {
+    id: "settings-1",
+    ownerId: "user-1",
+    lifeExpectancy: 90,
+    spendAccount: null,
+    createdDate: "2026-01-01",
+    updatedDate: "2026-01-01",
     ...overrides,
   }
 }

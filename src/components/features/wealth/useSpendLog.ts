@@ -14,6 +14,7 @@ const HISTORY_MONTHS = 24
 export interface SpendAccount {
   id: string
   name: string
+  currency: string
 }
 
 interface SpendLog {
@@ -56,7 +57,11 @@ export function useSpendLog(): SpendLog {
   // No FX: the withdrawal must equal the recorded total.
   const accounts = toAssetArray(accountData?.data)
     .filter((a) => getAssetCurrency(a) === currency)
-    .map((a) => ({ id: a.id, name: a.name || a.code }))
+    .map((a) => ({
+      id: a.id,
+      name: a.name || a.code,
+      currency: getAssetCurrency(a),
+    }))
 
   return {
     sheets: data?.data ?? [],

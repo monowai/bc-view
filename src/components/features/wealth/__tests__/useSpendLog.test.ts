@@ -71,8 +71,8 @@ describe("useSpendLog", () => {
     }
     const { result } = renderHook(() => useSpendLog())
     expect(result.current.accounts).toEqual([
-      { id: "dbs", name: "DBS Savings" },
-      { id: "ocbc", name: "OCBC" },
+      { id: "dbs", name: "DBS Savings", currency: "SGD" },
+      { id: "ocbc", name: "OCBC", currency: "SGD" },
     ])
   })
 

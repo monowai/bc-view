@@ -18,7 +18,9 @@ import {
   monthStart,
 } from "@lib/independence/spendSummary"
 import type { SpendAccount } from "@components/features/wealth/useSpendLog"
-import { useAccountPortfolios } from "@components/features/wealth/useAccountPortfolios"
+import SpendAccountStep from "@components/features/wealth/SpendAccountStep"
+import type { Portfolio } from "types/beancounter"
+import { portfoliosKey } from "@utils/api/client/portfolios"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
 
@@ -73,23 +75,21 @@ function hasNoBudget(sheet: SpendSheetResponse): boolean {
 }
 
 /**
- * The account a month opens on: the one it was debited from, else the one
- * chosen earlier in this dialog, else the one the user last saved with
- * (svc-retire remembers it, "no account" included).
+ * The account a month debits: the one changed to for it in this dialog, else
+ * the one it was already debited from, else the user's spend account.
  */
-function defaultAccount(
-  monthDebit: SpendAccountRef | null,
-  chosen: string | null,
-  remembered: SpendAccountRef | null,
-  accounts: SpendAccount[],
-): string {
-  const known = (id: string | undefined): boolean =>
-    accounts.some((a) => a.id === id)
-  if (known(monthDebit?.cashAssetId)) return monthDebit?.cashAssetId as string
-  if (chosen !== null) return chosen
-  return known(remembered?.cashAssetId)
-    ? (remembered?.cashAssetId as string)
-    : ""
+function debitAccount(
+  changed: SpendAccountRef | null,
+  sheet: SpendSheetResponse,
+): SpendAccountRef | null {
+  if (changed) return changed
+  if (sheet.debit) {
+    return {
+      portfolioId: sheet.debit.portfolioId,
+      cashAssetId: sheet.debit.cashAssetId,
+    }
+  }
+  return sheet.account
 }
 
 /** More categories than this lay out in two columns, not one long list. */
@@ -98,13 +98,6 @@ const SINGLE_COLUMN_MAX = 6
 /** Category, budget, copy button, actual input. */
 const ROW_GRID =
   "grid grid-cols-[minmax(0,1fr)_auto_1.75rem_auto] items-center gap-x-2"
-
-/** The portfolio [ref] posted [accountId] into, when it is that account. */
-const portfolioFor = (
-  ref: SpendAccountRef | null | undefined,
-  accountId: string,
-): string | undefined =>
-  ref?.cashAssetId === accountId ? ref.portfolioId : undefined
 
 type SpendTab = "month" | "history"
 
@@ -122,12 +115,21 @@ export default function SpendDialog(
 ): React.ReactElement {
   const [month, setMonth] = useState(props.initialMonth)
   const [tab, setTab] = useState<SpendTab>("month")
-  // The account picked in this dialog carries to the other months it visits.
-  const [chosenAccount, setChosenAccount] = useState<string | null>(null)
+  // An account changed to here debits the month it was changed on; other
+  // months follow the user's spend account, or their own debit.
+  const [changed, setChanged] = useState<{
+    month: string
+    account: SpendAccountRef
+  } | null>(null)
+  const [changing, setChanging] = useState(false)
   const key = spendSheetKey(month)
   const { data: sheet, error } = useSwr<SpendSheetResponse>(
     key,
     simpleFetcher(key),
+  )
+  const { data: portfolioData } = useSwr<{ data: Portfolio[] }>(
+    portfoliosKey,
+    simpleFetcher(portfoliosKey),
   )
   // A save replaces the whole month, so no form opens until the month's sheet
   // has loaded: one over a sheet that failed would wipe what is recorded. A
@@ -145,6 +147,25 @@ export default function SpendDialog(
       </Dialog>
     )
   }
+  const debit = debitAccount(
+    changed?.month === month ? changed.account : null,
+    sheet,
+  )
+  // No expense is recorded until the user says which account it comes from.
+  if (!hasNoBudget(sheet) && (sheet.account === null || changing)) {
+    return (
+      <SpendAccountStep
+        accounts={props.accounts}
+        current={debit}
+        onBack={sheet.account === null ? undefined : () => setChanging(false)}
+        onChosen={(account) => {
+          setChanged({ month, account })
+          setChanging(false)
+        }}
+        onClose={props.onClose}
+      />
+    )
+  }
   // Keyed by month and its categories: each month starts from its own sheet,
   // and a sheet that comes back with other categories rebuilds the form
   // rather than leave rows the form holds no figure for.
@@ -155,8 +176,9 @@ export default function SpendDialog(
       {...props}
       sheet={sheet}
       month={month}
-      chosenAccount={chosenAccount}
-      onAccountChosen={setChosenAccount}
+      debit={debit}
+      portfolios={portfolioData?.data ?? []}
+      onChangeAccount={() => setChanging(true)}
       onMonthChange={(delta) => setMonth(shiftMonth(month, delta))}
       tab={tab}
       onTabChange={setTab}
@@ -171,8 +193,9 @@ function SpendMonthForm({
   onMonthChange,
   historyMonths,
   accounts,
-  chosenAccount,
-  onAccountChosen,
+  debit,
+  portfolios,
+  onChangeAccount,
   tab,
   onTabChange,
   onClose,
@@ -181,8 +204,9 @@ function SpendMonthForm({
   sheet: SpendSheetResponse
   month: string
   onMonthChange: (delta: number) => void
-  chosenAccount: string | null
-  onAccountChosen: (accountId: string) => void
+  debit: SpendAccountRef | null
+  portfolios: Portfolio[]
+  onChangeAccount: () => void
   tab: SpendTab
   onTabChange: (tab: SpendTab) => void
 }): React.ReactElement {
@@ -201,26 +225,11 @@ function SpendMonthForm({
   )
   const estimated = isEstimatedMonth(categories)
   const [saving, setSaving] = useState(false)
-  const monthDebit = sheet.debit
-  const rememberedAccount = sheet.account
-  const [accountId, setAccountId] = useState(() =>
-    defaultAccount(monthDebit, chosenAccount, rememberedAccount, accounts),
-  )
-  const [portfolioPick, setPortfolioPick] = useState("")
-  const holders = useAccountPortfolios(accountId)
-  // Explicit pick, else where this account was posted before (this month, then
-  // the remembered choice), else the first portfolio holding it.
-  const portfolioId =
-    [
-      portfolioPick,
-      portfolioFor(monthDebit, accountId),
-      portfolioFor(rememberedAccount, accountId),
-    ].find((id) => holders.portfolios.some((p) => p.id === id)) ??
-    holders.portfolios[0]?.id ??
-    ""
-  const accountName = accounts.find((a) => a.id === accountId)?.name
-  const debitBlocked =
-    accountId !== "" && (holders.isLoading || portfolioId === "")
+  const accountName =
+    accounts.find((a) => a.id === debit?.cashAssetId)?.name ?? "your account"
+  const portfolioCode = portfolios.find(
+    (p) => p.id === debit?.portfolioId,
+  )?.code
   const [error, setError] = useState<string | null>(null)
 
   const money = (n: number): string => formatSpendMoney(n, currencySymbol)
@@ -305,7 +314,7 @@ function SpendMonthForm({
           actual: rows[c.categoryLabelId].actual,
         }))
         .filter((e) => e.actual != null),
-      debit: accountId ? { portfolioId, cashAssetId: accountId } : null,
+      debit,
     }
     const failed = `Could not save spend for ${monthLabel(month)}`
     try {
@@ -370,7 +379,7 @@ function SpendMonthForm({
               label="Save"
               loadingLabel="Saving…"
               isSubmitting={saving}
-              disabled={noBudget || debitBlocked}
+              disabled={noBudget}
               variant="green"
             />
           )}
@@ -393,68 +402,22 @@ function SpendMonthForm({
               </button>
             ))}
           </div>
-          {accounts.length > 0 && !noBudget && (
-            <div className="flex flex-wrap items-center gap-3 pb-2 text-sm">
-              <label className="flex items-center gap-2 text-gray-700">
-                Debit from
-                <select
-                  aria-label="Debit from"
-                  value={accountId}
-                  onChange={(e) => {
-                    setAccountId(e.target.value)
-                    onAccountChosen(e.target.value)
-                    setPortfolioPick("")
-                  }}
-                  className="rounded border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-independence-500"
-                >
-                  <option value="">No account</option>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {holders.portfolios.length > 1 && (
-                <label className="flex items-center gap-2 text-gray-700">
-                  Portfolio
-                  <select
-                    aria-label="Portfolio"
-                    value={portfolioId}
-                    onChange={(e) => setPortfolioPick(e.target.value)}
-                    className="rounded border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-independence-500"
-                  >
-                    {holders.portfolios.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.code}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+          {debit && !noBudget && (
+            <div className="flex items-center gap-2 pb-2 text-sm text-gray-700">
+              <span>
+                From {accountName}
+                {portfolioCode && ` · ${portfolioCode}`}
+              </span>
+              <button
+                type="button"
+                onClick={onChangeAccount}
+                className="rounded px-1 text-independence-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
+              >
+                Change
+              </button>
             </div>
           )}
         </div>
-        {tab === "month" && !noBudget && accountId === "" && (
-          <p className="text-sm text-amber-700">
-            Draft — this won&apos;t affect any account until you choose one to
-            debit.
-          </p>
-        )}
-        {accountId !== "" && holders.failed && (
-          <p className="text-sm text-loss">
-            Could not find which portfolio holds {accountName}, so it cannot be
-            debited.
-          </p>
-        )}
-        {accountId !== "" &&
-          !holders.isLoading &&
-          !holders.failed &&
-          portfolioId === "" && (
-            <p className="text-sm text-loss">
-              {accountName} is not held in a portfolio, so it cannot be debited.
-            </p>
-          )}
         {tab === "history" ? (
           <SpendHistoryChart
             sheets={sheets}
