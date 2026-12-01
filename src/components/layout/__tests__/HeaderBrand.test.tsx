@@ -123,6 +123,18 @@ describe("HeaderBrand", () => {
     )
   })
 
+  it("puts Holdings in the Portfolios slot, after Net Worth, in zen mode", () => {
+    mockPortfolios = [{ id: "pf-1", code: "MY PF" }]
+    render(<HeaderBrand />)
+    fireEvent.click(screen.getByRole("button", { name: /^Wealth/i }))
+    const labels = screen
+      .getAllByRole("link")
+      .map((link) => link.textContent?.trim())
+    const netWorth = labels.indexOf("Net Worth")
+    expect(netWorth).toBeGreaterThanOrEqual(0)
+    expect(labels[netWorth + 1]).toBe("Holdings")
+  })
+
   it("omits Holdings in master mode, where Portfolios is the entry point", () => {
     render(<HeaderBrand />)
     fireEvent.click(screen.getByRole("button", { name: /^Wealth/i }))

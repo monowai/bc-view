@@ -168,8 +168,7 @@ const navSections: NavSection[] = [
   },
 ]
 
-// In zen mode the sole portfolio's holdings take the Portfolios entry's place
-// in the Wealth menu, right after Net Worth.
+// In zen mode the sole portfolio's holdings take the Portfolios entry's place.
 function sectionsFor(zenCode: string | null): NavSection[] {
   if (zenCode === null) return navSections
   const holdings: NavItem = {
@@ -177,14 +176,12 @@ function sectionsFor(zenCode: string | null): NavSection[] {
     label: "Holdings",
     icon: "fa-table-list",
   }
-  return navSections.map((section) =>
-    section.title === "Wealth"
-      ? {
-          ...section,
-          items: [section.items[0], holdings, ...section.items.slice(1)],
-        }
-      : section,
-  )
+  return navSections.map((section) => ({
+    ...section,
+    items: section.items.map((item) =>
+      item.href === "/portfolios" ? holdings : item,
+    ),
+  }))
 }
 
 function isActiveRoute(pathname: string, href: string): boolean {
