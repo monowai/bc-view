@@ -17,8 +17,10 @@ import {
 } from "./StageRateSource"
 import type { StageRateSource } from "@hooks/useStageRateSource"
 
+// A bordered, brand-tinted segmented pair: as ghost grey text the controls
+// read as captions and were missed.
 const ORDER_BUTTON_CLASS =
-  "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-gray-600 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-1 focus:ring-independence-500 disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none"
+  "inline-flex items-center gap-1.5 bg-white px-3 py-1.5 text-xs font-medium text-independence-700 transition-colors duration-150 hover:bg-independence-50 hover:text-independence-800 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-independence-500 disabled:pointer-events-none disabled:text-gray-400 motion-reduce:transition-none"
 
 interface StageDrawerProps {
   id: string
@@ -117,27 +119,39 @@ export default function StageDrawer({
       )}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pl-5">
-        <div className="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onMove("earlier")}
-            disabled={!canMoveEarlier}
-            className={ORDER_BUTTON_CLASS}
-            aria-label={`Move ${phase.planName} earlier`}
+        <div
+          role="group"
+          aria-labelledby={`${id}-order`}
+          className="flex items-center gap-2"
+        >
+          <span
+            id={`${id}-order`}
+            className="text-xs font-medium text-gray-600"
           >
-            <i aria-hidden="true" className="fas fa-arrow-left text-xs" />
-            Move earlier
-          </button>
-          <button
-            type="button"
-            onClick={() => onMove("later")}
-            disabled={!canMoveLater}
-            className={ORDER_BUTTON_CLASS}
-            aria-label={`Move ${phase.planName} later`}
-          >
-            Move later
-            <i aria-hidden="true" className="fas fa-arrow-right text-xs" />
-          </button>
+            Stage order
+          </span>
+          <div className="inline-flex divide-x divide-independence-200 overflow-hidden rounded-md border border-independence-500 shadow-sm">
+            <button
+              type="button"
+              onClick={() => onMove("earlier")}
+              disabled={!canMoveEarlier}
+              className={ORDER_BUTTON_CLASS}
+              aria-label={`Move ${phase.planName} earlier`}
+            >
+              <i aria-hidden="true" className="fas fa-arrow-left text-xs" />
+              Move earlier
+            </button>
+            <button
+              type="button"
+              onClick={() => onMove("later")}
+              disabled={!canMoveLater}
+              className={ORDER_BUTTON_CLASS}
+              aria-label={`Move ${phase.planName} later`}
+            >
+              Move later
+              <i aria-hidden="true" className="fas fa-arrow-right text-xs" />
+            </button>
+          </div>
         </div>
         <Link
           href={editPhaseHref(phase.planId, router.asPath)}
