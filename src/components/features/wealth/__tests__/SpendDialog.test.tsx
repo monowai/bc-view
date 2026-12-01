@@ -393,6 +393,41 @@ describe("SpendDialog", () => {
     expect(savedBody().debit).toEqual({ portfolioId: "p2", cashAssetId: "dbs" })
   })
 
+  it("copies a category's budget into its actual", () => {
+    renderDialog()
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use budget for Housing" }),
+    )
+    expect(screen.getByLabelText("Housing actual")).toHaveValue("2000")
+    expect(screen.getByTestId("total-actual")).toHaveTextContent("S$2,000")
+  })
+
+  it("offers no budget copy for a category without a budget", () => {
+    renderDialog(jest.fn(), { budgets: { housing: 2000 } })
+    expect(
+      screen.queryByRole("button", { name: "Use budget for Travel" }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("keeps the chosen account when moving to another month", () => {
+    renderDialog()
+    fireEvent.change(screen.getByLabelText("Debit from"), {
+      target: { value: "ocbc" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
+    expect(screen.getByText("October 2026")).toBeInTheDocument()
+    expect(screen.getByLabelText("Debit from")).toHaveValue("ocbc")
+  })
+
+  it("still opens a debited month on its own account after another is chosen", () => {
+    renderDialog(jest.fn(), { debits: [debit("2026-10", "dbs")] })
+    fireEvent.change(screen.getByLabelText("Debit from"), {
+      target: { value: "ocbc" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
+    expect(screen.getByLabelText("Debit from")).toHaveValue("dbs")
+  })
+
   it("warns that a month with no account is a draft", () => {
     renderDialog()
     expect(screen.getByText(/^Draft/)).toHaveTextContent(
