@@ -4,7 +4,11 @@ import { Currency, Portfolio } from "types/beancounter"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
-import { deriveZenModeFromPreferences, solePortfolio } from "@lib/user/zenMode"
+import {
+  deriveZenModeFromPreferences,
+  solePortfolio,
+  zenSolePortfolio,
+} from "@lib/user/zenMode"
 import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { WealthSummary, LIQUIDITY_COLORS } from "@lib/wealth/liquidityGroups"
 import { formatSignedNumber, signOf } from "@lib/formatters"
@@ -116,7 +120,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
   // Zen mode has no Portfolios entry point, and a bare figure does not read as
   // a link, so the sole portfolio's holdings get a named shortcut and the
   // figure a drill-down chevron.
-  const zenHoldings = zenMode && sole !== null
+  const zenHoldings = zenSolePortfolio(portfolios, preferences) !== null
 
   // Today's change = market movement (gainOnDay, cash excluded) + external cash
   // flows (deposits, income, withdrawals, spending). Yesterday's net worth backs
@@ -201,12 +205,14 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
         >
           {displayCurrency?.symbol}
           <FormatValue value={summary.totalValue} />
-          {zenHoldings && <span className="sr-only">, view holdings</span>}
           {zenHoldings && (
-            <i
-              aria-hidden="true"
-              className="fas fa-chevron-right ml-3 text-xl text-gray-500 transition-transform group-hover:translate-x-0.5 group-hover:text-wealth-600 sm:text-2xl"
-            ></i>
+            <>
+              <span className="sr-only">, view holdings</span>
+              <i
+                aria-hidden="true"
+                className="fas fa-chevron-right ml-3 text-xl text-gray-500 transition-transform group-hover:translate-x-0.5 group-hover:text-wealth-600 sm:text-2xl"
+              ></i>
+            </>
           )}
         </Link>
         {currencies.length > 0 && displayCurrency && (

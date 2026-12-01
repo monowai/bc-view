@@ -34,7 +34,6 @@ export default function DoneStep({
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const portfolioHoldingsHref = holdingsHref(portfolio.code)
 
   const loadAndView = async (): Promise<void> => {
     setLoading(true)
@@ -45,7 +44,7 @@ export default function DoneStep({
       setLoading(false)
       return
     }
-    void router.push(portfolioHoldingsHref)
+    void router.push(holdingsHref(portfolio.code))
   }
 
   return (
@@ -95,7 +94,7 @@ export default function DoneStep({
           </button>
           <button
             type="button"
-            onClick={() => void router.push(portfolioHoldingsHref)}
+            onClick={() => void router.push(holdingsHref(portfolio.code))}
             disabled={loading}
             className="py-2 px-4 rounded-lg border border-blue-200 bg-white text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50"
           >
