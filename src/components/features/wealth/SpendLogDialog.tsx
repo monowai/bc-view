@@ -2,6 +2,7 @@ import React from "react"
 import { useSWRConfig } from "swr"
 import { portfoliosKey } from "@utils/api/client/portfolios"
 import { isHoldingsKey, isNetWorthKey } from "@utils/api/client/holdings"
+import { isSpendKey } from "@utils/api/client/independence"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
 import SpendDialog from "@components/features/wealth/SpendDialog"
@@ -10,8 +11,9 @@ import { monthOf } from "@lib/independence/spendSummary"
 
 /**
  * The spend log, loading its own data so it opens from anywhere: the Plan
- * menu or the dashboard card. Needs no plan; the primary plan, if any, only
- * adds a budget. A save refreshes every view of the log.
+ * menu, the dashboard card or Records. Each month's form is svc-retire's
+ * sheet, budgeted from the plan phase the user is in. A save refreshes every
+ * view of the log.
  */
 export default function SpendLogDialog({
   onClose,
@@ -24,8 +26,7 @@ export default function SpendLogDialog({
   const log = useSpendLog()
   const { mutate } = useSWRConfig()
 
-  // A save replaces the whole month, so a form opened over an unloaded log
-  // would wipe what is already recorded.
+  // Without the log its currency, and so the accounts it may debit, are unknown.
   if (log.spendUnavailable) {
     return (
       <Dialog title="Monthly Spend" onClose={onClose}>
@@ -42,26 +43,16 @@ export default function SpendLogDialog({
       </Dialog>
     )
   }
-  const currency = log.currency ?? ""
   return (
     <SpendDialog
-      categories={log.categories}
-      budgets={log.budgets}
-      entries={log.entries}
-      currency={currency}
-      // Several currencies share "$"; the code says which one.
-      currencySymbol={`${currency} `}
       initialMonth={initialMonth ?? monthOf(new Date())}
+      sheets={log.sheets}
       historyMonths={log.historyMonths}
-      planCurrency={log.planCurrency}
-      budgetsUnavailable={log.budgetsUnavailable}
-      categoriesUnavailable={log.categoriesUnavailable}
       accounts={log.accounts}
-      debits={log.debits}
-      rememberedAccount={log.rememberedAccount}
       onClose={onClose}
       onSaved={() => {
-        log.refresh()
+        // The month's sheet, the recorded months and the dashboard's history.
+        void mutate(isSpendKey)
         // A save can post, move or remove a bank withdrawal, which moves net worth.
         void mutate(portfoliosKey)
         void mutate(isHoldingsKey)

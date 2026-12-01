@@ -1,9 +1,4 @@
-import {
-  retirementBudgets,
-  spendSheets,
-  spendSummary,
-  trailingMonths,
-} from "./spendSummary"
+import { retirementBudgets, spendSummary, trailingMonths } from "./spendSummary"
 import type { PlanExpense, SpendEntry } from "types/independence"
 
 const entry = (
@@ -157,69 +152,5 @@ describe("spendSummary", () => {
     expect(
       spendSummary([entry("2026-11", "housing", null)], budgets, 0, window),
     ).toBeNull()
-  })
-})
-
-describe("spendSheets", () => {
-  const months = ["2026-08", "2026-09", "2026-10", "2026-11"]
-
-  it("lists each month with recorded spend, newest first, with its totals", () => {
-    const sheets = spendSheets(
-      [
-        entry("2026-09", "food", 300),
-        entry("2026-09", "rent", 1000),
-        entry("2026-11", "food", 250),
-        entry("2026-10", "food", null),
-      ],
-      { food: 400, rent: 1200 },
-      months,
-    )
-    expect(sheets).toMatchObject([
-      { month: "2026-11", actual: 250, budget: 400, estimated: false },
-      { month: "2026-09", actual: 1300, budget: 1600, estimated: false },
-    ])
-  })
-
-  it("flags a month svc-retire estimated throughout", () => {
-    const sheets = spendSheets(
-      [entry("2026-10", "food", 400, true)],
-      { food: 400 },
-      months,
-    )
-    expect(sheets).toMatchObject([
-      { month: "2026-10", actual: 400, budget: 400, estimated: true },
-    ])
-  })
-
-  it("breaks each month into its recorded categories, largest spend first", () => {
-    const sheets = spendSheets(
-      [
-        entry("2026-09", "food", 300),
-        entry("2026-09", "travel", null),
-        entry("2026-09", "rent", 1000, true),
-      ],
-      { food: 400, rent: 1200 },
-      months,
-    )
-    expect(sheets[0].categories).toEqual([
-      {
-        categoryLabelId: "rent",
-        categoryName: "rent",
-        actual: 1000,
-        budget: 1200,
-        estimated: true,
-      },
-      {
-        categoryLabelId: "food",
-        categoryName: "food",
-        actual: 300,
-        budget: 400,
-        estimated: false,
-      },
-    ])
-  })
-
-  it("ignores months outside the window", () => {
-    expect(spendSheets([entry("2025-01", "food", 10)], {}, months)).toEqual([])
   })
 })

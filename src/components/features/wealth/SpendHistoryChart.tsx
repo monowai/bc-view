@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
-import type { SpendEntry } from "types/independence"
+import type { SpendMonthSummary } from "types/independence"
 import {
   type SpendHistoryRow,
   type SpendSeries,
@@ -27,9 +27,8 @@ const SURFACE = CHART_PALETTE.surface
 const ESTIMATED_OPACITY = 0.4
 
 interface SpendHistoryChartProps {
-  entries: SpendEntry[]
-  /** Monthly budget by category label id. */
-  budgets: Record<string, number>
+  /** svc-retire's recorded months, each with its categories. */
+  sheets: SpendMonthSummary[]
   /** `YYYY-MM`, oldest first. */
   months: string[]
   currencySymbol: string
@@ -108,13 +107,12 @@ function HistoryTooltip({
  * category hues sit under 3:1 contrast.
  */
 export default function SpendHistoryChart({
-  entries,
-  budgets,
+  sheets,
   months,
   currencySymbol,
 }: SpendHistoryChartProps): React.ReactElement {
   const [showTable, setShowTable] = useState(false)
-  const { series, rows } = spendHistory(entries, budgets, months)
+  const { series, rows } = spendHistory(sheets, months)
   const money = (n: number): string => formatSpendMoney(n, currencySymbol)
 
   if (series.length === 0) {

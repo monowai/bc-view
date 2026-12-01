@@ -1,22 +1,23 @@
 import React, { useState } from "react"
+import useSwr from "swr"
 import Dialog from "@components/ui/Dialog"
 import MathInput from "@components/ui/MathInput"
+import Spinner from "@components/ui/Spinner"
 import type {
   SpendAccountRef,
-  SpendDebit,
-  SpendEntry,
+  SpendMonthSummary,
+  SpendSheetResponse,
+  SpendSheetRow,
 } from "types/independence"
-import { saveSpend } from "@utils/api/client/independence"
+import { simpleFetcher } from "@utils/api/fetchHelper"
+import { saveSpend, spendSheetKey } from "@utils/api/client/independence"
 import {
   formatSpendMoney,
   monthLabel,
   monthOf,
   monthStart,
 } from "@lib/independence/spendSummary"
-import type {
-  SpendAccount,
-  SpendCategory,
-} from "@components/features/wealth/useSpendLog"
+import type { SpendAccount } from "@components/features/wealth/useSpendLog"
 import { useAccountPortfolios } from "@components/features/wealth/useAccountPortfolios"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
@@ -27,31 +28,14 @@ const SpendHistoryChart = dynamic(
 )
 
 interface SpendDialogProps {
-  /** The user's expense categories: one row each. */
-  categories: SpendCategory[]
-  /** The plan's monthly budget by category; empty when there is no plan. */
-  budgets: Record<string, number>
-  /** Spend already recorded, any months. */
-  entries: SpendEntry[]
-  /** The currency spend is recorded in. */
-  currency: string
-  currencySymbol: string
   /** `YYYY-MM` to open on. */
   initialMonth: string
+  /** svc-retire's recorded months: what the History tab charts. */
+  sheets: SpendMonthSummary[]
   /** `YYYY-MM`, oldest first: the months the History tab charts. */
   historyMonths: string[]
-  /** The budget's currency; a budget in another currency is not compared. */
-  planCurrency: string | null
-  /** The plan's expenses failed to load. */
-  budgetsUnavailable: boolean
-  /** The expense categories failed to load. */
-  categoriesUnavailable: boolean
   /** Bank accounts the month's actual total may be debited from. */
   accounts: SpendAccount[]
-  /** Withdrawals already posted, one per debited month. */
-  debits: SpendDebit[]
-  /** The account the user last chose to debit; null when none. */
-  rememberedAccount: SpendAccountRef | null
   onClose: () => void
   onSaved: () => void
 }
@@ -63,59 +47,29 @@ interface RowValues {
 const INPUT_CLS =
   "w-28 rounded border border-gray-300 px-2 py-0.5 text-right font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-independence-500"
 
+const TITLE = "Monthly Spend"
+
 function shiftMonth(month: string, delta: number): string {
   return monthOf(monthStart(month, delta))
 }
 
-/**
- * The month's rows: every listed category, then any category recorded for
- * the month that is no longer listed. A save replaces the whole month, so a
- * recorded category must stay on screen or the save would drop it.
- */
-function monthCategories(
-  categories: SpendCategory[],
-  entries: SpendEntry[],
-  month: string,
-): SpendCategory[] {
-  const listed = new Set(categories.map((c) => c.categoryLabelId))
-  const recorded = entries
-    .filter((e) => e.month === month && !listed.has(e.categoryLabelId))
-    .map((e) => ({
-      categoryLabelId: e.categoryLabelId,
-      categoryName: e.categoryName,
-    }))
-  return [...categories, ...recorded]
-}
-
-/**
- * A month's opening rows: what was recorded (or svc-retire estimated). A month
- * with nothing yet starts at the budget, so the user only changes what differs.
- */
-function seedRows(
-  categories: SpendCategory[],
-  entries: SpendEntry[],
-  month: string,
-  budgets: Record<string, number>,
-): Record<string, RowValues> {
-  const rows: Record<string, RowValues> = {}
-  // Once a month has figures, a category without one is unrecorded, not budget.
-  const fromBudget = !entries.some((e) => e.month === month && e.actual != null)
-  for (const c of categories) {
-    const e = entries.find(
-      (x) => x.month === month && x.categoryLabelId === c.categoryLabelId,
-    )
-    rows[c.categoryLabelId] = {
-      actual:
-        e?.actual ?? (fromBudget ? (budgets[c.categoryLabelId] ?? null) : null),
-    }
-  }
-  return rows
-}
-
 /** The month's figures are all svc-retire's estimates, none recorded by the user. */
-function isEstimatedMonth(entries: SpendEntry[], month: string): boolean {
-  const actuals = entries.filter((e) => e.month === month && e.actual != null)
-  return actuals.length > 0 && actuals.every((e) => e.estimated)
+function isEstimatedMonth(rows: SpendSheetRow[]): boolean {
+  const actuals = rows.filter((r) => r.actual != null)
+  return actuals.length > 0 && actuals.every((r) => r.estimated)
+}
+
+/**
+ * Spend is recorded only against a budget: a sheet with no budget plan, or
+ * whose plan budgets nothing in the log's currency, records nothing. A plan
+ * budgeted in another currency still records; it is just not compared.
+ */
+function hasNoBudget(sheet: SpendSheetResponse): boolean {
+  if (sheet.currency === null || sheet.budgetCurrency === null) return true
+  return (
+    sheet.budgetCurrency === sheet.currency &&
+    !sheet.rows.some((r) => r.budget != null)
+  )
 }
 
 /**
@@ -124,7 +78,7 @@ function isEstimatedMonth(entries: SpendEntry[], month: string): boolean {
  * (svc-retire remembers it, "no account" included).
  */
 function defaultAccount(
-  monthDebit: SpendDebit | undefined,
+  monthDebit: SpendAccountRef | null,
   chosen: string | null,
   remembered: SpendAccountRef | null,
   accounts: SpendAccount[],
@@ -155,12 +109,13 @@ const portfolioFor = (
 type SpendTab = "month" | "history"
 
 /**
- * Record a month's actual spend by category, set against the primary plan's
- * budget when there is one. A month opens on what was recorded (or svc-retire
- * estimated); a month with nothing yet starts at the budget, so the user only
- * changes what differs. One number per category per month, not a transaction
- * log. The History tab charts the recorded months. The log is the user's actual
- * outgoings, not a plan's.
+ * Record a month's actual spend by category, set against the budget of the
+ * plan phase the user is in. Each month is svc-retire's sheet: its rows,
+ * budgets and opening figures (what was recorded or estimated; a month with
+ * nothing yet starts at the budget, so the user only changes what differs).
+ * One number per category per month, not a transaction log. The History tab
+ * charts the recorded months. The log is the user's actual outgoings, not a
+ * plan's.
  */
 export default function SpendDialog(
   props: SpendDialogProps,
@@ -169,11 +124,35 @@ export default function SpendDialog(
   const [tab, setTab] = useState<SpendTab>("month")
   // The account picked in this dialog carries to the other months it visits.
   const [chosenAccount, setChosenAccount] = useState<string | null>(null)
-  // Keyed by month so each month starts from its own recorded figures.
+  const key = spendSheetKey(month)
+  const { data: sheet, error } = useSwr<SpendSheetResponse>(
+    key,
+    simpleFetcher(key),
+  )
+  // A save replaces the whole month, so a form opened over an unloaded sheet
+  // would wipe what is already recorded.
+  if (error !== undefined) {
+    return (
+      <Dialog title={TITLE} onClose={props.onClose}>
+        <p className="text-sm text-loss">
+          Could not load your spend. Try again later.
+        </p>
+      </Dialog>
+    )
+  }
+  if (!sheet) {
+    return (
+      <Dialog title={TITLE} onClose={props.onClose}>
+        <Spinner label="Loading…" />
+      </Dialog>
+    )
+  }
+  // Keyed by month so each month starts from its own sheet.
   return (
     <SpendMonthForm
       key={month}
       {...props}
+      sheet={sheet}
       month={month}
       chosenAccount={chosenAccount}
       onAccountChosen={setChosenAccount}
@@ -185,20 +164,12 @@ export default function SpendDialog(
 }
 
 function SpendMonthForm({
-  categories: listed,
-  budgets: planBudgets,
-  entries,
-  currency,
-  currencySymbol,
+  sheet,
+  sheets,
   month,
   onMonthChange,
   historyMonths,
-  planCurrency,
-  budgetsUnavailable,
-  categoriesUnavailable,
   accounts,
-  debits,
-  rememberedAccount,
   chosenAccount,
   onAccountChosen,
   tab,
@@ -206,6 +177,7 @@ function SpendMonthForm({
   onClose,
   onSaved,
 }: SpendDialogProps & {
+  sheet: SpendSheetResponse
   month: string
   onMonthChange: (delta: number) => void
   chosenAccount: string | null
@@ -213,16 +185,23 @@ function SpendMonthForm({
   tab: SpendTab
   onTabChange: (tab: SpendTab) => void
 }): React.ReactElement {
-  // A budget in another currency cannot be set against the log.
-  const otherCurrency = planCurrency !== null && planCurrency !== currency
-  const budgets = otherCurrency ? {} : planBudgets
-  const [categories] = useState(() => monthCategories(listed, entries, month))
-  const [rows, setRows] = useState(() =>
-    seedRows(categories, entries, month, budgets),
+  const categories = sheet.rows
+  const currency = sheet.currency ?? ""
+  // Several currencies share "$"; the code says which one.
+  const currencySymbol = `${currency} `
+  // svc-retire leaves every budget null when the plan's currency differs.
+  const otherCurrency =
+    sheet.budgetCurrency !== null && sheet.budgetCurrency !== sheet.currency
+  const noBudget = hasNoBudget(sheet)
+  const [rows, setRows] = useState<Record<string, RowValues>>(() =>
+    Object.fromEntries(
+      categories.map((r) => [r.categoryLabelId, { actual: r.actual }]),
+    ),
   )
-  const [estimated] = useState(() => isEstimatedMonth(entries, month))
+  const estimated = isEstimatedMonth(categories)
   const [saving, setSaving] = useState(false)
-  const monthDebit = debits.find((d) => d.month === month)
+  const monthDebit = sheet.debit
+  const rememberedAccount = sheet.account
   const [accountId, setAccountId] = useState(() =>
     defaultAccount(monthDebit, chosenAccount, rememberedAccount, accounts),
   )
@@ -247,21 +226,15 @@ function SpendMonthForm({
   /** An amount, or a dash when there is none. */
   const moneyOrDash = (n: number | null | undefined): string =>
     n == null ? "—" : money(n)
-  const hasBudget = categories.some((c) => budgets[c.categoryLabelId] != null)
+  const hasBudget = categories.some((c) => c.budget != null)
   const sum = (pick: (r: RowValues) => number | null): number =>
     Object.values(rows).reduce((t, r) => t + (pick(r) ?? 0), 0)
-  const totalBudget = categories.reduce(
-    (t, c) => t + (budgets[c.categoryLabelId] ?? 0),
-    0,
-  )
+  const totalBudget = categories.reduce((t, c) => t + (c.budget ?? 0), 0)
   const totalActual = sum((r) => r.actual)
   // A blank category is unrecorded, not unspent: compare only what is filled in.
   const budgetRecorded = categories.reduce(
     (t, c) =>
-      t +
-      (rows[c.categoryLabelId].actual != null
-        ? (budgets[c.categoryLabelId] ?? 0)
-        : 0),
+      t + (rows[c.categoryLabelId].actual != null ? (c.budget ?? 0) : 0),
     0,
   )
 
@@ -274,8 +247,8 @@ function SpendMonthForm({
     categories.slice(i * perColumn, (i + 1) * perColumn),
   )
 
-  const categoryRow = (b: SpendCategory): React.ReactElement => {
-    const budget = budgets[b.categoryLabelId]
+  const categoryRow = (b: SpendSheetRow): React.ReactElement => {
+    const budget = b.budget
     const actual = rows[b.categoryLabelId].actual
     return (
       <div
@@ -396,9 +369,7 @@ function SpendMonthForm({
               label="Save"
               loadingLabel="Saving…"
               isSubmitting={saving}
-              disabled={
-                categories.length === 0 || currency === "" || debitBlocked
-              }
+              disabled={noBudget || debitBlocked}
               variant="green"
             />
           )}
@@ -421,7 +392,7 @@ function SpendMonthForm({
               </button>
             ))}
           </div>
-          {accounts.length > 0 && (
+          {accounts.length > 0 && !noBudget && (
             <div className="flex flex-wrap items-center gap-3 pb-2 text-sm">
               <label className="flex items-center gap-2 text-gray-700">
                 Debit from
@@ -463,7 +434,7 @@ function SpendMonthForm({
             </div>
           )}
         </div>
-        {tab === "month" && accountId === "" && (
+        {tab === "month" && !noBudget && accountId === "" && (
           <p className="text-sm text-amber-700">
             Draft — this won&apos;t affect any account until you choose one to
             debit.
@@ -485,11 +456,14 @@ function SpendMonthForm({
           )}
         {tab === "history" ? (
           <SpendHistoryChart
-            entries={entries}
-            budgets={budgets}
+            sheets={sheets}
             months={historyMonths}
             currencySymbol={currencySymbol}
           />
+        ) : noBudget ? (
+          <p className="text-sm text-gray-600">
+            Recording spend needs a budget. Set one up in your plan.
+          </p>
         ) : (
           <>
             <Dialog.ErrorAlert message={error} />
@@ -501,22 +475,7 @@ function SpendMonthForm({
             {otherCurrency && (
               <p className="text-sm text-gray-600">
                 Spend is logged in {currency}, so it is not compared with your
-                plan&apos;s {planCurrency} budget.
-              </p>
-            )}
-            {budgetsUnavailable && (
-              <p className="text-sm text-loss">
-                Could not load your plan&apos;s budget. Try again later.
-              </p>
-            )}
-            {categoriesUnavailable && (
-              <p className="text-sm text-loss">
-                Could not load your expense categories. Try again later.
-              </p>
-            )}
-            {categories.length === 0 && !categoriesUnavailable && (
-              <p className="text-sm text-gray-600">
-                No expense categories yet.
+                plan&apos;s {sheet.budgetCurrency} budget.
               </p>
             )}
             <div

@@ -1,39 +1,20 @@
 import { renderHook } from "@testing-library/react"
 import { useExpenseSheets } from "../useExpenseSheets"
+import { makeSpendMonthSummary } from "@test-fixtures/independence"
 
 const mockLog = {
-  entries: [
-    {
+  sheets: [
+    makeSpendMonthSummary({
       month: "2026-11",
-      categoryLabelId: "food",
-      categoryName: "Food",
       actual: 250,
-      currency: "SGD",
-      estimated: false,
-    },
-    {
-      month: "2026-10",
-      categoryLabelId: "food",
-      categoryName: "Food",
-      actual: 300,
-      currency: "SGD",
-      estimated: false,
-    },
-  ],
-  budgets: { food: 400 },
-  historyMonths: ["2026-10", "2026-11"],
-  debits: [
-    {
-      month: "2026-11",
-      portfolioId: "p1",
-      cashAssetId: "dbs",
-      trnId: "t1",
-      amount: 250,
-      currency: "SGD",
-    },
+      budget: 400,
+      debitedFrom: { portfolioId: "p1", cashAssetId: "dbs" },
+    }),
+    makeSpendMonthSummary({ month: "2026-10", actual: 300, budget: 400 }),
   ],
   accounts: [{ id: "dbs", name: "DBS Savings" }],
   currency: "SGD",
+  historyMonths: ["2026-10", "2026-11"],
   isLoading: false,
   spendUnavailable: false,
 }
@@ -42,7 +23,7 @@ jest.mock("@components/features/wealth/useSpendLog", () => ({
 }))
 
 describe("useExpenseSheets", () => {
-  it("lists the recorded months newest first, naming the account debited", () => {
+  it("lists svc-retire's recorded months as served, naming the account debited", () => {
     const { result } = renderHook(() => useExpenseSheets())
     expect(result.current.currency).toBe("SGD")
     expect(result.current.rows).toMatchObject([
@@ -61,5 +42,8 @@ describe("useExpenseSheets", () => {
         debitedFrom: undefined,
       },
     ])
+    expect(result.current.rows[0].categories).toEqual(
+      mockLog.sheets[0].categories,
+    )
   })
 })

@@ -2,7 +2,8 @@ import React from "react"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import SpendHistoryChart from "../SpendHistoryChart"
-import type { SpendEntry } from "types/independence"
+import type { SpendMonthCategory, SpendMonthSummary } from "types/independence"
+import { makeSpendMonthSummary } from "@test-fixtures/independence"
 
 jest.mock("recharts", () => {
   const Named = ({ name }: { name?: string }): React.ReactElement => (
@@ -39,38 +40,40 @@ jest.mock("recharts", () => {
   }
 })
 
-const entry = (
-  month: string,
+const category = (
   categoryLabelId: string,
   categoryName: string,
-  actual: number | null,
+  actual: number,
   estimated = false,
-): SpendEntry => ({
-  month,
+): SpendMonthCategory => ({
   categoryLabelId,
   categoryName,
   actual,
-  currency: "SGD",
+  budget: null,
   estimated,
 })
 
-const entries = [
-  entry("2026-10", "housing", "Housing", 3400),
-  entry("2026-10", "food", "Food", 1100),
-  entry("2026-11", "housing", "Housing", 3000),
+const sheets: SpendMonthSummary[] = [
+  makeSpendMonthSummary({
+    month: "2026-11",
+    actual: 3000,
+    budget: 3000,
+    categories: [category("housing", "Housing", 3000)],
+  }),
+  makeSpendMonthSummary({
+    month: "2026-10",
+    actual: 4500,
+    budget: 4200,
+    categories: [
+      category("housing", "Housing", 3400),
+      category("food", "Food", 1100),
+    ],
+  }),
 ]
-const budgets = { housing: 3000, food: 1200 }
 const months = ["2026-10", "2026-11"]
 
-const renderChart = (e: SpendEntry[] = entries): void => {
-  render(
-    <SpendHistoryChart
-      entries={e}
-      budgets={budgets}
-      months={months}
-      currencySymbol="S$"
-    />,
-  )
+const renderChart = (s: SpendMonthSummary[] = sheets): void => {
+  render(<SpendHistoryChart sheets={s} months={months} currencySymbol="S$" />)
 }
 
 describe("SpendHistoryChart", () => {
@@ -103,8 +106,17 @@ describe("SpendHistoryChart", () => {
 
   it("draws estimated months lighter and marks them in the table", () => {
     renderChart([
-      entry("2026-10", "housing", "Housing", 3000, true),
-      entry("2026-11", "housing", "Housing", 3100),
+      makeSpendMonthSummary({
+        month: "2026-11",
+        actual: 3100,
+        categories: [category("housing", "Housing", 3100)],
+      }),
+      makeSpendMonthSummary({
+        month: "2026-10",
+        actual: 3000,
+        estimated: true,
+        categories: [category("housing", "Housing", 3000, true)],
+      }),
     ])
     const opacities = screen
       .getAllByTestId("cell")

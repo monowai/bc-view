@@ -25,6 +25,16 @@ export const planPropertiesKey = (planId: string): string =>
 /** The user's monthly spend log, months `from`..`to` inclusive (`YYYY-MM`). */
 export const spendKey = (from: string, to: string): string =>
   `${base}/spend?from=${from}&to=${to}`
+/** One month's spend form (`YYYY-MM`): rows, budgets and seeded actuals. */
+export const spendSheetKey = (month: string): string =>
+  `${base}/spend/${month}/sheet`
+/** The recorded spend months, `from`..`to` inclusive (`YYYY-MM`), newest first. */
+export const spendSheetsKey = (from: string, to: string): string =>
+  `${base}/spend/sheets?from=${from}&to=${to}`
+/** Every view of the spend log: refresh them all after a save. */
+export const isSpendKey = (key: unknown): boolean =>
+  typeof key === "string" &&
+  (key.startsWith(`${base}/spend/`) || key.startsWith(`${base}/spend?`))
 
 /** The user's journeys (IndependencePlan). */
 export const independencePlansKey = `${base}/independence-plans`
