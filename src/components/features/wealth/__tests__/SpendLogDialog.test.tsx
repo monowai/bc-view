@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import SpendLogDialog from "../SpendLogDialog"
 import { isHoldingsKey, isNetWorthKey } from "@utils/api/client/holdings"
+import { isSpendKey } from "@utils/api/client/independence"
 
 const mockMutate = jest.fn()
 
@@ -28,24 +29,23 @@ describe("SpendLogDialog", () => {
     log = {
       isLoading: false,
       spendUnavailable: false,
-      categories: [],
-      budgets: {},
-      entries: [],
-      debits: [],
+      sheets: [],
       accounts: [],
-      rememberedAccount: null,
       currency: "SGD",
-      planCurrency: null,
       historyMonths: [],
-      budgetsUnavailable: false,
-      categoriesUnavailable: false,
-      refresh: jest.fn(),
     }
   })
 
   it("opens the form once the spend log has loaded", () => {
     render(<SpendLogDialog onClose={jest.fn()} />)
     expect(screen.getByText("spend form")).toBeInTheDocument()
+  })
+
+  it("refreshes every view of the spend log after a save: the sheets, the month and the history", () => {
+    mockMutate.mockClear()
+    render(<SpendLogDialog onClose={jest.fn()} />)
+    fireEvent.click(screen.getByText("spend form"))
+    expect(mockMutate).toHaveBeenCalledWith(isSpendKey)
   })
 
   it("refreshes holdings and net worth after a save, which can post a bank withdrawal", () => {
@@ -56,7 +56,7 @@ describe("SpendLogDialog", () => {
     expect(mockMutate).toHaveBeenCalledWith(isNetWorthKey)
   })
 
-  it("offers no form when the spend log failed to load, so a save cannot wipe a month", () => {
+  it("offers no form when the spend log failed to load, as its accounts are unknown", () => {
     log.spendUnavailable = true
     render(<SpendLogDialog onClose={jest.fn()} />)
     expect(screen.queryByText("spend form")).not.toBeInTheDocument()

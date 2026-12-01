@@ -34,7 +34,9 @@ export default function ExpensesTab(): React.ReactElement {
     })
   // Several currencies share "$"; the code says which one.
   const money = (n: number): string => formatSpendMoney(n, `${currency} `)
-  const budgetCell = (n: number): string => (n > 0 ? money(n) : "–")
+  // No budget to compare reads as a dash, not a zero.
+  const budgetCell = (n: number | null): string =>
+    n != null && n > 0 ? money(n) : "–"
 
   const enterButton = (
     <button type="button" onClick={() => setLog({})} className={EDIT_BUTTON}>

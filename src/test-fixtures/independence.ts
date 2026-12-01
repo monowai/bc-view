@@ -7,6 +7,9 @@ import type {
   CompositeProjectionResult,
   IndependencePlan,
   RetirementPlan,
+  SpendMonthSummary,
+  SpendSheetResponse,
+  SpendSheetRow,
 } from "types/independence"
 import type { CompositeProjectionValue } from "@components/features/independence/composite/CompositeProjectionContext"
 
@@ -113,6 +116,59 @@ export function makeCompositeProjection(
     isSustainable: true,
     yearlyProjections: [],
     warnings: [],
+    ...overrides,
+  }
+}
+
+/** One row of a month's spend form: a recorded category with a budget. */
+export function makeSpendSheetRow(
+  overrides: Partial<SpendSheetRow> = {},
+): SpendSheetRow {
+  return {
+    categoryLabelId: "housing",
+    categoryName: "Housing",
+    budget: 2000,
+    actual: 2100,
+    estimated: false,
+    seeded: false,
+    ...overrides,
+  }
+}
+
+/** A month's spend form as svc-retire serves it, budgeted in its own currency. */
+export function makeSpendSheet(
+  overrides: Partial<SpendSheetResponse> = {},
+): SpendSheetResponse {
+  return {
+    month: "2026-11",
+    currency: "SGD",
+    budgetCurrency: "SGD",
+    rows: [makeSpendSheetRow()],
+    debit: null,
+    account: null,
+    ...overrides,
+  }
+}
+
+/** A recorded month in the spend sheets list. */
+export function makeSpendMonthSummary(
+  overrides: Partial<SpendMonthSummary> = {},
+): SpendMonthSummary {
+  return {
+    month: "2026-11",
+    actual: 2100,
+    budget: 2000,
+    estimated: false,
+    debitedFrom: null,
+    categories: [
+      {
+        categoryLabelId: "housing",
+        categoryName: "Housing",
+        actual: 2100,
+        budget: 2000,
+        estimated: false,
+      },
+    ],
     ...overrides,
   }
 }

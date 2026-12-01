@@ -1,4 +1,4 @@
-import type { SpendEntry } from "types/independence"
+import type { SpendMonthSummary } from "types/independence"
 
 export const OTHER_KEY = "__other__"
 
@@ -41,30 +41,32 @@ export interface SpendHistory {
 }
 
 /**
- * Shape the spend log for a monthly stacked chart: the `maxSeries` largest
- * categories over the window, the rest folded into Other. Rows start at the
- * first recorded month (at least six months shown), so a new log is not a
- * mostly empty plot. Each month's budget
- * counts only the categories with an actual, as the spend summary does.
+ * Shape svc-retire's recorded months for a monthly stacked chart: the
+ * `maxSeries` largest categories over the window, the rest folded into Other.
+ * Rows start at the first recorded month (at least six months shown), so a new
+ * log is not a mostly empty plot. Each month's totals are svc-retire's: its
+ * budget counts only the categories recorded.
  */
 export function spendHistory(
-  entries: SpendEntry[],
-  budgets: Record<string, number>,
+  sheets: SpendMonthSummary[],
   months: string[],
   maxSeries = CATEGORY_COLORS.length,
 ): SpendHistory {
   const inWindow = new Set(months)
-  const recorded = entries.filter((e) => inWindow.has(e.month))
+  const recorded = new Map(
+    sheets.filter((s) => inWindow.has(s.month)).map((s) => [s.month, s]),
+  )
 
   const totals = new Map<string, { name: string; total: number }>()
-  for (const e of recorded) {
-    if (e.actual == null) continue
-    const t = totals.get(e.categoryLabelId) ?? {
-      name: e.categoryName,
-      total: 0,
+  for (const sheet of recorded.values()) {
+    for (const c of sheet.categories) {
+      const t = totals.get(c.categoryLabelId) ?? {
+        name: c.categoryName,
+        total: 0,
+      }
+      t.total += c.actual
+      totals.set(c.categoryLabelId, t)
     }
-    t.total += e.actual
-    totals.set(e.categoryLabelId, t)
   }
   const ranked = [...totals.entries()].sort((a, b) => b[1].total - a[1].total)
   // Each series needs a colour of its own: never more than the palette holds.
@@ -80,34 +82,23 @@ export function spendHistory(
     series.push({ key: OTHER_KEY, name: "Other", color: OTHER_COLOR })
   }
 
-  const firstRecorded = months.findIndex((m) =>
-    recorded.some((e) => e.month === m),
-  )
+  const firstRecorded = months.findIndex((m) => recorded.has(m))
   const start =
     firstRecorded < 0
       ? 0
       : Math.max(0, Math.min(firstRecorded, months.length - MIN_MONTHS))
   const rows = months.slice(start).map((month) => {
+    const sheet = recorded.get(month)
     const row: SpendHistoryRow = {
       month,
-      actual: null,
-      budget: null,
-      estimated: false,
+      actual: sheet?.actual ?? null,
+      budget: sheet?.budget ?? null,
+      estimated: sheet?.estimated ?? false,
     }
-    let typedActual = false
-    const add = (key: "actual" | "budget", n: number): void => {
-      row[key] = (row[key] ?? 0) + n
+    for (const c of sheet?.categories ?? []) {
+      const key = topKeys.has(c.categoryLabelId) ? c.categoryLabelId : OTHER_KEY
+      row[key] = ((row[key] as number | undefined) ?? 0) + c.actual
     }
-    for (const e of recorded) {
-      if (e.month !== month) continue
-      if (e.actual == null) continue
-      add("actual", e.actual)
-      if (!e.estimated) typedActual = true
-      add("budget", budgets[e.categoryLabelId] ?? 0)
-      const key = topKeys.has(e.categoryLabelId) ? e.categoryLabelId : OTHER_KEY
-      row[key] = ((row[key] as number | undefined) ?? 0) + e.actual
-    }
-    row.estimated = row.actual != null && !typedActual
     return row
   })
   return { series, rows }

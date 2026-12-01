@@ -30,7 +30,7 @@ let mockSheets = {
       categoryLabelId: string
       categoryName: string
       actual: number
-      budget: number
+      budget: number | null
       estimated: boolean
     }>
   }>,
@@ -206,7 +206,7 @@ describe("records page", () => {
             categoryLabelId: "utilities",
             categoryName: "Utilities",
             actual: 310,
-            budget: 0,
+            budget: null,
             estimated: true,
           },
         ],
@@ -228,6 +228,8 @@ describe("records page", () => {
     expect(within(groceries).getByText("SGD 1,100")).toBeInTheDocument()
     const utilities = screen.getByText("Utilities").closest("tr")!
     expect(within(utilities).getByText("Estimated")).toBeInTheDocument()
+    // No budget to compare: a dash, not a zero.
+    expect(within(utilities).getByText("–")).toBeInTheDocument()
   })
 
   it("offers to enter spend from the Expenses tab", () => {

@@ -12,26 +12,15 @@ export interface SpendEntry {
   estimated: boolean
 }
 
-/** The bank withdrawal svc-retire posted for one month's actual spend. */
-export interface SpendDebit {
-  /** YYYY-MM */
-  month: string
+/** A private bank account to debit, and the portfolio that holds it. */
+export interface SpendAccountRef {
   portfolioId: string
-  /** The private bank account debited. */
   cashAssetId: string
-  trnId: string
-  amount: number
-  currency: string
 }
 
-/** A bank account to debit, and the portfolio that holds it. */
-export type SpendAccountRef = Pick<SpendDebit, "portfolioId" | "cashAssetId">
-
+/** The spend log over a window (`GET /spend`), as the dashboard summary reads it. */
 export interface SpendResponse {
   data: SpendEntry[]
-  debits?: SpendDebit[]
-  /** The account the user last chose to debit; null when none. */
-  account?: SpendAccountRef | null
 }
 
 export interface SpendRequest {
@@ -41,4 +30,67 @@ export interface SpendRequest {
   >
   /** The account to debit for the month's actual total; null debits nothing. */
   debit: SpendAccountRef | null
+}
+
+/**
+ * One category on a month's spend form. [budget] is null when there is none to
+ * compare; [seeded] marks an actual started at the budget because the month
+ * has nothing recorded yet.
+ */
+export interface SpendSheetRow {
+  categoryLabelId: string
+  categoryName: string
+  budget: number | null
+  actual: number | null
+  /** Filled by svc-retire from the budget for a past month the user left unrecorded. */
+  estimated: boolean
+  seeded: boolean
+}
+
+/** A month's spend form, as svc-retire serves it (`GET /spend/{month}/sheet`). */
+export interface SpendSheetResponse {
+  /** YYYY-MM */
+  month: string
+  /** The log's currency once anything is recorded, else the budget's; null with neither. */
+  currency: string | null
+  /** The budget plan's expenses currency; null without a budget plan. */
+  budgetCurrency: string | null
+  /** Listed categories in order, then the plan's own, then recorded-but-unlisted. */
+  rows: SpendSheetRow[]
+  /** The bank withdrawal posted for the month; null when none. */
+  debit: (SpendAccountRef & { amount: number; currency: string }) | null
+  /** The account the user last chose to debit; null when none. */
+  account: SpendAccountRef | null
+}
+
+/** A recorded category of a month; [budget] null when there is none to compare. */
+export interface SpendMonthCategory {
+  categoryLabelId: string
+  categoryName: string
+  actual: number
+  budget: number | null
+  estimated: boolean
+}
+
+/**
+ * A month with at least one actual. [budget] sums the budgets of the recorded
+ * categories only: a blank category is unrecorded, not unspent.
+ */
+export interface SpendMonthSummary {
+  /** YYYY-MM */
+  month: string
+  actual: number
+  budget: number
+  /** Every actual this month was estimated by svc-retire. */
+  estimated: boolean
+  /** The account the month's withdrawal debited; null when none. */
+  debitedFrom: SpendAccountRef | null
+  /** The recorded categories, largest actual first. */
+  categories: SpendMonthCategory[]
+}
+
+/** The recorded months, newest first (`GET /spend/sheets`). */
+export interface SpendSheetsResponse {
+  currency: string | null
+  data: SpendMonthSummary[]
 }
