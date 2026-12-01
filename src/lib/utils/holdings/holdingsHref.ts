@@ -1,3 +1,8 @@
+/** The holdings page of one portfolio. The code is URL-encoded. */
+export function holdingsHref(portfolioCode: string): string {
+  return `/holdings/${encodeURIComponent(portfolioCode)}`
+}
+
 /**
  * Build the holdings-page URL that scrolls to and highlights a specific asset row.
  *
@@ -11,5 +16,5 @@ export function holdingsHighlightHref(
   portfolioCode: string,
   assetId: string,
 ): string {
-  return `/holdings/${encodeURIComponent(portfolioCode)}#asset-${encodeURIComponent(assetId)}`
+  return `${holdingsHref(portfolioCode)}#asset-${encodeURIComponent(assetId)}`
 }

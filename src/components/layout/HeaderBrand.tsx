@@ -5,7 +5,8 @@ import { useUser } from "@auth0/nextjs-auth0/client"
 import { usePermissions } from "@hooks/usePermissions"
 import { usePortfolios } from "@hooks/usePortfolios"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
-import { deriveZenModeFromPreferences } from "@lib/user/zenMode"
+import { deriveZenModeFromPreferences, solePortfolio } from "@lib/user/zenMode"
+import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
 import PayslipModal from "@components/features/independence/PayslipModal"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
@@ -23,6 +24,9 @@ interface NavItem {
   aiOnly?: boolean
   // Hidden in zen mode (single portfolio) — there's no list to browse.
   zenHidden?: boolean
+  // Shown only in zen mode with a sole portfolio; links to its holdings, so
+  // the static href is replaced at render time.
+  soleHoldings?: boolean
   action?: NavAction
 }
 
@@ -39,6 +43,12 @@ const navSections: NavSection[] = [
     title: "Wealth",
     items: [
       { href: "/wealth", label: "Net Worth", icon: "fa-coins" },
+      {
+        href: "/holdings",
+        label: "Holdings",
+        icon: "fa-table-list",
+        soleHoldings: true,
+      },
       {
         href: "/portfolios",
         label: "Portfolios",
@@ -190,13 +200,22 @@ function filterNavItems(
   isAdmin: boolean,
   canRunAi: boolean,
   zenMode: boolean,
+  soleCode: string | null,
 ): NavItem[] {
-  return items.filter(
-    (item) =>
-      (!item.adminOnly || isAdmin) &&
-      (!item.aiOnly || canRunAi) &&
-      (!item.zenHidden || !zenMode),
-  )
+  const zenTarget = zenMode ? soleCode : null
+  return items
+    .filter(
+      (item) =>
+        (!item.adminOnly || isAdmin) &&
+        (!item.aiOnly || canRunAi) &&
+        (!item.zenHidden || !zenMode) &&
+        (!item.soleHoldings || zenTarget !== null),
+    )
+    .map((item) =>
+      item.soleHoldings && zenTarget !== null
+        ? { ...item, href: holdingsHref(zenTarget) }
+        : item,
+    )
 }
 
 // One nav entry — shared by the desktop dropdowns and the mobile drawer so
@@ -259,6 +278,7 @@ function DesktopDropdown({
   isAdmin,
   canRunAi,
   zenMode,
+  soleCode,
   router,
   onAction,
 }: {
@@ -266,6 +286,7 @@ function DesktopDropdown({
   isAdmin: boolean
   canRunAi: boolean
   zenMode: boolean
+  soleCode: string | null
   router: ReturnType<typeof useRouter>
   onAction: (action: NavAction) => void
 }): React.ReactElement | null {
@@ -309,6 +330,7 @@ function DesktopDropdown({
     isAdmin,
     canRunAi,
     zenMode,
+    soleCode,
   )
   const isActive = filteredItems.some((item) =>
     isActiveRoute(router.pathname, item.href),
@@ -390,6 +412,7 @@ function HeaderBrand(): React.ReactElement {
   // Zen mode (single portfolio) drops portfolio-list nav entries — nothing to
   // browse. Shared helper so it tracks the rest of bc-view's zen behaviour.
   const zenMode = deriveZenModeFromPreferences(portfolios.length, preferences)
+  const soleCode = solePortfolio(portfolios)?.code ?? null
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [payslipOpen, setPayslipOpen] = useState(false)
   const [spendOpen, setSpendOpen] = useState(false)
@@ -510,6 +533,7 @@ function HeaderBrand(): React.ReactElement {
                     isAdmin,
                     canRunAi,
                     zenMode,
+                    soleCode,
                   )
                   if (filteredItems.length === 0) return null
                   return (
@@ -570,6 +594,7 @@ function HeaderBrand(): React.ReactElement {
               isAdmin={isAdmin}
               canRunAi={canRunAi}
               zenMode={zenMode}
+              soleCode={soleCode}
               router={router}
               onAction={openAction}
             />

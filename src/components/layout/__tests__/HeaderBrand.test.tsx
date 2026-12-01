@@ -25,7 +25,7 @@ jest.mock("@hooks/usePermissions", () => ({
 }))
 
 // Portfolio count drives zen mode (single portfolio hides portfolio-list nav).
-let mockPortfolios: Array<{ id: string }> = []
+let mockPortfolios: Array<{ id: string; code?: string }> = []
 jest.mock("@hooks/usePortfolios", () => ({
   usePortfolios: () => ({ portfolios: mockPortfolios }),
 }))
@@ -110,6 +110,24 @@ describe("HeaderBrand", () => {
     expect(screen.getByRole("link", { name: /Net Worth/i })).toBeInTheDocument()
     expect(
       screen.queryByRole("link", { name: /Portfolios/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("links Holdings to the sole portfolio's positions in zen mode", () => {
+    mockPortfolios = [{ id: "pf-1", code: "MY PF" }]
+    render(<HeaderBrand />)
+    fireEvent.click(screen.getByRole("button", { name: /^Wealth/i }))
+    expect(screen.getByRole("link", { name: /^Holdings$/i })).toHaveAttribute(
+      "href",
+      "/holdings/MY%20PF",
+    )
+  })
+
+  it("omits Holdings in master mode, where Portfolios is the entry point", () => {
+    render(<HeaderBrand />)
+    fireEvent.click(screen.getByRole("button", { name: /^Wealth/i }))
+    expect(
+      screen.queryByRole("link", { name: /^Holdings$/i }),
     ).not.toBeInTheDocument()
   })
 
