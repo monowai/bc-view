@@ -20,7 +20,7 @@ import type { StageRateSource } from "@hooks/useStageRateSource"
 // A bordered, brand-tinted segmented pair: as ghost grey text the controls
 // read as captions and were missed.
 const ORDER_BUTTON_CLASS =
-  "inline-flex items-center gap-1.5 bg-white px-3 py-1.5 text-xs font-medium text-independence-700 transition-colors duration-150 hover:bg-independence-50 hover:text-independence-800 focus:z-10 focus:outline-none focus:ring-2 focus:ring-independence-500 disabled:pointer-events-none disabled:text-gray-400 motion-reduce:transition-none"
+  "inline-flex items-center gap-1.5 bg-white px-3 py-1.5 text-xs font-medium text-independence-700 transition-colors duration-150 hover:bg-independence-50 hover:text-independence-800 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-independence-500 disabled:pointer-events-none disabled:text-gray-400 motion-reduce:transition-none"
 
 interface StageDrawerProps {
   id: string
