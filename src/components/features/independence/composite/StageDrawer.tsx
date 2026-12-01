@@ -130,7 +130,7 @@ export default function StageDrawer({
           >
             Stage order
           </span>
-          <div className="inline-flex divide-x divide-independence-200 overflow-hidden rounded-md border border-independence-300 shadow-sm">
+          <div className="inline-flex divide-x divide-independence-200 overflow-hidden rounded-md border border-independence-500 shadow-sm">
             <button
               type="button"
               onClick={() => onMove("earlier")}
