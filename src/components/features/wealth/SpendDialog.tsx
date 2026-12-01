@@ -301,7 +301,7 @@ function SpendMonthForm({
               title="Use budget"
               disabled={actual === budget}
               onClick={() => setActual(b.categoryLabelId, budget)}
-              className="flex h-6 w-6 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-100 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500 disabled:pointer-events-none disabled:opacity-0"
+              className="flex h-6 w-6 items-center justify-center rounded text-gray-500 transition-colors hover:bg-gray-100 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500 disabled:pointer-events-none disabled:text-gray-300"
             >
               <i className="fas fa-arrow-right text-xs" aria-hidden="true" />
             </button>
