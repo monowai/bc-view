@@ -13,10 +13,12 @@ import "@testing-library/jest-dom"
 import SpendDialog from "../SpendDialog"
 import type { SpendSheetResponse } from "types/independence"
 import {
+  makeIndependenceSettings,
   makeSpendMonthSummary,
   makeSpendSheet,
   makeSpendSheetRow,
 } from "@test-fixtures/independence"
+import { makePortfolio } from "@test-fixtures/beancounter"
 
 const housing = makeSpendSheetRow()
 const travel = makeSpendSheetRow({
@@ -27,9 +29,20 @@ const travel = makeSpendSheetRow({
 })
 
 const accounts = [
-  { id: "dbs", name: "DBS Savings" },
-  { id: "ocbc", name: "OCBC" },
+  { id: "dbs", name: "DBS Savings", currency: "SGD" },
+  { id: "ocbc", name: "OCBC", currency: "SGD" },
 ]
+
+const MAIN = makePortfolio({ id: "p1", code: "MAIN" })
+const JOINT = makePortfolio({ id: "p2", code: "JOINT" })
+
+/** The account the user's expenses come from, as their settings hold it. */
+const preferred = { portfolioId: "p1", cashAssetId: "dbs" }
+
+/** A month's sheet for a user who has chosen their spend account. */
+const accountSheet = (
+  overrides: Partial<SpendSheetResponse> = {},
+): SpendSheetResponse => makeSpendSheet({ account: preferred, ...overrides })
 
 const debit = (
   cashAssetId: string,
@@ -44,7 +57,7 @@ const debit = (
 /** The month's sheet svc-retire serves; an unlisted month opens seeded from the budget. */
 let sheets: Record<string, SpendSheetResponse> = {}
 const seededSheet = (month: string): SpendSheetResponse =>
-  makeSpendSheet({
+  accountSheet({
     month,
     rows: [
       makeSpendSheetRow({ actual: 2000, seeded: true }),
@@ -55,6 +68,8 @@ let sheetFails = false
 
 // Portfolios holding each account, served by the asset positions endpoint.
 let holders: Record<string, Array<{ id: string; code: string }>> = {}
+/** The user's portfolios: one is zen mode. */
+let portfolios = [MAIN]
 
 const ok = (body: unknown): Promise<unknown> =>
   Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
@@ -87,9 +102,18 @@ const sheetUrls = (): string[] =>
 describe("SpendDialog", () => {
   beforeEach(() => {
     holders = { dbs: [{ id: "p1", code: "MAIN" }] }
-    sheets = { "2026-11": makeSpendSheet({ rows: [housing, travel] }) }
+    portfolios = [MAIN]
+    sheets = { "2026-11": accountSheet({ rows: [housing, travel] }) }
     sheetFails = false
-    global.fetch = jest.fn().mockImplementation((url: string) => {
+    global.fetch = jest.fn().mockImplementation((url: string, init) => {
+      if (url === "/api/portfolios?inactive=true")
+        return ok({ data: portfolios })
+      if (url === "/api/independence/settings" && init?.method === "PATCH") {
+        // svc-retire now serves the chosen account on every month's sheet.
+        const { spendAccount } = JSON.parse(init.body)
+        Object.values(sheets).forEach((sheet) => (sheet.account = spendAccount))
+        return ok(makeIndependenceSettings({ spendAccount }))
+      }
       const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
       if (month) {
         if (sheetFails) {
@@ -147,7 +171,7 @@ describe("SpendDialog", () => {
       </SWRConfig>,
     )
     await screen.findByLabelText("Housing actual")
-    sheets["2026-11"] = makeSpendSheet({
+    sheets["2026-11"] = accountSheet({
       rows: [
         housing,
         makeSpendSheetRow({
@@ -166,7 +190,7 @@ describe("SpendDialog", () => {
   })
 
   it("lists a custom category the plan budgets, as the sheet serves it", async () => {
-    sheets["2026-11"] = makeSpendSheet({
+    sheets["2026-11"] = accountSheet({
       rows: [
         housing,
         makeSpendSheetRow({
@@ -215,7 +239,7 @@ describe("SpendDialog", () => {
   })
 
   it("starts an estimated month at the system's estimate", async () => {
-    sheets["2026-11"] = makeSpendSheet({
+    sheets["2026-11"] = accountSheet({
       rows: [makeSpendSheetRow({ actual: 2500, estimated: true })],
     })
     await renderDialog()
@@ -284,12 +308,12 @@ describe("SpendDialog", () => {
         { categoryLabelId: "housing", categoryName: "Housing", actual: 2100 },
         { categoryLabelId: "travel", categoryName: "Travel", actual: 450 },
       ],
-      debit: null,
+      debit: preferred,
     })
   })
 
   it("saves every row the sheet lists, a category no longer listed included", async () => {
-    sheets["2026-11"] = makeSpendSheet({
+    sheets["2026-11"] = accountSheet({
       rows: [
         housing,
         makeSpendSheetRow({
@@ -312,7 +336,7 @@ describe("SpendDialog", () => {
   })
 
   it("will not record without a budget plan", async () => {
-    sheets["2026-11"] = makeSpendSheet({
+    sheets["2026-11"] = accountSheet({
       budgetCurrency: null,
       rows: [makeSpendSheetRow({ budget: null })],
     })
@@ -327,7 +351,7 @@ describe("SpendDialog", () => {
   })
 
   it("will not record when the plan budgets nothing", async () => {
-    sheets["2026-11"] = makeSpendSheet({
+    sheets["2026-11"] = accountSheet({
       rows: [makeSpendSheetRow({ budget: null, actual: null })],
     })
     await renderDialog()
@@ -341,7 +365,7 @@ describe("SpendDialog", () => {
   })
 
   it("will not record with no currency to record in", async () => {
-    sheets["2026-11"] = makeSpendSheet({
+    sheets["2026-11"] = accountSheet({
       currency: null,
       budgetCurrency: null,
       rows: [],
@@ -356,16 +380,19 @@ describe("SpendDialog", () => {
   })
 
   it("still records against a plan budgeted in another currency, without comparing", async () => {
-    sheets["2026-11"] = makeSpendSheet({
+    sheets["2026-11"] = accountSheet({
       currency: "USD",
       budgetCurrency: "SGD",
+      account: { portfolioId: "p1", cashAssetId: "citi" },
       rows: [
         makeSpendSheetRow({ budget: null }),
         makeSpendSheetRow({ ...travel, budget: null }),
       ],
     })
     const onSaved = jest.fn()
-    await renderDialog(onSaved)
+    await renderDialog(onSaved, {
+      accounts: [...accounts, { id: "citi", name: "Citi", currency: "USD" }],
+    })
     expect(
       screen.getByText(
         "Spend is logged in USD, so it is not compared with your plan's SGD budget.",
@@ -487,48 +514,6 @@ describe("SpendDialog", () => {
     expect(onSaved).not.toHaveBeenCalled()
   })
 
-  it("debits the account the month was debited from, in the portfolio that holds it", async () => {
-    sheets["2026-11"].debit = debit("dbs")
-    const onSaved = jest.fn()
-    await renderDialog(onSaved)
-    expect(screen.getByLabelText("Debit from")).toHaveValue("dbs")
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
-    )
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(savedBody().debit).toEqual({ portfolioId: "p1", cashAssetId: "dbs" })
-  })
-
-  it("opens on the account the user last chose", async () => {
-    sheets["2026-11"].account = { portfolioId: "p1", cashAssetId: "dbs" }
-    await renderDialog()
-    expect(screen.getByLabelText("Debit from")).toHaveValue("dbs")
-  })
-
-  it("opens a debited month on the account it was debited from", async () => {
-    sheets["2026-11"].debit = debit("ocbc")
-    sheets["2026-11"].account = { portfolioId: "p1", cashAssetId: "dbs" }
-    await renderDialog()
-    expect(screen.getByLabelText("Debit from")).toHaveValue("ocbc")
-  })
-
-  it("debits the remembered portfolio when several hold the account", async () => {
-    holders = {
-      dbs: [
-        { id: "p1", code: "MAIN" },
-        { id: "p2", code: "JOINT" },
-      ],
-    }
-    sheets["2026-11"].account = { portfolioId: "p2", cashAssetId: "dbs" }
-    const onSaved = jest.fn()
-    await renderDialog(onSaved)
-    expect(await screen.findByLabelText("Portfolio")).toHaveValue("p2")
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(savedBody().debit).toEqual({ portfolioId: "p2", cashAssetId: "dbs" })
-  })
-
   it("copies a category's budget into its actual", async () => {
     await renderDialog()
     fireEvent.click(
@@ -539,113 +524,13 @@ describe("SpendDialog", () => {
   })
 
   it("offers no budget copy for a category without a budget", async () => {
-    sheets["2026-11"] = makeSpendSheet({
+    sheets["2026-11"] = accountSheet({
       rows: [housing, makeSpendSheetRow({ ...travel, budget: null })],
     })
     await renderDialog()
     expect(
       screen.queryByRole("button", { name: "Use budget for Travel" }),
     ).not.toBeInTheDocument()
-  })
-
-  it("keeps the chosen account when moving to another month", async () => {
-    await renderDialog()
-    fireEvent.change(screen.getByLabelText("Debit from"), {
-      target: { value: "ocbc" },
-    })
-    fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
-    expect(await screen.findByText("October 2026")).toBeInTheDocument()
-    expect(await screen.findByLabelText("Debit from")).toHaveValue("ocbc")
-  })
-
-  it("still opens a debited month on its own account after another is chosen", async () => {
-    sheets["2026-10"] = { ...seededSheet("2026-10"), debit: debit("dbs") }
-    await renderDialog()
-    fireEvent.change(screen.getByLabelText("Debit from"), {
-      target: { value: "ocbc" },
-    })
-    fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
-    await screen.findByText("October 2026")
-    expect(await screen.findByLabelText("Debit from")).toHaveValue("dbs")
-  })
-
-  it("warns that a month with no account is a draft", async () => {
-    await renderDialog()
-    expect(screen.getByText(/^Draft/)).toHaveTextContent(
-      "Draft — this won't affect any account until you choose one to debit.",
-    )
-    fireEvent.change(screen.getByLabelText("Debit from"), {
-      target: { value: "dbs" },
-    })
-    expect(screen.queryByText(/^Draft/)).not.toBeInTheDocument()
-  })
-
-  it("debits nothing when no account is chosen", async () => {
-    sheets["2026-11"].debit = debit("dbs")
-    const onSaved = jest.fn()
-    await renderDialog(onSaved)
-    fireEvent.change(screen.getByLabelText("Debit from"), {
-      target: { value: "" },
-    })
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(savedBody().debit).toBeNull()
-  })
-
-  it("will not save against an account no portfolio holds", async () => {
-    await renderDialog()
-    fireEvent.change(screen.getByLabelText("Debit from"), {
-      target: { value: "ocbc" },
-    })
-    expect(
-      await screen.findByText(
-        "OCBC is not held in a portfolio, so it cannot be debited.",
-      ),
-    ).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
-  })
-
-  it("says the account's portfolios could not be looked up when that request fails", async () => {
-    await renderDialog()
-    ;(global.fetch as jest.Mock).mockImplementation(() =>
-      Promise.resolve({ ok: false, json: () => Promise.resolve({}) }),
-    )
-    fireEvent.change(screen.getByLabelText("Debit from"), {
-      target: { value: "dbs" },
-    })
-    expect(
-      await screen.findByText(
-        "Could not find which portfolio holds DBS Savings, so it cannot be debited.",
-      ),
-    ).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
-  })
-
-  it("asks which portfolio when more than one holds the account", async () => {
-    holders = {
-      dbs: [
-        { id: "p1", code: "MAIN" },
-        { id: "p2", code: "JOINT" },
-      ],
-    }
-    const onSaved = jest.fn()
-    await renderDialog(onSaved)
-    fireEvent.change(screen.getByLabelText("Debit from"), {
-      target: { value: "dbs" },
-    })
-    const portfolio = await screen.findByLabelText("Portfolio")
-    expect(within(portfolio).getAllByRole("option")).toHaveLength(2)
-    fireEvent.change(portfolio, { target: { value: "p2" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(savedBody().debit).toEqual({ portfolioId: "p2", cashAssetId: "dbs" })
-  })
-
-  it("offers the account to debit beside the tabs, on both tabs", async () => {
-    await renderDialog()
-    expect(screen.getByLabelText("Debit from")).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("tab", { name: "History" }))
-    expect(screen.getByLabelText("Debit from")).toBeInTheDocument()
   })
 
   it("carries no explanatory footnotes", async () => {
@@ -655,5 +540,285 @@ describe("SpendDialog", () => {
     expect(
       screen.queryByText(/One figure per category/),
     ).not.toBeInTheDocument()
+  })
+
+  describe("the account expenses come from", () => {
+    const patchedBody = (): unknown => {
+      const call = (global.fetch as jest.Mock).mock.calls.find(
+        ([url, init]) =>
+          url === "/api/independence/settings" && init?.method === "PATCH",
+      )
+      return call && JSON.parse(call[1].body)
+    }
+    const positionUrls = (): string[] =>
+      (global.fetch as jest.Mock).mock.calls
+        .map(([url]) => url as string)
+        .filter((url) => url.includes("/positions"))
+    const renderStep = (
+      overrides: Partial<React.ComponentProps<typeof SpendDialog>> = {},
+    ): void => {
+      render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <SpendDialog
+            initialMonth="2026-11"
+            sheets={[makeSpendMonthSummary()]}
+            historyMonths={["2026-10", "2026-11"]}
+            accounts={accounts}
+            onClose={jest.fn()}
+            onSaved={jest.fn()}
+            {...overrides}
+          />
+        </SWRConfig>,
+      )
+    }
+
+    beforeEach(() => {
+      sheets["2026-11"].account = null
+    })
+
+    it("in zen mode asks only for the bank account, then saves it against the sole portfolio", async () => {
+      renderStep()
+      expect(
+        await screen.findByText(
+          "Which bank account do your expenses come from?",
+        ),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole("table", { name: "Spend by category" }),
+      ).not.toBeInTheDocument()
+      expect(screen.queryByLabelText("Portfolio")).not.toBeInTheDocument()
+      const account = screen.getByLabelText("Bank account")
+      expect(
+        within(account)
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["Choose an account", "DBS Savings (SGD)", "OCBC (SGD)"])
+      // Zen has one portfolio: there is nowhere else to look the accounts up.
+      expect(positionUrls()).toEqual([])
+
+      fireEvent.change(account, { target: { value: "ocbc" } })
+      fireEvent.click(screen.getByRole("button", { name: "Use this account" }))
+
+      expect(await screen.findByLabelText("Housing actual")).toBeInTheDocument()
+      expect(patchedBody()).toEqual({
+        spendAccount: { portfolioId: "p1", cashAssetId: "ocbc" },
+      })
+      expect(screen.getByText("From OCBC · MAIN")).toBeInTheDocument()
+    })
+
+    it("looks up where every bank account is held at once, not one after another", async () => {
+      portfolios = [MAIN, JOINT]
+      const pending: Array<() => void> = []
+      const base = global.fetch as jest.Mock
+      global.fetch = jest
+        .fn()
+        .mockImplementation((url: string, init) =>
+          url.includes("/positions")
+            ? new Promise((resolve) =>
+                pending.push(() => resolve(base(url, init))),
+              )
+            : base(url, init),
+        ) as jest.Mock
+      renderStep()
+      await waitFor(() =>
+        expect(positionUrls()).toEqual([
+          "/api/assets/dbs/positions?date=today",
+          "/api/assets/ocbc/positions?date=today",
+        ]),
+      )
+      expect(pending).toHaveLength(2)
+      act(() => pending.forEach((resolve) => resolve()))
+      expect(await screen.findByLabelText("Portfolio")).toBeInTheDocument()
+    })
+
+    it("offers the portfolios holding a bank account first, and only the accounts the chosen one holds or nothing holds", async () => {
+      portfolios = [MAIN, JOINT]
+      holders = { dbs: [{ id: "p2", code: "JOINT" }] }
+      renderStep()
+
+      const portfolio = await screen.findByLabelText("Portfolio")
+      expect(
+        within(portfolio)
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["JOINT", "MAIN"])
+      // Only JOINT holds a bank account, so it is the likely choice.
+      expect(portfolio).toHaveValue("p2")
+      const account = screen.getByLabelText("Bank account")
+      expect(
+        within(account)
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["Choose an account", "DBS Savings (SGD)", "OCBC (SGD)"])
+
+      // MAIN holds nothing: DBS is JOINT's, so only the unheld OCBC is offered.
+      fireEvent.change(portfolio, { target: { value: "p1" } })
+      expect(
+        within(screen.getByLabelText("Bank account"))
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["OCBC (SGD)"])
+      expect(screen.getByLabelText("Bank account")).toHaveValue("ocbc")
+
+      fireEvent.click(screen.getByRole("button", { name: "Use this account" }))
+      expect(await screen.findByLabelText("Housing actual")).toBeInTheDocument()
+      expect(patchedBody()).toEqual({
+        spendAccount: { portfolioId: "p1", cashAssetId: "ocbc" },
+      })
+    })
+
+    it("says to add a bank account when there is none, and offers no save", async () => {
+      renderStep({ accounts: [] })
+      expect(
+        await screen.findByText("Add a bank account to record expenses"),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", { name: "Use this account" }),
+      ).not.toBeInTheDocument()
+    })
+
+    /** A bank account outside the month's spend currency. */
+    const wise = { id: "wise", name: "Wise", currency: "NZD" }
+
+    it("offers only the bank accounts in the month's spend currency", async () => {
+      renderStep({ accounts: [...accounts, wise] })
+      const account = await screen.findByLabelText("Bank account")
+      expect(
+        within(account)
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["Choose an account", "DBS Savings (SGD)", "OCBC (SGD)"])
+    })
+
+    it("looks up where only the bank accounts in the spend currency are held", async () => {
+      portfolios = [MAIN, JOINT]
+      holders = { wise: [{ id: "p1", code: "MAIN" }] }
+      renderStep({ accounts: [wise, ...accounts] })
+      const portfolio = await screen.findByLabelText("Portfolio")
+      expect(positionUrls()).toEqual([
+        "/api/assets/dbs/positions?date=today",
+        "/api/assets/ocbc/positions?date=today",
+      ])
+      fireEvent.change(portfolio, { target: { value: "p1" } })
+      expect(
+        within(screen.getByLabelText("Bank account"))
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["Choose an account", "DBS Savings (SGD)", "OCBC (SGD)"])
+    })
+
+    it("says to add a bank account in the spend currency when none is, and offers no save", async () => {
+      renderStep({ accounts: [wise] })
+      expect(
+        await screen.findByText("Add a SGD bank account to record expenses"),
+      ).toBeInTheDocument()
+      expect(screen.queryByLabelText("Bank account")).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", { name: "Use this account" }),
+      ).not.toBeInTheDocument()
+    })
+
+    it("asks again when the saved account is in another currency", async () => {
+      sheets["2026-11"].account = { portfolioId: "p1", cashAssetId: "wise" }
+      renderStep({ accounts: [...accounts, wise] })
+      expect(await screen.findByLabelText("Bank account")).toHaveValue("")
+      expect(screen.queryByLabelText("Housing actual")).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", { name: "Back" }),
+      ).not.toBeInTheDocument()
+    })
+
+    it("keeps the History tab open while asking for the account", async () => {
+      renderStep()
+      expect(await screen.findByLabelText("Bank account")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("tab", { name: "History" }))
+      expect(
+        await screen.findByRole("list", { name: "Legend" }),
+      ).toHaveTextContent("Housing")
+      expect(screen.queryByLabelText("Bank account")).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole("tab", { name: "Month" }))
+      expect(await screen.findByLabelText("Bank account")).toBeInTheDocument()
+    })
+
+    it("asks for no account while there is no budget to record against", async () => {
+      sheets["2026-11"] = makeSpendSheet({ budgetCurrency: null })
+      renderStep()
+      expect(
+        await screen.findByText(/Recording spend needs a budget/),
+      ).toBeInTheDocument()
+      expect(screen.queryByLabelText("Bank account")).not.toBeInTheDocument()
+    })
+
+    it("shows the chosen account on the form, and Change reopens the step on it", async () => {
+      sheets["2026-11"].account = preferred
+      await renderDialog()
+      expect(screen.getByText("From DBS Savings · MAIN")).toBeInTheDocument()
+      expect(screen.queryByLabelText("Bank account")).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole("button", { name: "Change" }))
+      expect(await screen.findByLabelText("Bank account")).toHaveValue("dbs")
+      fireEvent.click(screen.getByRole("button", { name: "Back" }))
+      expect(await screen.findByLabelText("Housing actual")).toBeInTheDocument()
+    })
+
+    it("says to add a portfolio when there is none, and offers no save", async () => {
+      portfolios = []
+      holders = {}
+      renderStep()
+      expect(
+        await screen.findByText("Add a portfolio to record expenses"),
+      ).toBeInTheDocument()
+      expect(screen.queryByLabelText("Portfolio")).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", { name: "Use this account" }),
+      ).not.toBeInTheDocument()
+    })
+
+    it("closes a Change left open when the user steps to another month", async () => {
+      sheets["2026-11"].account = preferred
+      await renderDialog()
+      fireEvent.click(screen.getByRole("button", { name: "Change" }))
+      expect(await screen.findByLabelText("Bank account")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
+      expect(await screen.findByLabelText("Housing actual")).toBeInTheDocument()
+      expect(screen.queryByLabelText("Bank account")).not.toBeInTheDocument()
+    })
+
+    it("debits a month from its own account, else the chosen one", async () => {
+      sheets["2026-11"] = accountSheet({ debit: debit("ocbc", "p2") })
+      portfolios = [MAIN, JOINT]
+      const onSaved = jest.fn()
+      await renderDialog(onSaved)
+      expect(screen.getByText("From OCBC · JOINT")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      expect(savedBody().debit).toEqual({
+        portfolioId: "p2",
+        cashAssetId: "ocbc",
+      })
+
+      fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
+      expect(
+        await screen.findByText("From DBS Savings · MAIN"),
+      ).toBeInTheDocument()
+    })
+
+    it("debits the account changed to for the month on screen", async () => {
+      sheets["2026-11"] = accountSheet({ debit: debit("dbs") })
+      const onSaved = jest.fn()
+      await renderDialog(onSaved)
+      fireEvent.click(screen.getByRole("button", { name: "Change" }))
+      fireEvent.change(await screen.findByLabelText("Bank account"), {
+        target: { value: "ocbc" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Use this account" }))
+      expect(await screen.findByText("From OCBC · MAIN")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      expect(savedBody().debit).toEqual({
+        portfolioId: "p1",
+        cashAssetId: "ocbc",
+      })
+    })
   })
 })

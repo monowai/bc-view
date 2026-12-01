@@ -63,7 +63,7 @@ describe("useSpendLog", () => {
     expect(result.current.currency).toBe("SGD")
   })
 
-  it("offers only the private bank accounts in the spend currency", () => {
+  it("offers every private bank account with its currency, for each month to filter", () => {
     accountRows = {
       a: { id: "dbs", name: "DBS Savings", priceSymbol: "SGD" },
       b: { id: "wise", name: "Wise", priceSymbol: "NZD" },
@@ -71,8 +71,9 @@ describe("useSpendLog", () => {
     }
     const { result } = renderHook(() => useSpendLog())
     expect(result.current.accounts).toEqual([
-      { id: "dbs", name: "DBS Savings" },
-      { id: "ocbc", name: "OCBC" },
+      { id: "dbs", name: "DBS Savings", currency: "SGD" },
+      { id: "wise", name: "Wise", currency: "NZD" },
+      { id: "ocbc", name: "OCBC", currency: "SGD" },
     ])
   })
 
