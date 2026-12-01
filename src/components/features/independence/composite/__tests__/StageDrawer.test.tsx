@@ -1,5 +1,5 @@
 import React from "react"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import type {
   CompositePhaseInfo,
@@ -167,6 +167,18 @@ describe("StageDrawer", () => {
     expect(onMove).toHaveBeenCalledWith("earlier")
     fireEvent.click(screen.getByRole("button", { name: "Move Slow Go later" }))
     expect(onMove).toHaveBeenCalledWith("later")
+  })
+
+  it("groups the move controls under a visible stage-order label", () => {
+    renderDrawer()
+    const group = screen.getByRole("group", { name: "Stage order" })
+    expect(group).toHaveTextContent("Stage order")
+    expect(
+      within(group).getByRole("button", { name: "Move Slow Go earlier" }),
+    ).toBeInTheDocument()
+    expect(
+      within(group).getByRole("button", { name: "Move Slow Go later" }),
+    ).toBeInTheDocument()
   })
 
   it("disables the move that would fall off the end", () => {
