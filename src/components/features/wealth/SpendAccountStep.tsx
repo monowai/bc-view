@@ -38,18 +38,6 @@ async function fetchHoldings(accountIds: string[]): Promise<Holdings> {
   return Object.fromEntries(held)
 }
 
-/** The user's portfolios, those holding a bank account first. */
-function rankPortfolios(
-  portfolios: Portfolio[],
-  holdings: Holdings,
-): Portfolio[] {
-  const holding = new Set(Object.values(holdings).flat())
-  return [
-    ...portfolios.filter((p) => holding.has(p.id)),
-    ...portfolios.filter((p) => !holding.has(p.id)),
-  ]
-}
-
 /** The accounts a portfolio may debit: those it holds and those nothing holds. */
 function accountsFor(
   portfolioId: string,
@@ -122,10 +110,12 @@ export default function SpendAccountStep({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const ranked = holdings ? rankPortfolios(portfolios, holdings) : []
-  const heldIn = ranked.filter((p) =>
-    Object.values(holdings ?? {}).some((ids) => ids.includes(p.id)),
-  )
+  // The user's portfolios, those holding a bank account first.
+  const holding = new Set(Object.values(holdings ?? {}).flat())
+  const heldIn = portfolios.filter((p) => holding.has(p.id))
+  const ranked = holdings
+    ? [...heldIn, ...portfolios.filter((p) => !holding.has(p.id))]
+    : []
   const portfolioId =
     zen?.id ??
     portfolioPick ??
@@ -166,7 +156,8 @@ export default function SpendAccountStep({
     !holdingsError &&
     (!portfolioData || (holdingsKey !== null && !holdings))
   const failed = accounts.length > 0 && (portfoliosError || holdingsError)
-  const canSave = accounts.length > 0 && !loading && !failed
+  const noPortfolio = !zen && portfolios.length === 0
+  const canSave = accounts.length > 0 && !loading && !failed && !noPortfolio
 
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -185,6 +176,8 @@ export default function SpendAccountStep({
         </p>
       ) : loading ? (
         <Spinner label="Loading…" />
+      ) : noPortfolio ? (
+        <p className="text-gray-600">Add a portfolio to record expenses</p>
       ) : (
         <>
           <Dialog.ErrorAlert message={error} />

@@ -187,7 +187,11 @@ export default function SpendDialog(
       accountStep={accountStep}
       portfolios={portfolioData?.data ?? []}
       onChangeAccount={() => setChanging(true)}
-      onMonthChange={(delta) => setMonth(shiftMonth(month, delta))}
+      onMonthChange={(delta) => {
+        // A Change left open belongs to the month it was opened on.
+        setChanging(false)
+        setMonth(shiftMonth(month, delta))
+      }}
       tab={tab}
       onTabChange={setTab}
     />

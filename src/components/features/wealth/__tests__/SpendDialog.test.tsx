@@ -761,6 +761,29 @@ describe("SpendDialog", () => {
       expect(await screen.findByLabelText("Housing actual")).toBeInTheDocument()
     })
 
+    it("says to add a portfolio when there is none, and offers no save", async () => {
+      portfolios = []
+      holders = {}
+      renderStep()
+      expect(
+        await screen.findByText("Add a portfolio to record expenses"),
+      ).toBeInTheDocument()
+      expect(screen.queryByLabelText("Portfolio")).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", { name: "Use this account" }),
+      ).not.toBeInTheDocument()
+    })
+
+    it("closes a Change left open when the user steps to another month", async () => {
+      sheets["2026-11"].account = preferred
+      await renderDialog()
+      fireEvent.click(screen.getByRole("button", { name: "Change" }))
+      expect(await screen.findByLabelText("Bank account")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
+      expect(await screen.findByLabelText("Housing actual")).toBeInTheDocument()
+      expect(screen.queryByLabelText("Bank account")).not.toBeInTheDocument()
+    })
+
     it("debits a month from its own account, else the chosen one", async () => {
       sheets["2026-11"] = accountSheet({ debit: debit("ocbc", "p2") })
       portfolios = [MAIN, JOINT]
