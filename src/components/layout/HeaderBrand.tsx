@@ -5,7 +5,11 @@ import { useUser } from "@auth0/nextjs-auth0/client"
 import { usePermissions } from "@hooks/usePermissions"
 import { usePortfolios } from "@hooks/usePortfolios"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
-import { deriveZenModeFromPreferences } from "@lib/user/zenMode"
+import {
+  deriveZenModeFromPreferences,
+  zenSolePortfolio,
+} from "@lib/user/zenMode"
+import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
 import PayslipModal from "@components/features/independence/PayslipModal"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
@@ -163,6 +167,22 @@ const navSections: NavSection[] = [
     ],
   },
 ]
+
+// In zen mode the sole portfolio's holdings take the Portfolios entry's place.
+function sectionsFor(zenCode: string | null): NavSection[] {
+  if (zenCode === null) return navSections
+  const holdings: NavItem = {
+    href: holdingsHref(zenCode),
+    label: "Holdings",
+    icon: "fa-table-list",
+  }
+  return navSections.map((section) => ({
+    ...section,
+    items: section.items.map((item) =>
+      item.href === "/portfolios" ? holdings : item,
+    ),
+  }))
+}
 
 function isActiveRoute(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(href + "/")
@@ -390,6 +410,9 @@ function HeaderBrand(): React.ReactElement {
   // Zen mode (single portfolio) drops portfolio-list nav entries — nothing to
   // browse. Shared helper so it tracks the rest of bc-view's zen behaviour.
   const zenMode = deriveZenModeFromPreferences(portfolios.length, preferences)
+  const sections = sectionsFor(
+    zenSolePortfolio(portfolios, preferences)?.code ?? null,
+  )
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [payslipOpen, setPayslipOpen] = useState(false)
   const [spendOpen, setSpendOpen] = useState(false)
@@ -504,7 +527,7 @@ function HeaderBrand(): React.ReactElement {
                 </button>
               </div>
               <nav className="flex-1 overflow-y-auto overscroll-contain px-2 pb-4 pt-1">
-                {navSections.map((section) => {
+                {sections.map((section) => {
                   const filteredItems = filterNavItems(
                     section.items,
                     isAdmin,
@@ -563,7 +586,7 @@ function HeaderBrand(): React.ReactElement {
       {/* Desktop Navigation — hidden when unauthenticated */}
       {isAuthed && (
         <nav className="hidden lg:flex items-center ml-8 space-x-1">
-          {navSections.map((section) => (
+          {sections.map((section) => (
             <DesktopDropdown
               key={section.title}
               section={section}

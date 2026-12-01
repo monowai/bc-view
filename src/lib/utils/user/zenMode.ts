@@ -61,6 +61,21 @@ export function solePortfolioId(portfolios: Portfolio[]): string {
 }
 
 /**
+ * The portfolio zen mode collapses onto: zen mode is on AND there is exactly
+ * one active portfolio to target. Null otherwise — an explicit-zen user with
+ * several portfolios, or none, has no single portfolio to stand in for the
+ * list.
+ */
+export function zenSolePortfolio(
+  portfolios: Portfolio[],
+  preferences: UserPreferences | null,
+): Portfolio | null {
+  return deriveZenModeFromPreferences(portfolios.length, preferences)
+    ? solePortfolio(portfolios)
+    : null
+}
+
+/**
  * Whether a portfolio picker should be shown. The picker is only hidden when
  * zen mode is on AND there is exactly one portfolio to auto-target — so a
  * zero-portfolio user, an in-flight (still-empty) portfolio fetch, or an
@@ -71,6 +86,5 @@ export function showPortfolioPicker(
   portfolios: Portfolio[],
   preferences: UserPreferences | null,
 ): boolean {
-  const zen = deriveZenModeFromPreferences(portfolios.length, preferences)
-  return !zen || !solePortfolio(portfolios)
+  return zenSolePortfolio(portfolios, preferences) === null
 }

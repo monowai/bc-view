@@ -4,7 +4,12 @@ import { Currency, Portfolio } from "types/beancounter"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
-import { deriveZenModeFromPreferences, solePortfolio } from "@lib/user/zenMode"
+import {
+  deriveZenModeFromPreferences,
+  solePortfolio,
+  zenSolePortfolio,
+} from "@lib/user/zenMode"
+import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { WealthSummary, LIQUIDITY_COLORS } from "@lib/wealth/liquidityGroups"
 import { formatSignedNumber, signOf } from "@lib/formatters"
 
@@ -106,12 +111,16 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
   //    backend's notion of "all portfolios" ever diverges from this set.
   const sole = solePortfolio(portfolios)
   const aggregateHref = sole
-    ? `/holdings/${encodeURIComponent(sole.code)}`
+    ? holdingsHref(sole.code)
     : portfolios.length > 0
       ? `/holdings/aggregated?codes=${encodeURIComponent(
           portfolios.map((p) => p.code).join(","),
         )}`
       : "/holdings/aggregated"
+  // Zen mode has no Portfolios entry point, and a bare figure does not read as
+  // a link, so the sole portfolio's holdings get a named shortcut and the
+  // figure a drill-down chevron.
+  const zenHoldings = zenSolePortfolio(portfolios, preferences) !== null
 
   // Today's change = market movement (gainOnDay, cash excluded) + external cash
   // flows (deposits, income, withdrawals, spending). Yesterday's net worth backs
@@ -138,6 +147,15 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
         >
           {/* Portfolios list — hidden in zen mode (a single portfolio has no
               list to browse). Route stays reachable directly. */}
+          {zenHoldings && (
+            <Link href={aggregateHref} className={SHORTCUT_CLS}>
+              <i
+                aria-hidden="true"
+                className="fas fa-table-list text-sm text-wealth-500"
+              ></i>
+              <span>Holdings</span>
+            </Link>
+          )}
           {!zenMode && (
             <Link
               href="/portfolios"
@@ -183,10 +201,19 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
         <Link
           href={aggregateHref}
           title="View all holdings contributing to your net worth"
-          className="rounded text-4xl font-bold tracking-tight tabular-nums text-gray-900 transition-colors hover:text-wealth-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-wealth-500 sm:text-5xl"
+          className="group inline-flex items-center rounded text-4xl font-bold tracking-tight tabular-nums text-gray-900 transition-colors hover:text-wealth-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-wealth-500 sm:text-5xl"
         >
           {displayCurrency?.symbol}
           <FormatValue value={summary.totalValue} />
+          {zenHoldings && (
+            <>
+              <span className="sr-only">, view holdings</span>
+              <i
+                aria-hidden="true"
+                className="fas fa-chevron-right ml-3 text-xl text-gray-500 transition-transform group-hover:translate-x-0.5 group-hover:text-wealth-600 sm:text-2xl"
+              ></i>
+            </>
+          )}
         </Link>
         {currencies.length > 0 && displayCurrency && (
           <select

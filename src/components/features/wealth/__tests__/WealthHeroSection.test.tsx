@@ -188,6 +188,32 @@ describe("WealthHeroSection — zen mode hides portfolio chrome", () => {
     expect(screen.queryByTitle("Portfolios")).not.toBeInTheDocument()
   })
 
+  it("offers a Holdings shortcut to the sole portfolio in zen mode", () => {
+    renderHero(makeSummary({ portfolioCount: 1 }), [
+      makePortfolio({ code: "MAIN" }),
+    ])
+    expect(screen.getByRole("link", { name: /^Holdings$/ })).toHaveAttribute(
+      "href",
+      "/holdings/MAIN",
+    )
+  })
+
+  it("cues the net worth figure as a drill-down in zen mode", () => {
+    renderHero(makeSummary({ portfolioCount: 1 }), [makePortfolio()])
+    const figure = screen.getByTitle(/holdings contributing to your net worth/i)
+    expect(figure).toHaveAccessibleName(/view holdings/i)
+  })
+
+  it("has no Holdings shortcut in master mode", () => {
+    renderHero(makeSummary({ portfolioCount: 2 }), [
+      makePortfolio({ code: "ALPHA" }),
+      makePortfolio({ code: "BETA" }),
+    ])
+    expect(
+      screen.queryByRole("link", { name: /^Holdings$/ }),
+    ).not.toBeInTheDocument()
+  })
+
   it("shows the Portfolios link in master mode (multiple portfolios)", () => {
     renderHero(makeSummary({ portfolioCount: 2 }), [
       makePortfolio({ code: "ALPHA" }),
