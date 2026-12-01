@@ -125,6 +125,44 @@ describe("SpendDialog", () => {
     expect(screen.getByLabelText("Housing actual")).toHaveValue("2100")
   })
 
+  it("rebuilds the month when its sheet comes back with other categories", async () => {
+    render(
+      <SWRConfig
+        value={{
+          provider: () => new Map(),
+          dedupingInterval: 0,
+          focusThrottleInterval: 0,
+        }}
+      >
+        <SpendDialog
+          initialMonth="2026-11"
+          sheets={[makeSpendMonthSummary()]}
+          historyMonths={["2026-10", "2026-11"]}
+          accounts={accounts}
+          onClose={jest.fn()}
+          onSaved={jest.fn()}
+        />
+      </SWRConfig>,
+    )
+    await screen.findByLabelText("Housing actual")
+    sheets["2026-11"] = makeSpendSheet({
+      rows: [
+        housing,
+        makeSpendSheetRow({
+          categoryLabelId: "custom-1",
+          categoryName: "Gym",
+          budget: 340,
+          actual: null,
+        }),
+      ],
+    })
+
+    fireEvent.focus(window)
+
+    expect(await screen.findByLabelText("Gym actual")).toBeInTheDocument()
+    expect(screen.queryByLabelText("Travel actual")).not.toBeInTheDocument()
+  })
+
   it("lists a custom category the plan budgets, as the sheet serves it", async () => {
     sheets["2026-11"] = makeSpendSheet({
       rows: [

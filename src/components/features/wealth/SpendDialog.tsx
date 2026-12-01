@@ -147,10 +147,13 @@ export default function SpendDialog(
       </Dialog>
     )
   }
-  // Keyed by month so each month starts from its own sheet.
+  // Keyed by month and its categories: each month starts from its own sheet,
+  // and a sheet that comes back with other categories rebuilds the form
+  // rather than leave rows the form holds no figure for.
+  const formKey = `${month}:${sheet.rows.map((r) => r.categoryLabelId).join(",")}`
   return (
     <SpendMonthForm
-      key={month}
+      key={formKey}
       {...props}
       sheet={sheet}
       month={month}
