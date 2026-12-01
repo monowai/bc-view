@@ -68,7 +68,7 @@ export const WIZARD_STEPS: WizardStep[] = [
     id: 4,
     slug: "expenses",
     name: wizardMessages.steps.expenses.name,
-    icon: "fa-receipt",
+    icon: "fa-basket-shopping",
     fields: ["expenses"],
   },
   {

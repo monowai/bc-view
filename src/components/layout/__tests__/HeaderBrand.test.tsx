@@ -191,6 +191,21 @@ describe("HeaderBrand", () => {
     ).toHaveAttribute("href", "/records")
   })
 
+  it("marks each domain with its capability icon (DESIGN.md)", () => {
+    render(<HeaderBrand />)
+    fireEvent.click(screen.getByRole("button", { name: /^Wealth/i }))
+    expect(
+      screen.getByRole("link", { name: /^Net Worth$/i }).querySelector("i"),
+    ).toHaveClass("fa-coins")
+    fireEvent.click(screen.getByRole("button", { name: /^Plan/i }))
+    expect(
+      screen.getByRole("link", { name: /^Independence$/i }).querySelector("i"),
+    ).toHaveClass("fa-umbrella-beach")
+    expect(
+      screen.getByRole("button", { name: /^Enter Spend$/i }).querySelector("i"),
+    ).toHaveClass("fa-basket-shopping")
+  })
+
   it("Plan dropdown opens the spend log from Enter Spend", () => {
     render(<HeaderBrand />)
     fireEvent.click(screen.getByRole("button", { name: /^Plan/i }))
