@@ -151,21 +151,28 @@ export default function SpendDialog(
     changed?.month === month ? changed.account : null,
     sheet,
   )
+  // A saved account in another currency is refused on every debit: the user
+  // chooses again, as if none were saved.
+  const savedCurrency = props.accounts.find(
+    (a) => a.id === sheet.account?.cashAssetId,
+  )?.currency
+  const noAccount =
+    sheet.account === null ||
+    (savedCurrency !== undefined && savedCurrency !== sheet.currency)
   // No expense is recorded until the user says which account it comes from.
-  if (!hasNoBudget(sheet) && (sheet.account === null || changing)) {
-    return (
+  const accountStep =
+    !hasNoBudget(sheet) && (noAccount || changing) ? (
       <SpendAccountStep
         accounts={props.accounts}
+        currency={sheet.currency ?? ""}
         current={debit}
-        onBack={sheet.account === null ? undefined : () => setChanging(false)}
+        onBack={noAccount ? undefined : () => setChanging(false)}
         onChosen={(account) => {
           setChanged({ month, account })
           setChanging(false)
         }}
-        onClose={props.onClose}
       />
-    )
-  }
+    ) : null
   // Keyed by month and its categories: each month starts from its own sheet,
   // and a sheet that comes back with other categories rebuilds the form
   // rather than leave rows the form holds no figure for.
@@ -177,6 +184,7 @@ export default function SpendDialog(
       sheet={sheet}
       month={month}
       debit={debit}
+      accountStep={accountStep}
       portfolios={portfolioData?.data ?? []}
       onChangeAccount={() => setChanging(true)}
       onMonthChange={(delta) => setMonth(shiftMonth(month, delta))}
@@ -194,6 +202,7 @@ function SpendMonthForm({
   historyMonths,
   accounts,
   debit,
+  accountStep,
   portfolios,
   onChangeAccount,
   tab,
@@ -205,6 +214,8 @@ function SpendMonthForm({
   month: string
   onMonthChange: (delta: number) => void
   debit: SpendAccountRef | null
+  /** Asks for the account in place of the entry grid; the History tab stays open. */
+  accountStep: React.ReactNode
   portfolios: Portfolio[]
   onChangeAccount: () => void
   tab: SpendTab
@@ -373,7 +384,7 @@ function SpendMonthForm({
       footer={
         <>
           <Dialog.CancelButton onClick={onClose} label="Close" />
-          {tab === "month" && (
+          {tab === "month" && !accountStep && (
             <Dialog.SubmitButton
               onClick={save}
               label="Save"
@@ -402,7 +413,7 @@ function SpendMonthForm({
               </button>
             ))}
           </div>
-          {debit && !noBudget && (
+          {debit && !noBudget && !accountStep && (
             <div className="flex items-center gap-2 pb-2 text-sm text-gray-700">
               <span>
                 From {accountName}
@@ -424,6 +435,8 @@ function SpendMonthForm({
             months={historyMonths}
             currencySymbol={currencySymbol}
           />
+        ) : accountStep ? (
+          accountStep
         ) : noBudget ? (
           <p className="text-sm text-gray-600">
             Recording spend needs a budget. Set one up in your plan.

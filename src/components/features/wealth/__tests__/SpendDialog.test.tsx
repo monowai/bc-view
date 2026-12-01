@@ -383,13 +383,16 @@ describe("SpendDialog", () => {
     sheets["2026-11"] = accountSheet({
       currency: "USD",
       budgetCurrency: "SGD",
+      account: { portfolioId: "p1", cashAssetId: "citi" },
       rows: [
         makeSpendSheetRow({ budget: null }),
         makeSpendSheetRow({ ...travel, budget: null }),
       ],
     })
     const onSaved = jest.fn()
-    await renderDialog(onSaved)
+    await renderDialog(onSaved, {
+      accounts: [...accounts, { id: "citi", name: "Citi", currency: "USD" }],
+    })
     expect(
       screen.getByText(
         "Spend is logged in USD, so it is not compared with your plan's SGD budget.",
@@ -672,6 +675,69 @@ describe("SpendDialog", () => {
       expect(
         screen.queryByRole("button", { name: "Use this account" }),
       ).not.toBeInTheDocument()
+    })
+
+    /** A bank account outside the month's spend currency. */
+    const wise = { id: "wise", name: "Wise", currency: "NZD" }
+
+    it("offers only the bank accounts in the month's spend currency", async () => {
+      renderStep({ accounts: [...accounts, wise] })
+      const account = await screen.findByLabelText("Bank account")
+      expect(
+        within(account)
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["Choose an account", "DBS Savings (SGD)", "OCBC (SGD)"])
+    })
+
+    it("looks up where only the bank accounts in the spend currency are held", async () => {
+      portfolios = [MAIN, JOINT]
+      holders = { wise: [{ id: "p1", code: "MAIN" }] }
+      renderStep({ accounts: [wise, ...accounts] })
+      const portfolio = await screen.findByLabelText("Portfolio")
+      expect(positionUrls()).toEqual([
+        "/api/assets/dbs/positions?date=today",
+        "/api/assets/ocbc/positions?date=today",
+      ])
+      fireEvent.change(portfolio, { target: { value: "p1" } })
+      expect(
+        within(screen.getByLabelText("Bank account"))
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["Choose an account", "DBS Savings (SGD)", "OCBC (SGD)"])
+    })
+
+    it("says to add a bank account in the spend currency when none is, and offers no save", async () => {
+      renderStep({ accounts: [wise] })
+      expect(
+        await screen.findByText("Add a SGD bank account to record expenses"),
+      ).toBeInTheDocument()
+      expect(screen.queryByLabelText("Bank account")).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", { name: "Use this account" }),
+      ).not.toBeInTheDocument()
+    })
+
+    it("asks again when the saved account is in another currency", async () => {
+      sheets["2026-11"].account = { portfolioId: "p1", cashAssetId: "wise" }
+      renderStep({ accounts: [...accounts, wise] })
+      expect(await screen.findByLabelText("Bank account")).toHaveValue("")
+      expect(screen.queryByLabelText("Housing actual")).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", { name: "Back" }),
+      ).not.toBeInTheDocument()
+    })
+
+    it("keeps the History tab open while asking for the account", async () => {
+      renderStep()
+      expect(await screen.findByLabelText("Bank account")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("tab", { name: "History" }))
+      expect(
+        await screen.findByRole("list", { name: "Legend" }),
+      ).toHaveTextContent("Housing")
+      expect(screen.queryByLabelText("Bank account")).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole("tab", { name: "Month" }))
+      expect(await screen.findByLabelText("Bank account")).toBeInTheDocument()
     })
 
     it("asks for no account while there is no budget to record against", async () => {

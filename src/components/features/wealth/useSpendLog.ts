@@ -22,7 +22,7 @@ interface SpendLog {
   sheets: SpendMonthSummary[]
   /** The log's currency, as svc-retire resolves it; null with none anywhere. */
   currency: string | null
-  /** Private bank accounts in the spend currency: the only ones it may debit. */
+  /** Private bank accounts, each with its currency: a month debits only its own. */
   accounts: SpendAccount[]
   /** `YYYY-MM`, oldest first. */
   historyMonths: string[]
@@ -53,19 +53,17 @@ export function useSpendLog(): SpendLog {
     data: unknown
   }>(accountsKey, simpleFetcher(accountsKey))
 
-  const currency = data?.currency ?? null
-  // No FX: the withdrawal must equal the recorded total.
-  const accounts = toAssetArray(accountData?.data)
-    .filter((a) => getAssetCurrency(a) === currency)
-    .map((a) => ({
-      id: a.id,
-      name: a.name || a.code,
-      currency: getAssetCurrency(a),
-    }))
+  // All of them: the account step offers those in the month's currency and
+  // says when none is, and a debit's account is named whatever its currency.
+  const accounts = toAssetArray(accountData?.data).map((a) => ({
+    id: a.id,
+    name: a.name || a.code,
+    currency: getAssetCurrency(a),
+  }))
 
   return {
     sheets: data?.data ?? [],
-    currency,
+    currency: data?.currency ?? null,
     accounts,
     historyMonths,
     // The remembered account is chosen once, at open, from this list.
