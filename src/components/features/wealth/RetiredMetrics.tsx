@@ -81,12 +81,16 @@ function SpendAgainstBudget({
   }
   return (
     <>
-      <div className="flex items-baseline gap-2">
-        <span className={VALUE_CLS}>
-          {Math.round(status.percentOfBudget ?? 0)}%
-        </span>
-        <span className="text-sm text-gray-500">of budget</span>
-      </div>
+      {status.percentOfBudget === undefined ? (
+        MUTED_VALUE
+      ) : (
+        <div className="flex items-baseline gap-2">
+          <span className={VALUE_CLS}>
+            {Math.round(status.percentOfBudget)}%
+          </span>
+          <span className="text-sm text-gray-500">of budget</span>
+        </div>
+      )}
       <p className={`text-xs font-medium mt-2 ${BAND_CLS[status.band]}`}>
         {BAND_TEXT[status.band]}
       </p>

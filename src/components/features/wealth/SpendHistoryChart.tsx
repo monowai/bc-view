@@ -256,9 +256,11 @@ export default function SpendHistoryChart({
                   {/* Over budget reads positive, as the column has always shown it. */}
                   {r.variance == null || r.budget == null
                     ? "—"
-                    : money(-r.variance)}
-                  {r.percentOfBudget != null &&
-                    ` · ${Math.round(r.percentOfBudget)}%`}
+                    : `${money(-r.variance)}${
+                        r.percentOfBudget == null
+                          ? ""
+                          : ` · ${Math.round(r.percentOfBudget)}%`
+                      }`}
                 </td>
               </tr>
             ))}

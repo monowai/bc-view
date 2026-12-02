@@ -106,13 +106,15 @@ describe("RetiredMetrics", () => {
       expect(screen.getByText(words)).toHaveClass(colour)
     })
 
-    it("reads a percent of nothing when svc-retire has yet to send one", () => {
+    it("shows a dash, not 0%, when svc-retire has yet to send a percent", () => {
       renderCards({
         basis: journeyBasis(
           makeDrawStatus({ percentOfBudget: undefined, band: "ON_TRACK" }),
         ),
       })
-      expect(screen.getByText("0%")).toBeInTheDocument()
+      expect(screen.queryByText(/^0%$/)).not.toBeInTheDocument()
+      expect(screen.queryByText("of budget")).not.toBeInTheDocument()
+      expect(screen.getByText("—")).toBeInTheDocument()
     })
 
     it("says since when nothing was recorded", () => {

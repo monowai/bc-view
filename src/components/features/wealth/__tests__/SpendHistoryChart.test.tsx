@@ -138,6 +138,14 @@ describe("SpendHistoryChart", () => {
     )
   })
 
+  it("gives no percent beside a dash when svc-retire sent no variance", () => {
+    renderChart([{ ...sheets[1], variance: undefined, percentOfBudget: 107.1 }])
+    fireEvent.click(screen.getByRole("button", { name: "Show table" }))
+    expect(screen.getByRole("row", { name: /Oct 2026/ })).not.toHaveTextContent(
+      "%",
+    )
+  })
+
   it("draws estimated months lighter and marks them in the table", () => {
     renderChart([
       makeSpendMonthSummary({

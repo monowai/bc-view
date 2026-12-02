@@ -84,11 +84,12 @@ export interface SpendMonthSummary {
   month: string
   actual: number
   budget: number
-  /** [budget] less [actual], from svc-retire: positive is under budget. */
-  variance: number
+  /** [budget] less [actual], from svc-retire: positive is under budget. Absent from older svc-retire. */
+  variance?: number
   /** [actual] as a percentage of [budget], 1dp; zero when the budget is. Absent from older svc-retire. */
   percentOfBudget?: number
-  band: BudgetBand
+  /** Absent from older svc-retire. */
+  band?: BudgetBand
   /** Every actual this month was estimated by svc-retire. */
   estimated: boolean
   /** The account the month's withdrawal debited; null when none. */
