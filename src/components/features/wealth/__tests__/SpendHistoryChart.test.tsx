@@ -116,6 +116,28 @@ describe("SpendHistoryChart", () => {
     expect(row).not.toHaveTextContent("S$300")
   })
 
+  it("gives each month's spend as a whole percent of its budget", () => {
+    renderChart([{ ...sheets[1], percentOfBudget: 107.1 }])
+    fireEvent.click(screen.getByRole("button", { name: "Show table" }))
+    expect(screen.getByRole("row", { name: /Oct 2026/ })).toHaveTextContent(
+      "S$300 · 107%",
+    )
+  })
+
+  it("gives no percent for a month svc-retire sent none for, or with no budget", () => {
+    renderChart([
+      { ...sheets[0], budget: 0, percentOfBudget: 0, band: "NONE" },
+      { ...sheets[1], percentOfBudget: undefined },
+    ])
+    fireEvent.click(screen.getByRole("button", { name: "Show table" }))
+    expect(screen.getByRole("row", { name: /Oct 2026/ })).not.toHaveTextContent(
+      "%",
+    )
+    expect(screen.getByRole("row", { name: /Nov 2026/ })).not.toHaveTextContent(
+      "%",
+    )
+  })
+
   it("draws estimated months lighter and marks them in the table", () => {
     renderChart([
       makeSpendMonthSummary({

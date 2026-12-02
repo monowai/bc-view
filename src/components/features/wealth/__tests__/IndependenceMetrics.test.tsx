@@ -116,7 +116,7 @@ describe("IndependenceMetrics — retired mode", () => {
 
   it("shows drawdown cards once the owner has reached retirement age", () => {
     render_(retired)
-    expect(screen.getByText("Drawn This Year")).toBeInTheDocument()
+    expect(screen.getByText("Spend This Year")).toBeInTheDocument()
     expect(screen.getByText("Money Lasts To")).toBeInTheDocument()
   })
 
@@ -132,7 +132,7 @@ describe("IndependenceMetrics — retired mode", () => {
       planInputs: { currentAge: 58, retirementAge: 65 },
     } as unknown as RetirementProjection)
     expect(screen.getByText("Monthly Investment")).toBeInTheDocument()
-    expect(screen.queryByText("Drawn This Year")).not.toBeInTheDocument()
+    expect(screen.queryByText("Spend This Year")).not.toBeInTheDocument()
   })
 })
 
@@ -182,7 +182,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
     currentAge: 66,
     retirementAge: 65,
     plannedAnnualDraw: 50_000,
-    drawStatus: makeDrawStatus({ band: "OVER", drawnPercent: 130 }),
+    drawStatus: makeDrawStatus({ band: "OVER", percentOfBudget: 130 }),
   })
   const NEEDS_JOURNEY = "Draw status needs a journey"
 
@@ -224,7 +224,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
       0,
       { journey, journeyProjection },
     )
-    expect(screen.getByText("Drawn This Year")).toBeInTheDocument()
+    expect(screen.getByText("Spend This Year")).toBeInTheDocument()
     expect(screen.queryByText("Monthly Investment")).not.toBeInTheDocument()
   })
 
@@ -311,7 +311,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
       },
     )
     expect(screen.getByText("Monthly Investment")).toBeInTheDocument()
-    expect(screen.queryByText("Drawn This Year")).not.toBeInTheDocument()
+    expect(screen.queryByText("Spend This Year")).not.toBeInTheDocument()
   })
 
   it("holds the loading state, not the phase's retired tiles, while the journey loads", () => {
@@ -321,7 +321,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
       journeyProjectionLoading: true,
     })
     expect(screen.getByText("Calculating...")).toBeInTheDocument()
-    expect(screen.queryByText("Drawn This Year")).not.toBeInTheDocument()
+    expect(screen.queryByText("Spend This Year")).not.toBeInTheDocument()
     expect(screen.queryByText(NEEDS_JOURNEY)).not.toBeInTheDocument()
   })
 })

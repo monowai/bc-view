@@ -33,6 +33,8 @@ export type SpendHistoryRow = {
   budget: number | null
   /** svc-retire's budget less actual: positive is under budget. */
   variance: number | null
+  /** svc-retire's actual as a percentage of budget; null when it sent none or the budget is zero. */
+  percentOfBudget: number | null
   /** Every actual this month was estimated by svc-retire. */
   estimated: boolean
 } & Record<string, number | string | boolean | null>
@@ -96,6 +98,8 @@ export function spendHistory(
       actual: sheet?.actual ?? null,
       budget: sheet?.budget ?? null,
       variance: sheet?.variance ?? null,
+      percentOfBudget:
+        sheet && sheet.budget > 0 ? (sheet.percentOfBudget ?? null) : null,
       estimated: sheet?.estimated ?? false,
     }
     for (const c of sheet?.categories ?? []) {

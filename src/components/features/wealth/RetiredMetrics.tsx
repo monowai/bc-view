@@ -42,11 +42,18 @@ const BAND_CLS: Record<JudgedBand, string> = {
 const shortMonth = (month: string): string =>
   monthStart(month).toLocaleString("en-US", { month: "short" })
 
+/** "Spend Since Oct"; "Spend This Year" when the window opens in January or is unknown. */
+const spendTitle = (status: DrawStatus | null | undefined): string =>
+  status && !status.fromMonth.endsWith("-01")
+    ? `Spend Since ${shortMonth(status.fromMonth)}`
+    : "Spend This Year"
+
 /**
- * svc-retire's verdict on this year's draw. Undefined is a phase alone, which
- * has none; null is a journey projection that sent none.
+ * svc-retire's verdict on spend against budget over the recorded months.
+ * Undefined is a phase alone, which has none; null is a journey projection
+ * that sent none.
  */
-function DrawThisYear({
+function SpendAgainstBudget({
   status,
 }: {
   status: DrawStatus | null | undefined
@@ -75,14 +82,18 @@ function DrawThisYear({
   return (
     <>
       <div className="flex items-baseline gap-2">
-        <span className={VALUE_CLS}>{Math.round(status.drawnPercent)}%</span>
-        <span className="text-sm text-gray-500">of plan</span>
+        <span className={VALUE_CLS}>
+          {Math.round(status.percentOfBudget ?? 0)}%
+        </span>
+        <span className="text-sm text-gray-500">of budget</span>
       </div>
       <p className={`text-xs font-medium mt-2 ${BAND_CLS[status.band]}`}>
         {BAND_TEXT[status.band]}
       </p>
       <p className="text-xs text-gray-500">
-        {Math.round(status.expectedPercent)}% of year gone
+        {status.monthsRecorded === 1
+          ? "1 month recorded"
+          : `${status.monthsRecorded} months recorded`}
       </p>
     </>
   )
@@ -161,8 +172,12 @@ export default function RetiredMetrics({
   return (
     <div className="grid grid-cols-1 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 lg:divide-x lg:divide-gray-100">
       <div className={METRIC_CLS}>
-        <p className={LABEL_CLS}>Drawn This Year</p>
-        {hideValues ? HIDDEN_VALUE : <DrawThisYear status={basis.drawStatus} />}
+        <p className={LABEL_CLS}>{spendTitle(basis.drawStatus)}</p>
+        {hideValues ? (
+          HIDDEN_VALUE
+        ) : (
+          <SpendAgainstBudget status={basis.drawStatus} />
+        )}
       </div>
 
       <div className={METRIC_CLS}>

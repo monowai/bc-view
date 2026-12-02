@@ -123,8 +123,8 @@ export function makeCompositeProjection(
 }
 
 /**
- * svc-retire's draw verdict for a retired journey: eleven months gone, three
- * recorded, drawing on plan.
+ * svc-retire's draw verdict for a retired journey: three months recorded
+ * since January, spending on plan.
  */
 export function makeDrawStatus(
   overrides: Partial<DrawStatus> = {},
@@ -133,11 +133,11 @@ export function makeDrawStatus(
     year: 2026,
     fromMonth: "2026-01",
     plannedAnnualDraw: 50_000,
-    drawnToDate: 45_000,
-    drawnPercent: 90,
-    expectedPercent: 91.7,
-    band: "ON_TRACK",
     monthsRecorded: 3,
+    spent: 11_500,
+    budget: 12_500,
+    percentOfBudget: 92,
+    band: "ON_TRACK",
     ...overrides,
   }
 }

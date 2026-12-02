@@ -70,13 +70,31 @@ const renderCards = (
 }
 
 describe("RetiredMetrics", () => {
-  describe("draw this year, as svc-retire judges it", () => {
-    it("shows the drawn share of the planned draw and the share of the year gone", () => {
-      renderCards({ basis: journeyBasis() })
-      expect(screen.getByText("Drawn This Year")).toBeInTheDocument()
-      expect(screen.getByText("90%")).toBeInTheDocument()
-      expect(screen.getByText("of plan")).toBeInTheDocument()
-      expect(screen.getByText("92% of year gone")).toBeInTheDocument()
+  describe("spend against budget, as svc-retire judges it", () => {
+    it("shows spend as a whole percent of budget over the recorded months", () => {
+      renderCards({
+        basis: journeyBasis(makeDrawStatus({ percentOfBudget: 91.6 })),
+      })
+      expect(screen.getByText("Spend This Year")).toBeInTheDocument()
+      expect(screen.getByText("92%")).toBeInTheDocument()
+      expect(screen.getByText("of budget")).toBeInTheDocument()
+      expect(screen.getByText("3 months recorded")).toBeInTheDocument()
+      expect(screen.queryByText(/of year gone/)).not.toBeInTheDocument()
+    })
+
+    it("names the month it counts from when that is not January", () => {
+      renderCards({
+        basis: journeyBasis(makeDrawStatus({ fromMonth: "2026-10" })),
+      })
+      expect(screen.getByText("Spend Since Oct")).toBeInTheDocument()
+      expect(screen.queryByText("Spend This Year")).not.toBeInTheDocument()
+    })
+
+    it("says one month in the singular", () => {
+      renderCards({
+        basis: journeyBasis(makeDrawStatus({ monthsRecorded: 1 })),
+      })
+      expect(screen.getByText("1 month recorded")).toBeInTheDocument()
     })
 
     it.each([
@@ -88,6 +106,15 @@ describe("RetiredMetrics", () => {
       expect(screen.getByText(words)).toHaveClass(colour)
     })
 
+    it("reads a percent of nothing when svc-retire has yet to send one", () => {
+      renderCards({
+        basis: journeyBasis(
+          makeDrawStatus({ percentOfBudget: undefined, band: "ON_TRACK" }),
+        ),
+      })
+      expect(screen.getByText("0%")).toBeInTheDocument()
+    })
+
     it("says since when nothing was recorded", () => {
       renderCards({
         basis: journeyBasis(
@@ -95,10 +122,11 @@ describe("RetiredMetrics", () => {
             band: "NONE",
             fromMonth: "2026-03",
             monthsRecorded: 0,
-            drawnPercent: 75,
+            percentOfBudget: 75,
           }),
         ),
       })
+      expect(screen.getByText("Spend Since Mar")).toBeInTheDocument()
       expect(
         screen.getByText("No spend recorded since Mar"),
       ).toBeInTheDocument()
@@ -109,7 +137,11 @@ describe("RetiredMetrics", () => {
     it("says nothing is planned when spend is recorded against no planned draw", () => {
       renderCards({
         basis: journeyBasis(
-          makeDrawStatus({ band: "NONE", monthsRecorded: 2, drawnPercent: 0 }),
+          makeDrawStatus({
+            band: "NONE",
+            monthsRecorded: 2,
+            percentOfBudget: 0,
+          }),
         ),
       })
       expect(screen.getByText("No planned draw this year")).toBeInTheDocument()
@@ -118,8 +150,8 @@ describe("RetiredMetrics", () => {
 
     it("gives no verdict when svc-retire sent none", () => {
       renderCards({ basis: journeyBasis(null) })
-      expect(screen.getByText("Drawn This Year")).toBeInTheDocument()
-      expect(screen.queryByText(/of year gone/)).not.toBeInTheDocument()
+      expect(screen.getByText("Spend This Year")).toBeInTheDocument()
+      expect(screen.queryByText(/of budget/)).not.toBeInTheDocument()
       for (const words of ["Under plan", "On track", "Over plan"]) {
         expect(screen.queryByText(words)).not.toBeInTheDocument()
       }
@@ -130,7 +162,7 @@ describe("RetiredMetrics", () => {
       expect(
         screen.getByText("Draw status needs a journey"),
       ).toBeInTheDocument()
-      expect(screen.queryByText(/of year gone/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/of budget/)).not.toBeInTheDocument()
     })
 
     it("no longer shows a withdrawal rate worked out in the browser", () => {
@@ -142,9 +174,9 @@ describe("RetiredMetrics", () => {
     it("hides the verdict in privacy mode", () => {
       ;(usePrivacyMode as jest.Mock).mockReturnValueOnce({ hideValues: true })
       renderCards({ basis: journeyBasis(makeDrawStatus({ band: "OVER" })) })
-      expect(screen.queryByText("90%")).not.toBeInTheDocument()
+      expect(screen.queryByText("92%")).not.toBeInTheDocument()
       expect(screen.queryByText("Over plan")).not.toBeInTheDocument()
-      expect(screen.queryByText(/of year gone/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/months recorded/)).not.toBeInTheDocument()
       expect(screen.getAllByText("****").length).toBeGreaterThan(0)
     })
   })

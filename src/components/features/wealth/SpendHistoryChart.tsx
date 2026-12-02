@@ -257,6 +257,8 @@ export default function SpendHistoryChart({
                   {r.variance == null || r.budget == null
                     ? "—"
                     : money(-r.variance)}
+                  {r.percentOfBudget != null &&
+                    ` · ${Math.round(r.percentOfBudget)}%`}
                 </td>
               </tr>
             ))}

@@ -163,36 +163,41 @@ export interface CompositeProjectionResult {
    */
   effectiveHeadlineMetric?: HeadlineMetric
   /**
-   * A retired owner's draw this year against the planned draw, judged by
-   * svc-retire from the spend log. Sent by `POST /composite/projection` only.
-   * Null or absent when not retired, or when the spend budget or its FX could
-   * not be had (then `warnings` says which).
+   * A retired owner's spend against budget since the retirement month (or
+   * January), judged by svc-retire from the spend log. Sent by
+   * `POST /composite/projection` only. Null or absent when not retired, or
+   * when the spend budget or its FX could not be had (then `warnings` says
+   * which).
    */
   drawStatus?: DrawStatus | null
 }
 
 /**
- * How this year's draw compares with the planned draw for the months so far:
- * more than 1.2 times is OVER, less than 0.8 times UNDER. NONE when no spend
- * is recorded in the window, or nothing is planned.
+ * How the recorded months' spend compares with their budget: more than 120%
+ * is OVER, less than 80% UNDER. NONE when no spend is recorded in the window,
+ * or nothing is planned.
  */
 export type DrawBand = "UNDER" | "ON_TRACK" | "OVER" | "NONE"
 
-/** A retired owner's draw this calendar year, display currency. */
+/**
+ * A retired owner's spend this year against budget, display currency. Only
+ * recorded months count. The newer fields are optional until every
+ * svc-retire sends them.
+ */
 export interface DrawStatus {
   year: number
   /** `YYYY-MM`: January, or the month the owner retired if that was this year. */
   fromMonth: string
   plannedAnnualDraw: number
-  /** The window's planned draw moved by recorded overspend (or underspend); never below zero. */
-  drawnToDate: number
-  /** {@link drawnToDate} as a percentage of {@link plannedAnnualDraw}; zero when nothing is planned. */
-  drawnPercent: number
-  /** The window's months as a percentage of the year. */
-  expectedPercent: number
-  band: DrawBand
   /** Months in the window with spend recorded. */
   monthsRecorded: number
+  /** The recorded months' actual spend. */
+  spent?: number
+  /** The recorded months' budget. */
+  budget?: number
+  /** {@link spent} as a percentage of {@link budget}, 1dp; zero when nothing is recorded. */
+  percentOfBudget?: number
+  band: DrawBand
 }
 
 export interface CompositeScenarioResult {
