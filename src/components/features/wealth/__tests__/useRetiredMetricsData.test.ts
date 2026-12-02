@@ -15,6 +15,7 @@ import {
 import {
   makeCompositeProjection,
   makeJourney,
+  makeDrawStatus,
 } from "@test-fixtures/independence"
 
 // Net invested per window, keyed by the days parameter in the SWR key.
@@ -556,6 +557,29 @@ describe("retired basis adapters", () => {
       undefined,
     )
     expect(basis.plannedAnnualDraw).toBeUndefined()
+  })
+
+  it("carries the journey's draw verdict from svc-retire", () => {
+    const drawStatus = makeDrawStatus({ band: "OVER" })
+    const basis = journeyRetiredBasis(
+      makeJourney(),
+      makeCompositeProjection({ drawStatus }),
+      undefined,
+    )
+    expect(basis.drawStatus).toBe(drawStatus)
+  })
+
+  it("has no draw verdict when the journey's projection sent none", () => {
+    const basis = journeyRetiredBasis(
+      makeJourney(),
+      makeCompositeProjection(),
+      undefined,
+    )
+    expect(basis.drawStatus).toBeNull()
+  })
+
+  it("gives a phase alone no draw verdict: only a journey has one", () => {
+    expect(phaseRetiredBasis(projection).drawStatus).toBeUndefined()
   })
 
   it("leaves a phase's planned draw unknown when its projection has no years", () => {

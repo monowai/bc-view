@@ -66,7 +66,6 @@ describe("spendSummary", () => {
         entry("2026-11", "housing", null),
       ],
       budgets,
-      36_000,
       window,
     )
     expect(s).toMatchObject({ monthsEntered: 2, actual: 5500, budget: 5000 })
@@ -74,62 +73,23 @@ describe("spendSummary", () => {
 
   it("compares a part-filled month only with the budget of the categories filled in", () => {
     // Travel left blank: housing on budget is on budget, not 1,000 under.
-    const s = spendSummary(
-      [entry("2026-09", "housing", 2000)],
-      budgets,
-      24_000,
-      window,
-    )
-    expect(s).toMatchObject({ actual: 2000, budget: 2000, annualDraw: 24_000 })
+    const s = spendSummary([entry("2026-09", "housing", 2000)], budgets, window)
+    expect(s).toMatchObject({ actual: 2000, budget: 2000 })
   })
 
   it("counts spend in a category the plan has no budget for as all over budget", () => {
     const s = spendSummary(
       [entry("2026-09", "housing", 2000), entry("2026-09", "gifts", 300)],
       budgets,
-      24_000,
       window,
     )
     expect(s).toMatchObject({ actual: 2300, budget: 2000 })
-  })
-
-  it("adds overspend against budget to the planned annual draw", () => {
-    // 2 months entered, 3,000 over budget in total: 18,000 a year over.
-    const s = spendSummary(
-      [entry("2026-09", "housing", 3500), entry("2026-10", "housing", 3500)],
-      budgets,
-      36_000,
-      window,
-    )
-    expect(s?.annualDraw).toBe(54_000)
-  })
-
-  it("has no annual draw when the planned draw is unknown", () => {
-    const s = spendSummary(
-      [entry("2026-09", "housing", 3500)],
-      budgets,
-      undefined,
-      window,
-    )
-    expect(s).toMatchObject({ actual: 3500 })
-    expect(s?.annualDraw).toBeUndefined()
-  })
-
-  it("never draws less than nothing when well under budget", () => {
-    const s = spendSummary(
-      [entry("2026-09", "housing", 100)],
-      budgets,
-      12_000,
-      window,
-    )
-    expect(s?.annualDraw).toBe(0)
   })
 
   it("ignores months outside the window", () => {
     const s = spendSummary(
       [entry("2026-01", "housing", 9000), entry("2026-10", "housing", 3000)],
       budgets,
-      36_000,
       window,
     )
     expect(s).toMatchObject({ monthsEntered: 1, actual: 3000 })
@@ -142,7 +102,6 @@ describe("spendSummary", () => {
         entry("2026-10", "housing", 2100),
       ],
       budgets,
-      24_000,
       window,
     )
     expect(s).toMatchObject({ monthsEntered: 2, monthsEstimated: 1 })
@@ -150,7 +109,7 @@ describe("spendSummary", () => {
 
   it("is null when no month in the window has an actual", () => {
     expect(
-      spendSummary([entry("2026-11", "housing", null)], budgets, 0, window),
+      spendSummary([entry("2026-11", "housing", null)], budgets, window),
     ).toBeNull()
   })
 })

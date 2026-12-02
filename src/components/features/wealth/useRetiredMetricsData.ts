@@ -94,7 +94,6 @@ export function useRetiredMetricsData(basis: RetiredBasis): RetiredMetricsData {
     spend: spendSummary(
       spendOtherCurrency === null ? spendEntries : [],
       retirementBudgets(expenses),
-      basis.plannedAnnualDraw,
       window,
     ),
     spendUnavailable: history.error !== undefined,

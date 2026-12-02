@@ -1,6 +1,7 @@
 import type {
   CompositePhase,
   CompositeProjectionResult,
+  DrawStatus,
   IndependencePlan,
   RetirementProjection,
 } from "types/independence"
@@ -23,6 +24,12 @@ export interface RetiredBasis {
   liquidAssets: number
   /** This year's planned draw on the liquid pot; undefined when not known. */
   plannedAnnualDraw: number | undefined
+  /**
+   * svc-retire's verdict on this year's draw. Only a journey's projection
+   * carries one: undefined for a phase alone, null when the journey's
+   * projection sent none.
+   */
+  drawStatus: DrawStatus | null | undefined
   lifeExpectancy: number | undefined
   /** The phase plan whose expenses are the current budget. */
   budgetPlanId: string | undefined
@@ -47,6 +54,7 @@ export function phaseRetiredBasis(
     currency,
     liquidAssets,
     plannedAnnualDraw: plannedAnnualDrawdown(projection),
+    drawStatus: undefined,
     lifeExpectancy: projection.planInputs?.lifeExpectancy,
     budgetPlanId: planId,
     budgetCurrency: currency,
@@ -107,6 +115,7 @@ export function journeyRetiredBasis(
     currency: displayCurrency,
     liquidAssets,
     plannedAnnualDraw: projection.plannedAnnualDraw,
+    drawStatus: projection.drawStatus ?? null,
     lifeExpectancy,
     budgetPlanId,
     budgetCurrency,

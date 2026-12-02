@@ -72,6 +72,9 @@ export interface SpendMonthCategory {
   estimated: boolean
 }
 
+/** How a month's actual spend stands against its budget; NONE when the budget is zero. */
+export type BudgetBand = "UNDER" | "ON_BUDGET" | "OVER" | "NONE"
+
 /**
  * A month with at least one actual. [budget] sums the budgets of the recorded
  * categories only: a blank category is unrecorded, not unspent.
@@ -81,6 +84,12 @@ export interface SpendMonthSummary {
   month: string
   actual: number
   budget: number
+  /** [budget] less [actual], from svc-retire: positive is under budget. Absent from older svc-retire. */
+  variance?: number
+  /** [actual] as a percentage of [budget], 1dp; zero when the budget is. Absent from older svc-retire. */
+  percentOfBudget?: number
+  /** Absent from older svc-retire. */
+  band?: BudgetBand
   /** Every actual this month was estimated by svc-retire. */
   estimated: boolean
   /** The account the month's withdrawal debited; null when none. */

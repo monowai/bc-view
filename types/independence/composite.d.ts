@@ -162,6 +162,42 @@ export interface CompositeProjectionResult {
    * choice, else the default for the plan's effective strategy.
    */
   effectiveHeadlineMetric?: HeadlineMetric
+  /**
+   * A retired owner's spend against budget since the retirement month (or
+   * January), judged by svc-retire from the spend log. Sent by
+   * `POST /composite/projection` only. Null or absent when not retired, or
+   * when the spend budget or its FX could not be had (then `warnings` says
+   * which).
+   */
+  drawStatus?: DrawStatus | null
+}
+
+/**
+ * How the recorded months' spend compares with their budget: more than 120%
+ * is OVER, less than 80% UNDER. NONE when no spend is recorded in the window,
+ * or nothing is planned.
+ */
+export type DrawBand = "UNDER" | "ON_TRACK" | "OVER" | "NONE"
+
+/**
+ * A retired owner's spend this year against budget, display currency. Only
+ * recorded months count. The newer fields are optional until every
+ * svc-retire sends them.
+ */
+export interface DrawStatus {
+  year: number
+  /** `YYYY-MM`: January, or the month the owner retired if that was this year. */
+  fromMonth: string
+  plannedAnnualDraw: number
+  /** Months in the window with spend recorded. */
+  monthsRecorded: number
+  /** The recorded months' actual spend. */
+  spent?: number
+  /** The recorded months' budget. */
+  budget?: number
+  /** {@link spent} as a percentage of {@link budget}, 1dp; zero when nothing is recorded. */
+  percentOfBudget?: number
+  band: DrawBand
 }
 
 export interface CompositeScenarioResult {

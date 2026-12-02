@@ -2,7 +2,6 @@ import {
   isJourneyRetired,
   isRetired,
   plannedAnnualDrawdown,
-  withdrawalGuardrail,
   moneyLastsTo,
 } from "./retiredMetrics"
 import { makeCompositeProjection } from "@test-fixtures/independence"
@@ -92,28 +91,6 @@ describe("plannedAnnualDrawdown", () => {
 
   it("is unknown when the projection has no years", () => {
     expect(plannedAnnualDrawdown(projection())).toBeUndefined()
-  })
-})
-
-describe("withdrawalGuardrail", () => {
-  it("is on track within 20% of the planned drawdown", () => {
-    const g = withdrawalGuardrail(44_000, 40_000, 1_000_000)
-    expect(g.band).toBe("onTrack")
-    expect(g.actualRate).toBeCloseTo(4.4)
-    expect(g.plannedRate).toBeCloseTo(4.0)
-  })
-
-  it("flags drawing more than 20% over plan", () => {
-    expect(withdrawalGuardrail(50_000, 40_000, 1_000_000).band).toBe("over")
-  })
-
-  it("shows room to spend when more than 20% under plan", () => {
-    expect(withdrawalGuardrail(30_000, 40_000, 1_000_000).band).toBe("under")
-  })
-
-  it("has no band when the plan draws nothing or there are no liquid assets", () => {
-    expect(withdrawalGuardrail(10_000, 0, 1_000_000).band).toBe("none")
-    expect(withdrawalGuardrail(10_000, 40_000, 0).band).toBe("none")
   })
 })
 

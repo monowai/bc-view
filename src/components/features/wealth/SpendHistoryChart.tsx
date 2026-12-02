@@ -253,9 +253,14 @@ export default function SpendHistoryChart({
                   {r.budget == null ? "—" : money(r.budget)}
                 </td>
                 <td className="px-2 py-1 text-right">
-                  {r.actual == null || r.budget == null
+                  {/* Over budget reads positive, as the column has always shown it. */}
+                  {r.variance == null || r.budget == null
                     ? "—"
-                    : money(r.actual - r.budget)}
+                    : `${money(-r.variance)}${
+                        r.percentOfBudget == null
+                          ? ""
+                          : ` · ${Math.round(r.percentOfBudget)}%`
+                      }`}
                 </td>
               </tr>
             ))}
