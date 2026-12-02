@@ -178,6 +178,7 @@ Do:
 - Do keep one Action Blue (#2563eb) CTA per region; the accent's rarity is
 - Do convey depth with the gray→white→slate tonal layers; keep cards flat
 - Do use capability hues (Wealth #3b82f6 / Independence #f97316 / Invest
+- Do use the capability icons (Wealth fa-coins / Independence fa-umbrella-beach /
 - Do pair gain/loss color with a sign or arrow so colorblind users read
 - Do write empty states that teach the interface; give them an icon, a
 - Do keep body text at Muted (#6b7280) or darker — never Faint for

@@ -72,7 +72,7 @@ const navSections: NavSection[] = [
       {
         href: "#enter-spend",
         label: "Enter Spend",
-        icon: "fa-receipt",
+        icon: "fa-basket-shopping",
         action: "spend",
       },
       {

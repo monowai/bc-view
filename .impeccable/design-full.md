@@ -207,6 +207,17 @@ belongs to. Used for headers, chart series, and domain accents — not buttons.
   independence projections and plans.
 - **Invest Emerald** (#10b981, invest-500): Allocation, rebalancing, contributions.
 
+Each domain also owns one icon, Font Awesome Free solid, used wherever the domain is
+named: its hero card, its navigation entry and the phone app's bottom bar (bc-mobile
+draws the same glyphs). One task keeps one icon in every place it appears.
+
+| Domain or task | Icon |
+|---|---|
+| Wealth | `fa-coins` |
+| Independence | `fa-umbrella-beach` |
+| Invest | `fa-balance-scale` |
+| Expenses (spend, budgets) | `fa-basket-shopping` |
+
 ### Tertiary — Financial Status
 
 - **Gain Green** (#047857) on **Gain Wash** (#ecfdf5): positive returns, profit.
@@ -498,6 +509,9 @@ so a jumped-to asset stands out. All monetary cells use the mono Data face with
   at rest (The Flat-By-Default Rule).
 - **Do** use capability hues (Wealth #3b82f6 / Independence #f97316 / Invest
   #10b981) to signal which domain a screen belongs to.
+- **Do** use the capability icons (Wealth `fa-coins` / Independence
+  `fa-umbrella-beach` / Invest `fa-balance-scale` / Expenses
+  `fa-basket-shopping`) on the web and the phone alike.
 - **Do** pair gain/loss color with a sign or arrow so colorblind users read
   direction (The Colorblind Honesty Rule).
 - **Do** write empty states that teach the interface; give them an icon, a
