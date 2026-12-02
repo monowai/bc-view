@@ -16,7 +16,7 @@ import {
   getTradeColorScheme,
   getQtyPriceTint,
   getAssetCurrency,
-  deriveDefaultMarket,
+  resolveDefaultMarket,
   computeTradeGroupTotals,
   buildTradeGroups,
 } from "./tradeUtils"
@@ -788,35 +788,36 @@ describe("TradeUtils", () => {
     })
   })
 
-  describe("deriveDefaultMarket", () => {
+  describe("resolveDefaultMarket", () => {
+    // svc-data lists PRIVATE first and gives it no currency of its own, so it
+    // reads as USD and would win a naive currency match for USD portfolios.
     const markets = [
+      { code: "CASH", currency: { code: "USD" } },
+      { code: "PRIVATE", currency: { code: "USD" } },
       { code: "US", currency: { code: "USD" } },
       { code: "NZX", currency: { code: "NZD" } },
       { code: "ASX", currency: { code: "AUD" } },
     ]
 
-    test("finds market matching currency code", () => {
-      expect(deriveDefaultMarket("NZD", markets)).toBe("NZX")
+    test("uses the user's preferred market over the portfolio currency", () => {
+      expect(resolveDefaultMarket("ASX", "NZD", markets)).toBe("ASX")
     })
 
-    test("finds US market for USD", () => {
-      expect(deriveDefaultMarket("USD", markets)).toBe("US")
+    test("ignores a preferred market that is not listed", () => {
+      expect(resolveDefaultMarket("LSE", "NZD", markets)).toBe("NZX")
     })
 
-    test("returns 'US' as fallback when no market matches", () => {
-      expect(deriveDefaultMarket("GBP", markets)).toBe("US")
+    test("matches the portfolio currency when there is no preference", () => {
+      expect(resolveDefaultMarket(undefined, "NZD", markets)).toBe("NZX")
     })
 
-    test("returns 'US' for empty markets array", () => {
-      expect(deriveDefaultMarket("NZD", [])).toBe("US")
+    test("never defaults to Private or Cash on a currency match", () => {
+      expect(resolveDefaultMarket(undefined, "USD", markets)).toBe("US")
     })
 
-    test("uses custom fallback when no market matches", () => {
-      expect(deriveDefaultMarket("GBP", markets, "NZX")).toBe("NZX")
-    })
-
-    test("ignores fallback when a market matches", () => {
-      expect(deriveDefaultMarket("NZD", markets, "ASX")).toBe("NZX")
+    test("falls back to US when nothing matches", () => {
+      expect(resolveDefaultMarket(undefined, "GBP", markets)).toBe("US")
+      expect(resolveDefaultMarket(undefined, "NZD", [])).toBe("US")
     })
   })
 

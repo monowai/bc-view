@@ -12,7 +12,7 @@ import {
   isIncomeType,
   isSimpleAmountType,
   isSellSide,
-  deriveDefaultMarket,
+  resolveDefaultMarket,
   getTradeColorScheme,
   getQtyPriceTint,
   hasCostDate,
@@ -286,11 +286,17 @@ const TradeInputForm: React.FC<{
     simpleFetcher(marketsKey),
   )
 
-  // Derive default market from portfolio currency (e.g., NZD → NZX, AUD → ASX)
-  // Falls back to user's preferred market when currency doesn't match any market
+  // The user's preferred market, else an exchange matching the portfolio
+  // currency (NZD → NZX), else US. Never Private or Cash.
+  const preferredMarket = preferences?.defaultMarket
   const portfolioDefaultMarket = useMemo(
-    () => deriveDefaultMarket(portfolio.currency.code, marketsData?.data || []),
-    [marketsData, portfolio.currency.code],
+    () =>
+      resolveDefaultMarket(
+        preferredMarket,
+        portfolio.currency.code,
+        marketsData?.data || [],
+      ),
+    [preferredMarket, marketsData, portfolio.currency.code],
   )
 
   // Reset form with initial values when modal opens
