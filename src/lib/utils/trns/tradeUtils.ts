@@ -424,17 +424,28 @@ export const getAssetCurrency = (assetData: {
   )
 }
 
+// Markets that hold no listed securities: never a default for a new trade.
+const NON_EXCHANGE_MARKETS = new Set(["PRIVATE", "CASH"])
+
 /**
- * Derive the default market code from a portfolio's currency.
- * Finds the first market whose currency matches, or falls back to "US".
+ * The market a new trade opens on. The user's preferred market wins when it
+ * is listed; otherwise the first exchange whose currency matches the
+ * portfolio's, else "US". PRIVATE and CASH never match on currency: svc-data
+ * gives PRIVATE no currency of its own, so it reads as USD and is listed first.
  */
-export const deriveDefaultMarket = (
+export const resolveDefaultMarket = (
+  preferredMarket: string | undefined,
   currencyCode: string,
   markets: { code: string; currency: { code: string } }[],
-  fallback: string = "US",
 ): string => {
-  const match = markets.find((m) => m.currency.code === currencyCode)
-  return match?.code || fallback
+  if (preferredMarket && markets.some((m) => m.code === preferredMarket)) {
+    return preferredMarket
+  }
+  const match = markets.find(
+    (m) =>
+      !NON_EXCHANGE_MARKETS.has(m.code) && m.currency.code === currencyCode,
+  )
+  return match?.code || "US"
 }
 
 export const convert = (tradeFormData: TradeFormData): string => {
