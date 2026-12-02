@@ -8,6 +8,7 @@ import { getTodayDate } from "@lib/dateUtils"
 import { ViewMode } from "./ViewToggle"
 import DateInput from "@components/ui/DateInput"
 import { useRouter } from "next/router"
+import { holdingsHref } from "@lib/holdings/holdingsHref"
 
 const headers = [
   {
@@ -182,7 +183,7 @@ function PortfolioName({
         <select
           aria-label="Portfolio"
           value={portfolio.code}
-          onChange={(e) => router.push(`/holdings/${e.target.value}`)}
+          onChange={(e) => router.push(holdingsHref(e.target.value))}
           className="bg-transparent font-semibold text-slate-800 border-0 p-0 pr-6 focus:ring-0 cursor-pointer max-w-full truncate"
         >
           {portfolios.map((p) => (

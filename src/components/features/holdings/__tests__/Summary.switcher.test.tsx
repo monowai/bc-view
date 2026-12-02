@@ -77,7 +77,18 @@ describe("Holdings header portfolio switcher", () => {
     )
   })
 
-  it("keeps the switcher on desktop in the card view", () => {
+  it("encodes the chosen portfolio code in the URL", () => {
+    const spaced = makePortfolio({ id: "pf-3", code: "A/B C", name: "Spaced" })
+    renderDesktop({ portfolios: [alpha, spaced] })
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Portfolio" }), {
+      target: { value: "A/B C" },
+    })
+
+    expect(mockPush).toHaveBeenCalledWith("/holdings/A%2FB%20C")
+  })
+
+  it("keeps the switcher on desktop in views with no desktop header", () => {
     const holdings = { totals: {}, currency: alpha.currency } as Holdings
     const { rerender } = render(
       <HoldingsHeader
@@ -96,6 +107,17 @@ describe("Holdings header portfolio switcher", () => {
         portfolio={alpha}
         holdings={holdings}
         viewMode="chart"
+        onViewModeChange={jest.fn()}
+        portfolios={[alpha, beta]}
+      />,
+    )
+    expect(screen.getByTestId("tablet-header")).not.toHaveClass("xl:hidden")
+
+    rerender(
+      <HoldingsHeader
+        portfolio={alpha}
+        holdings={holdings}
+        viewMode="table"
         onViewModeChange={jest.fn()}
         portfolios={[alpha, beta]}
       />,
