@@ -270,6 +270,8 @@ export const ActionsMenu: React.FC<ActionsMenuProps> = ({
     asset: assetCode,
     assetId: asset.id,
     market: asset.market.code,
+    // Without it the trade form defaults to USD, whatever the asset trades in.
+    currency: getAssetCurrency(asset) || tradeCurrency?.code,
     quantity,
     price,
     held,

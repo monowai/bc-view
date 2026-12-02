@@ -1,4 +1,4 @@
-import { schema, defaultValues } from "./tradeFormConfig"
+import { schema, defaultValues, defaultStatusFor } from "./tradeFormConfig"
 
 const trade = (type: string, quantity: number): Record<string, unknown> => ({
   ...defaultValues,
@@ -30,4 +30,17 @@ describe("trade schema: quantity", () => {
       await expect(schema.validate(trade(type, 0))).resolves.toBeTruthy()
     },
   )
+})
+
+describe("defaultStatusFor", () => {
+  test.each(["ADD", "REDUCE", "INCOME", "EXPENSE"])(
+    "%s has already happened, so it opens Settled",
+    (type) => {
+      expect(defaultStatusFor(type).value).toBe("SETTLED")
+    },
+  )
+
+  test.each(["BUY", "SELL", "SPLIT"])("%s opens Proposed", (type) => {
+    expect(defaultStatusFor(type).value).toBe("PROPOSED")
+  })
 })

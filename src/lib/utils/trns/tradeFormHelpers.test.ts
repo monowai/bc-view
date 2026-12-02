@@ -489,6 +489,33 @@ describe("tradeFormHelpers", () => {
       const result = buildQuickSellValues(quickSell, defaults)
       expect(result.type).toEqual({ value: "SELL", label: "SELL" })
     })
+
+    test("opens an expense Settled and a sell Proposed", () => {
+      const defaults = {
+        type: { value: "BUY", label: "BUY" },
+        status: { value: "PROPOSED", label: "PROPOSED" },
+        asset: "",
+        market: "US",
+        tradeDate: "2024-01-15",
+        quantity: 0,
+        price: 0,
+        tradeCurrency: { value: "USD", label: "USD" },
+        settlementAccount: { value: "", label: "", currency: "" },
+        tradeAmount: 0,
+        cashAmount: 0,
+        fees: 0,
+        tax: 0,
+        comment: "",
+        brokerId: "",
+      }
+      const open = (type: "EXPENSE" | "SELL"): string =>
+        buildQuickSellValues(
+          { asset: "AAPL", market: "NASDAQ", quantity: 0, price: 0, type },
+          defaults,
+        ).status.value
+      expect(open("EXPENSE")).toBe("SETTLED")
+      expect(open("SELL")).toBe("PROPOSED")
+    })
   })
 
   describe("buildCreateModeValues", () => {

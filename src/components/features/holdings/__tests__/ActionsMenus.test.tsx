@@ -68,6 +68,30 @@ describe("ActionsMenu", () => {
     )
   })
 
+  it("trades a private asset in its accounting currency, not USD", () => {
+    const onTrade = jest.fn()
+    const privateFund = makeAsset({
+      id: "asset-fund",
+      code: "FUND",
+      market: {
+        code: "PRIVATE",
+        name: "Private",
+        currency: { code: "USD", symbol: "$", name: "Dollar" },
+      },
+      accountingType: {
+        id: "mf-nzd",
+        category: "MUTUAL FUND",
+        currency: { code: "NZD", symbol: "$", name: "Dollar" },
+      },
+    })
+    render(<ActionsMenu {...baseProps} asset={privateFund} onTrade={onTrade} />)
+    fireEvent.click(screen.getByRole("button", { name: /Actions FUND/i }))
+    fireEvent.click(screen.getByRole("button", { name: "Trade" }))
+    expect(onTrade).toHaveBeenCalledWith(
+      expect.objectContaining({ currency: "NZD" }),
+    )
+  })
+
   it("renders Go to portfolio and calls onGoToPortfolio with the asset", () => {
     const onGoToPortfolio = jest.fn()
     render(<ActionsMenu {...baseProps} onGoToPortfolio={onGoToPortfolio} />)

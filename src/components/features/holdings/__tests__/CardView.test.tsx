@@ -490,6 +490,7 @@ describe("CardView footer (Quantity / Price / Weight)", () => {
         asset: "AAPL",
         assetId: "asset-aapl",
         market: "NASDAQ",
+        currency: "USD",
         quantity: 100,
         price: 150,
         held: undefined,

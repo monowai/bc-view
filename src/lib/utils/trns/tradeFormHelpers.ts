@@ -12,6 +12,7 @@ import {
   isSellSide,
 } from "./tradeUtils"
 import { getDisplayCode, stripOwnerPrefix } from "@lib/assets/assetUtils"
+import { defaultStatusFor } from "./tradeFormConfig"
 import { deriveBrokerCode } from "@lib/openBrokerage/brokerCode"
 import { roundMoney } from "@lib/money"
 
@@ -370,6 +371,7 @@ export const buildQuickSellValues = (
   return {
     ...defaults,
     type: { value: tradeType, label: tradeType },
+    status: defaultStatusFor(tradeType),
     asset: quickSell.asset,
     assetId: quickSell.assetId,
     market: quickSell.market,

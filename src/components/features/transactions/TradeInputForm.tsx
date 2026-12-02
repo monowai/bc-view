@@ -83,6 +83,7 @@ import {
   schema,
   EditModeProps,
   COST_DATE_HELP,
+  defaultStatusFor,
 } from "@lib/trns/tradeFormConfig"
 import { inputClass, labelClass } from "@lib/trns/trnFormStyles"
 import Tooltip from "@components/ui/Tooltip"
@@ -133,6 +134,7 @@ const TradeInputForm: React.FC<{
     watch,
     reset,
     getValues,
+    getFieldState,
     formState: { errors, isDirty },
   } = useForm({
     resolver: yupResolver(schema),
@@ -356,6 +358,12 @@ const TradeInputForm: React.FC<{
   const tax = watch("tax")
   const fees = watch("fees")
   const type = watch("type")
+
+  // A new trade's status follows its type until the user sets it by hand.
+  useEffect(() => {
+    if (isEditMode || getFieldState("status").isDirty) return
+    setValue("status", defaultStatusFor(type.value))
+  }, [isEditMode, type.value, getFieldState, setValue])
   const tradeCurrency = watch("tradeCurrency")
   const asset = watch("asset")
   const brokerId = watch("brokerId")
