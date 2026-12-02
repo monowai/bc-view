@@ -25,6 +25,17 @@ export const TradeTypeValues = [
   "INCOME",
 ] as const
 
+/** Types that record what has already happened, so they open Settled. */
+const SETTLED_TYPES = ["ADD", "REDUCE", "INCOME", "EXPENSE"]
+
+/** The status a new trade of this type opens with. */
+export const defaultStatusFor = (
+  type: string,
+): { value: string; label: string } => {
+  const status = SETTLED_TYPES.includes(type) ? "SETTLED" : "PROPOSED"
+  return { value: status, label: status }
+}
+
 export const defaultValues = {
   type: { value: "BUY", label: "BUY" },
   status: { value: "PROPOSED", label: "PROPOSED" },
