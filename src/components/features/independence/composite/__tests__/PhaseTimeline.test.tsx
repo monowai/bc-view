@@ -66,7 +66,7 @@ describe("PhaseTimeline", () => {
     expect(onBoundaryChange).toHaveBeenCalledWith(1, 72)
   })
 
-  it("opens a stage on press and closes it on the second press", () => {
+  it("opens a stage on press", () => {
     const { onSelect } = renderBand()
     const slowGo = screen.getByRole("button", { name: /^Slow Go/ })
     expect(slowGo).toHaveAttribute("aria-expanded", "false")
@@ -76,13 +76,21 @@ describe("PhaseTimeline", () => {
     expect(onSelect).toHaveBeenCalledWith(1)
   })
 
-  it("marks the open stage and collapses it when pressed again", () => {
+  it("keeps the open stage open when pressed again", () => {
     const { onSelect } = renderBand({ selectedIndex: 1 })
     const slowGo = screen.getByRole("button", { name: /^Slow Go/ })
     expect(slowGo).toHaveAttribute("aria-expanded", "true")
 
     fireEvent.click(slowGo)
-    expect(onSelect).toHaveBeenCalledWith(null)
+    expect(onSelect).toHaveBeenCalledWith(1)
+    expect(onSelect).not.toHaveBeenCalledWith(null)
+  })
+
+  it("leaves stage names out of the tab order so Tab walks the ages", () => {
+    renderBand()
+    for (const segment of screen.getAllByRole("button")) {
+      expect(segment).toHaveAttribute("tabindex", "-1")
+    }
   })
 
   it("renders nothing with no stages", () => {
