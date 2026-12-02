@@ -67,7 +67,9 @@ interface PhaseTimelineProps {
   resolved: ResolvedPhase[]
   /** Index of the stage whose drawer is open, or null. */
   selectedIndex: number | null
-  onSelect: (index: number | null) => void
+  /** A stage was pressed. Pressing the open stage keeps it open: one stage's
+   *  drawer is always showing once the band has stages. */
+  onSelect: (index: number) => void
   /**
    * A boundary moved. Boundary `i` is where stage `i` starts — and, for
    * `i ≥ 1`, where stage `i - 1` ends. See `setBoundaryAge`.
@@ -114,11 +116,14 @@ export default function PhaseTimeline({
                 style={{ flexGrow: Math.max(phase.years, 1) }}
                 className="flex min-w-[6rem] basis-0 flex-col"
               >
+                {/* Out of the tab order: Tab walks the start ages, which
+                    are what the keyboard edits here. Still pressable. */}
                 <button
                   type="button"
+                  tabIndex={-1}
                   aria-expanded={isSelected}
                   aria-controls={drawerId}
-                  onClick={() => onSelect(isSelected ? null : index)}
+                  onClick={() => onSelect(index)}
                   className="group w-full rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500 focus-visible:ring-offset-2"
                 >
                   <span className="flex items-baseline gap-1.5">
@@ -135,12 +140,6 @@ export default function PhaseTimeline({
                     <span className="shrink-0 font-mono text-xs tabular-nums text-gray-500">
                       {phase.years} yr
                     </span>
-                    <i
-                      aria-hidden="true"
-                      className={`fas fa-chevron-down ml-auto shrink-0 text-xs text-gray-400 transition-transform duration-150 motion-reduce:transition-none ${
-                        isSelected ? "rotate-180 text-independence-700" : ""
-                      }`}
-                    />
                   </span>
                   <span
                     aria-hidden="true"
