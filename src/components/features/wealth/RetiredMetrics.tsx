@@ -1,15 +1,12 @@
 import React from "react"
-import type { MonteCarloResult } from "types/independence"
+import type { DrawBand, DrawStatus, MonteCarloResult } from "types/independence"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
-import {
-  type GuardrailBand,
-  moneyLastsTo,
-  withdrawalGuardrail,
-} from "@lib/independence/retiredMetrics"
+import { moneyLastsTo } from "@lib/independence/retiredMetrics"
 import type { RetiredBasis } from "@lib/independence/retiredBasis"
 import {
   MONTHS_PER_YEAR,
   type SpendSummary,
+  monthStart,
 } from "@lib/independence/spendSummary"
 import { badMarketsLabel } from "@lib/independence/messages"
 
@@ -27,18 +24,68 @@ const SIMULATION_FAILED = (
   <p className="text-xs text-loss mt-2">Simulation unavailable</p>
 )
 
-const BAND_TEXT: Record<GuardrailBand, string> = {
-  under: "Below plan — room to spend",
-  onTrack: "On track",
-  over: "Above plan — consider trimming",
-  none: "No planned draw this year",
+type JudgedBand = Exclude<DrawBand, "NONE">
+
+const BAND_TEXT: Record<JudgedBand, string> = {
+  UNDER: "Under plan",
+  ON_TRACK: "On track",
+  OVER: "Over plan",
 }
 
-const BAND_CLS: Record<GuardrailBand, string> = {
-  under: "text-wealth-600",
-  onTrack: "text-gain",
-  over: "text-loss",
-  none: "text-gray-500",
+const BAND_CLS: Record<JudgedBand, string> = {
+  UNDER: "text-wealth-600",
+  ON_TRACK: "text-gain",
+  OVER: "text-loss",
+}
+
+/** "Mar" for a `YYYY-MM` month. */
+const shortMonth = (month: string): string =>
+  monthStart(month).toLocaleString("en-US", { month: "short" })
+
+/**
+ * svc-retire's verdict on this year's draw. Undefined is a phase alone, which
+ * has none; null is a journey projection that sent none.
+ */
+function DrawThisYear({
+  status,
+}: {
+  status: DrawStatus | null | undefined
+}): React.ReactElement {
+  if (status === undefined) {
+    return (
+      <>
+        {MUTED_VALUE}
+        <p className={NOTE_CLS}>Draw status needs a journey</p>
+      </>
+    )
+  }
+  if (status === null) return MUTED_VALUE
+  if (status.band === "NONE") {
+    return (
+      <>
+        {MUTED_VALUE}
+        <p className={NOTE_CLS}>
+          {status.monthsRecorded === 0
+            ? `No spend recorded since ${shortMonth(status.fromMonth)}`
+            : "No planned draw this year"}
+        </p>
+      </>
+    )
+  }
+  return (
+    <>
+      <div className="flex items-baseline gap-2">
+        <span className={VALUE_CLS}>{Math.round(status.drawnPercent)}%</span>
+        <span className="text-sm text-gray-500">of plan</span>
+      </div>
+      <p className={`text-xs font-medium mt-2 ${BAND_CLS[status.band]}`}>
+        {BAND_TEXT[status.band]}
+      </p>
+      <p className="text-xs text-gray-500">
+        {Math.round(status.expectedPercent)}% of year gone
+      </p>
+    </>
+  )
 }
 
 interface RetiredMetricsProps {
@@ -101,13 +148,6 @@ export default function RetiredMetrics({
     `${currencySymbol}${Math.round(n).toLocaleString()}`
 
   const planned = basis.plannedAnnualDraw
-  // Recorded spend, when there is any, says more than investment sales.
-  const annualDraw = spend ? spend.annualDraw : drawnLastYear
-  // No plan to measure against is not a plan to draw nothing: no verdict.
-  const guardrail =
-    annualDraw === undefined || planned === undefined
-      ? null
-      : withdrawalGuardrail(annualDraw, planned, basis.liquidAssets)
   const lastsTo = monteCarlo ? moneyLastsTo(monteCarlo.yearlyBands) : null
   const simulationNote = monteCarloLoading
     ? SIMULATING
@@ -121,38 +161,8 @@ export default function RetiredMetrics({
   return (
     <div className="grid grid-cols-1 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 lg:divide-x lg:divide-gray-100">
       <div className={METRIC_CLS}>
-        <p className={LABEL_CLS}>Withdrawal Rate</p>
-        {hideValues ? (
-          HIDDEN_VALUE
-        ) : guardrail ? (
-          <>
-            <div className="flex items-baseline gap-2">
-              <span className={VALUE_CLS}>
-                {guardrail.actualRate.toFixed(1)}%
-              </span>
-              <span className="text-sm text-gray-500">
-                plan {guardrail.plannedRate.toFixed(1)}%
-              </span>
-            </div>
-            <p
-              className={`text-xs font-medium mt-2 ${BAND_CLS[guardrail.band]}`}
-            >
-              {BAND_TEXT[guardrail.band]}
-            </p>
-            <p className="text-xs text-gray-500">
-              {spend
-                ? "From recorded spend, share of liquid assets"
-                : "Last 12 months, share of liquid assets"}
-            </p>
-          </>
-        ) : (
-          <>
-            {MUTED_VALUE}
-            {planned === undefined && (
-              <p className={NOTE_CLS}>Planned draw unavailable</p>
-            )}
-          </>
-        )}
+        <p className={LABEL_CLS}>Drawn This Year</p>
+        {hideValues ? HIDDEN_VALUE : <DrawThisYear status={basis.drawStatus} />}
       </div>
 
       <div className={METRIC_CLS}>
@@ -222,9 +232,7 @@ export default function RetiredMetrics({
                   ? (drawnLastYear / planned) * 100
                   : 0
               }
-              className={
-                guardrail?.band === "over" ? "bg-loss" : "bg-independence-500"
-              }
+              className="bg-independence-500"
             />
             {drawnLastMonth !== undefined && (
               <p className={NOTE_CLS}>

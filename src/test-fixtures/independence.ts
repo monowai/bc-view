@@ -5,6 +5,7 @@
  */
 import type {
   CompositeProjectionResult,
+  DrawStatus,
   IndependencePlan,
   RetirementPlan,
   SpendMonthSummary,
@@ -121,6 +122,26 @@ export function makeCompositeProjection(
   }
 }
 
+/**
+ * svc-retire's draw verdict for a retired journey: eleven months gone, three
+ * recorded, drawing on plan.
+ */
+export function makeDrawStatus(
+  overrides: Partial<DrawStatus> = {},
+): DrawStatus {
+  return {
+    year: 2026,
+    fromMonth: "2026-01",
+    plannedAnnualDraw: 50_000,
+    drawnToDate: 45_000,
+    drawnPercent: 90,
+    expectedPercent: 91.7,
+    band: "ON_TRACK",
+    monthsRecorded: 3,
+    ...overrides,
+  }
+}
+
 /** One row of a month's spend form: a recorded category with a budget. */
 export function makeSpendSheetRow(
   overrides: Partial<SpendSheetRow> = {},
@@ -159,6 +180,8 @@ export function makeSpendMonthSummary(
     month: "2026-11",
     actual: 2100,
     budget: 2000,
+    variance: -100,
+    band: "OVER",
     estimated: false,
     debitedFrom: null,
     categories: [

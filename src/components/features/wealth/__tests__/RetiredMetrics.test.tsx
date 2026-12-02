@@ -2,7 +2,12 @@ import React from "react"
 import { fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import RetiredMetrics from "../RetiredMetrics"
-import { phaseRetiredBasis } from "@lib/independence/retiredBasis"
+import {
+  type RetiredBasis,
+  phaseRetiredBasis,
+} from "@lib/independence/retiredBasis"
+import { makeDrawStatus } from "@test-fixtures/independence"
+import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import type {
   MonteCarloResult,
   RetirementProjection,
@@ -10,7 +15,7 @@ import type {
 } from "types/independence"
 
 jest.mock("@hooks/usePrivacyMode", () => ({
-  usePrivacyMode: () => ({ hideValues: false }),
+  usePrivacyMode: jest.fn(() => ({ hideValues: false })),
 }))
 
 // Retired at 66 on a $1m liquid pot; plan draws $40k a year from it.
@@ -38,6 +43,11 @@ const monteCarlo = {
   yearlyBands: [band(66, 900_000, 1_000_000), band(88, 0, 400_000)],
 } as unknown as MonteCarloResult
 
+// A journey's basis: the same figures, with svc-retire's draw verdict.
+const journeyBasis = (
+  drawStatus: RetiredBasis["drawStatus"] = makeDrawStatus(),
+): RetiredBasis => ({ ...phaseRetiredBasis(projection), drawStatus })
+
 const renderCards = (
   overrides: Partial<React.ComponentProps<typeof RetiredMetrics>> = {},
 ): void => {
@@ -60,40 +70,96 @@ const renderCards = (
 }
 
 describe("RetiredMetrics", () => {
+  describe("draw this year, as svc-retire judges it", () => {
+    it("shows the drawn share of the planned draw and the share of the year gone", () => {
+      renderCards({ basis: journeyBasis() })
+      expect(screen.getByText("Drawn This Year")).toBeInTheDocument()
+      expect(screen.getByText("90%")).toBeInTheDocument()
+      expect(screen.getByText("of plan")).toBeInTheDocument()
+      expect(screen.getByText("92% of year gone")).toBeInTheDocument()
+    })
+
+    it.each([
+      ["UNDER", "Under plan", "text-wealth-600"],
+      ["ON_TRACK", "On track", "text-gain"],
+      ["OVER", "Over plan", "text-loss"],
+    ] as const)("says %s in words: %s", (band, words, colour) => {
+      renderCards({ basis: journeyBasis(makeDrawStatus({ band })) })
+      expect(screen.getByText(words)).toHaveClass(colour)
+    })
+
+    it("says since when nothing was recorded", () => {
+      renderCards({
+        basis: journeyBasis(
+          makeDrawStatus({
+            band: "NONE",
+            fromMonth: "2026-03",
+            monthsRecorded: 0,
+            drawnPercent: 75,
+          }),
+        ),
+      })
+      expect(
+        screen.getByText("No spend recorded since Mar"),
+      ).toBeInTheDocument()
+      expect(screen.queryByText("75%")).not.toBeInTheDocument()
+      expect(screen.queryByText("On track")).not.toBeInTheDocument()
+    })
+
+    it("says nothing is planned when spend is recorded against no planned draw", () => {
+      renderCards({
+        basis: journeyBasis(
+          makeDrawStatus({ band: "NONE", monthsRecorded: 2, drawnPercent: 0 }),
+        ),
+      })
+      expect(screen.getByText("No planned draw this year")).toBeInTheDocument()
+      expect(screen.queryByText(/No spend recorded/)).not.toBeInTheDocument()
+    })
+
+    it("gives no verdict when svc-retire sent none", () => {
+      renderCards({ basis: journeyBasis(null) })
+      expect(screen.getByText("Drawn This Year")).toBeInTheDocument()
+      expect(screen.queryByText(/of year gone/)).not.toBeInTheDocument()
+      for (const words of ["Under plan", "On track", "Over plan"]) {
+        expect(screen.queryByText(words)).not.toBeInTheDocument()
+      }
+    })
+
+    it("says a lone phase has no draw status: that needs a journey", () => {
+      renderCards()
+      expect(
+        screen.getByText("Draw status needs a journey"),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(/of year gone/)).not.toBeInTheDocument()
+    })
+
+    it("no longer shows a withdrawal rate worked out in the browser", () => {
+      renderCards({ basis: journeyBasis() })
+      expect(screen.queryByText("Withdrawal Rate")).not.toBeInTheDocument()
+      expect(screen.queryByText("4.4%")).not.toBeInTheDocument()
+    })
+
+    it("hides the verdict in privacy mode", () => {
+      ;(usePrivacyMode as jest.Mock).mockReturnValueOnce({ hideValues: true })
+      renderCards({ basis: journeyBasis(makeDrawStatus({ band: "OVER" })) })
+      expect(screen.queryByText("90%")).not.toBeInTheDocument()
+      expect(screen.queryByText("Over plan")).not.toBeInTheDocument()
+      expect(screen.queryByText(/of year gone/)).not.toBeInTheDocument()
+      expect(screen.getAllByText("****").length).toBeGreaterThan(0)
+    })
+  })
+
   describe("when the planned draw is unknown", () => {
     const unknownPlan = {
       ...phaseRetiredBasis(projection),
       plannedAnnualDraw: undefined,
     }
 
-    it("gives no withdrawal verdict", () => {
-      renderCards({ basis: unknownPlan })
-      expect(screen.queryByText("No planned draw this year")).toBeNull()
-      expect(screen.queryByText("On track")).toBeNull()
-      expect(screen.queryByText(/plan 0\.0%/)).toBeNull()
-    })
-
     it("shows what was drawn without a plan of nothing beside it", () => {
       renderCards({ basis: unknownPlan })
       expect(screen.getByText("$44,000")).toBeInTheDocument()
       expect(screen.queryByText("/ $0")).toBeNull()
-      expect(screen.getByText("Planned draw unavailable")).toBeInTheDocument()
     })
-  })
-
-  it("shows the actual withdrawal rate against the planned rate", () => {
-    renderCards()
-    expect(screen.getByText("Withdrawal Rate")).toBeInTheDocument()
-    expect(screen.getByText("4.4%")).toBeInTheDocument()
-    expect(screen.getByText(/plan 4\.0%/)).toBeInTheDocument()
-    expect(screen.getByText("On track")).toBeInTheDocument()
-  })
-
-  it("warns when drawing more than 20% over plan", () => {
-    renderCards({ drawnLastYear: 55_000 })
-    expect(
-      screen.getByText("Above plan — consider trimming"),
-    ).toBeInTheDocument()
   })
 
   it("compares the last 12 months' draw with the year's plan", () => {
@@ -144,14 +210,12 @@ describe("RetiredMetrics", () => {
   })
 
   describe("with recorded spend", () => {
-    // 3 months recorded: 10,500 spent against a 9,000 budget; that
-    // overspend lifts the 40k planned draw to 46k a year.
+    // 3 months recorded: 10,500 spent against a 9,000 budget.
     const spend = {
       monthsEntered: 3,
       monthsEstimated: 0,
       actual: 10_500,
       budget: 9_000,
-      annualDraw: 46_000,
     }
 
     it("compares recorded spend with budget instead of investment sales", () => {
@@ -167,14 +231,6 @@ describe("RetiredMetrics", () => {
       renderCards({ spend: { ...spend, monthsEstimated: 1 } })
       expect(
         screen.getByText("3 months recorded (1 estimated)"),
-      ).toBeInTheDocument()
-    })
-
-    it("drives the withdrawal rate from the draw recorded spend implies", () => {
-      renderCards({ spend })
-      expect(screen.getByText("4.6%")).toBeInTheDocument()
-      expect(
-        screen.getByText("From recorded spend, share of liquid assets"),
       ).toBeInTheDocument()
     })
   })

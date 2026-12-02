@@ -58,12 +58,16 @@ const sheets: SpendMonthSummary[] = [
     month: "2026-11",
     actual: 3000,
     budget: 3000,
+    variance: 0,
+    band: "ON_BUDGET",
     categories: [category("housing", "Housing", 3000)],
   }),
   makeSpendMonthSummary({
     month: "2026-10",
     actual: 4500,
     budget: 4200,
+    variance: -300,
+    band: "OVER",
     categories: [
       category("housing", "Housing", 3400),
       category("food", "Food", 1100),
@@ -102,6 +106,14 @@ describe("SpendHistoryChart", () => {
     expect(
       screen.queryByRole("columnheader", { name: "Projected" }),
     ).not.toBeInTheDocument()
+  })
+
+  it("sets each month against budget with svc-retire's variance, over budget positive", () => {
+    renderChart([{ ...sheets[1], variance: -333 }])
+    fireEvent.click(screen.getByRole("button", { name: "Show table" }))
+    const row = screen.getByRole("row", { name: /Oct 2026/ })
+    expect(row).toHaveTextContent("S$333")
+    expect(row).not.toHaveTextContent("S$300")
   })
 
   it("draws estimated months lighter and marks them in the table", () => {

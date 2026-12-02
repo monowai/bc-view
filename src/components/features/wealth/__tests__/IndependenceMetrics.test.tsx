@@ -10,6 +10,7 @@ import type {
 } from "types/independence"
 import {
   makeCompositeProjection,
+  makeDrawStatus,
   makeJourney,
   makePlan as basePlan,
 } from "@test-fixtures/independence"
@@ -115,7 +116,7 @@ describe("IndependenceMetrics — retired mode", () => {
 
   it("shows drawdown cards once the owner has reached retirement age", () => {
     render_(retired)
-    expect(screen.getByText("Withdrawal Rate")).toBeInTheDocument()
+    expect(screen.getByText("Drawn This Year")).toBeInTheDocument()
     expect(screen.getByText("Money Lasts To")).toBeInTheDocument()
   })
 
@@ -131,7 +132,7 @@ describe("IndependenceMetrics — retired mode", () => {
       planInputs: { currentAge: 58, retirementAge: 65 },
     } as unknown as RetirementProjection)
     expect(screen.getByText("Monthly Investment")).toBeInTheDocument()
-    expect(screen.queryByText("Withdrawal Rate")).not.toBeInTheDocument()
+    expect(screen.queryByText("Drawn This Year")).not.toBeInTheDocument()
   })
 })
 
@@ -181,19 +182,18 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
     currentAge: 66,
     retirementAge: 65,
     plannedAnnualDraw: 50_000,
+    drawStatus: makeDrawStatus({ band: "OVER", drawnPercent: 130 }),
   })
+  const NEEDS_JOURNEY = "Draw status needs a journey"
 
   const projectionsLink = (): HTMLElement =>
     screen.getByRole("link", { name: "Projections →" })
 
-  it("shows the journey's planned and actual rate, not the phase's", () => {
+  it("shows the journey's draw verdict from svc-retire", () => {
     render_(phase, 0, { journey, journeyProjection })
-    // 50k planned and 44k drawn, of the journey's 2m liquid.
-    expect(screen.getByText(/plan 2\.5%/)).toBeInTheDocument()
-    expect(screen.getByText("2.2%")).toBeInTheDocument()
-    // The phase alone would read 20k planned and 44k drawn, of 400k.
-    expect(screen.queryByText(/plan 5\.0%/)).not.toBeInTheDocument()
-    expect(screen.queryByText("11.0%")).not.toBeInTheDocument()
+    expect(screen.getByText("130%")).toBeInTheDocument()
+    expect(screen.getByText("Over plan")).toBeInTheDocument()
+    expect(screen.queryByText(NEEDS_JOURNEY)).not.toBeInTheDocument()
   })
 
   it("sets the draw against the journey's planned draw", () => {
@@ -224,14 +224,13 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
       0,
       { journey, journeyProjection },
     )
-    expect(screen.getByText("Withdrawal Rate")).toBeInTheDocument()
+    expect(screen.getByText("Drawn This Year")).toBeInTheDocument()
     expect(screen.queryByText("Monthly Investment")).not.toBeInTheDocument()
   })
 
   it("shows the phase figures, and the phase link, with no journey projection", () => {
     render_(phase)
-    expect(screen.getByText(/plan 5\.0%/)).toBeInTheDocument()
-    expect(screen.getByText("11.0%")).toBeInTheDocument()
+    expect(screen.getByText(NEEDS_JOURNEY)).toBeInTheDocument()
     expect(screen.getByText("/ $20,000")).toBeInTheDocument()
     expect(screen.getByText("90+")).toBeInTheDocument()
     expect(projectionsLink()).toHaveAttribute(
@@ -242,7 +241,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
 
   it("falls back to the phase figures when the journey projection failed", () => {
     render_(phase, 0, { journey, journeyProjection: null })
-    expect(screen.getByText(/plan 5\.0%/)).toBeInTheDocument()
+    expect(screen.getByText(NEEDS_JOURNEY)).toBeInTheDocument()
     // The tiles are the phase's, so the link opens the phase.
     expect(projectionsLink()).toHaveAttribute(
       "href",
@@ -260,7 +259,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
       journeyProjectionFailed: true,
     })
     expect(screen.getByText(PHASE_ONLY)).toBeInTheDocument()
-    expect(screen.getByText(/plan 5\.0%/)).toBeInTheDocument()
+    expect(screen.getByText(NEEDS_JOURNEY)).toBeInTheDocument()
   })
 
   it("says nothing of the kind when the journey answered", () => {
@@ -271,7 +270,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
   it("says nothing of a journey projection on an account with no journey", () => {
     render_(phase, 0, { journeyProjectionFailed: true })
     expect(screen.queryByText(PHASE_ONLY)).not.toBeInTheDocument()
-    expect(screen.getByText(/plan 5\.0%/)).toBeInTheDocument()
+    expect(screen.getByText(NEEDS_JOURNEY)).toBeInTheDocument()
   })
 
   it("does not call the figures the phase's while the journey is still loading", () => {
@@ -291,7 +290,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
       journeyProjection,
       journeyProjectionFailed: true,
     })
-    expect(screen.getByText(/plan 2\.5%/)).toBeInTheDocument()
+    expect(screen.getByText("Over plan")).toBeInTheDocument()
     expect(screen.queryByText(PHASE_ONLY)).not.toBeInTheDocument()
     expect(projectionsLink()).toHaveAttribute(
       "href",
@@ -312,7 +311,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
       },
     )
     expect(screen.getByText("Monthly Investment")).toBeInTheDocument()
-    expect(screen.queryByText("Withdrawal Rate")).not.toBeInTheDocument()
+    expect(screen.queryByText("Drawn This Year")).not.toBeInTheDocument()
   })
 
   it("holds the loading state, not the phase's retired tiles, while the journey loads", () => {
@@ -322,8 +321,8 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
       journeyProjectionLoading: true,
     })
     expect(screen.getByText("Calculating...")).toBeInTheDocument()
-    expect(screen.queryByText("Withdrawal Rate")).not.toBeInTheDocument()
-    expect(screen.queryByText(/plan 5\.0%/)).not.toBeInTheDocument()
+    expect(screen.queryByText("Drawn This Year")).not.toBeInTheDocument()
+    expect(screen.queryByText(NEEDS_JOURNEY)).not.toBeInTheDocument()
   })
 })
 
