@@ -544,6 +544,7 @@ function HoldingsPage(): React.ReactElement {
             holdings={holdings}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
+            portfolios={activePortfolios}
             mobileOnly
           />
           <SummaryView
@@ -559,6 +560,7 @@ function HoldingsPage(): React.ReactElement {
             holdings={holdings}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
+            portfolios={activePortfolios}
           />
           <HoldingsTable
             {...grid}
@@ -591,6 +593,14 @@ function HoldingsPage(): React.ReactElement {
         </div>
       ) : viewMode === "cards" ? (
         <div className="grid grid-cols-1 gap-3">
+          <HoldingsHeader
+            portfolio={holdingResults.portfolio}
+            holdings={holdings}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            portfolios={activePortfolios}
+            mobileOnly
+          />
           <CardView
             key={holdingState.groupBy.value}
             holdings={holdings}
@@ -623,6 +633,7 @@ function HoldingsPage(): React.ReactElement {
             holdings={holdings}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
+            portfolios={activePortfolios}
           />
           <PerformanceHeatmap
             holdingGroups={holdings.holdingGroups}
@@ -639,6 +650,7 @@ function HoldingsPage(): React.ReactElement {
             holdings={holdings}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
+            portfolios={activePortfolios}
           />
           <IncomeView portfolio={holdingResults.portfolio} />
         </div>
@@ -649,6 +661,7 @@ function HoldingsPage(): React.ReactElement {
             holdings={holdings}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
+            portfolios={activePortfolios}
           />
           <PerformanceChart
             portfolioCode={holdingResults.portfolio.id}
