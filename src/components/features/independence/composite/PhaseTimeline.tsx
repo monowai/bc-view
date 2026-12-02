@@ -124,7 +124,7 @@ export default function PhaseTimeline({
                   aria-expanded={isSelected}
                   aria-controls={drawerId}
                   onClick={() => onSelect(index)}
-                  className="group w-full rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500 focus-visible:ring-offset-2"
+                  className="group w-full rounded-md text-left focus:outline-none"
                 >
                   <span className="flex items-baseline gap-1.5">
                     <span
