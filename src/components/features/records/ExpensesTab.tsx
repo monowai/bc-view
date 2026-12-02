@@ -53,7 +53,7 @@ export default function ExpensesTab(): React.ReactElement {
     <>
       {rows.length === 0 ? (
         <EmptyState
-          icon="fas fa-receipt"
+          icon="fas fa-basket-shopping"
           title="No spend recorded"
           description="Months appear here once you record their spend."
           action={enterButton}

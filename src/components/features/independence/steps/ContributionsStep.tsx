@@ -355,7 +355,7 @@ export default function ContributionsStep({
         ]
       : []),
     {
-      icon: "fa-receipt",
+      icon: "fa-basket-shopping",
       label: "Working Expenses",
       value: workingExpensesMonthly,
       format: "currency",
