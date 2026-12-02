@@ -175,19 +175,23 @@ function PortfolioName({
   const router = useRouter()
   if (isAggregated) return <>Aggregated</>
   // A portfolio shared with the user is not in their own list: no switcher.
+  // Match by id: a shared portfolio can carry the same code as one of theirs.
   const canSwitch =
-    portfolios.length > 1 && portfolios.some((p) => p.code === portfolio.code)
+    portfolios.length > 1 && portfolios.some((p) => p.id === portfolio.id)
   return (
     <>
       {canSwitch ? (
         <select
           aria-label="Portfolio"
-          value={portfolio.code}
-          onChange={(e) => router.push(holdingsHref(e.target.value))}
+          value={portfolio.id}
+          onChange={(e) => {
+            const chosen = portfolios.find((p) => p.id === e.target.value)
+            if (chosen) router.push(holdingsHref(chosen.code))
+          }}
           className="bg-transparent font-semibold text-slate-800 border-0 p-0 pr-6 focus:ring-0 cursor-pointer max-w-full truncate"
         >
           {portfolios.map((p) => (
-            <option key={p.id} value={p.code}>
+            <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}

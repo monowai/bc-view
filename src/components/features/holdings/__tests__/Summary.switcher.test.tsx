@@ -42,8 +42,8 @@ describe("Holdings header portfolio switcher", () => {
     renderDesktop({ portfolios: [alpha, beta] })
 
     const select = screen.getByRole("combobox", { name: "Portfolio" })
-    expect(select).toHaveValue("ALPHA")
-    fireEvent.change(select, { target: { value: "BETA" } })
+    expect(select).toHaveValue("pf-1")
+    fireEvent.change(select, { target: { value: "pf-2" } })
 
     expect(mockPush).toHaveBeenCalledWith("/holdings/BETA")
   })
@@ -69,6 +69,13 @@ describe("Holdings header portfolio switcher", () => {
     expect(screen.getByText("Shared")).toBeInTheDocument()
   })
 
+  it("shows no switcher for a shared portfolio with one of the user's codes", () => {
+    const shared = makePortfolio({ id: "pf-9", code: "ALPHA", name: "Shared" })
+    renderDesktop({ portfolio: shared, portfolios: [alpha, beta] })
+
+    expect(screen.queryByRole("combobox", { name: "Portfolio" })).toBeNull()
+  })
+
   it("offers the switcher in the mobile and tablet headers", () => {
     render(<SummaryHeaderMobile portfolio={alpha} portfolios={[alpha, beta]} />)
 
@@ -82,7 +89,7 @@ describe("Holdings header portfolio switcher", () => {
     renderDesktop({ portfolios: [alpha, spaced] })
 
     fireEvent.change(screen.getByRole("combobox", { name: "Portfolio" }), {
-      target: { value: "A/B C" },
+      target: { value: "pf-3" },
     })
 
     expect(mockPush).toHaveBeenCalledWith("/holdings/A%2FB%20C")
