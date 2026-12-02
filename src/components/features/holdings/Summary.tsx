@@ -156,6 +156,8 @@ interface SummaryHeaderProps {
   isAggregated?: boolean
   /** The user's portfolios; with more than one, the name becomes a switcher */
   portfolios?: Portfolio[]
+  /** Keep the tablet header on desktop, for views with no desktop header */
+  showOnDesktop?: boolean
 }
 
 function PortfolioName({
@@ -206,6 +208,7 @@ export function SummaryHeaderMobile({
   portfolio,
   isAggregated = false,
   portfolios,
+  showOnDesktop = false,
 }: SummaryHeaderProps): ReactElement {
   const asAtForm = useAsAtForm()
   const router = useRouter()
@@ -250,7 +253,10 @@ export function SummaryHeaderMobile({
       </div>
 
       {/* Tablet header */}
-      <div className="hidden md:block xl:hidden mx-2 mt-1">
+      <div
+        data-testid="tablet-header"
+        className={`hidden md:block ${showOnDesktop ? "" : "xl:hidden"} mx-2 mt-1`}
+      >
         <div className="bg-gradient-to-r from-slate-50 to-white rounded-t-xl border border-b-0 border-slate-200/80 px-4 py-3 [@media(max-height:500px)_and_(orientation:landscape)]:py-1">
           <div className="flex items-center justify-between gap-4">
             <h3 className="font-semibold text-base text-slate-800">

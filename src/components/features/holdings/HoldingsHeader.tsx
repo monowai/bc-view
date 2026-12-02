@@ -52,6 +52,7 @@ const HoldingsHeader: React.FC<HoldingsHeaderProps> = ({
         onViewModeChange={onViewModeChange}
         isAggregated={isAggregated}
         portfolios={portfolios}
+        showOnDesktop={mobileOnly}
       />
       {!hideSummaryTotals && (
         <>

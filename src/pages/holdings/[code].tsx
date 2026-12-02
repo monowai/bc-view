@@ -593,6 +593,14 @@ function HoldingsPage(): React.ReactElement {
         </div>
       ) : viewMode === "cards" ? (
         <div className="grid grid-cols-1 gap-3">
+          <HoldingsHeader
+            portfolio={holdingResults.portfolio}
+            holdings={holdings}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            portfolios={activePortfolios}
+            mobileOnly
+          />
           <CardView
             key={holdingState.groupBy.value}
             holdings={holdings}

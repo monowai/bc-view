@@ -2,7 +2,9 @@ import React from "react"
 import { fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import SummaryHeader, { SummaryHeaderMobile } from "../Summary"
+import HoldingsHeader from "../HoldingsHeader"
 import { makePortfolio } from "@test-fixtures/beancounter"
+import { Holdings } from "types/beancounter"
 
 const mockPush = jest.fn()
 jest.mock("next/router", () => ({
@@ -73,5 +75,31 @@ describe("Holdings header portfolio switcher", () => {
     expect(screen.getAllByRole("combobox", { name: "Portfolio" })).toHaveLength(
       2,
     )
+  })
+
+  it("keeps the switcher on desktop in the card view", () => {
+    const holdings = { totals: {}, currency: alpha.currency } as Holdings
+    const { rerender } = render(
+      <HoldingsHeader
+        portfolio={alpha}
+        holdings={holdings}
+        viewMode="summary"
+        onViewModeChange={jest.fn()}
+        portfolios={[alpha, beta]}
+        mobileOnly
+      />,
+    )
+    expect(screen.getByTestId("tablet-header")).not.toHaveClass("xl:hidden")
+
+    rerender(
+      <HoldingsHeader
+        portfolio={alpha}
+        holdings={holdings}
+        viewMode="chart"
+        onViewModeChange={jest.fn()}
+        portfolios={[alpha, beta]}
+      />,
+    )
+    expect(screen.getByTestId("tablet-header")).toHaveClass("xl:hidden")
   })
 })
