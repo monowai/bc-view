@@ -154,18 +154,61 @@ interface SummaryHeaderProps {
   onViewModeChange?: (mode: ViewMode) => void
   /** If true, display "Aggregated" instead of portfolio name */
   isAggregated?: boolean
+  /** The user's portfolios; with more than one, the name becomes a switcher */
+  portfolios?: Portfolio[]
+}
+
+function PortfolioName({
+  portfolio,
+  portfolios = [],
+  isAggregated,
+  editClassName,
+}: {
+  portfolio: Portfolio
+  portfolios?: Portfolio[]
+  isAggregated: boolean
+  editClassName: string
+}): ReactElement {
+  const router = useRouter()
+  if (isAggregated) return <>Aggregated</>
+  // A portfolio shared with the user is not in their own list: no switcher.
+  const canSwitch =
+    portfolios.length > 1 && portfolios.some((p) => p.code === portfolio.code)
+  return (
+    <>
+      {canSwitch ? (
+        <select
+          aria-label="Portfolio"
+          value={portfolio.code}
+          onChange={(e) => router.push(`/holdings/${e.target.value}`)}
+          className="bg-transparent font-semibold text-slate-800 border-0 p-0 pr-6 focus:ring-0 cursor-pointer max-w-full truncate"
+        >
+          {portfolios.map((p) => (
+            <option key={p.id} value={p.code}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        portfolio.name
+      )}
+      <Link
+        href={`/portfolios/${portfolio.id}`}
+        aria-label="Edit portfolio"
+        className={`far fa-edit text-slate-400 hover:text-blue-700 transition-colors ${editClassName}`}
+      />
+    </>
+  )
 }
 
 // Mobile/Tablet header - must be rendered OUTSIDE the table element
 export function SummaryHeaderMobile({
   portfolio,
   isAggregated = false,
+  portfolios,
 }: SummaryHeaderProps): ReactElement {
   const asAtForm = useAsAtForm()
   const router = useRouter()
-
-  // Display name: show "Aggregated" for aggregated views, otherwise portfolio name
-  const displayName = isAggregated ? "Aggregated" : portfolio.name
 
   return (
     <>
@@ -175,13 +218,12 @@ export function SummaryHeaderMobile({
           <div className="flex items-center justify-between gap-2">
             {/* Portfolio name */}
             <h3 className="font-semibold text-sm text-slate-800 truncate flex-shrink min-w-0">
-              {displayName}
-              {!isAggregated && (
-                <Link
-                  href={`/portfolios/${portfolio.id}`}
-                  className="far fa-edit text-slate-400 hover:text-blue-700 ml-1.5 transition-colors"
-                />
-              )}
+              <PortfolioName
+                portfolio={portfolio}
+                portfolios={portfolios}
+                isAggregated={isAggregated}
+                editClassName="ml-1.5"
+              />
             </h3>
 
             {/* Trade button + Date picker */}
@@ -212,13 +254,12 @@ export function SummaryHeaderMobile({
         <div className="bg-gradient-to-r from-slate-50 to-white rounded-t-xl border border-b-0 border-slate-200/80 px-4 py-3 [@media(max-height:500px)_and_(orientation:landscape)]:py-1">
           <div className="flex items-center justify-between gap-4">
             <h3 className="font-semibold text-base text-slate-800">
-              {displayName}
-              {!isAggregated && (
-                <Link
-                  href={`/portfolios/${portfolio.id}`}
-                  className="far fa-edit text-slate-400 hover:text-blue-700 ml-2 transition-colors"
-                />
-              )}
+              <PortfolioName
+                portfolio={portfolio}
+                portfolios={portfolios}
+                isAggregated={isAggregated}
+                editClassName="ml-2"
+              />
             </h3>
             <AsAtDateForm form={asAtForm} className="input text-sm" />
           </div>
@@ -233,13 +274,11 @@ export default function SummaryHeader({
   portfolio,
   portfolioSummary,
   isAggregated = false,
+  portfolios,
 }: SummaryHeaderProps): ReactElement {
   const asAtForm = useAsAtForm()
   const holdingState = useHoldingState()
   const displayCurrencyOption = holdingState.displayCurrency
-
-  // Display name: show "Aggregated" for aggregated views, otherwise portfolio name
-  const displayName = isAggregated ? "Aggregated" : portfolio.name
 
   // Get currency display for header - use custom display currency if set
   const displayCurrency =
@@ -342,13 +381,12 @@ export default function SummaryHeader({
       {/* Header row with portfolio name and column labels */}
       <tr className="bg-gradient-to-r from-slate-100 to-slate-50 border-b border-slate-200">
         <th className="px-3 py-2.5 text-sm text-left font-semibold text-slate-800">
-          {displayName}
-          {!isAggregated && (
-            <Link
-              href={`/portfolios/${portfolio.id}`}
-              className="far fa-edit text-slate-400 hover:text-blue-700 ml-2 transition-colors"
-            />
-          )}
+          <PortfolioName
+            portfolio={portfolio}
+            portfolios={portfolios}
+            isAggregated={isAggregated}
+            editClassName="ml-2"
+          />
         </th>
         {headers.map((header) => (
           <th

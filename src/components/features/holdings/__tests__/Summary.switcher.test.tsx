@@ -1,0 +1,77 @@
+import React from "react"
+import { fireEvent, render, screen } from "@testing-library/react"
+import "@testing-library/jest-dom"
+import SummaryHeader, { SummaryHeaderMobile } from "../Summary"
+import { makePortfolio } from "@test-fixtures/beancounter"
+
+const mockPush = jest.fn()
+jest.mock("next/router", () => ({
+  useRouter: () => ({
+    pathname: "/holdings/[code]",
+    query: { code: "ALPHA" },
+    push: mockPush,
+  }),
+}))
+
+jest.mock("@lib/holdings/holdingState", () => ({
+  useHoldingState: () => ({
+    asAt: new Date("2024-01-01"),
+    setAsAt: jest.fn(),
+  }),
+}))
+
+const alpha = makePortfolio({ id: "pf-1", code: "ALPHA", name: "Alpha" })
+const beta = makePortfolio({ id: "pf-2", code: "BETA", name: "Beta" })
+
+const renderDesktop = (
+  props: Partial<React.ComponentProps<typeof SummaryHeader>>,
+): void => {
+  render(
+    <table>
+      <SummaryHeader portfolio={alpha} {...props} />
+    </table>,
+  )
+}
+
+describe("Holdings header portfolio switcher", () => {
+  beforeEach(() => mockPush.mockClear())
+
+  it("opens the chosen portfolio's holdings", () => {
+    renderDesktop({ portfolios: [alpha, beta] })
+
+    const select = screen.getByRole("combobox", { name: "Portfolio" })
+    expect(select).toHaveValue("ALPHA")
+    fireEvent.change(select, { target: { value: "BETA" } })
+
+    expect(mockPush).toHaveBeenCalledWith("/holdings/BETA")
+  })
+
+  it("shows the plain name when the user has one portfolio", () => {
+    renderDesktop({ portfolios: [alpha] })
+
+    expect(screen.queryByRole("combobox", { name: "Portfolio" })).toBeNull()
+    expect(screen.getByText("Alpha")).toBeInTheDocument()
+  })
+
+  it("shows no switcher in the aggregated view", () => {
+    renderDesktop({ portfolios: [alpha, beta], isAggregated: true })
+
+    expect(screen.queryByRole("combobox", { name: "Portfolio" })).toBeNull()
+  })
+
+  it("shows no switcher for a portfolio not in the user's list", () => {
+    const shared = makePortfolio({ id: "pf-9", code: "SHARED", name: "Shared" })
+    renderDesktop({ portfolio: shared, portfolios: [alpha, beta] })
+
+    expect(screen.queryByRole("combobox", { name: "Portfolio" })).toBeNull()
+    expect(screen.getByText("Shared")).toBeInTheDocument()
+  })
+
+  it("offers the switcher in the mobile and tablet headers", () => {
+    render(<SummaryHeaderMobile portfolio={alpha} portfolios={[alpha, beta]} />)
+
+    expect(screen.getAllByRole("combobox", { name: "Portfolio" })).toHaveLength(
+      2,
+    )
+  })
+})

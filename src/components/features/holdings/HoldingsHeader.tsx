@@ -16,6 +16,8 @@ interface HoldingsHeaderProps {
   mobileOnly?: boolean
   /** If true, display "Aggregated" instead of portfolio name (for aggregated holdings) */
   isAggregated?: boolean
+  /** The user's portfolios, offered as a switcher in the header */
+  portfolios?: Portfolio[]
 }
 
 /**
@@ -32,6 +34,7 @@ const HoldingsHeader: React.FC<HoldingsHeaderProps> = ({
   onViewModeChange,
   mobileOnly = false,
   isAggregated = false,
+  portfolios,
 }) => {
   const portfolioSummary = {
     totals: holdings.totals,
@@ -48,6 +51,7 @@ const HoldingsHeader: React.FC<HoldingsHeaderProps> = ({
         viewMode={viewMode}
         onViewModeChange={onViewModeChange}
         isAggregated={isAggregated}
+        portfolios={portfolios}
       />
       {!hideSummaryTotals && (
         <>
@@ -60,6 +64,7 @@ const HoldingsHeader: React.FC<HoldingsHeaderProps> = ({
               portfolio={portfolio}
               portfolioSummary={portfolioSummary}
               isAggregated={isAggregated}
+              portfolios={portfolios}
             />
             <SummaryRow />
           </table>
