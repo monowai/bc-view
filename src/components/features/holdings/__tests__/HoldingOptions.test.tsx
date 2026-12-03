@@ -10,10 +10,6 @@ jest.mock("next/router", () => ({
 }))
 
 // Mocking your internal components
-jest.mock("@components/features/portfolios/Portfolios", () => ({
-  Portfolios: () => <div>MockPortfolios</div>,
-}))
-
 jest.mock("swr", () => ({
   __esModule: true, // this property makes it work like an es module
   default: jest.fn(() => ({
@@ -104,8 +100,7 @@ describe("<HoldingOptions />", () => {
   it("renders correctly with provided portfolio", () => {
     render(<HoldingMenu portfolio={portfolio} />)
 
-    expect(screen.getByText("Portfolio")).toBeInTheDocument()
-    expect(screen.getByText("MockPortfolios")).toBeInTheDocument()
+    expect(screen.queryByText("Portfolio")).not.toBeInTheDocument()
     expect(screen.getByText("Open Only")).toBeInTheDocument()
     expect(screen.getByText("MockHideEmpty")).toBeInTheDocument()
   })

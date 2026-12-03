@@ -10,15 +10,6 @@ jest.mock("@components/ui/HideEmpty", () => ({
   HideEmpty: () => <div data-testid="hide-empty">HideEmpty</div>,
 }))
 
-// Mock Portfolios component - but use the actual component to test integration
-jest.mock("@components/features/portfolios/Portfolios", () => ({
-  Portfolios: ({ ...props }: any) => (
-    <div data-testid="portfolios">
-      <button data-testid="portfolio-button">{props.name || "No name"}</button>
-    </div>
-  ),
-}))
-
 jest.mock("@components/features/holdings/GroupByOptions", () => {
   return function GroupByOptions() {
     return <div data-testid="group-by-options">GroupByOptions</div>
@@ -45,17 +36,13 @@ const mockPortfolio: Portfolio = makePortfolio({
 })
 
 describe("HoldingMenu Visual Cues and Mobile Support (TDD)", () => {
-  it("should display the selected portfolio name in the menu", () => {
+  it("should not offer a portfolio selector in the menu", () => {
     render(<HoldingMenu portfolio={mockPortfolio} />)
 
-    // Open menu
-    const trigger = screen.getByLabelText("Open menu")
-    fireEvent.click(trigger)
+    fireEvent.click(screen.getByLabelText("Open menu"))
 
-    // Should show the portfolio name, not "Loading..."
-    const portfolioButton = screen.getByTestId("portfolio-button")
-    expect(portfolioButton).toHaveTextContent("Test Portfolio")
-    expect(portfolioButton).not.toHaveTextContent("Loading...")
+    expect(screen.queryByText("Portfolio")).not.toBeInTheDocument()
+    expect(screen.queryByText("Test Portfolio")).not.toBeInTheDocument()
   })
 
   it("should render a visual menu trigger with icon", () => {
@@ -74,7 +61,7 @@ describe("HoldingMenu Visual Cues and Mobile Support (TDD)", () => {
     fireEvent.click(trigger)
 
     // Menu should be visible
-    expect(screen.getByText("Portfolio")).toBeInTheDocument()
+    expect(screen.getByText("Value In")).toBeInTheDocument()
   })
 
   it("should render a close button inside the menu", () => {
