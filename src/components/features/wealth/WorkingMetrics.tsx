@@ -5,7 +5,7 @@ import type {
   WorkingBasis,
   WorkingOutlook,
 } from "@lib/independence/workingBasis"
-import { METRIC_CLS } from "@components/features/wealth/RetiredMetrics"
+import { formatCompact, formatWholePercent } from "@lib/formatters"
 
 const LABEL_CLS = "text-xs font-medium text-gray-500 mb-1"
 const VALUE_CLS = "text-2xl font-bold tabular-nums text-gray-900"
@@ -41,7 +41,7 @@ function Tile({
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <div className={METRIC_CLS}>
+    <div className="min-w-0">
       <p className={LABEL_CLS}>{label}</p>
       {children}
     </div>
@@ -178,6 +178,58 @@ function Headline({
   )
 }
 
+function FiNumber({
+  outlook,
+  currency,
+}: {
+  outlook: WorkingOutlook
+  currency: string | undefined
+}): React.ReactElement {
+  const { hideValues } = usePrivacyMode()
+  if (hideValues) return HIDDEN_VALUE
+  const { fiNumber, gapToFi } = outlook
+  let note: string | null = null
+  if (gapToFi != null) {
+    note = gapToFi > 0 ? `${formatCompact(gapToFi, currency)} to go` : "Reached"
+  }
+  return (
+    <>
+      <div className="flex items-baseline gap-2">
+        {fiNumber == null ? (
+          MUTED_VALUE
+        ) : (
+          <span className={VALUE_CLS}>{formatCompact(fiNumber, currency)}</span>
+        )}
+      </div>
+      {note && <p className={NOTE_CLS}>{note}</p>}
+    </>
+  )
+}
+
+function SavingsRate({
+  outlook,
+}: {
+  outlook: WorkingOutlook
+}): React.ReactElement {
+  const { hideValues } = usePrivacyMode()
+  if (hideValues) return HIDDEN_VALUE
+  const { savingsRate } = outlook
+  return (
+    <>
+      <div className="flex items-baseline gap-2">
+        {savingsRate == null ? (
+          MUTED_VALUE
+        ) : (
+          <span className={VALUE_CLS}>{formatWholePercent(savingsRate)}</span>
+        )}
+      </div>
+      <p className={NOTE_CLS}>
+        {savingsRate == null ? "Not saving from pay" : "of working income"}
+      </p>
+    </>
+  )
+}
+
 function yearsNote(outlook: WorkingOutlook): string {
   if (outlook.independent) return "You've reached financial independence!"
   if (outlook.fiAge) return `FI at age ${outlook.fiAge}`
@@ -245,7 +297,8 @@ function PropertySale({
 
 /**
  * Saving-phase cards for a plan owner still working: what is being invested
- * against target, how far along, how long to go, and whether property is sold.
+ * against target and the share of pay it is, how far along, the number and
+ * the gap to it, how long to go, and whether property is sold.
  */
 export default function WorkingMetrics({
   basis,
@@ -258,7 +311,7 @@ export default function WorkingMetrics({
   const showOutlook = loading || outlook !== null
   return (
     <div
-      className={`grid grid-cols-1 gap-y-4 ${showOutlook ? "sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-gray-100" : ""}`}
+      className={`grid grid-cols-1 gap-x-6 gap-y-5 ${showOutlook ? "sm:grid-cols-2 lg:grid-cols-3" : ""}`}
     >
       <Tile label="Monthly Investment">
         {basis ? (
@@ -274,8 +327,18 @@ export default function WorkingMetrics({
       </Tile>
       {showOutlook && (
         <>
+          <Tile label="Savings Rate">
+            {outlook ? <SavingsRate outlook={outlook} /> : SKELETON}
+          </Tile>
           <Tile label={outlook ? outlook.headline.label : "Progress"}>
             {outlook ? <Headline outlook={outlook} /> : SKELETON}
+          </Tile>
+          <Tile label="FI Number">
+            {outlook ? (
+              <FiNumber outlook={outlook} currency={basis?.currency} />
+            ) : (
+              SKELETON
+            )}
           </Tile>
           <Tile label="Years to FI">
             {outlook ? <YearsToFi outlook={outlook} /> : SKELETON}
