@@ -888,6 +888,22 @@ describe("PayslipModal", () => {
       ).toBeNull()
     })
 
+    it("drops the recorded CPF source once a CPF amount is keyed", () => {
+      render(
+        <PayslipModal
+          modalOpen
+          payslip={{ ...recorded, cpfSource: "CALCULATED" }}
+          onClose={jest.fn()}
+        />,
+      )
+      fireEvent.change(screen.getByLabelText("CPF OA"), {
+        target: { value: "1600" },
+      })
+      expect(
+        within(screen.getByTestId("pension-section")).queryByText("Calculated"),
+      ).toBeNull()
+    })
+
     it("leaves the recurring payslip alone", () => {
       mockRecurring = {
         data: {

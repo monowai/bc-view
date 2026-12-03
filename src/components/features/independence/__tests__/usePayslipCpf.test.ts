@@ -84,6 +84,31 @@ describe("usePayslipCpf", () => {
     expect(result.current.recordedSource).toBeUndefined()
   })
 
+  it("gives no recorded CPF source once a CPF amount is keyed", () => {
+    const keyed = (): UsePayslipCpfArgs =>
+      args({ payslip: { ...recorded, cpfSource: "CALCULATED" } })
+    const employee = renderHook(() => usePayslipCpf(keyed()))
+    act(() => employee.result.current.setEmployeeContribution(1300))
+    expect(employee.result.current.recordedSource).toBeUndefined()
+
+    const bucket = renderHook(() => usePayslipCpf(keyed()))
+    act(() => bucket.result.current.setBucket("OA", 1600))
+    expect(bucket.result.current.recordedSource).toBeUndefined()
+  })
+
+  it("gives the recorded CPF source again when the modal reopens", () => {
+    const { result, rerender } = renderHook(
+      (p: UsePayslipCpfArgs) => usePayslipCpf(p),
+      { initialProps: args({ payslip: { ...recorded, cpfSource: "KEYED" } }) },
+    )
+    act(() => result.current.setEmployeeContribution(1300))
+    rerender(
+      args({ modalOpen: false, payslip: { ...recorded, cpfSource: "KEYED" } }),
+    )
+    rerender(args({ payslip: { ...recorded, cpfSource: "KEYED" } }))
+    expect(result.current.recordedSource).toBe("KEYED")
+  })
+
   it("gives no recorded CPF source for a new payslip", () => {
     const { result } = renderHook(() =>
       usePayslipCpf(args({ payslip: undefined })),

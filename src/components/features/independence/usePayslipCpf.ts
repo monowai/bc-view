@@ -40,7 +40,8 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
   computed: DefinedContributionResponse | undefined
   /**
    * How the amended payslip's CPF was recorded, while the recorded CPF is
-   * shown; undefined for a new payslip or once a CPF input changes.
+   * shown; undefined for a new payslip, once a CPF input changes, or once a
+   * CPF amount is keyed.
    */
   recordedSource: CpfSource | undefined
   setEmployeeContribution: (value: number) => void
@@ -56,6 +57,8 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
   )
   // Amend only: once set, the recorded CPF gives way to the computed one.
   const [inputsChanged, setInputsChanged] = useState(false)
+  // Once a CPF amount is keyed, the recorded source no longer describes it.
+  const [cpfKeyed, setCpfKeyed] = useState(false)
 
   // Reset on open (render-phase reset; React "store previous value").
   const [prevOpen, setPrevOpen] = useState(modalOpen)
@@ -65,6 +68,7 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
       setEmployeeOverride(recordedEmployee(payslip))
       setBucketOverrides(recordedBucketTexts(payslip))
       setInputsChanged(false)
+      setCpfKeyed(false)
     }
   }
 
@@ -94,10 +98,15 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
   return {
     ...cpf,
     computed,
-    recordedSource: inputsChanged ? undefined : payslip?.cpfSource,
-    setEmployeeContribution: (value) => setEmployeeOverride(String(value)),
-    setBucket: (code, value) =>
-      setBucketOverrides((prev) => ({ ...prev, [code]: String(value) })),
+    recordedSource: inputsChanged || cpfKeyed ? undefined : payslip?.cpfSource,
+    setEmployeeContribution: (value) => {
+      setCpfKeyed(true)
+      setEmployeeOverride(String(value))
+    },
+    setBucket: (code, value) => {
+      setCpfKeyed(true)
+      setBucketOverrides((prev) => ({ ...prev, [code]: String(value) }))
+    },
     onCpfInputChanged: () => {
       if (!payslip || inputsChanged) return
       setInputsChanged(true)
