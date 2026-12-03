@@ -107,7 +107,7 @@ describe("CPF preview routes forward the salary currency", () => {
           currency: "NZD",
         }),
       ).toBe(
-        "http://retire.test/cpf/contribution-preview?monthlySalary=5000&age=40&currency=NZD",
+        "http://retire.test/cpf/contribution-preview?monthlySalary=5000&currency=NZD",
       )
     })
 
@@ -118,7 +118,7 @@ describe("CPF preview routes forward the salary currency", () => {
           age: "40",
         }),
       ).toBe(
-        "http://retire.test/cpf/contribution-preview?monthlySalary=5000&age=40&currency=SGD",
+        "http://retire.test/cpf/contribution-preview?monthlySalary=5000&currency=SGD",
       )
     })
   })

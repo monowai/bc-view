@@ -75,6 +75,22 @@ describe("usePayslipCpf", () => {
     })
   })
 
+  it("gives the recorded CPF source until a CPF input changes", () => {
+    const { result } = renderHook(() =>
+      usePayslipCpf(args({ payslip: { ...recorded, cpfSource: "KEYED" } })),
+    )
+    expect(result.current.recordedSource).toBe("KEYED")
+    act(() => result.current.onCpfInputChanged())
+    expect(result.current.recordedSource).toBeUndefined()
+  })
+
+  it("gives no recorded CPF source for a new payslip", () => {
+    const { result } = renderHook(() =>
+      usePayslipCpf(args({ payslip: undefined })),
+    )
+    expect(result.current.recordedSource).toBeUndefined()
+  })
+
   it("ignores CPF input changes on a new payslip, keeping its overrides", () => {
     const { result } = renderHook(() =>
       usePayslipCpf(args({ payslip: undefined })),

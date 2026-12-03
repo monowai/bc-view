@@ -633,7 +633,9 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
         >
           <div className="font-semibold text-gray-800">
             {"Pension (CPF) contribution"}
-            {payslip && <CpfSourceNote source={payslip.cpfSource} />}
+            {cpf.recordedSource && (
+              <CpfSourceNote source={cpf.recordedSource} />
+            )}
           </div>
           <p className="text-xs text-gray-600">
             {

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import type { Payslip } from "types/beancounter"
+import type { CpfSource, Payslip } from "types/beancounter"
 import {
   DefinedContributionResponse,
   usePayslipCpfPreview,
@@ -38,6 +38,11 @@ const recordedBucketTexts = (payslip?: Payslip): Record<string, string> =>
 export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
   /** svc-retire's preview, for the employer/total summary. */
   computed: DefinedContributionResponse | undefined
+  /**
+   * How the amended payslip's CPF was recorded, while the recorded CPF is
+   * shown; undefined for a new payslip or once a CPF input changes.
+   */
+  recordedSource: CpfSource | undefined
   setEmployeeContribution: (value: number) => void
   setBucket: (code: string, value: number) => void
   onCpfInputChanged: () => void
@@ -89,6 +94,7 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
   return {
     ...cpf,
     computed,
+    recordedSource: inputsChanged ? undefined : payslip?.cpfSource,
     setEmployeeContribution: (value) => setEmployeeOverride(String(value)),
     setBucket: (code, value) =>
       setBucketOverrides((prev) => ({ ...prev, [code]: String(value) })),

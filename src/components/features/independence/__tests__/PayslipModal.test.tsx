@@ -872,6 +872,22 @@ describe("PayslipModal", () => {
       ).toBeInTheDocument()
     })
 
+    it("drops the recorded CPF source once the gross salary changes", () => {
+      render(
+        <PayslipModal
+          modalOpen
+          payslip={{ ...recorded, cpfSource: "KEYED" }}
+          onClose={jest.fn()}
+        />,
+      )
+      fireEvent.change(screen.getByLabelText("Gross salary"), {
+        target: { value: "7500" },
+      })
+      expect(
+        within(screen.getByTestId("pension-section")).queryByText("Keyed"),
+      ).toBeNull()
+    })
+
     it("leaves the recurring payslip alone", () => {
       mockRecurring = {
         data: {

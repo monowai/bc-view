@@ -59,8 +59,8 @@ interface ScenarioContributionsProps {
   scenarioId: string
   currency: string
   /**
-   * The scenario's monthly working income. When >0 AND we know the user's
-   * age, the row for any CPF asset shows a tooltip with the salary-derived
+   * The scenario's monthly working income. When >0 AND svc-retire knows the
+   * user's age, the row for any CPF asset shows a tooltip with the salary-derived
    * contribution figure the projection WOULD have applied — so the user
    * can see what they're overriding (employer + employee combined).
    */
@@ -70,6 +70,8 @@ interface ScenarioContributionsProps {
 
 interface CpfPreviewResponse {
   data: {
+    /** The owner's age svc-retire used; null without a year of birth. */
+    age: number | null
     annualContribution: number
     monthlyContribution: number
     annualOa: number
@@ -90,18 +92,21 @@ export default function ScenarioContributions({
 }: ScenarioContributionsProps): React.ReactElement | null {
   const configsKey = assetConfigsKey
   const contributionsKey = workScenarioContributionsKey(scenarioId)
-  // Skip the preview fetch if we don't have both salary and age — there's
-  // nothing useful to show. Reuse one preview for all CPF rows; salary
-  // is at the scenario level, so the figure is the same for each asset.
+  // Skip the preview fetch without a salary — there's nothing useful to
+  // show. svc-retire takes the owner's age; with none it answers age null
+  // and no figure is shown. Reuse one preview for all CPF rows; salary is at
+  // the scenario level, so the figure is the same for each asset.
   const previewKey =
-    monthlySalary && monthlySalary > 0 && currentAge && currentAge > 0
-      ? cpfContributionPreviewKey(monthlySalary, currentAge, currency)
+    monthlySalary && monthlySalary > 0
+      ? cpfContributionPreviewKey(monthlySalary, currency)
       : null
   const { data: previewResp } = useSWR<CpfPreviewResponse>(
     previewKey,
     previewKey ? simpleFetcher(previewKey) : null,
   )
-  const salaryAnnual = previewResp?.data?.annualContribution
+  const previewAge = previewResp?.data?.age ?? null
+  const salaryAnnual =
+    previewAge != null ? previewResp?.data?.annualContribution : undefined
 
   const { data: configsResp } = useSWR<PrivateAssetConfigsResponse>(
     configsKey,
@@ -240,7 +245,7 @@ export default function ScenarioContributions({
               {isCpf ? (
                 <span
                   className="w-32 text-sm text-right text-gray-700 cursor-help"
-                  title={`Calculated from salary (employer + employee at the age-${currentAge} band). Not editable — CPF is statutory.`}
+                  title={`Calculated from salary (employer + employee at the age-${previewAge} band). Not editable — CPF is statutory.`}
                   aria-label={`Calculated CPF contribution for ${asset.assetName}`}
                 >
                   {cpfMonthly != null
