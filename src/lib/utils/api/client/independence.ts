@@ -60,26 +60,30 @@ export const projectionKey = (planId: string): string =>
   `${base}/projection/${planId}`
 export const monteCarloUrl = (planId: string): string =>
   `${projectionKey(planId)}/monte-carlo`
-/** [currency] is the salary's: svc-retire restates CPF's SGD limits in it. */
+/**
+ * [currency] is the salary's: svc-retire restates CPF's SGD limits in it.
+ * No age: svc-retire takes the owner's from their stored date of birth.
+ */
 export const definedContributionKey = (
   salary: number,
-  age: number,
   currency: string,
 ): string =>
-  `${base}/projection/defined-contribution?salary=${salary}&age=${age}&currency=${encodeURIComponent(currency)}`
+  `${base}/projection/defined-contribution?salary=${salary}&currency=${encodeURIComponent(currency)}`
 export const compositeProjectionUrl = `${base}/composite/projection`
 export const compositeScenariosUrl = `${base}/composite/scenarios`
 export const compositeMonteCarloUrl = `${base}/composite/monte-carlo`
 export const lumpSumProjectionUrl = "/api/projection/lump-sum"
 
 // CPF
-/** [currency] is the salary's: svc-retire restates CPF's SGD limits in it. */
+/**
+ * [currency] is the salary's: svc-retire restates CPF's SGD limits in it.
+ * No age: svc-retire takes the owner's from their stored date of birth.
+ */
 export const cpfContributionPreviewKey = (
   monthlySalary: number,
-  age: number,
   currency: string,
 ): string =>
-  `${base}/cpf/contribution-preview?monthlySalary=${monthlySalary}&age=${age}&currency=${encodeURIComponent(currency)}`
+  `${base}/cpf/contribution-preview?monthlySalary=${monthlySalary}&currency=${encodeURIComponent(currency)}`
 /** Base URL; the caller appends the query string. */
 export const cpfBalanceSeriesUrl = `${base}/cpf/balance-series`
 /** Base URL; the caller appends the query string. */

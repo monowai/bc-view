@@ -21,6 +21,7 @@ import {
 import { usePrivateAssetConfigs } from "@lib/assets/usePrivateAssetConfigs"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { usePayslipCpf } from "@components/features/independence/usePayslipCpf"
+import CpfSourceNote from "@components/features/independence/CpfSourceNote"
 import { parseAmount } from "@lib/independence/payslipCpf"
 import { buildPayslipRequest } from "@utils/trns/payslipRequest"
 import { nextPayDate, payDay } from "@utils/trns/payDates"
@@ -268,13 +269,6 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     }
   }
 
-  // Derive current age from year of birth (mirrors ContributionsStep).
-  const currentAge = useMemo(() => {
-    const yob = preferences?.yearOfBirth
-    if (!yob || yob <= 0) return undefined
-    return new Date().getFullYear() - yob
-  }, [preferences?.yearOfBirth])
-
   // Best "Pay into" match for the user's reporting currency. Preference order
   // mirrors the dropdown: private accounts (bank, then brokerage) before a
   // generic currency balance. Never hardcode USD — fall back to the user's
@@ -301,7 +295,9 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
 
   const grossNum = parseAmount(grossSalary)
   // CPF: shown whenever it applies (on open, before any gross is typed), and
-  // for an amend the recorded amounts until gross or the pay account change.
+  // for an amend the recorded amounts until gross, pay date or the pay
+  // account change. svc-retire sets it on save, at the owner's age on the
+  // pay date; the browser sends no age.
   const cpf = usePayslipCpf({
     modalOpen,
     payslip,
@@ -309,7 +305,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     cpfApplies,
     payCurrency,
     grossSalary: grossNum,
-    currentAge,
+    payDate,
   })
   const dc = cpf.computed
 
@@ -593,6 +589,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
           value={payDate}
           onChange={(e) => {
             setPayDate(e.target.value)
+            cpf.onCpfInputChanged()
           }}
           className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
         />
@@ -636,6 +633,9 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
         >
           <div className="font-semibold text-gray-800">
             {"Pension (CPF) contribution"}
+            {cpf.recordedSource && (
+              <CpfSourceNote source={cpf.recordedSource} />
+            )}
           </div>
           <p className="text-xs text-gray-600">
             {

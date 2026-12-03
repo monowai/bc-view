@@ -18,8 +18,11 @@ import ScenarioContributions from "@components/features/independence/scenarios/S
 // contains the pension assets. A regressed wiring (passing the factory)
 // would render the "No pension or policy assets configured" message.
 
-const previewResponse = {
+const previewResponse: {
+  data: { age: number | null } & Record<string, number | null>
+} = {
   data: {
+    age: 52,
     annualContribution: 12000,
     monthlyContribution: 1000,
     annualOa: 0,
@@ -66,14 +69,14 @@ jest.mock("@utils/api/fetchHelper", () => {
 
 import { simpleFetcher } from "@utils/api/fetchHelper"
 
-function renderInFreshSwrCache(): void {
+function renderInFreshSwrCache(currentAge: number | undefined = 45): void {
   render(
     <SWRConfig value={{ provider: () => new Map() }}>
       <ScenarioContributions
         scenarioId="scn-1"
         currency="SGD"
         monthlySalary={6250}
-        currentAge={45}
+        currentAge={currentAge}
       />
     </SWRConfig>,
   )
@@ -104,9 +107,53 @@ describe("ScenarioContributions — SWR fetcher wiring", () => {
       expect(
         (simpleFetcher as jest.Mock).mock.calls.map((c) => c[0]),
       ).toContain(
-        "/api/independence/cpf/contribution-preview?monthlySalary=6250&age=45&currency=SGD",
+        "/api/independence/cpf/contribution-preview?monthlySalary=6250&currency=SGD",
       )
     })
+  })
+
+  it("asks for the CPF preview without an age, even when the browser knows none", async () => {
+    renderInFreshSwrCache(undefined)
+    await waitFor(() => {
+      expect(
+        (simpleFetcher as jest.Mock).mock.calls.map((c) => c[0]),
+      ).toContain(
+        "/api/independence/cpf/contribution-preview?monthlySalary=6250&currency=SGD",
+      )
+    })
+  })
+
+  it("shows the CPF figure at the age band svc-retire used", async () => {
+    renderInFreshSwrCache()
+    const figure = await screen.findByText("SGD 1,000")
+    expect(figure).toHaveAttribute(
+      "title",
+      expect.stringContaining("age-52 band"),
+    )
+  })
+
+  it("shows no CPF figure when svc-retire knows no age", async () => {
+    previewResponse.data.age = null
+    try {
+      renderInFreshSwrCache()
+      await screen.findByText("Mary's CPF")
+      await waitFor(() => {
+        expect(
+          (simpleFetcher as jest.Mock).mock.calls.map((c) => c[0]),
+        ).toContain(
+          "/api/independence/cpf/contribution-preview?monthlySalary=6250&currency=SGD",
+        )
+      })
+      const auto = screen.getByText("Auto from salary")
+      expect(auto).toHaveAttribute(
+        "title",
+        expect.stringContaining("year of birth"),
+      )
+      expect(auto.getAttribute("title")).not.toContain("age-null")
+      expect(screen.queryByText("SGD 1,000")).not.toBeInTheDocument()
+    } finally {
+      previewResponse.data.age = 52
+    }
   })
 
   it("renders the pension asset when the configs SWR resolves with isPension=true", async () => {

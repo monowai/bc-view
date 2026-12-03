@@ -4,6 +4,7 @@ import Alert from "@components/ui/Alert"
 import EmptyState from "@components/ui/EmptyState"
 import Spinner from "@components/ui/Spinner"
 import PayslipModal from "@components/features/independence/PayslipModal"
+import CpfSourceNote from "@components/features/independence/CpfSourceNote"
 import { usePayslips } from "@components/features/independence/usePayslips"
 import { formatCurrency, formatDate } from "@lib/formatters"
 import {
@@ -98,6 +99,7 @@ export default function PayslipsTab(): React.ReactElement {
                 <td className={TD_NUM}>{formatCurrency(p.tax)}</td>
                 <td className={TD_NUM}>
                   {formatCurrency(p.employeeContribution)}
+                  <CpfSourceNote source={p.cpfSource} />
                 </td>
                 <td className={`${TD_NUM} font-semibold`}>
                   {formatCurrency(p.netPay)}

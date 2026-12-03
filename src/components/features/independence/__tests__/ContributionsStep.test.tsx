@@ -19,7 +19,8 @@ jest.mock("@hooks/useExcludedAssetIds", () => ({
 }))
 const mockUseDefinedContribution = jest.fn()
 jest.mock("../useDefinedContribution", () => ({
-  useDefinedContribution: () => mockUseDefinedContribution(),
+  useDefinedContribution: (...args: unknown[]) =>
+    mockUseDefinedContribution(...args),
 }))
 
 const mockUseSwr = useSwr as jest.Mock
@@ -133,6 +134,22 @@ describe("ContributionsStep defined contribution", () => {
     expect(
       screen.getByText(/investment target is \$426\.5\/month/),
     ).toBeInTheDocument()
+  })
+})
+
+describe("ContributionsStep defined contribution age", () => {
+  it("asks for the estimate without an age, whatever birth year the form holds", () => {
+    mockUsePrivateAssetConfigs.mockReturnValue({
+      configs: [],
+      assetNames: {},
+      isLoading: false,
+    })
+    givenFxRates({})
+    render(
+      <Wrapper values={{ workingIncomeMonthly: 6000, yearOfBirth: 1980 }} />,
+    )
+
+    expect(mockUseDefinedContribution).toHaveBeenLastCalledWith(6000, "SGD")
   })
 })
 

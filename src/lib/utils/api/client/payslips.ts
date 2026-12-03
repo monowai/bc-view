@@ -1,12 +1,13 @@
 /**
- * Browser-side calls for payslips (`/api/payslips`, svc-data): recorded
- * payslips, keyed by batch and pay date, and the signed-in user's recurring
- * payslip. svc-data builds every payslip's legs from the request.
+ * Browser-side calls for payslips (`/api/payslips`): recorded payslips, keyed
+ * by batch and pay date, and the signed-in user's recurring payslip. Saves go
+ * to svc-retire, which sets the CPF, then svc-data builds the legs.
  *
  * The keys double as SWR cache keys: keep them byte-identical.
  */
 import { jsonInit } from "@utils/api/client/request"
 import type { PayslipRequest } from "types/beancounter"
+import { CPF_CURRENCY } from "@utils/independence/cpf"
 
 export const payslipsKey = "/api/payslips"
 
@@ -14,12 +15,23 @@ export const payslipsKey = "/api/payslips"
 export const payslipKey = (batch: string, payDate: string): string =>
   `${payslipsKey}/${encodeURIComponent(batch)}/${encodeURIComponent(payDate)}`
 
-/** Records a payslip; svc-data posts its legs on `tradeDate`. */
+/**
+ * svc-retire's CPF preview for `grossSalary` paid on `payDate`: the owner's
+ * age at that date, with that year's rates.
+ */
+export const payslipCpfKey = (grossSalary: number, payDate: string): string =>
+  `${payslipsKey}/cpf?${new URLSearchParams({
+    grossSalary: String(grossSalary),
+    payDate,
+    currency: CPF_CURRENCY,
+  })}`
+
+/** Records a payslip; svc-retire sets its CPF and it posts on `tradeDate`. */
 export function createPayslip(request: PayslipRequest): Promise<Response> {
   return fetch(payslipsKey, jsonInit("POST", request))
 }
 
-/** Replaces every leg of a recorded payslip. */
+/** Replaces every leg of a recorded payslip; svc-retire sets its CPF again. */
 export function updatePayslip(
   batch: string,
   payDate: string,

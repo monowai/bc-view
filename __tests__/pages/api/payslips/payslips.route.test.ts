@@ -1,6 +1,7 @@
 import { NextApiHandler } from "next"
 import payslipsHandler from "@pages/api/payslips"
 import payslipHandler from "@pages/api/payslips/[batch]/[payDate]"
+import payslipCpfHandler from "@pages/api/payslips/cpf"
 
 jest.mock("@lib/auth0", () => ({
   auth0: {
@@ -15,6 +16,7 @@ jest.mock("@utils/api/fetchHelper", () => ({
 
 jest.mock("@utils/api/bcConfig", () => ({
   getDataUrl: (path = "") => `http://data.test${path}`,
+  getRetireUrl: (path = "") => `http://retire.test${path}`,
 }))
 
 interface Res {
@@ -58,9 +60,8 @@ const request = {
   tradeDate: "2026-11-25",
   grossSalary: 6000,
   tax: 0,
-  cpfAssetId: null,
-  employeeContribution: 0,
-  buckets: {},
+  cpfAssetId: "cpf-1",
+  employeeContribution: 990,
 }
 
 beforeEach(() => {
@@ -80,10 +81,10 @@ describe("/api/payslips", () => {
     expect(res.json).toHaveBeenCalledWith({ data: [] })
   })
 
-  it("forwards a new payslip's request body", async () => {
+  it("records a new payslip through svc-retire, which sets its CPF", async () => {
     await call(payslipsHandler, "POST", {}, request)
     expect(mockFetch).toHaveBeenCalledWith(
-      "http://data.test/payslips",
+      "http://retire.test/payslips",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify(request),
@@ -112,10 +113,10 @@ describe("/api/payslips/[batch]/[payDate]", () => {
     },
   )
 
-  it("forwards an amend's request body", async () => {
+  it("amends through svc-retire, which sets the CPF again", async () => {
     await call(payslipHandler, "PUT", query, request)
     expect(mockFetch).toHaveBeenCalledWith(
-      "http://data.test/payslips/rp-1/2026-11-25",
+      "http://retire.test/payslips/rp-1/2026-11-25",
       expect.objectContaining({
         method: "PUT",
         body: JSON.stringify(request),
@@ -136,5 +137,31 @@ describe("/api/payslips/[batch]/[payDate]", () => {
     const res = await call(payslipHandler, "POST", query, request)
     expect(res.status).toHaveBeenCalledWith(405)
     expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe("/api/payslips/cpf", () => {
+  it("previews from gross, pay date and currency, dropping any age", async () => {
+    await call(payslipCpfHandler, "GET", {
+      grossSalary: "6000",
+      payDate: "2026-11-25",
+      currency: "SGD",
+      age: "40",
+    })
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://retire.test/payslips/cpf?grossSalary=6000&payDate=2026-11-25&currency=SGD",
+      expect.objectContaining({ method: "GET" }),
+    )
+  })
+
+  it("defaults the currency to SGD", async () => {
+    await call(payslipCpfHandler, "GET", {
+      grossSalary: "6000",
+      payDate: "2026-11-25",
+    })
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://retire.test/payslips/cpf?grossSalary=6000&payDate=2026-11-25&currency=SGD",
+      expect.anything(),
+    )
   })
 })

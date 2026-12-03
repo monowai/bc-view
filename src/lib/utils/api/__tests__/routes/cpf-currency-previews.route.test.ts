@@ -73,31 +73,27 @@ describe("CPF preview routes forward the salary currency", () => {
       expect(
         await call(definedContributionHandler, {
           salary: "5000",
-          age: "40",
           currency: "NZD",
         }),
       ).toBe(
-        "http://retire.test/projection/defined-contribution?salary=5000&age=40&currency=NZD",
+        "http://retire.test/projection/defined-contribution?salary=5000&currency=NZD",
       )
     })
 
     it("should default the currency to SGD when omitted", async () => {
-      expect(
-        await call(definedContributionHandler, { salary: "5000", age: "40" }),
-      ).toBe(
-        "http://retire.test/projection/defined-contribution?salary=5000&age=40&currency=SGD",
+      expect(await call(definedContributionHandler, { salary: "5000" })).toBe(
+        "http://retire.test/projection/defined-contribution?salary=5000&currency=SGD",
       )
     })
 
     it("should fold array params to their first value and encode them", async () => {
       expect(
         await call(definedContributionHandler, {
-          salary: ["5000", "9000"],
-          age: "40&x=1",
+          salary: ["5000&x=1", "9000"],
           currency: ["NZD", "USD"],
         }),
       ).toBe(
-        "http://retire.test/projection/defined-contribution?salary=5000&age=40%26x%3D1&currency=NZD",
+        "http://retire.test/projection/defined-contribution?salary=5000%26x%3D1&currency=NZD",
       )
     })
   })
@@ -111,7 +107,7 @@ describe("CPF preview routes forward the salary currency", () => {
           currency: "NZD",
         }),
       ).toBe(
-        "http://retire.test/cpf/contribution-preview?monthlySalary=5000&age=40&currency=NZD",
+        "http://retire.test/cpf/contribution-preview?monthlySalary=5000&currency=NZD",
       )
     })
 
@@ -122,7 +118,7 @@ describe("CPF preview routes forward the salary currency", () => {
           age: "40",
         }),
       ).toBe(
-        "http://retire.test/cpf/contribution-preview?monthlySalary=5000&age=40&currency=SGD",
+        "http://retire.test/cpf/contribution-preview?monthlySalary=5000&currency=SGD",
       )
     })
   })

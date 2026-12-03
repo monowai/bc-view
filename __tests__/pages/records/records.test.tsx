@@ -110,6 +110,24 @@ describe("records page", () => {
     expect(first.getByText("SGD Cash")).toBeInTheDocument()
   })
 
+  it("notes whether each payslip's CPF was calculated or keyed", () => {
+    mockPayslips.payslips = [
+      makePayslip({ batch: "ps-3", cpfSource: "CALCULATED" }),
+      makePayslip({ batch: "ps-2", cpfSource: "KEYED" }),
+      makePayslip({
+        batch: "ps-1",
+        cpfAssetId: null,
+        employeeContribution: 0,
+        cpfSource: "NONE",
+      }),
+    ]
+    render(<Page />)
+    const rows = screen.getAllByRole("row").slice(1)
+    expect(within(rows[0]).getByText("Calculated")).toBeInTheDocument()
+    expect(within(rows[1]).getByText("Keyed")).toBeInTheDocument()
+    expect(within(rows[2]).queryByText(/Calculated|Keyed/)).toBeNull()
+  })
+
   it("opens a payslip for amending from its row", () => {
     mockPayslips.payslips = [makePayslip({ batch: "ps-2" })]
     render(<Page />)
