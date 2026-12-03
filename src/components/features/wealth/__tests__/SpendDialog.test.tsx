@@ -611,6 +611,35 @@ describe("SpendDialog", () => {
     ).not.toBeInTheDocument()
   })
 
+  describe("how this works", () => {
+    it("keeps the explanation closed until asked", async () => {
+      await renderDialog()
+      const summary = screen.getByText("How this works")
+      const details = summary.closest("details")
+      expect(details).not.toHaveAttribute("open")
+      fireEvent.click(summary)
+      expect(details).toHaveAttribute("open")
+    })
+
+    it("explains the month's single withdrawal and rows paid on their own day", async () => {
+      await renderDialog()
+      const details = screen.getByText("How this works").closest("details")
+      const text = details?.textContent ?? ""
+      expect(text).toMatch(/together as one withdrawal/)
+      expect(text).toMatch(/on its own that day/)
+      expect(text).toMatch(/still to come/)
+      expect(text).toMatch(/next month starts on the same day/i)
+    })
+
+    it("explains Paid on from its column header", async () => {
+      await renderDialog()
+      fireEvent.mouseEnter(screen.getAllByText("Paid on")[0])
+      expect(
+        screen.getByText(/withdrawn on its own on that day/),
+      ).toBeInTheDocument()
+    })
+  })
+
   it("carries no explanatory footnotes", async () => {
     sheets["2026-11"].debit = debit("dbs")
     await renderDialog()
