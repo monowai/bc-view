@@ -165,6 +165,33 @@ describe("useRetiredMetricsData", () => {
     })
   })
 
+  it("leaves a month saved ahead out of the last twelve months", () => {
+    const d = new Date()
+    const next = new Date(d.getFullYear(), d.getMonth() + 1, 1)
+    const nextMonth = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`
+    spendRows = [
+      {
+        month: thisMonth(),
+        categoryLabelId: "housing",
+        actual: 2_000,
+        currency: "NZD",
+      },
+      {
+        month: nextMonth,
+        categoryLabelId: "housing",
+        actual: 9_999,
+        currency: "NZD",
+      },
+    ]
+    const { result } = renderHook(() =>
+      useRetiredMetricsData(phaseRetiredBasis(projection)),
+    )
+    expect(result.current.spend).toMatchObject({
+      monthsEntered: 1,
+      actual: 2_000,
+    })
+  })
+
   it("leaves spend logged in another currency out of the plan comparison", () => {
     expenseRows = [
       {

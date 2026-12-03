@@ -28,9 +28,12 @@ export const spendKey = (from: string, to: string): string =>
 /** One month's spend form (`YYYY-MM`): rows, budgets and seeded actuals. */
 export const spendSheetKey = (month: string): string =>
   `${base}/spend/${month}/sheet`
-/** The recorded spend months, `from`..`to` inclusive (`YYYY-MM`), newest first. */
-export const spendSheetsKey = (from: string, to: string): string =>
-  `${base}/spend/sheets?from=${from}&to=${to}`
+/**
+ * The recorded spend months from `from` (`YYYY-MM`), newest first: to `to`
+ * inclusive, or with no `to` every later month recorded, months saved ahead too.
+ */
+export const spendSheetsKey = (from: string, to?: string): string =>
+  `${base}/spend/sheets?from=${from}${to ? `&to=${to}` : ""}`
 /** Every view of the spend log: refresh them all after a save. */
 export const isSpendKey = (key: unknown): boolean =>
   typeof key === "string" &&

@@ -5,7 +5,7 @@ import { simpleFetcher } from "@utils/api/fetchHelper"
 import { accountsKey } from "@utils/api/client/assets"
 import { spendSheetsKey } from "@utils/api/client/independence"
 import { getAssetCurrency, toAssetArray } from "@lib/assets/assetUtils"
-import { trailingMonths } from "@lib/independence/spendSummary"
+import { monthsThrough, trailingMonths } from "@lib/independence/spendSummary"
 
 /** Months of spend the log shows. */
 const HISTORY_MONTHS = 24
@@ -24,7 +24,7 @@ interface SpendLog {
   currency: string | null
   /** Private bank accounts, each with its currency: a month debits only its own. */
   accounts: SpendAccount[]
-  /** `YYYY-MM`, oldest first. */
+  /** `YYYY-MM`, oldest first: the last two years, then any month saved ahead. */
   historyMonths: string[]
   isLoading: boolean
   /** The spend log failed to load; nothing may be saved over it. */
@@ -32,23 +32,21 @@ interface SpendLog {
 }
 
 /**
- * The spend log over the last two years, as svc-retire totals it, and the
- * bank accounts it may debit. A month's form, with its categories and budget,
+ * The spend log from two years back, months saved ahead included, as
+ * svc-retire totals it, and the bank accounts it may debit. A month's form, with its categories and budget,
  * is the month's own sheet: see SpendDialog.
  */
 export function useSpendLog(): SpendLog {
   // Fixed at mount: the window must not shift between renders.
-  const [historyMonths] = useState(() =>
-    trailingMonths(new Date(), HISTORY_MONTHS),
-  )
-  const url = spendSheetsKey(
-    historyMonths[0],
-    historyMonths[historyMonths.length - 1],
-  )
+  const [trailing] = useState(() => trailingMonths(new Date(), HISTORY_MONTHS))
+  // No upper bound: svc-retire lists a month saved ahead, never one only viewed.
+  const url = spendSheetsKey(trailing[0])
   const { data, error, isLoading } = useSwr<SpendSheetsResponse>(
     url,
     simpleFetcher(url),
   )
+  // Newest first, so the first is the latest month recorded.
+  const historyMonths = monthsThrough(trailing, data?.data[0]?.month)
   const { data: accountData, isLoading: accountsLoading } = useSwr<{
     data: unknown
   }>(accountsKey, simpleFetcher(accountsKey))
