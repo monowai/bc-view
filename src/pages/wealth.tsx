@@ -407,12 +407,10 @@ function WealthDashboard(): React.ReactElement {
             zenMode={zenMode}
             onPayslip={() => setPayslipOpen(true)}
           />
-          {zenMode && (
-            <PayslipModal
-              modalOpen={payslipOpen}
-              onClose={() => setPayslipOpen(false)}
-            />
-          )}
+          <PayslipModal
+            modalOpen={payslipOpen}
+            onClose={() => setPayslipOpen(false)}
+          />
         </div>
       </div>
 

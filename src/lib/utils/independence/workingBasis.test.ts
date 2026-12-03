@@ -13,6 +13,8 @@ describe("journeyWorkingBasis", () => {
     retirementAge: 65,
     fiNumber: 1_000_000,
     fiProgress: 40,
+    gapToFi: 600_000,
+    savingsRate: 25,
     retirementAgeFiProgress: 55,
     monthlyContribution: 2_400,
     nonSpendableAtRetirement: 800_000,
@@ -75,6 +77,22 @@ describe("journeyWorkingBasis", () => {
     expect(independent).toBe(true)
   })
 
+  it("echoes the journey's FI number, gap and savings rate", () => {
+    const { fiNumber, gapToFi, savingsRate } =
+      journeyWorkingBasis(journey).outlook!
+    expect(fiNumber).toBe(1_000_000)
+    expect(gapToFi).toBe(600_000)
+    expect(savingsRate).toBe(25)
+  })
+
+  it("leaves the savings rate unknown when the journey states none", () => {
+    const { savingsRate } = journeyWorkingBasis({
+      ...journey,
+      savingsRate: undefined,
+    }).outlook!
+    expect(savingsRate).toBeUndefined()
+  })
+
   it("reads the property sale from the journey", () => {
     const { liquidationAge, hasProperty } =
       journeyWorkingBasis(journey).outlook!
@@ -130,6 +148,9 @@ describe("phaseWorkingBasis", () => {
         fiAchievementAge: 61,
         nonSpendableAtRetirement: 500_000,
         fiMetrics: {
+          fiNumber: 900_000,
+          gapToFi: 300_000,
+          savingsRate: 20,
           fiProgress: 30,
           realYearsToFi: 10.6,
           isFinanciallyIndependent: false,
@@ -147,6 +168,9 @@ describe("phaseWorkingBasis", () => {
       fiAge: 61,
       liquidationAge: 80,
       hasProperty: true,
+      fiNumber: 900_000,
+      gapToFi: 300_000,
+      savingsRate: 20,
     })
     expect(outlook?.headline.display).toBe("30.0%")
   })
