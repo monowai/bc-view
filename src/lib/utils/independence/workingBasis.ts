@@ -21,6 +21,12 @@ export interface WorkingOutlook {
   liquidationAge: number | undefined
   /** Whether any non-spendable value is carried into retirement; undefined when not stated. */
   hasProperty: boolean | undefined
+  /** The independence number, in the basis currency; undefined when not stated. */
+  fiNumber: number | undefined
+  /** What liquid assets still lack of {@link fiNumber}; negative once reached. */
+  gapToFi: number | undefined
+  /** Percent (0 to 100) of working income saved; undefined when not saving from pay. */
+  savingsRate: number | undefined
 }
 
 /**
@@ -75,6 +81,9 @@ export function phaseWorkingBasis(
         (year) => year.propertyLiquidated,
       )?.age,
       hasProperty: (projection.nonSpendableAtRetirement ?? 0) > 0,
+      fiNumber: fi?.fiNumber,
+      gapToFi: fi?.gapToFi,
+      savingsRate: fi?.savingsRate ?? undefined,
     },
   }
 }
@@ -102,6 +111,9 @@ export function journeyWorkingBasis(
       fiAge: answers?.fiCrossingAge ?? null,
       liquidationAge: projection.liquidationAge,
       hasProperty: carried == null ? undefined : carried > 0,
+      fiNumber: projection.fiNumber ?? undefined,
+      gapToFi: projection.gapToFi ?? undefined,
+      savingsRate: projection.savingsRate ?? undefined,
     },
   }
 }

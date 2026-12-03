@@ -111,6 +111,10 @@ jest.mock("@components/features/wealth/QuickActionCards", () => ({
   __esModule: true,
   default: () => <div data-testid="quick-actions" />,
 }))
+jest.mock("@components/features/independence/PayslipModal", () => ({
+  __esModule: true,
+  default: () => <div data-testid="payslip-modal" />,
+}))
 jest.mock("@components/features/wealth/WealthPerformanceChart", () => ({
   __esModule: true,
   default: () => <div data-testid="performance" />,
@@ -181,6 +185,7 @@ const portfolio = {
 function mockSwr(
   phasePlans: RetirementPlan[],
   netWorth: NetWorth = makeNetWorth(),
+  portfolios: (typeof portfolio)[] = [portfolio],
 ): void {
   ;(useSwr as jest.Mock).mockImplementation((key: string | null) => {
     if (key === "/api/independence/plans") {
@@ -204,7 +209,7 @@ function mockSwr(
       }
     }
     if (typeof key === "string" && key.includes("/portfolios")) {
-      return { data: { data: [portfolio] }, error: null, isLoading: false }
+      return { data: { data: portfolios }, error: null, isLoading: false }
     }
     return { data: undefined, error: null, isLoading: false }
   })
@@ -566,5 +571,33 @@ describe("/wealth — net worth headline", () => {
     expect(screen.getByText("Error retrieving net worth")).toBeInTheDocument()
     expect(screen.queryByTestId("hero")).not.toBeInTheDocument()
     expect(screen.queryByTestId("total-value")).not.toBeInTheDocument()
+  })
+})
+
+describe("/wealth — pay slip", () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockJourneys = []
+  })
+
+  it("offers the pay slip to an owner of several portfolios", () => {
+    mockSwr([], makeNetWorth(), [
+      portfolio,
+      { ...portfolio, id: "pf-2", code: "BETA", name: "Beta" },
+    ])
+
+    render(<WealthPage />)
+
+    expect(screen.getByTestId("details")).toBeInTheDocument()
+    expect(screen.getByTestId("payslip-modal")).toBeInTheDocument()
+  })
+
+  it("offers the pay slip to a single-portfolio owner", () => {
+    mockSwr([])
+
+    render(<WealthPage />)
+
+    expect(screen.queryByTestId("details")).not.toBeInTheDocument()
+    expect(screen.getByTestId("payslip-modal")).toBeInTheDocument()
   })
 })

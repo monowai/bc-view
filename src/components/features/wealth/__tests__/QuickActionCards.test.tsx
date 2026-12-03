@@ -7,13 +7,20 @@ import QuickActionCards from "../QuickActionCards"
 void React
 
 describe("QuickActionCards", () => {
-  it("master mode shows Aggregated Holdings, not Pay Slip", () => {
+  it("master mode shows Pay Slip beside Aggregated Holdings", () => {
     render(<QuickActionCards />)
     expect(screen.getByText("Aggregated Holdings")).toBeInTheDocument()
-    expect(screen.queryByText("Pay Slip")).not.toBeInTheDocument()
+    expect(screen.getByText("Pay Slip")).toBeInTheDocument()
   })
 
-  it("zen mode swaps Aggregated Holdings for a Pay Slip action", () => {
+  it("clicking the master-mode Pay Slip card asks for the payslip", () => {
+    const onPayslip = jest.fn()
+    render(<QuickActionCards onPayslip={onPayslip} />)
+    fireEvent.click(screen.getByText("Pay Slip"))
+    expect(onPayslip).toHaveBeenCalledTimes(1)
+  })
+
+  it("zen mode drops Aggregated Holdings and keeps Pay Slip", () => {
     render(<QuickActionCards zenMode={true} />)
     expect(screen.queryByText("Aggregated Holdings")).not.toBeInTheDocument()
     expect(screen.getByText("Pay Slip")).toBeInTheDocument()

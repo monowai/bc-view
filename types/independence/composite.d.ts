@@ -103,6 +103,13 @@ export interface CompositeProjectionResult {
   fiNumber?: number
   /** Progress toward fiNumber as %; unclamped (can exceed 100). */
   fiProgress?: number
+  /** fiNumber less liquidAssets, display currency; negative once FI is reached. */
+  gapToFi?: number
+  /**
+   * Monthly contribution as a percent (0 to 100) of the current work
+   * scenario's gross working income. Absent when not working or not saving.
+   */
+  savingsRate?: number
   /**
    * Combined FI including guaranteed income: (liquid + pvGuaranteedIncomeToday) / fiNumber × 100,
    * unclamped. Lets the FI bar stack portfolio + Social Security. Null when no phase carries SS.

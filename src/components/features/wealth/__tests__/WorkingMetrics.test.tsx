@@ -28,13 +28,19 @@ const basis: WorkingBasis = {
     fiAge: 66,
     liquidationAge: 82,
     hasProperty: true,
+    fiNumber: 1_000_000,
+    gapToFi: 600_000,
+    savingsRate: 25,
   },
 }
 
-const renderTiles = (invested: number): HTMLElement =>
+const renderTiles = (
+  invested: number,
+  tileBasis: WorkingBasis = basis,
+): HTMLElement =>
   render(
     <WorkingMetrics
-      basis={basis}
+      basis={tileBasis}
       loading={false}
       invested={invested}
       displayCurrency={usd}
@@ -83,10 +89,51 @@ describe("WorkingMetrics — privacy mode", () => {
   it("masks every tile's figures when values are hidden", () => {
     hideValues = true
     renderTiles(1_000)
-    expect(screen.getAllByText("****")).toHaveLength(4)
+    expect(screen.getAllByText("****")).toHaveLength(6)
     expect(screen.queryByText("40.0%")).not.toBeInTheDocument()
     expect(screen.queryByText("of the way there")).not.toBeInTheDocument()
     expect(screen.queryByText("16")).not.toBeInTheDocument()
     expect(screen.queryByText("82")).not.toBeInTheDocument()
+    expect(screen.queryByText("$1.00M")).not.toBeInTheDocument()
+    expect(screen.queryByText("25%")).not.toBeInTheDocument()
+  })
+})
+
+const withOutlook = (
+  outlook: Partial<NonNullable<WorkingBasis["outlook"]>>,
+): WorkingBasis => ({ ...basis, outlook: { ...basis.outlook!, ...outlook } })
+
+describe("WorkingMetrics — progress to independence", () => {
+  it("shows the FI number and the gap to it", () => {
+    renderTiles(1_000)
+    expect(screen.getByText("FI Number")).toBeInTheDocument()
+    expect(screen.getByText("$1.00M")).toBeInTheDocument()
+    expect(screen.getByText("$600K to go")).toBeInTheDocument()
+  })
+
+  it("says the number is reached once the gap is gone", () => {
+    renderTiles(1_000, withOutlook({ gapToFi: -5_000 }))
+    expect(screen.getByText("Reached")).toBeInTheDocument()
+    expect(screen.queryByText(/to go/)).not.toBeInTheDocument()
+  })
+
+  it("shows the savings rate of working income", () => {
+    renderTiles(1_000)
+    expect(screen.getByText("Savings Rate")).toBeInTheDocument()
+    expect(screen.getByText("25%")).toBeInTheDocument()
+    expect(screen.getByText("of working income")).toBeInTheDocument()
+  })
+
+  it("shows no savings rate when nothing is saved from pay", () => {
+    renderTiles(1_000, withOutlook({ savingsRate: undefined }))
+    expect(screen.queryByText("25%")).not.toBeInTheDocument()
+    expect(screen.getByText("Not saving from pay")).toBeInTheDocument()
+  })
+
+  it("shows the FI number as unavailable when the projection has none", () => {
+    renderTiles(1_000, withOutlook({ fiNumber: undefined, gapToFi: undefined }))
+    expect(screen.getByText("FI Number")).toBeInTheDocument()
+    expect(screen.queryByText(/to go/)).not.toBeInTheDocument()
+    expect(screen.queryByText("Reached")).not.toBeInTheDocument()
   })
 })
