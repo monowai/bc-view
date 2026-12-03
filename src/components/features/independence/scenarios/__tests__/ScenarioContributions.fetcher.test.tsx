@@ -144,7 +144,12 @@ describe("ScenarioContributions — SWR fetcher wiring", () => {
           "/api/independence/cpf/contribution-preview?monthlySalary=6250&currency=SGD",
         )
       })
-      expect(screen.getByText("Auto from salary")).toBeInTheDocument()
+      const auto = screen.getByText("Auto from salary")
+      expect(auto).toHaveAttribute(
+        "title",
+        expect.stringContaining("year of birth"),
+      )
+      expect(auto.getAttribute("title")).not.toContain("age-null")
       expect(screen.queryByText("SGD 1,000")).not.toBeInTheDocument()
     } finally {
       previewResponse.data.age = 52

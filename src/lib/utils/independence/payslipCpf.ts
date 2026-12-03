@@ -91,7 +91,8 @@ export function payslipCpf(input: PayslipCpfInput): PayslipCpf {
 
   const sendsEmployee = employeeTyped || recorded !== undefined
   const sendsBuckets =
-    recorded !== undefined || Object.values(input.bucketOverrides).some(typed)
+    recorded !== undefined ||
+    base.some((b) => typed(input.bucketOverrides[b.code]))
   const request = showPension
     ? {
         cpfAssetId: recorded?.cpfAssetId ?? input.planCpfAssetId,

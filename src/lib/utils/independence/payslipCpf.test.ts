@@ -58,6 +58,12 @@ describe("payslipCpf", () => {
       })
     })
 
+    it("sends no split when the typed bucket is not one shown", () => {
+      const cpf = payslipCpf({ ...base, bucketOverrides: { RA: "75" } })
+      expect(cpf.buckets).toEqual(computed.buckets)
+      expect(cpf.request).toEqual({ cpfAssetId: "cpf-plan" })
+    })
+
     it("sends the CPF asset before the preview arrives: the server calculates on save", () => {
       const cpf = payslipCpf({ ...base, computed: undefined })
       expect(cpf.showPension).toBe(true)

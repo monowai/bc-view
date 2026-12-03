@@ -245,7 +245,11 @@ export default function ScenarioContributions({
               {isCpf ? (
                 <span
                   className="w-32 text-sm text-right text-gray-700 cursor-help"
-                  title={`Calculated from salary (employer + employee at the age-${previewAge} band). Not editable — CPF is statutory.`}
+                  title={
+                    previewAge != null
+                      ? `Calculated from salary (employer + employee at the age-${previewAge} band). Not editable — CPF is statutory.`
+                      : "Calculated from salary at your CPF age band; set your year of birth to see the figure. Not editable — CPF is statutory."
+                  }
                   aria-label={`Calculated CPF contribution for ${asset.assetName}`}
                 >
                   {cpfMonthly != null
