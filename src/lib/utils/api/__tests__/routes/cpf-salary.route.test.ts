@@ -91,7 +91,7 @@ async function call(
 
 /** svc-retire restates CPF's SGD limits in the salary's currency (svc-retire #348). */
 describe("CPF salary routes", () => {
-  it("contribution-preview forwards the salary currency", async () => {
+  it("contribution-preview forwards the salary currency and drops a client age", async () => {
     await call(previewHandler, {
       monthlySalary: "9000",
       age: "35",
@@ -99,7 +99,7 @@ describe("CPF salary routes", () => {
     })
 
     expect(mockFetch).toHaveBeenCalledWith(
-      "http://retire.test/cpf/contribution-preview?monthlySalary=9000&age=35&currency=NZD",
+      "http://retire.test/cpf/contribution-preview?monthlySalary=9000&currency=NZD",
       expect.any(Object),
     )
   })
@@ -108,7 +108,7 @@ describe("CPF salary routes", () => {
     await call(previewHandler, { monthlySalary: "9000", age: "35" })
 
     expect(mockFetch).toHaveBeenCalledWith(
-      "http://retire.test/cpf/contribution-preview?monthlySalary=9000&age=35&currency=SGD",
+      "http://retire.test/cpf/contribution-preview?monthlySalary=9000&currency=SGD",
       expect.any(Object),
     )
   })
@@ -116,12 +116,11 @@ describe("CPF salary routes", () => {
   it("defined-contribution forwards the salary currency", async () => {
     await call(definedContributionHandler, {
       salary: "9000",
-      age: "35",
       currency: "NZD",
     })
 
     expect(mockFetch).toHaveBeenCalledWith(
-      "http://retire.test/projection/defined-contribution?salary=9000&age=35&currency=NZD",
+      "http://retire.test/projection/defined-contribution?salary=9000&currency=NZD",
       expect.any(Object),
     )
   })

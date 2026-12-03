@@ -219,14 +219,10 @@ export default function ContributionsStep({
   const bonusMonthly = useWatch({ control, name: "bonusMonthly" }) || 0
   const investmentAllocationPercent =
     useWatch({ control, name: "investmentAllocationPercent" }) || 80
-  const yearOfBirth = useWatch({ control, name: "yearOfBirth" }) || 0
 
-  // Defined contribution (e.g., CPF) auto-calculation
-  const currentYear = new Date().getFullYear()
-  const currentAge = yearOfBirth > 0 ? currentYear - yearOfBirth : undefined
+  // Defined contribution (e.g., CPF): svc-retire takes the owner's age.
   const { data: dcData } = useDefinedContribution(
     workingIncomeMonthly,
-    currentAge,
     planCurrency,
   )
   const [useDC, setUseDC] = useState(true)

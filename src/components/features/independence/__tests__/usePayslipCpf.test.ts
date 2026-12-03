@@ -4,7 +4,7 @@ import { makePayslip } from "@test-fixtures/beancounter"
 
 const mockUseDc = jest.fn()
 jest.mock("@components/features/independence/useDefinedContribution", () => ({
-  useDefinedContribution: (...args: unknown[]) => mockUseDc(...args),
+  usePayslipCpfPreview: (...args: unknown[]) => mockUseDc(...args),
 }))
 
 const dc = {
@@ -29,7 +29,7 @@ const args = (
   cpfApplies: true,
   payCurrency: "SGD",
   grossSalary: 7000,
-  currentAge: 40,
+  payDate: "2026-12-25",
   ...overrides,
 })
 
@@ -39,11 +39,11 @@ describe("usePayslipCpf", () => {
     mockUseDc.mockReturnValue({ data: dc })
   })
 
-  it("computes from gross and age only when CPF applies", () => {
+  it("previews from gross and pay date, with no age, only when CPF applies", () => {
     renderHook(() => usePayslipCpf(args({ cpfApplies: false })))
-    expect(mockUseDc).toHaveBeenLastCalledWith(0, undefined, "SGD")
+    expect(mockUseDc).toHaveBeenLastCalledWith(0, "2026-12-25")
     renderHook(() => usePayslipCpf(args()))
-    expect(mockUseDc).toHaveBeenLastCalledWith(7000, 40, "SGD")
+    expect(mockUseDc).toHaveBeenLastCalledWith(7000, "2026-12-25")
   })
 
   it("starts an amend from the recorded contribution and split", () => {
@@ -73,6 +73,47 @@ describe("usePayslipCpf", () => {
         { code: "SA", amount: 2 },
       ],
     })
+  })
+
+  it("gives the recorded CPF source until a CPF input changes", () => {
+    const { result } = renderHook(() =>
+      usePayslipCpf(args({ payslip: { ...recorded, cpfSource: "KEYED" } })),
+    )
+    expect(result.current.recordedSource).toBe("KEYED")
+    act(() => result.current.onCpfInputChanged())
+    expect(result.current.recordedSource).toBeUndefined()
+  })
+
+  it("gives no recorded CPF source once a CPF amount is keyed", () => {
+    const keyed = (): UsePayslipCpfArgs =>
+      args({ payslip: { ...recorded, cpfSource: "CALCULATED" } })
+    const employee = renderHook(() => usePayslipCpf(keyed()))
+    act(() => employee.result.current.setEmployeeContribution(1300))
+    expect(employee.result.current.recordedSource).toBeUndefined()
+
+    const bucket = renderHook(() => usePayslipCpf(keyed()))
+    act(() => bucket.result.current.setBucket("OA", 1600))
+    expect(bucket.result.current.recordedSource).toBeUndefined()
+  })
+
+  it("gives the recorded CPF source again when the modal reopens", () => {
+    const { result, rerender } = renderHook(
+      (p: UsePayslipCpfArgs) => usePayslipCpf(p),
+      { initialProps: args({ payslip: { ...recorded, cpfSource: "KEYED" } }) },
+    )
+    act(() => result.current.setEmployeeContribution(1300))
+    rerender(
+      args({ modalOpen: false, payslip: { ...recorded, cpfSource: "KEYED" } }),
+    )
+    rerender(args({ payslip: { ...recorded, cpfSource: "KEYED" } }))
+    expect(result.current.recordedSource).toBe("KEYED")
+  })
+
+  it("gives no recorded CPF source for a new payslip", () => {
+    const { result } = renderHook(() =>
+      usePayslipCpf(args({ payslip: undefined })),
+    )
+    expect(result.current.recordedSource).toBeUndefined()
   })
 
   it("ignores CPF input changes on a new payslip, keeping its overrides", () => {

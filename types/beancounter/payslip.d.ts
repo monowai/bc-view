@@ -25,9 +25,17 @@ export interface Payslip {
   /** What hit cash: gross less employee contribution and tax. */
   netPay: number
   trnIds: string[]
+  /** How the CPF was set, as svc-data stored it; NONE without CPF. */
+  cpfSource: CpfSource
 }
 
-/** Body of POST /payslips and PUT /payslips/{batch}/{payDate}; svc-data builds the legs. */
+/**
+ * Body of POST /payslips and PUT /payslips/{batch}/{payDate}, sent to
+ * svc-retire. svc-retire sets the CPF from the gross, the pay date and the
+ * owner's date of birth, then svc-data builds the legs. `employeeContribution`
+ * and `buckets` are optional overrides of that calculation; `buckets`
+ * replaces the whole split.
+ */
 export interface PayslipRequest {
   portfolioId: string
   cashAssetId: string
@@ -36,9 +44,15 @@ export interface PayslipRequest {
   grossSalary: number
   tax: number
   cpfAssetId: string | null
-  employeeContribution: number
-  buckets: Record<string, number>
+  employeeContribution?: number
+  buckets?: Record<string, number>
 }
+
+/**
+ * How a recorded payslip's CPF was set: calculated by svc-retire, keyed by
+ * the user, or NONE when the payslip carries no CPF.
+ */
+export type CpfSource = "CALCULATED" | "KEYED" | "NONE"
 
 export interface PayslipsResponse {
   data: Payslip[]

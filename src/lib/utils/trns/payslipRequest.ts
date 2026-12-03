@@ -14,11 +14,11 @@ export interface BuildPayslipRequestInput {
   /** CPF / pension asset to credit; absent when the payslip carries no CPF. */
   cpfAssetId?: string
   /**
-   * Employee-only contribution that comes out of cash. The employer portion
-   * is on top and never debits cash.
+   * Entered employee-only contribution, overriding svc-retire's. The
+   * employer portion is on top and never debits cash.
    */
   employeeContribution?: number
-  /** Per-bucket CPF allocation (employee plus employer). */
+  /** Entered CPF split (employee plus employer), replacing svc-retire's. */
   buckets?: DefinedContributionBucket[]
 }
 
@@ -31,25 +31,25 @@ const bucketsByCode = (
   }, {})
 
 /**
- * The request svc-data builds a payslip's legs from (salary, employee CPF,
- * tax, CPF credit). CPF travels only with a CPF asset and at least one
- * bucket; without them the payslip is salary and tax alone.
+ * The payslip request. svc-retire sets the CPF from the gross and pay date;
+ * the entered amounts travel only with a CPF asset, as overrides. Without one
+ * the payslip is salary and tax alone.
  */
 export function buildPayslipRequest(
   input: BuildPayslipRequestInput,
 ): PayslipRequest {
-  const hasCpf =
-    !!input.cpfAssetId && !!input.buckets && input.buckets.length > 0
-  return {
+  const request: PayslipRequest = {
     portfolioId: input.portfolioId,
     cashAssetId: input.cashAssetId,
     tradeDate: input.tradeDate,
     grossSalary: roundMoney(input.grossSalary),
     tax: roundMoney(input.tax ?? 0),
-    cpfAssetId: hasCpf ? (input.cpfAssetId ?? null) : null,
-    employeeContribution: hasCpf
-      ? roundMoney(input.employeeContribution ?? 0)
-      : 0,
-    buckets: hasCpf ? bucketsByCode(input.buckets ?? []) : {},
+    cpfAssetId: input.cpfAssetId ?? null,
   }
+  if (!input.cpfAssetId) return request
+  if (input.employeeContribution != null)
+    request.employeeContribution = roundMoney(input.employeeContribution)
+  if (input.buckets && input.buckets.length > 0)
+    request.buckets = bucketsByCode(input.buckets)
+  return request
 }

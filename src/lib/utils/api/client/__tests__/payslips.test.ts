@@ -1,6 +1,7 @@
 import {
   createPayslip,
   deletePayslip,
+  payslipCpfKey,
   payslipKey,
   payslipsKey,
   updatePayslip,
@@ -14,8 +15,6 @@ const request: PayslipRequest = {
   grossSalary: 6000,
   tax: 0,
   cpfAssetId: null,
-  employeeContribution: 0,
-  buckets: {},
 }
 
 describe("payslip api", () => {
@@ -23,6 +22,12 @@ describe("payslip api", () => {
   beforeEach(() => {
     fetchMock = jest.fn().mockResolvedValue({ ok: true })
     global.fetch = fetchMock as unknown as typeof fetch
+  })
+
+  it("keys the CPF preview by gross and pay date, with no age", () => {
+    expect(payslipCpfKey(6000, "2026-11-25")).toBe(
+      "/api/payslips/cpf?grossSalary=6000&payDate=2026-11-25&currency=SGD",
+    )
   })
 
   it("keys the list and one payslip by batch and pay date", () => {

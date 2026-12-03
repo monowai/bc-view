@@ -67,20 +67,22 @@ describe("buildPayslipRequest", () => {
     })
   })
 
-  describe("without CPF", () => {
-    it("sends no CPF asset, no employee contribution and no buckets", () => {
-      const request = buildPayslipRequest({ ...base, grossSalary: 4000 })
+  describe("a CPF asset without overrides", () => {
+    it("sends the CPF asset alone, for svc-retire to calculate", () => {
+      const request = buildPayslipRequest({
+        ...base,
+        grossSalary: 4000,
+        cpfAssetId: "cpf-asset",
+      })
       expect(request).toEqual({
         ...base,
         grossSalary: 4000,
         tax: 0,
-        cpfAssetId: null,
-        employeeContribution: 0,
-        buckets: {},
+        cpfAssetId: "cpf-asset",
       })
     })
 
-    it("drops the CPF asset and employee contribution when there are no buckets", () => {
+    it("sends an employee override without buckets when none are entered", () => {
       const request = buildPayslipRequest({
         ...base,
         grossSalary: 4000,
@@ -88,9 +90,26 @@ describe("buildPayslipRequest", () => {
         employeeContribution: 1000,
         buckets: [],
       })
-      expect(request.cpfAssetId).toBeNull()
-      expect(request.employeeContribution).toBe(0)
-      expect(request.buckets).toEqual({})
+      expect(request.cpfAssetId).toBe("cpf-asset")
+      expect(request.employeeContribution).toBe(1000)
+      expect(request).not.toHaveProperty("buckets")
+    })
+  })
+
+  describe("without CPF", () => {
+    it("sends no CPF asset and no overrides", () => {
+      const request = buildPayslipRequest({
+        ...base,
+        grossSalary: 4000,
+        employeeContribution: 1000,
+        buckets: [{ code: "OA", amount: 1 }],
+      })
+      expect(request).toEqual({
+        ...base,
+        grossSalary: 4000,
+        tax: 0,
+        cpfAssetId: null,
+      })
     })
   })
 })

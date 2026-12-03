@@ -1,11 +1,10 @@
 import { useState } from "react"
-import type { Payslip } from "types/beancounter"
+import type { CpfSource, Payslip } from "types/beancounter"
 import {
   DefinedContributionResponse,
-  useDefinedContribution,
+  usePayslipCpfPreview,
 } from "@components/features/independence/useDefinedContribution"
 import { PayslipCpf, payslipCpf } from "@lib/independence/payslipCpf"
-import { CPF_CURRENCY } from "@utils/independence/cpf"
 
 export interface UsePayslipCpfArgs {
   modalOpen: boolean
@@ -15,7 +14,8 @@ export interface UsePayslipCpfArgs {
   cpfApplies: boolean
   payCurrency?: string
   grossSalary: number
-  currentAge?: number
+  /** yyyy-MM-dd: the server takes the owner's age and rates at this date. */
+  payDate: string
 }
 
 const recordedEmployee = (payslip?: Payslip): string =>
@@ -30,14 +30,20 @@ const recordedBucketTexts = (payslip?: Payslip): Record<string, string> =>
   )
 
 /**
- * A payslip's CPF: the live contribution, the user's typed amounts and, for
+ * A payslip's CPF: svc-retire's preview, the user's typed amounts and, for
  * an amend, the recorded CPF until an input it is calculated from changes
- * (gross salary or pay account; the form reports those via
+ * (gross salary, pay date or pay account; the form reports those via
  * `onCpfInputChanged`). The decision itself is {@link payslipCpf}.
  */
 export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
-  /** The live computation, for the employer/total summary. */
+  /** svc-retire's preview, for the employer/total summary. */
   computed: DefinedContributionResponse | undefined
+  /**
+   * How the amended payslip's CPF was recorded, while the recorded CPF is
+   * shown; undefined for a new payslip, once a CPF input changes, or once a
+   * CPF amount is keyed.
+   */
+  recordedSource: CpfSource | undefined
   setEmployeeContribution: (value: number) => void
   setBucket: (code: string, value: number) => void
   onCpfInputChanged: () => void
@@ -51,6 +57,8 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
   )
   // Amend only: once set, the recorded CPF gives way to the computed one.
   const [inputsChanged, setInputsChanged] = useState(false)
+  // Once a CPF amount is keyed, the recorded source no longer describes it.
+  const [cpfKeyed, setCpfKeyed] = useState(false)
 
   // Reset on open (render-phase reset; React "store previous value").
   const [prevOpen, setPrevOpen] = useState(modalOpen)
@@ -60,13 +68,13 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
       setEmployeeOverride(recordedEmployee(payslip))
       setBucketOverrides(recordedBucketTexts(payslip))
       setInputsChanged(false)
+      setCpfKeyed(false)
     }
   }
 
-  const { data: computed } = useDefinedContribution(
+  const { data: computed } = usePayslipCpfPreview(
     args.cpfApplies ? args.grossSalary : 0,
-    args.cpfApplies ? args.currentAge : undefined,
-    CPF_CURRENCY,
+    args.payDate,
   )
 
   const cpf = payslipCpf({
@@ -90,9 +98,15 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
   return {
     ...cpf,
     computed,
-    setEmployeeContribution: (value) => setEmployeeOverride(String(value)),
-    setBucket: (code, value) =>
-      setBucketOverrides((prev) => ({ ...prev, [code]: String(value) })),
+    recordedSource: inputsChanged || cpfKeyed ? undefined : payslip?.cpfSource,
+    setEmployeeContribution: (value) => {
+      setCpfKeyed(true)
+      setEmployeeOverride(String(value))
+    },
+    setBucket: (code, value) => {
+      setCpfKeyed(true)
+      setBucketOverrides((prev) => ({ ...prev, [code]: String(value) }))
+    },
     onCpfInputChanged: () => {
       if (!payslip || inputsChanged) return
       setInputsChanged(true)

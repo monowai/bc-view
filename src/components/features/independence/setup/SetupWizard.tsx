@@ -15,7 +15,6 @@ import { generatePhasedPlans } from "@lib/onboarding/generatePhasedPlans"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { useDefinedContribution } from "@components/features/independence/useDefinedContribution"
-import { currentAgeFromSettings } from "@lib/independence/age"
 import { currencySymbolFor, toErrorMessage } from "@lib/formatters"
 import { phaseFailureMessage } from "@lib/independence/phasing"
 import { readErrorMessage } from "@utils/api/readErrorMessage"
@@ -84,7 +83,6 @@ export default function SetupWizard(): React.ReactElement {
   // CPF policy, so the preview needs no scheme knowledge of its own.
   const { data: definedContribution } = useDefinedContribution(
     workingIncomeMonthly,
-    currentAgeFromSettings(settings),
     currency,
   )
   const definedContributionMonthly = definedContribution?.hasDefinedContribution
