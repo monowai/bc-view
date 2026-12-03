@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import ScenarioEditor from "../ScenarioEditor"
 import { WorkScenario } from "types/independence"
 
@@ -12,7 +12,28 @@ jest.mock("@components/features/independence/useIndependenceSettings", () => ({
 jest.mock("swr", () => ({
   __esModule: true,
   default: () => ({ data: undefined, error: undefined, mutate: jest.fn() }),
+  mutate: jest.fn(),
 }))
+
+// The category editor reports back whether the work plan has categories and
+// when one changed; drive both from buttons.
+jest.mock(
+  "@components/features/independence/scenarios/ScenarioExpenses",
+  () => ({
+    __esModule: true,
+    default: (props: {
+      onCategorisedChange: (categorised: boolean) => void
+      onChanged: () => void
+    }) => (
+      <>
+        <button onClick={() => props.onCategorisedChange(true)}>
+          categorise
+        </button>
+        <button onClick={() => props.onChanged()}>changed</button>
+      </>
+    ),
+  }),
+)
 
 const scenario: WorkScenario = {
   id: "ws1",
@@ -74,5 +95,50 @@ describe("ScenarioEditor", () => {
     )
     const currency = screen.getByRole("combobox", { name: /currency/i })
     expect(currency).toHaveValue("SGD")
+  })
+
+  it("shows Monthly Expenses as the categories' total once there are any", () => {
+    render(
+      <ScenarioEditor scenario={scenario} onSave={noop} onClose={() => {}} />,
+    )
+    const expenses = screen.getByLabelText("Monthly Expenses")
+    expect(expenses).not.toHaveAttribute("readonly")
+
+    fireEvent.click(screen.getByText("categorise"))
+
+    expect(expenses).toHaveAttribute("readonly")
+    expect(
+      screen.getByText("Total of your categories below"),
+    ).toBeInTheDocument()
+  })
+
+  it("re-reads the server's total after a category changes", async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            data: { scenario: { ...scenario, workingExpensesMonthly: 650 } },
+          }),
+      }),
+    ) as jest.Mock
+    render(
+      <ScenarioEditor scenario={scenario} onSave={noop} onClose={() => {}} />,
+    )
+
+    fireEvent.click(screen.getByText("changed"))
+
+    expect(await screen.findByDisplayValue("650")).toBeInTheDocument()
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/independence/work-scenarios/ws1",
+    )
+  })
+
+  it("asks a new work plan to be saved before it takes categories", () => {
+    render(<ScenarioEditor scenario={null} onSave={noop} onClose={() => {}} />)
+    expect(
+      screen.getByText("Save first to set it by category"),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("categorise")).not.toBeInTheDocument()
   })
 })

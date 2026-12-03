@@ -1,0 +1,219 @@
+import React, { useEffect, useMemo, useState } from "react"
+import useSWR from "swr"
+import { CategoryLabelsResponse, PlanExpense } from "types/independence"
+import { simpleFetcher } from "@utils/api/fetchHelper"
+import {
+  addWorkScenarioExpense,
+  deleteWorkScenarioExpense,
+  expenseCategoriesKey,
+  updateWorkScenarioExpense,
+  workScenarioExpensesKey,
+} from "@utils/api/client/independence"
+
+/**
+ * Monthly expenses by category for a work plan. These rows are the spend
+ * budget while the owner is working, and svc-retire sets the work plan's
+ * Monthly Expenses to their total, so the editor shows that figure read-only
+ * once any category is in place.
+ */
+interface ScenarioExpensesProps {
+  scenarioId: string
+  currency: string
+  /** Whether the work plan has any category; its total is then the server's. */
+  onCategorisedChange: (categorised: boolean) => void
+  /** Called after each change, so the editor can re-read the server's total. */
+  onChanged: () => void
+}
+
+interface Row {
+  categoryLabelId: string
+  categoryName: string
+  sortOrder: number
+  expense?: PlanExpense
+}
+
+export default function ScenarioExpenses({
+  scenarioId,
+  currency,
+  onCategorisedChange,
+  onChanged,
+}: ScenarioExpensesProps): React.ReactElement | null {
+  const expensesKey = workScenarioExpensesKey(scenarioId)
+  const { data: categoriesResp } = useSWR<CategoryLabelsResponse>(
+    expenseCategoriesKey,
+    simpleFetcher(expenseCategoriesKey),
+  )
+  const { data: expensesResp, mutate: refreshExpenses } = useSWR<PlanExpense[]>(
+    expensesKey,
+    simpleFetcher(expensesKey),
+  )
+  const expenses = useMemo(() => expensesResp ?? [], [expensesResp])
+
+  const [edits, setEdits] = useState<Record<string, string>>({})
+  const [newName, setNewName] = useState("")
+  const [newAmount, setNewAmount] = useState("")
+  const [saving, setSaving] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const categorised = expenses.length > 0
+  useEffect(() => {
+    if (expensesResp) onCategorisedChange(categorised)
+  }, [expensesResp, categorised, onCategorisedChange])
+
+  const rows: Row[] = useMemo(() => {
+    const byLabel = new Map(expenses.map((e) => [e.categoryLabelId, e]))
+    const system = (categoriesResp?.data || [])
+      .filter((c) => c.ownerId.toUpperCase() === "SYSTEM")
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((c) => ({
+        categoryLabelId: c.id,
+        categoryName: c.name,
+        sortOrder: c.sortOrder,
+        expense: byLabel.get(c.id),
+      }))
+    const systemIds = new Set(system.map((r) => r.categoryLabelId))
+    const others = expenses
+      .filter((e) => !systemIds.has(e.categoryLabelId))
+      .map((e) => ({
+        categoryLabelId: e.categoryLabelId,
+        categoryName: e.categoryName,
+        sortOrder: e.sortOrder,
+        expense: e,
+      }))
+    return [...system, ...others]
+  }, [categoriesResp, expenses])
+
+  const valueOf = (row: Row): string =>
+    edits[row.categoryLabelId] ??
+    (row.expense ? String(row.expense.monthlyAmount) : "")
+
+  const save = async (row: Row, amount: number): Promise<void> => {
+    const existing = row.expense
+    if (existing && existing.monthlyAmount === amount) return
+    if (!existing && amount === 0) return
+    const request = {
+      categoryLabelId: row.categoryLabelId,
+      categoryName: row.categoryName,
+      monthlyAmount: amount,
+      currency: existing?.currency ?? currency,
+      sortOrder: row.sortOrder,
+      expensePhase: "WORKING",
+    }
+    setSaving(row.categoryLabelId)
+    setError(null)
+    try {
+      const res = !existing
+        ? await addWorkScenarioExpense(scenarioId, request)
+        : amount === 0
+          ? await deleteWorkScenarioExpense(scenarioId, existing.id)
+          : await updateWorkScenarioExpense(scenarioId, existing.id, request)
+      if (!res.ok) throw new Error(`Save failed: ${res.status}`)
+      setEdits((prev) => {
+        const next = { ...prev }
+        delete next[row.categoryLabelId]
+        return next
+      })
+      await refreshExpenses()
+      onChanged()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Save failed")
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  const addCustom = async (): Promise<void> => {
+    const name = newName.trim()
+    const amount = parseFloat(newAmount) || 0
+    if (!name || amount <= 0) return
+    await save(
+      {
+        categoryLabelId: `custom-${Date.now()}`,
+        categoryName: name,
+        sortOrder: rows.length,
+      },
+      amount,
+    )
+    setNewName("")
+    setNewAmount("")
+  }
+
+  if (!categoriesResp || !expensesResp) return null
+
+  return (
+    <div className="space-y-2">
+      {error && (
+        <div
+          role="alert"
+          className="text-sm text-red-600 border border-red-200 bg-red-50 rounded px-2 py-1"
+        >
+          {error}
+        </div>
+      )}
+      <ul className="divide-y divide-gray-200">
+        {rows.map((row) => (
+          <li
+            key={row.categoryLabelId}
+            className="py-2 flex items-center gap-3"
+          >
+            <span className="flex-1 text-sm text-gray-700">
+              {row.categoryName}
+            </span>
+            <input
+              type="number"
+              min={0}
+              step="any"
+              value={valueOf(row)}
+              placeholder="0"
+              aria-label={`Monthly ${row.categoryName}`}
+              onChange={(e) =>
+                setEdits((prev) => ({
+                  ...prev,
+                  [row.categoryLabelId]: e.target.value,
+                }))
+              }
+              onBlur={() => save(row, parseFloat(valueOf(row)) || 0)}
+              disabled={saving === row.categoryLabelId}
+              className="w-32 border border-gray-300 rounded px-2 py-1 text-sm focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+            />
+            <span className="text-xs text-gray-500 w-20">
+              {row.expense?.currency ?? currency} /mo
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder="Another category"
+          aria-label="New category name"
+          className="flex-1 border border-gray-300 rounded px-2 py-1 text-sm"
+        />
+        <input
+          type="number"
+          min={0}
+          step="any"
+          value={newAmount}
+          onChange={(e) => setNewAmount(e.target.value)}
+          placeholder="0"
+          aria-label="New category monthly amount"
+          className="w-32 border border-gray-300 rounded px-2 py-1 text-sm"
+        />
+        <button
+          type="button"
+          onClick={addCustom}
+          disabled={!newName.trim() || !(parseFloat(newAmount) > 0)}
+          className="text-sm text-independence-700 hover:text-independence-800 disabled:text-gray-300"
+        >
+          Add
+        </button>
+      </div>
+      <p className="text-xs text-gray-500">
+        Saved when you leave the field. Clear a figure to remove its category.
+        These are your spend budget while you work.
+      </p>
+    </div>
+  )
+}

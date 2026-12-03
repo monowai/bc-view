@@ -1,7 +1,17 @@
 import React, { useState, useCallback } from "react"
-import { WorkScenario, WorkScenarioRequest } from "types/independence"
+import {
+  WorkScenario,
+  WorkScenarioRequest,
+  WorkScenarioResponse,
+} from "types/independence"
 import Dialog from "@components/ui/Dialog"
+import { mutate } from "swr"
 import ScenarioContributions from "@components/features/independence/scenarios/ScenarioContributions"
+import ScenarioExpenses from "@components/features/independence/scenarios/ScenarioExpenses"
+import {
+  workScenarioKey,
+  workScenariosKey,
+} from "@utils/api/client/independence"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { currentAgeFromSettings } from "@lib/independence/age"
 import { grossIncomeHint } from "@utils/independence/messages"
@@ -72,6 +82,8 @@ export default function ScenarioEditor({
     seedForm(scenario, defaultCurrency),
   )
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // With categories, Monthly Expenses is their total, kept by svc-retire.
+  const [categorised, setCategorised] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // yearOfBirth lives in user-level Independence settings (svc-retire) now,
   // not on the plan — the prior fetch of /api/independence/plans[0].yearOfBirth
@@ -93,6 +105,19 @@ export default function ScenarioEditor({
     },
     [],
   )
+
+  const scenarioId = scenario?.id
+  const refreshTotal = useCallback(async (): Promise<void> => {
+    if (!scenarioId) return
+    const res = await fetch(workScenarioKey(scenarioId))
+    if (!res.ok) return
+    const body: WorkScenarioResponse = await res.json()
+    setForm((prev) => ({
+      ...prev,
+      workingExpensesMonthly: body.data.scenario.workingExpensesMonthly,
+    }))
+    mutate(workScenariosKey)
+  }, [scenarioId])
 
   const handleSubmit = async (): Promise<void> => {
     if (!form.name.trim()) {
@@ -176,12 +201,17 @@ export default function ScenarioEditor({
             <p className="mt-1 text-xs text-gray-500">{grossIncomeHint}</p>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label
+              htmlFor="scenario-expenses"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
               Monthly Expenses
             </label>
             <input
+              id="scenario-expenses"
               type="number"
               min={0}
+              readOnly={categorised}
               value={form.workingExpensesMonthly ?? 0}
               onChange={(e) =>
                 handleChange(
@@ -189,8 +219,17 @@ export default function ScenarioEditor({
                   parseFloat(e.target.value) || 0,
                 )
               }
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+              className={`w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500 ${
+                categorised ? "bg-gray-50 text-gray-600" : ""
+              }`}
             />
+            <p className="mt-1 text-xs text-gray-500">
+              {categorised
+                ? "Total of your categories below"
+                : isEditing
+                  ? "Or set it by category below"
+                  : "Save first to set it by category"}
+            </p>
           </div>
         </div>
 
@@ -268,6 +307,20 @@ export default function ScenarioEditor({
             </select>
           </div>
         </div>
+
+        {isEditing && scenario && (
+          <div className="border-t border-gray-200 pt-4">
+            <h4 className="text-sm font-semibold text-gray-700 mb-2">
+              Expenses by category
+            </h4>
+            <ScenarioExpenses
+              scenarioId={scenario.id}
+              currency={form.currency || FALLBACK_CURRENCY}
+              onCategorisedChange={setCategorised}
+              onChanged={refreshTotal}
+            />
+          </div>
+        )}
 
         {isEditing && scenario && (
           <div className="border-t border-gray-200 pt-4">
