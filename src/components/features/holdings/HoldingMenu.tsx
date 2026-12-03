@@ -1,13 +1,11 @@
 import React, { ReactElement, useState, useCallback, useEffect } from "react"
 import { HideEmpty } from "@components/ui/HideEmpty"
-import { Portfolios } from "@components/features/portfolios/Portfolios"
 import { Portfolio } from "types/beancounter"
 import ValueInOption from "@components/features/holdings/ValueIn"
 import DisplayCurrencyOption from "@components/features/holdings/DisplayCurrencyOption"
 
 interface HoldingMenuOptions {
   portfolio: Portfolio
-  showPortfolioSelector?: boolean
 }
 
 // Section label — DESIGN.md Label spec (12px / 500 / 0.04em tracking).
@@ -16,7 +14,6 @@ const sectionLabelClass =
 
 const HoldingMenu: React.FC<HoldingMenuOptions> = ({
   portfolio,
-  showPortfolioSelector = true,
 }): ReactElement => {
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -110,17 +107,7 @@ const HoldingMenu: React.FC<HoldingMenuOptions> = ({
           </button>
         </div>
 
-        {/* No overflow-y here: the Portfolios selector opens an absolute
-            dropdown that a scroll container would clip. */}
-        <div className="flex-1 space-y-5 p-4">
-          {showPortfolioSelector && (
-            <div>
-              <label className={sectionLabelClass}>{"Portfolio"}</label>
-              <div className="mt-1.5 flex items-center">
-                <Portfolios {...portfolio} />
-              </div>
-            </div>
-          )}
+        <div className="flex-1 space-y-5 overflow-y-auto p-4">
           <div>
             <label className={sectionLabelClass}>{"Value In"}</label>
             <div className="mt-1.5">

@@ -408,10 +408,7 @@ function AggregatedHoldingsPage(): React.ReactElement {
 
   return (
     <>
-      <HoldingMenu
-        portfolio={holdingResults.portfolio}
-        showPortfolioSelector={false}
-      />
+      <HoldingMenu portfolio={holdingResults.portfolio} />
       <div className="w-full py-2">
         <div className="mb-1">
           <h1 className="text-2xl font-bold text-gray-900">
