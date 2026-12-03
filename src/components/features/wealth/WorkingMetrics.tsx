@@ -6,6 +6,7 @@ import type {
   WorkingOutlook,
 } from "@lib/independence/workingBasis"
 import { formatCompact, formatWholePercent } from "@lib/formatters"
+import LogSpendButton from "@components/features/wealth/LogSpendButton"
 
 const LABEL_CLS = "text-xs font-medium text-gray-500 mb-1"
 const VALUE_CLS = "text-2xl font-bold tabular-nums text-gray-900"
@@ -31,18 +32,29 @@ interface WorkingMetricsProps {
   invested: number | undefined
   displayCurrency: Currency | null
   onShowInvestments: () => void
+  onLogSpend: () => void
 }
 
 function Tile({
   label,
+  action,
   children,
 }: {
   label: string
+  /** A control beside the label, as the retired tiles place Log spend. */
+  action?: React.ReactNode
   children: React.ReactNode
 }): React.ReactElement {
   return (
     <div className="min-w-0">
-      <p className={LABEL_CLS}>{label}</p>
+      {action ? (
+        <div className="flex items-baseline justify-between">
+          <p className={LABEL_CLS}>{label}</p>
+          {action}
+        </div>
+      ) : (
+        <p className={LABEL_CLS}>{label}</p>
+      )}
       {children}
     </div>
   )
@@ -296,7 +308,8 @@ function PropertySale({
 }
 
 /**
- * Saving-phase cards for a plan owner still working: what is being invested
+ * Saving-phase cards for a plan owner still working, with the way into the
+ * spend log: what is being invested
  * against target and the share of pay it is, how far along, the number and
  * the gap to it, how long to go, and whether property is sold.
  */
@@ -306,6 +319,7 @@ export default function WorkingMetrics({
   invested,
   displayCurrency,
   onShowInvestments,
+  onLogSpend,
 }: WorkingMetricsProps): React.ReactElement {
   const outlook = basis?.outlook ?? null
   const showOutlook = loading || outlook !== null
@@ -313,7 +327,10 @@ export default function WorkingMetrics({
     <div
       className={`grid grid-cols-1 gap-x-6 gap-y-5 ${showOutlook ? "sm:grid-cols-2 lg:grid-cols-3" : ""}`}
     >
-      <Tile label="Monthly Investment">
+      <Tile
+        label="Monthly Investment"
+        action={<LogSpendButton onClick={onLogSpend} />}
+      >
         {basis ? (
           <MonthlyInvestment
             basis={basis}

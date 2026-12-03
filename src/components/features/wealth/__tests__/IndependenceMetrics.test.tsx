@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import IndependenceMetrics from "../IndependenceMetrics"
 import type {
@@ -41,6 +41,10 @@ jest.mock("swr", () => ({
     }
     return { data: undefined, error: undefined, isLoading: false }
   },
+}))
+jest.mock("@components/features/wealth/SpendLogDialog", () => ({
+  __esModule: true,
+  default: () => <div role="dialog" aria-label="Monthly Spend" />,
 }))
 jest.mock("@hooks/usePrivacyMode", () => ({
   usePrivacyMode: () => ({ hideValues: false }),
@@ -133,6 +137,24 @@ describe("IndependenceMetrics — retired mode", () => {
     } as unknown as RetirementProjection)
     expect(screen.getByText("Monthly Investment")).toBeInTheDocument()
     expect(screen.queryByText("Spend This Year")).not.toBeInTheDocument()
+  })
+})
+
+describe("IndependenceMetrics — spend while working", () => {
+  it("opens the spend log from the working tiles", () => {
+    render_({
+      liquidAssets: 1_000_000,
+      currency: "USD",
+      yearlyProjections: [],
+      planInputs: { currentAge: 40, retirementAge: 65 },
+    } as unknown as RetirementProjection)
+    expect(
+      screen.queryByRole("dialog", { name: "Monthly Spend" }),
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Log spend" }))
+    expect(
+      screen.getByRole("dialog", { name: "Monthly Spend" }),
+    ).toBeInTheDocument()
   })
 })
 

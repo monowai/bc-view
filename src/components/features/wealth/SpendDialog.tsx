@@ -91,18 +91,8 @@ function isEstimatedMonth(rows: SpendSheetRow[]): boolean {
   return actuals.length > 0 && actuals.every((r) => r.estimated)
 }
 
-/**
- * Spend is recorded only against a budget: a sheet with no budget plan, or
- * whose plan budgets nothing in the log's currency, records nothing. A plan
- * budgeted in another currency still records; it is just not compared.
- */
-function hasNoBudget(sheet: SpendSheetResponse): boolean {
-  if (sheet.currency === null || sheet.budgetCurrency === null) return true
-  return (
-    sheet.budgetCurrency === sheet.currency &&
-    !sheet.rows.some((r) => r.budget != null)
-  )
-}
+const NO_CURRENCY =
+  "Could not tell which currency to record your spend in. Try again later."
 
 /**
  * The account a month debits: the one changed to for it in this dialog, else
@@ -133,9 +123,10 @@ type SpendTab = "month" | "history"
 
 /**
  * Record a month's actual spend by category, set against the budget of the
- * plan phase the user is in. Each month is svc-retire's sheet: its rows,
- * budgets and opening figures (what was recorded or estimated; a month with
- * nothing yet starts at the budget, so the user only changes what differs).
+ * plan phase the user is in when there is one. Each month is svc-retire's
+ * sheet: its rows, budgets and opening figures (what was recorded or
+ * estimated; a month with nothing yet starts at the budget, so the user only
+ * changes what differs). With no budget every row is entered from blank.
  * One number per category per month, not a transaction log. The History tab
  * charts the recorded months. The log is the user's actual outgoings, not a
  * plan's.
@@ -191,7 +182,7 @@ export default function SpendDialog(
     (savedCurrency !== undefined && savedCurrency !== sheet.currency)
   // No expense is recorded until the user says which account it comes from.
   const accountStep =
-    !hasNoBudget(sheet) && (noAccount || changing) ? (
+    sheet.currency !== null && (noAccount || changing) ? (
       <SpendAccountStep
         accounts={props.accounts}
         currency={sheet.currency ?? ""}
@@ -262,7 +253,8 @@ function SpendMonthForm({
   // svc-retire leaves every budget null when the plan's currency differs.
   const otherCurrency =
     sheet.budgetCurrency !== null && sheet.budgetCurrency !== sheet.currency
-  const noBudget = hasNoBudget(sheet)
+  // svc-retire names a currency with or without a plan; none means it could not tell.
+  const noCurrency = sheet.currency === null
   const [rows, setRows] = useState<Record<string, RowValues>>(() =>
     Object.fromEntries(
       categories.map((r) => [
@@ -454,7 +446,7 @@ function SpendMonthForm({
               label="Save"
               loadingLabel="Saving…"
               isSubmitting={saving}
-              disabled={noBudget}
+              disabled={noCurrency}
               variant="green"
             />
           )}
@@ -477,7 +469,7 @@ function SpendMonthForm({
               </button>
             ))}
           </div>
-          {debit && !noBudget && !accountStep && (
+          {debit && !noCurrency && !accountStep && (
             <div className="flex items-center gap-2 pb-2 text-sm text-gray-700">
               <span>
                 From {accountName}
@@ -501,10 +493,8 @@ function SpendMonthForm({
           />
         ) : accountStep ? (
           accountStep
-        ) : noBudget ? (
-          <p className="text-sm text-gray-600">
-            Recording spend needs a budget. Set one up in your plan.
-          </p>
+        ) : noCurrency ? (
+          <p className="text-sm text-gray-600">{NO_CURRENCY}</p>
         ) : (
           <>
             <Dialog.ErrorAlert message={error} />

@@ -413,34 +413,41 @@ describe("SpendDialog", () => {
     ])
   })
 
-  it("will not record without a budget plan", async () => {
-    sheets["2026-11"] = accountSheet({
-      budgetCurrency: null,
-      rows: [makeSpendSheetRow({ budget: null })],
-    })
-    await renderDialog()
-    expect(
-      screen.getByText(
-        "Recording spend needs a budget. Set one up in your plan.",
-      ),
-    ).toBeInTheDocument()
-    expect(screen.queryByLabelText("Housing actual")).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
-  })
-
-  it("will not record when the plan budgets nothing", async () => {
-    sheets["2026-11"] = accountSheet({
-      rows: [makeSpendSheetRow({ budget: null, actual: null })],
-    })
-    await renderDialog()
-    expect(
-      screen.getByText(
-        "Recording spend needs a budget. Set one up in your plan.",
-      ),
-    ).toBeInTheDocument()
-    expect(screen.queryByLabelText("Housing actual")).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
-  })
+  it.each([
+    ["without a budget plan", { budgetCurrency: null }],
+    ["when the plan budgets nothing", {}],
+  ])(
+    "records %s, each budget a dash and the total actual only",
+    async (_, sheet) => {
+      sheets["2026-11"] = accountSheet({
+        ...sheet,
+        rows: [
+          makeSpendSheetRow({ budget: null, actual: null }),
+          makeSpendSheetRow({ ...travel, budget: null }),
+        ],
+      })
+      const onSaved = jest.fn()
+      await renderDialog(onSaved)
+      expect(screen.queryByText(/needs a budget/)).not.toBeInTheDocument()
+      expect(screen.getByTestId("budget-housing")).toHaveTextContent("—")
+      expect(screen.getByTestId("budget-travel")).toHaveTextContent("—")
+      expect(
+        screen.queryByRole("button", { name: /Use budget for/ }),
+      ).not.toBeInTheDocument()
+      const housingInput = screen.getByLabelText("Housing actual")
+      fireEvent.focus(housingInput)
+      fireEvent.change(housingInput, { target: { value: "480" } })
+      fireEvent.blur(housingInput)
+      expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 480")
+      expect(screen.queryByText("Actual vs. Budget")).not.toBeInTheDocument()
+      expect(screen.queryByTestId("total-variance")).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      expect(savedBody().entries).toEqual([
+        expect.objectContaining({ categoryLabelId: "housing", actual: 480 }),
+      ])
+    },
+  )
 
   it("will not record with no currency to record in", async () => {
     sheets["2026-11"] = accountSheet({
@@ -451,7 +458,7 @@ describe("SpendDialog", () => {
     await renderDialog()
     expect(
       screen.getByText(
-        "Recording spend needs a budget. Set one up in your plan.",
+        "Could not tell which currency to record your spend in. Try again later.",
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
@@ -847,11 +854,20 @@ describe("SpendDialog", () => {
       expect(await screen.findByLabelText("Bank account")).toBeInTheDocument()
     })
 
-    it("asks for no account while there is no budget to record against", async () => {
+    it("asks for the account without a budget too", async () => {
       sheets["2026-11"] = makeSpendSheet({ budgetCurrency: null })
       renderStep()
+      expect(await screen.findByLabelText("Bank account")).toBeInTheDocument()
+    })
+
+    it("asks for no account while the spend currency is unknown", async () => {
+      sheets["2026-11"] = makeSpendSheet({
+        currency: null,
+        budgetCurrency: null,
+      })
+      renderStep()
       expect(
-        await screen.findByText(/Recording spend needs a budget/),
+        await screen.findByText(/Could not tell which currency/),
       ).toBeInTheDocument()
       expect(screen.queryByLabelText("Bank account")).not.toBeInTheDocument()
     })

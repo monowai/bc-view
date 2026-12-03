@@ -9,6 +9,7 @@ import {
   monthStart,
 } from "@lib/independence/spendSummary"
 import { badMarketsLabel } from "@lib/independence/messages"
+import LogSpendButton from "@components/features/wealth/LogSpendButton"
 
 /** One cell of the dashboard's metric row; shared with the saving-phase row. */
 export const METRIC_CLS = "px-4 first:pl-0 lg:last:pr-0"
@@ -189,13 +190,7 @@ export default function RetiredMetrics({
           <p className={LABEL_CLS}>
             {spend ? "Spend vs Budget" : "Drawn vs Plan"}
           </p>
-          <button
-            type="button"
-            onClick={onLogSpend}
-            className="rounded-sm text-xs text-wealth-600 hover:text-wealth-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-wealth-500"
-          >
-            Log spend
-          </button>
+          <LogSpendButton onClick={onLogSpend} />
         </div>
         {spendUnavailable && !hideValues && (
           <p className="text-xs text-loss mb-1">
