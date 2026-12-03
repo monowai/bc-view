@@ -331,6 +331,15 @@ describe("SpendDialog", () => {
       ])
     })
 
+    it("offers no day until the row has an actual", async () => {
+      await renderDialog()
+      expect(screen.getByLabelText("Travel paid on")).toBeDisabled()
+      fireEvent.change(screen.getByLabelText("Travel actual"), {
+        target: { value: "450" },
+      })
+      expect(screen.getByLabelText("Travel paid on")).toBeEnabled()
+    })
+
     it("saves a day cleared back to none as paid with the rest", async () => {
       sheets["2026-11"] = accountSheet({
         rows: [{ ...housing, paidOn: "2026-11-05" }],

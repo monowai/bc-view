@@ -345,7 +345,8 @@ function SpendMonthForm({
           <select
             aria-label={`${b.categoryName} paid on`}
             title="Withdrawn on its own on this day"
-            className={DAY_CLS}
+            disabled={actual == null}
+            className={`${DAY_CLS} disabled:bg-gray-50 disabled:text-gray-300`}
             value={dayOf(rows[b.categoryLabelId].paidOn)}
             onChange={(e) => setPaidOn(b.categoryLabelId, e.target.value)}
           >

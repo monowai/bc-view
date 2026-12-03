@@ -51,8 +51,9 @@ export interface SpendSheetRow {
   estimated: boolean
   seeded: boolean
   /**
-   * `YYYY-MM-DD`: the day the category is withdrawn on its own; null when it
-   * goes with the rest. An empty month starts on the day last used for it.
+   * `YYYY-MM-DD`, always in [month]: the day the category is withdrawn on its
+   * own; null when it goes with the rest. svc-retire seeds an empty month from
+   * the day last used, already moved into this month.
    */
   paidOn?: string | null
 }
