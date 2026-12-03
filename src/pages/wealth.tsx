@@ -21,6 +21,7 @@ import { usePrimaryPlan } from "@components/features/independence/usePrimaryPlan
 import { useJourneyProjection } from "@components/features/wealth/useJourneyProjection"
 import WealthHeroSection from "@components/features/wealth/WealthHeroSection"
 import IndependenceMetrics from "@components/features/wealth/IndependenceMetrics"
+import NoPlanInvitation from "@components/features/wealth/NoPlanInvitation"
 import AssetAllocationCharts from "@components/features/wealth/AssetAllocationCharts"
 import PortfolioDetailsTable from "@components/features/wealth/PortfolioDetailsTable"
 import QuickActionCards from "@components/features/wealth/QuickActionCards"
@@ -357,27 +358,7 @@ function WealthDashboard(): React.ReactElement {
               this product". Only once we know there is no plan — while the
               journeys or their phases are still loading, "none" is not yet
               true and the CTA would flash under a plan that does exist. */}
-          {!primaryPlan && primaryPlanResolved && (
-            <div className="bg-white rounded-lg border border-gray-200 p-6 mb-4 text-center">
-              <div className="w-12 h-12 bg-independence-100 rounded-full flex items-center justify-center mx-auto mb-3">
-                <i className="fas fa-compass text-xl text-independence-700"></i>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-1">
-                {"No independence plan yet"}
-              </h3>
-              <p className="text-sm text-gray-600 mb-4">
-                {
-                  "Map out your stages and we'll show when work becomes optional."
-                }
-              </p>
-              <Link
-                href="/independence"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-independence-700 text-white text-sm font-medium hover:bg-independence-800 transition-colors"
-              >
-                {"Plan your independence"}
-              </Link>
-            </div>
-          )}
+          {!primaryPlan && primaryPlanResolved && <NoPlanInvitation />}
 
           {/* Wealth Performance */}
           {preferences?.enableTwr && (

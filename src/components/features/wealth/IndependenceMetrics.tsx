@@ -128,6 +128,7 @@ export default function IndependenceMetrics({
   onToggle,
 }: IndependenceMetricsProps): React.ReactElement {
   const [showInvestmentModal, setShowInvestmentModal] = useState(false)
+  const [showSpend, setShowSpend] = useState(false)
 
   // The journey speaks for the owner; the phase only when there is no journey
   // projection to ask. Until the journey answers, hold the loading state
@@ -188,13 +189,17 @@ export default function IndependenceMetrics({
       )
     }
     return (
-      <WorkingMetrics
-        basis={view.basis}
-        loading={projectionLoading}
-        invested={monthlyInvestmentData?.totalInvested}
-        displayCurrency={displayCurrency}
-        onShowInvestments={() => setShowInvestmentModal(true)}
-      />
+      <>
+        <WorkingMetrics
+          basis={view.basis}
+          loading={projectionLoading}
+          invested={monthlyInvestmentData?.totalInvested}
+          displayCurrency={displayCurrency}
+          onShowInvestments={() => setShowInvestmentModal(true)}
+          onLogSpend={() => setShowSpend(true)}
+        />
+        {showSpend && <SpendLogDialog onClose={() => setShowSpend(false)} />}
+      </>
     )
   })()
 

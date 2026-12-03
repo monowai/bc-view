@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import WorkingMetrics from "../WorkingMetrics"
 import type { WorkingBasis } from "@lib/independence/workingBasis"
@@ -45,6 +45,7 @@ const renderTiles = (
       invested={invested}
       displayCurrency={usd}
       onShowInvestments={jest.fn()}
+      onLogSpend={jest.fn()}
     />,
   ).container
 
@@ -135,5 +136,23 @@ describe("WorkingMetrics — progress to independence", () => {
     expect(screen.getByText("FI Number")).toBeInTheDocument()
     expect(screen.queryByText(/to go/)).not.toBeInTheDocument()
     expect(screen.queryByText("Reached")).not.toBeInTheDocument()
+  })
+})
+
+describe("WorkingMetrics — spend", () => {
+  it("offers to log spend while still working", () => {
+    const onLogSpend = jest.fn()
+    render(
+      <WorkingMetrics
+        basis={basis}
+        loading={false}
+        invested={0}
+        displayCurrency={usd}
+        onShowInvestments={jest.fn()}
+        onLogSpend={onLogSpend}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Log spend" }))
+    expect(onLogSpend).toHaveBeenCalled()
   })
 })

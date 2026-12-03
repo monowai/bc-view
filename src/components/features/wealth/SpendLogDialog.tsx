@@ -12,7 +12,7 @@ import { monthOf } from "@lib/independence/spendSummary"
 /**
  * The spend log, loading its own data so it opens from anywhere: the Plan
  * menu, the dashboard card or Records. Each month's form is svc-retire's
- * sheet, budgeted from the plan phase the user is in. A save refreshes every
+ * sheet, budgeted from the plan phase the user is in, if any. A save refreshes every
  * view of the log.
  */
 export default function SpendLogDialog({

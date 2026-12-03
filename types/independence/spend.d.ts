@@ -62,7 +62,7 @@ export interface SpendSheetRow {
 export interface SpendSheetResponse {
   /** YYYY-MM */
   month: string
-  /** The log's currency once anything is recorded, else the budget's; null with neither. */
+  /** The log's currency once anything is recorded, else the budget's, else the user's base currency; null only when svc-retire could not tell. */
   currency: string | null
   /** The budget plan's expenses currency; null without a budget plan. */
   budgetCurrency: string | null
