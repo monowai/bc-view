@@ -69,7 +69,7 @@ function daysOf(month: string): number[] {
 
 /** The day of month of a `YYYY-MM-DD` date, as the day select holds it. */
 const dayOf = (date: string | null): string =>
-  date ? String(Number(date.slice(8, 10))) : ""
+  date ? String(Number(date.split("-")[2])) : ""
 
 /** The month's figures are all svc-retire's estimates, none recorded by the user. */
 function isEstimatedMonth(rows: SpendSheetRow[]): boolean {
