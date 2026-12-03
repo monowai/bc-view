@@ -22,6 +22,7 @@ export function makePayslip(overrides: Partial<Payslip> = {}): Payslip {
     buckets: { OA: 1380, SA: 360, MA: 480 },
     netPay: 4300,
     trnIds: ["t1", "t2", "t3", "t4"],
+    cpfSource: "CALCULATED",
     ...overrides,
   }
 }

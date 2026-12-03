@@ -47,19 +47,16 @@ function useContribution(url: string | null): ContributionResult {
 }
 
 /**
- * Fetches the auto-calculated defined contribution (e.g., CPF) for a given salary,
- * in [currency], and age. Only fetches when salary > 0 and age is defined.
+ * The defined contribution (e.g. CPF) on a monthly `salary` in `currency`,
+ * as a plan estimate: svc-retire takes the owner's age today from their
+ * stored birth year and month; no age is sent. Only fetches when salary > 0.
  */
 export function useDefinedContribution(
   salary: number,
-  age: number | undefined,
   currency: string,
 ): ContributionResult {
-  const shouldFetch = salary > 0 && age != null && age > 0
   return useContribution(
-    shouldFetch
-      ? definedContributionKey(salary, age as number, currency)
-      : null,
+    salary > 0 ? definedContributionKey(salary, currency) : null,
   )
 }
 

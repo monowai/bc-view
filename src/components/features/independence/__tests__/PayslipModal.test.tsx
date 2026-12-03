@@ -1,5 +1,11 @@
 import React from "react"
-import { render, screen, fireEvent, waitFor } from "@testing-library/react"
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import "@testing-library/jest-dom"
 import PayslipModal from "../PayslipModal"
 import { SGD, makePayslip, makePortfolio } from "@test-fixtures/beancounter"
@@ -851,6 +857,19 @@ describe("PayslipModal", () => {
       expect(value("CPF OA")).toBe("1500")
       expect(value("CPF SA")).toBe("400")
       expect(value("CPF MA")).toBe("690")
+    })
+
+    it("notes how the recorded CPF was set", () => {
+      render(
+        <PayslipModal
+          modalOpen
+          payslip={{ ...recorded, cpfSource: "KEYED" }}
+          onClose={jest.fn()}
+        />,
+      )
+      expect(
+        within(screen.getByTestId("pension-section")).getByText("Keyed"),
+      ).toBeInTheDocument()
     })
 
     it("leaves the recurring payslip alone", () => {

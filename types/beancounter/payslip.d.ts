@@ -25,6 +25,8 @@ export interface Payslip {
   /** What hit cash: gross less employee contribution and tax. */
   netPay: number
   trnIds: string[]
+  /** How the CPF was set, as svc-data stored it; NONE without CPF. */
+  cpfSource: CpfSource
 }
 
 /**
@@ -46,14 +48,11 @@ export interface PayslipRequest {
   buckets?: Record<string, number>
 }
 
-/** Where a recorded payslip's CPF came from. */
-export type CpfSource = "CALCULATED" | "ENTERED" | "NONE"
-
-/** svc-retire's answer to a payslip save. */
-export interface ManualPayslipResponse {
-  data: Payslip
-  cpfSource: CpfSource
-}
+/**
+ * How a recorded payslip's CPF was set: calculated by svc-retire, keyed by
+ * the user, or NONE when the payslip carries no CPF.
+ */
+export type CpfSource = "CALCULATED" | "KEYED" | "NONE"
 
 export interface PayslipsResponse {
   data: Payslip[]

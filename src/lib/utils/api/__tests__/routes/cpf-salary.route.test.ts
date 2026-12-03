@@ -116,12 +116,11 @@ describe("CPF salary routes", () => {
   it("defined-contribution forwards the salary currency", async () => {
     await call(definedContributionHandler, {
       salary: "9000",
-      age: "35",
       currency: "NZD",
     })
 
     expect(mockFetch).toHaveBeenCalledWith(
-      "http://retire.test/projection/defined-contribution?salary=9000&age=35&currency=NZD",
+      "http://retire.test/projection/defined-contribution?salary=9000&currency=NZD",
       expect.any(Object),
     )
   })

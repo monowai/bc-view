@@ -21,6 +21,7 @@ import {
 import { usePrivateAssetConfigs } from "@lib/assets/usePrivateAssetConfigs"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { usePayslipCpf } from "@components/features/independence/usePayslipCpf"
+import CpfSourceNote from "@components/features/independence/CpfSourceNote"
 import { parseAmount } from "@lib/independence/payslipCpf"
 import { buildPayslipRequest } from "@utils/trns/payslipRequest"
 import { nextPayDate, payDay } from "@utils/trns/payDates"
@@ -632,6 +633,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
         >
           <div className="font-semibold text-gray-800">
             {"Pension (CPF) contribution"}
+            {payslip && <CpfSourceNote source={payslip.cpfSource} />}
           </div>
           <p className="text-xs text-gray-600">
             {
