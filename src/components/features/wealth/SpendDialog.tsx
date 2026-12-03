@@ -23,6 +23,7 @@ import type { Portfolio } from "types/beancounter"
 import { portfoliosKey } from "@utils/api/client/portfolios"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
+import Tooltip from "@components/ui/Tooltip"
 
 const SpendHistoryChart = dynamic(
   () => import("@components/features/wealth/SpendHistoryChart"),
@@ -55,6 +56,19 @@ const INPUT_CLS =
   "w-28 rounded border border-gray-300 px-2 py-0.5 text-right font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-independence-500"
 
 const TITLE = "Monthly Spend"
+
+const PAID_ON_HELP =
+  "Choose a day for an expense that leaves your account on a set date, such as rent: it is withdrawn on its own on that day. Leave it at — to pay it with the rest."
+
+/** How saving a month moves money, for the curious; closed until asked. */
+const HOW_IT_WORKS = [
+  "Saving records the month's actual spend and withdraws it from the account shown above.",
+  "Rows with no day are paid together as one withdrawal, dated the last day of the month, or today while the month is still running.",
+  "A row with a day is withdrawn on its own that day. It is recorded as settled even when the day is still to come this month, and your cash balance drops on that day.",
+  "Next month starts on the same day for that row. Set it to — to pay it with the rest from then on.",
+  "A day can be chosen once the row has an amount.",
+  "Saving again replaces the month's withdrawals: change an amount or a day and they are rewritten to match.",
+]
 
 function shiftMonth(month: string, delta: number): string {
   return monthOf(monthStart(month, delta))
@@ -532,7 +546,9 @@ function SpendMonthForm({
                         Actual
                       </span>
                       <span role="columnheader" className="text-right">
-                        Paid on
+                        <Tooltip text={PAID_ON_HELP} position="below">
+                          Paid on
+                        </Tooltip>
                       </span>
                     </div>
                     {group.map(categoryRow)}
@@ -584,6 +600,16 @@ function SpendMonthForm({
                 </div>
               </div>
             </div>
+            <details className="text-sm text-gray-600">
+              <summary className="cursor-pointer select-none text-independence-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500">
+                How this works
+              </summary>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                {HOW_IT_WORKS.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </details>
           </>
         )}
       </div>
