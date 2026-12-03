@@ -4,7 +4,7 @@ import { makePayslip } from "@test-fixtures/beancounter"
 
 const mockUseDc = jest.fn()
 jest.mock("@components/features/independence/useDefinedContribution", () => ({
-  useDefinedContribution: (...args: unknown[]) => mockUseDc(...args),
+  usePayslipCpfPreview: (...args: unknown[]) => mockUseDc(...args),
 }))
 
 const dc = {
@@ -29,7 +29,7 @@ const args = (
   cpfApplies: true,
   payCurrency: "SGD",
   grossSalary: 7000,
-  currentAge: 40,
+  payDate: "2026-12-25",
   ...overrides,
 })
 
@@ -39,11 +39,11 @@ describe("usePayslipCpf", () => {
     mockUseDc.mockReturnValue({ data: dc })
   })
 
-  it("computes from gross and age only when CPF applies", () => {
+  it("previews from gross and pay date, with no age, only when CPF applies", () => {
     renderHook(() => usePayslipCpf(args({ cpfApplies: false })))
-    expect(mockUseDc).toHaveBeenLastCalledWith(0, undefined, "SGD")
+    expect(mockUseDc).toHaveBeenLastCalledWith(0, "2026-12-25")
     renderHook(() => usePayslipCpf(args()))
-    expect(mockUseDc).toHaveBeenLastCalledWith(7000, 40, "SGD")
+    expect(mockUseDc).toHaveBeenLastCalledWith(7000, "2026-12-25")
   })
 
   it("starts an amend from the recorded contribution and split", () => {

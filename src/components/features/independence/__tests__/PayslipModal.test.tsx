@@ -116,8 +116,12 @@ let mockDc:
       buckets?: { code: string; amount: number }[]
     }
   | undefined
+const mockPreview = jest.fn()
 jest.mock("@components/features/independence/useDefinedContribution", () => ({
-  useDefinedContribution: () => ({ data: mockDc }),
+  usePayslipCpfPreview: (...args: unknown[]) => {
+    mockPreview(...args)
+    return { data: mockDc }
+  },
 }))
 
 describe("PayslipModal", () => {
@@ -129,6 +133,7 @@ describe("PayslipModal", () => {
     mockScenarios = { data: [] }
     mockRecurring = { data: null }
     mockMutate.mockClear()
+    mockPreview.mockClear()
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({}),
@@ -445,7 +450,6 @@ describe("PayslipModal", () => {
       grossSalary: 6000,
       tax: 500,
       cpfAssetId: "cpf-asset",
-      employeeContribution: 1200,
       buckets: { OA: 1500, SA: 360, MA: 660 },
     })
     // No legs are built in the browser any more.
@@ -529,8 +533,52 @@ describe("PayslipModal", () => {
     expect(body.grossSalary).toBe(4000)
     expect(body.tax).toBe(300)
     expect(body.cpfAssetId).toBeNull()
-    expect(body.employeeContribution).toBe(0)
-    expect(body.buckets).toEqual({})
+    expect(body).not.toHaveProperty("employeeContribution")
+    expect(body).not.toHaveProperty("buckets")
+  })
+
+  it("previews CPF from the gross and pay date, never an age", () => {
+    mockConfigs = [{ assetId: "cpf-asset", policyType: "CPF" }]
+    render(<PayslipModal modalOpen onClose={jest.fn()} />)
+    fireEvent.change(screen.getByLabelText("Gross salary"), {
+      target: { value: "6000" },
+    })
+    fireEvent.change(screen.getByLabelText("Pay date"), {
+      target: { value: "2026-08-25" },
+    })
+    expect(mockPreview).toHaveBeenLastCalledWith(6000, "2026-08-25")
+  })
+
+  it("leaves an untouched CPF to the server: only the CPF asset is sent", async () => {
+    mockConfigs = [{ assetId: "cpf-asset", policyType: "CPF" }]
+    mockDc = {
+      employeeContribution: 1200,
+      employerContribution: 1020,
+      employeeRate: 0.2,
+      cappedSalary: 6000,
+      hasDefinedContribution: true,
+      buckets: [{ code: "OA", amount: 2220 }],
+    }
+    render(<PayslipModal modalOpen onClose={jest.fn()} />)
+    fireEvent.change(screen.getByLabelText("Gross salary"), {
+      target: { value: "6000" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => {
+      expect(
+        (global.fetch as jest.Mock).mock.calls.find(
+          (c) => c[0] === "/api/payslips",
+        ),
+      ).toBeDefined()
+    })
+    const trnCall = (global.fetch as jest.Mock).mock.calls.find(
+      (c) => c[0] === "/api/payslips",
+    )!
+    const body = JSON.parse(trnCall[1].body)
+    expect(body.cpfAssetId).toBe("cpf-asset")
+    expect(body).not.toHaveProperty("employeeContribution")
+    expect(body).not.toHaveProperty("buckets")
   })
   describe("recurring payslip", () => {
     const fetchCalls = (): unknown[][] => (global.fetch as jest.Mock).mock.calls
@@ -892,24 +940,29 @@ describe("PayslipModal", () => {
         (screen.getByLabelText("Your contribution") as HTMLInputElement).value,
       ).toBe("999")
       const body = await putBody()
-      expect(body.employeeContribution).toBe(999)
-      expect(body.buckets).toEqual({ OA: 1, SA: 2, MA: 3 })
-    })
-
-    it("recomputes CPF when the amend changes Pay into", async () => {
-      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
-      fireEvent.change(screen.getByLabelText("Pay into"), {
-        target: { value: "cash-sgd" },
-      })
-      const body = await putBody()
-      expect(body.employeeContribution).toBe(999)
-      expect(body.buckets).toEqual({ OA: 1, SA: 2, MA: 3 })
+      expect(body.cpfAssetId).toBe("cpf-asset")
+      expect(body).not.toHaveProperty("employeeContribution")
+      expect(body).not.toHaveProperty("buckets")
     })
 
     it.each([
+      ["Pay into", "cash-sgd"],
       ["Pay date", "2026-10-28"],
-      ["Portfolio", "pf-1"],
     ])(
+      "leaves CPF to the server when the amend changes %s",
+      async (label, value) => {
+        render(
+          <PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />,
+        )
+        fireEvent.change(screen.getByLabelText(label), { target: { value } })
+        const body = await putBody()
+        expect(body.cpfAssetId).toBe("cpf-asset")
+        expect(body).not.toHaveProperty("employeeContribution")
+        expect(body).not.toHaveProperty("buckets")
+      },
+    )
+
+    it.each([["Portfolio", "pf-1"]])(
       "keeps the recorded CPF when the amend changes %s",
       async (label, value) => {
         render(
@@ -983,7 +1036,7 @@ describe("PayslipModal", () => {
         (callTo(payslipUrl, "PUT")![1] as RequestInit).body as string,
       )
       expect(body.cpfAssetId).toBeNull()
-      expect(body.buckets).toEqual({})
+      expect(body).not.toHaveProperty("buckets")
     })
 
     it("shows the server's message when the amend is refused", async () => {

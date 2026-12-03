@@ -24,19 +24,15 @@ const base: PayslipCpfInput = {
 
 describe("payslipCpf", () => {
   describe("a new payslip", () => {
-    it("takes the computed contribution and buckets", () => {
+    it("shows the server's preview and sends only the CPF asset, for the server to calculate", () => {
       const cpf = payslipCpf(base)
       expect(cpf.showPension).toBe(true)
       expect(cpf.employeeContribution).toBe(999)
       expect(cpf.buckets).toEqual(computed.buckets)
-      expect(cpf.request).toEqual({
-        cpfAssetId: "cpf-plan",
-        employeeContribution: 999,
-        buckets: computed.buckets,
-      })
+      expect(cpf.request).toEqual({ cpfAssetId: "cpf-plan" })
     })
 
-    it("applies the user's overrides over the computed values", () => {
+    it("sends the user's overrides, the buckets as the whole split shown", () => {
       const cpf = payslipCpf({
         ...base,
         employeeOverride: "1000",
@@ -47,13 +43,26 @@ describe("payslipCpf", () => {
         { code: "OA", amount: 50 },
         { code: "SA", amount: 2 },
       ])
+      expect(cpf.request).toEqual({
+        cpfAssetId: "cpf-plan",
+        employeeContribution: 1000,
+        buckets: cpf.buckets,
+      })
     })
 
-    it("shows the pension box before a contribution is computed, but sends no CPF", () => {
+    it("sends an entered employee contribution alone, leaving the split to the server", () => {
+      const cpf = payslipCpf({ ...base, employeeOverride: "1000" })
+      expect(cpf.request).toEqual({
+        cpfAssetId: "cpf-plan",
+        employeeContribution: 1000,
+      })
+    })
+
+    it("sends the CPF asset before the preview arrives: the server calculates on save", () => {
       const cpf = payslipCpf({ ...base, computed: undefined })
       expect(cpf.showPension).toBe(true)
       expect(cpf.buckets).toEqual([])
-      expect(cpf.request).toEqual({})
+      expect(cpf.request).toEqual({ cpfAssetId: "cpf-plan" })
     })
 
     it("carries no CPF when CPF does not apply", () => {

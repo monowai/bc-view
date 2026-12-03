@@ -2,10 +2,9 @@ import { useState } from "react"
 import type { Payslip } from "types/beancounter"
 import {
   DefinedContributionResponse,
-  useDefinedContribution,
+  usePayslipCpfPreview,
 } from "@components/features/independence/useDefinedContribution"
 import { PayslipCpf, payslipCpf } from "@lib/independence/payslipCpf"
-import { CPF_CURRENCY } from "@utils/independence/cpf"
 
 export interface UsePayslipCpfArgs {
   modalOpen: boolean
@@ -15,7 +14,8 @@ export interface UsePayslipCpfArgs {
   cpfApplies: boolean
   payCurrency?: string
   grossSalary: number
-  currentAge?: number
+  /** yyyy-MM-dd: the server takes the owner's age and rates at this date. */
+  payDate: string
 }
 
 const recordedEmployee = (payslip?: Payslip): string =>
@@ -30,13 +30,13 @@ const recordedBucketTexts = (payslip?: Payslip): Record<string, string> =>
   )
 
 /**
- * A payslip's CPF: the live contribution, the user's typed amounts and, for
+ * A payslip's CPF: svc-retire's preview, the user's typed amounts and, for
  * an amend, the recorded CPF until an input it is calculated from changes
- * (gross salary or pay account; the form reports those via
+ * (gross salary, pay date or pay account; the form reports those via
  * `onCpfInputChanged`). The decision itself is {@link payslipCpf}.
  */
 export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
-  /** The live computation, for the employer/total summary. */
+  /** svc-retire's preview, for the employer/total summary. */
   computed: DefinedContributionResponse | undefined
   setEmployeeContribution: (value: number) => void
   setBucket: (code: string, value: number) => void
@@ -63,10 +63,9 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
     }
   }
 
-  const { data: computed } = useDefinedContribution(
+  const { data: computed } = usePayslipCpfPreview(
     args.cpfApplies ? args.grossSalary : 0,
-    args.cpfApplies ? args.currentAge : undefined,
-    CPF_CURRENCY,
+    args.payDate,
   )
 
   const cpf = payslipCpf({

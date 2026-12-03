@@ -26,7 +26,7 @@ export interface PayslipCpfInput {
   cpfApplies: boolean
   /** The selected pay account's currency; undefined while lists load. */
   payCurrency?: string
-  /** The live contribution computed from gross and age. */
+  /** svc-retire's preview for the gross and pay date. */
   computed?: {
     employeeContribution: number
     buckets?: DefinedContributionBucket[]
@@ -43,7 +43,10 @@ export interface PayslipCpf {
   /** Buckets to show and send: the base split with the user's overrides. */
   buckets: DefinedContributionBucket[]
   employeeContribution: number | undefined
-  /** CPF fields for the payslip request; empty when it carries no CPF. */
+  /**
+   * CPF fields for the payslip request; empty when it carries no CPF. The
+   * amounts are overrides: absent, svc-retire calculates them.
+   */
   request: {
     cpfAssetId?: string
     employeeContribution?: number
@@ -52,12 +55,13 @@ export interface PayslipCpf {
 }
 
 /**
- * Decides a payslip's CPF. A new payslip takes the computed contribution;
- * an amend keeps the recorded split (the payslip says what was paid, not
- * what today's rates compute) until its inputs change. Recorded CPF also
- * survives the CPF plan and account lists loading, so an early save cannot
- * drop it; only a move to a non-SGD account does. The user's typed amounts
- * apply on top either way.
+ * Decides a payslip's CPF. svc-retire calculates it on save; the preview is
+ * what a new payslip shows. An amend keeps the recorded split (the payslip
+ * says what was paid) until its inputs change, sending it as the override.
+ * Recorded CPF also survives the CPF plan and account lists loading, so an
+ * early save cannot drop it; only a move to a non-SGD account does. The
+ * user's typed amounts are sent as overrides either way; typed buckets send
+ * the whole split shown.
  */
 export function payslipCpf(input: PayslipCpfInput): PayslipCpf {
   const { recorded, computed } = input
@@ -72,30 +76,28 @@ export function payslipCpf(input: PayslipCpfInput): PayslipCpf {
         amount,
       }))
     : (computed?.buckets ?? [])
+  const typed = (s: string | undefined): boolean => s !== undefined && s !== ""
   const buckets = base.map((b) => {
     const override = input.bucketOverrides[b.code]
     return {
       code: b.code,
-      amount:
-        override !== undefined && override !== ""
-          ? parseAmount(override)
-          : b.amount,
+      amount: typed(override) ? parseAmount(override) : b.amount,
     }
   })
-  const employeeContribution =
-    input.employeeOverride !== ""
-      ? parseAmount(input.employeeOverride)
-      : (recorded?.employeeContribution ?? computed?.employeeContribution)
+  const employeeTyped = typed(input.employeeOverride)
+  const employeeContribution = employeeTyped
+    ? parseAmount(input.employeeOverride)
+    : (recorded?.employeeContribution ?? computed?.employeeContribution)
 
-  // Recorded CPF needs no recompute to post; a new one waits for it.
-  const hasContribution = recorded !== undefined || computed !== undefined
-  const request =
-    showPension && hasContribution
-      ? {
-          cpfAssetId: recorded?.cpfAssetId ?? input.planCpfAssetId,
-          employeeContribution,
-          buckets,
-        }
-      : {}
+  const sendsEmployee = employeeTyped || recorded !== undefined
+  const sendsBuckets =
+    recorded !== undefined || Object.values(input.bucketOverrides).some(typed)
+  const request = showPension
+    ? {
+        cpfAssetId: recorded?.cpfAssetId ?? input.planCpfAssetId,
+        ...(sendsEmployee ? { employeeContribution } : {}),
+        ...(sendsBuckets ? { buckets } : {}),
+      }
+    : {}
   return { showPension, buckets, employeeContribution, request }
 }
