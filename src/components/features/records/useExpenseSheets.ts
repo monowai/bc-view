@@ -11,7 +11,8 @@ export interface ExpenseSheetRow extends Omit<
 
 /**
  * svc-retire's recorded months in the spend log's window (the last 24
- * months), newest first, naming the account each month's withdrawal debited.
+ * months and any saved ahead), newest first, naming the account each month's
+ * withdrawal debited.
  */
 export function useExpenseSheets(): {
   rows: ExpenseSheetRow[]

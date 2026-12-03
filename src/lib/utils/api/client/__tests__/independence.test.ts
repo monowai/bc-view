@@ -95,6 +95,9 @@ describe("spend keys", () => {
     expect(spendSheetsKey("2025-01", "2026-12")).toBe(
       "/api/independence/spend/sheets?from=2025-01&to=2026-12",
     )
+    expect(spendSheetsKey("2025-01")).toBe(
+      "/api/independence/spend/sheets?from=2025-01",
+    )
   })
 
   it("matches every view of the spend log, and nothing else", () => {

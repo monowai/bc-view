@@ -46,13 +46,27 @@ describe("useSpendLog", () => {
     accountRows = undefined
   })
 
-  it("asks svc-retire for the recorded months of the last two years", () => {
+  it("asks svc-retire for the recorded months from two years back, with no upper bound", () => {
     const { result } = renderHook(() => useSpendLog())
     expect(result.current.historyMonths).toHaveLength(24)
     expect(result.current.historyMonths.at(-1)).toBe(thisMonth())
     expect(sheetsUrl).toBe(
-      `/api/independence/spend/sheets?from=${result.current.historyMonths[0]}&to=${thisMonth()}`,
+      `/api/independence/spend/sheets?from=${result.current.historyMonths[0]}`,
     )
+  })
+
+  it("extends the history to a month saved ahead", () => {
+    const d = new Date()
+    const ahead = new Date(d.getFullYear(), d.getMonth() + 2, 1)
+    const aheadMonth = `${ahead.getFullYear()}-${String(ahead.getMonth() + 1).padStart(2, "0")}`
+    sheetRows = [makeSpendMonthSummary({ month: aheadMonth })]
+    const { result } = renderHook(() => useSpendLog())
+    expect(result.current.historyMonths).toHaveLength(26)
+    expect(result.current.historyMonths.slice(-3)).toEqual([
+      thisMonth(),
+      expect.any(String),
+      aheadMonth,
+    ])
   })
 
   it("passes on the recorded months and the log's currency", () => {

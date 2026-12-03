@@ -1,4 +1,9 @@
-import { retirementBudgets, spendSummary, trailingMonths } from "./spendSummary"
+import {
+  monthsThrough,
+  retirementBudgets,
+  spendSummary,
+  trailingMonths,
+} from "./spendSummary"
 import type { PlanExpense, SpendEntry } from "types/independence"
 
 const entry = (
@@ -40,6 +45,24 @@ describe("retirementBudgets", () => {
         expense("travel", 300),
       ]),
     ).toEqual({ housing: 2500, travel: 300 })
+  })
+})
+
+describe("monthsThrough", () => {
+  const window = ["2026-11", "2026-12"]
+
+  it("carries the months on to a later one, across the year end", () => {
+    expect(monthsThrough(window, "2027-02")).toEqual([
+      "2026-11",
+      "2026-12",
+      "2027-01",
+      "2027-02",
+    ])
+  })
+
+  it("leaves the months as they are for none, or one already inside them", () => {
+    expect(monthsThrough(window)).toEqual(window)
+    expect(monthsThrough(window, "2026-11")).toEqual(window)
   })
 })
 

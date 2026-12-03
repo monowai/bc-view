@@ -52,6 +52,20 @@ export function trailingMonths(today: Date, count: number): string[] {
   )
 }
 
+/**
+ * [months] (`YYYY-MM`, oldest first) carried on month by month to [last], when
+ * [last] is later than the final one: a month saved ahead joins the history.
+ */
+export function monthsThrough(months: string[], last?: string): string[] {
+  const extended = [...months]
+  let month = extended.at(-1)
+  while (last && month && month < last) {
+    month = monthOf(monthStart(month, 1))
+    extended.push(month)
+  }
+  return extended
+}
+
 export interface SpendSummary {
   /** Months in the window with at least one actual recorded. */
   monthsEntered: number
