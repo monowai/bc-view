@@ -10,6 +10,8 @@ export interface SpendEntry {
   currency: string
   /** Filled by svc-retire from the budget for a past month the user left unrecorded. */
   estimated: boolean
+  /** `YYYY-MM-DD`: the day this category was withdrawn on its own; null when it went with the rest. */
+  paidOn?: string | null
 }
 
 /** A private bank account to debit, and the portfolio that holds it. */
@@ -26,9 +28,12 @@ export interface SpendResponse {
 export interface SpendRequest {
   currency: string
   entries: Array<
-    Pick<SpendEntry, "categoryLabelId" | "categoryName" | "actual">
+    Pick<SpendEntry, "categoryLabelId" | "categoryName" | "actual" | "paidOn">
   >
-  /** The account to debit for the month's actual total; null debits nothing. */
+  /**
+   * The account to debit: an entry with [paidOn] is withdrawn on its own that
+   * day, the rest together. Null debits nothing.
+   */
   debit: SpendAccountRef | null
 }
 
@@ -45,6 +50,12 @@ export interface SpendSheetRow {
   /** Filled by svc-retire from the budget for a past month the user left unrecorded. */
   estimated: boolean
   seeded: boolean
+  /**
+   * `YYYY-MM-DD`, always in [month]: the day the category is withdrawn on its
+   * own; null when it goes with the rest. svc-retire seeds an empty month from
+   * the day last used, already moved into this month.
+   */
+  paidOn?: string | null
 }
 
 /** A month's spend form, as svc-retire serves it (`GET /spend/{month}/sheet`). */
@@ -57,7 +68,7 @@ export interface SpendSheetResponse {
   budgetCurrency: string | null
   /** Listed categories in order, then the plan's own, then recorded-but-unlisted. */
   rows: SpendSheetRow[]
-  /** The bank withdrawal posted for the month; null when none. */
+  /** The month's withdrawals as one: their account and total; null when none. */
   debit: (SpendAccountRef & { amount: number; currency: string }) | null
   /** The account the user last chose to debit; null when none. */
   account: SpendAccountRef | null

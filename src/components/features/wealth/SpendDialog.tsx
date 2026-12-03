@@ -44,7 +44,12 @@ interface SpendDialogProps {
 
 interface RowValues {
   actual: number | null
+  /** `YYYY-MM-DD`: withdrawn on its own that day; null with the rest. */
+  paidOn: string | null
 }
+
+const DAY_CLS =
+  "w-16 rounded border border-gray-300 px-1 py-0.5 text-right font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-independence-500"
 
 const INPUT_CLS =
   "w-28 rounded border border-gray-300 px-2 py-0.5 text-right font-mono text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-independence-500"
@@ -54,6 +59,17 @@ const TITLE = "Monthly Spend"
 function shiftMonth(month: string, delta: number): string {
   return monthOf(monthStart(month, delta))
 }
+
+/** The days of `YYYY-MM`, 1 to its last. */
+function daysOf(month: string): number[] {
+  const [year, mm] = month.split("-").map(Number)
+  const last = new Date(Date.UTC(year, mm, 0)).getUTCDate()
+  return Array.from({ length: last }, (_, i) => i + 1)
+}
+
+/** The day of month of a `YYYY-MM-DD` date, as the day select holds it. */
+const dayOf = (date: string | null): string =>
+  date ? String(Number(date.split("-")[2])) : ""
 
 /** The month's figures are all svc-retire's estimates, none recorded by the user. */
 function isEstimatedMonth(rows: SpendSheetRow[]): boolean {
@@ -95,9 +111,9 @@ function debitAccount(
 /** More categories than this lay out in two columns, not one long list. */
 const SINGLE_COLUMN_MAX = 6
 
-/** Category, budget, copy button, actual input. */
+/** Category, budget, copy button, actual input, day paid on. */
 const ROW_GRID =
-  "grid grid-cols-[minmax(0,1fr)_auto_1.75rem_auto] items-center gap-x-2"
+  "grid grid-cols-[minmax(0,1fr)_auto_1.75rem_auto_auto] items-center gap-x-2"
 
 type SpendTab = "month" | "history"
 
@@ -235,7 +251,10 @@ function SpendMonthForm({
   const noBudget = hasNoBudget(sheet)
   const [rows, setRows] = useState<Record<string, RowValues>>(() =>
     Object.fromEntries(
-      categories.map((r) => [r.categoryLabelId, { actual: r.actual }]),
+      categories.map((r) => [
+        r.categoryLabelId,
+        { actual: r.actual, paidOn: r.paidOn ?? null },
+      ]),
     ),
   )
   const estimated = isEstimatedMonth(categories)
@@ -265,6 +284,15 @@ function SpendMonthForm({
 
   const setActual = (id: string, actual: number): void =>
     setRows((prev) => ({ ...prev, [id]: { ...prev[id], actual } }))
+  const setPaidOn = (id: string, day: string): void =>
+    setRows((prev) => ({
+      ...prev,
+      [id]: {
+        ...prev[id],
+        paidOn: day ? `${month}-${day.padStart(2, "0")}` : null,
+      },
+    }))
+  const days = daysOf(month)
 
   const columns = categories.length > SINGLE_COLUMN_MAX ? 2 : 1
   const perColumn = Math.ceil(categories.length / columns)
@@ -313,6 +341,23 @@ function SpendMonthForm({
             onChange={(n) => setActual(b.categoryLabelId, n)}
           />
         </span>
+        <span role="cell" className="text-right">
+          <select
+            aria-label={`${b.categoryName} paid on`}
+            title="Withdrawn on its own on this day"
+            disabled={actual == null}
+            className={`${DAY_CLS} disabled:bg-gray-50 disabled:text-gray-300`}
+            value={dayOf(rows[b.categoryLabelId].paidOn)}
+            onChange={(e) => setPaidOn(b.categoryLabelId, e.target.value)}
+          >
+            <option value="">—</option>
+            {days.map((d) => (
+              <option key={d} value={String(d)}>
+                {d}
+              </option>
+            ))}
+          </select>
+        </span>
       </div>
     )
   }
@@ -327,6 +372,7 @@ function SpendMonthForm({
           categoryLabelId: c.categoryLabelId,
           categoryName: c.categoryName,
           actual: rows[c.categoryLabelId].actual,
+          paidOn: rows[c.categoryLabelId].paidOn,
         }))
         .filter((e) => e.actual != null),
       debit,
@@ -484,6 +530,9 @@ function SpendMonthForm({
                       </span>
                       <span role="columnheader" className="text-right">
                         Actual
+                      </span>
+                      <span role="columnheader" className="text-right">
+                        Paid on
                       </span>
                     </div>
                     {group.map(categoryRow)}

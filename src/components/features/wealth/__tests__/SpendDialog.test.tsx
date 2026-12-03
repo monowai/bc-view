@@ -286,6 +286,74 @@ describe("SpendDialog", () => {
       categoryLabelId: "travel",
       categoryName: "Travel",
       actual: 500,
+      paidOn: null,
+    })
+  })
+
+  describe("a row paid on its own day", () => {
+    it("opens a row on the day the sheet says it is paid, the rest paid together", async () => {
+      sheets["2026-11"] = accountSheet({
+        rows: [{ ...housing, paidOn: "2026-11-05" }, travel],
+      })
+      await renderDialog()
+      expect(screen.getByLabelText("Housing paid on")).toHaveValue("5")
+      expect(screen.getByLabelText("Travel paid on")).toHaveValue("")
+    })
+
+    it("offers only the days of the month on screen", async () => {
+      await renderDialog()
+      const days = within(screen.getByLabelText("Housing paid on"))
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+      expect(days[0]).toBe("—")
+      expect(days.slice(1)).toEqual(
+        Array.from({ length: 30 }, (_, i) => String(i + 1)),
+      )
+    })
+
+    it("saves a row given a day with that date, and the rest with none", async () => {
+      const onSaved = jest.fn()
+      await renderDialog(onSaved)
+      fireEvent.change(screen.getByLabelText("Housing paid on"), {
+        target: { value: "1" },
+      })
+      fireEvent.change(screen.getByLabelText("Travel actual"), {
+        target: { value: "450" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      expect(savedBody().entries).toEqual([
+        expect.objectContaining({
+          categoryLabelId: "housing",
+          paidOn: "2026-11-01",
+        }),
+        expect.objectContaining({ categoryLabelId: "travel", paidOn: null }),
+      ])
+    })
+
+    it("offers no day until the row has an actual", async () => {
+      await renderDialog()
+      expect(screen.getByLabelText("Travel paid on")).toBeDisabled()
+      fireEvent.change(screen.getByLabelText("Travel actual"), {
+        target: { value: "450" },
+      })
+      expect(screen.getByLabelText("Travel paid on")).toBeEnabled()
+    })
+
+    it("saves a day cleared back to none as paid with the rest", async () => {
+      sheets["2026-11"] = accountSheet({
+        rows: [{ ...housing, paidOn: "2026-11-05" }],
+      })
+      const onSaved = jest.fn()
+      await renderDialog(onSaved)
+      fireEvent.change(screen.getByLabelText("Housing paid on"), {
+        target: { value: "" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      expect(savedBody().entries).toEqual([
+        expect.objectContaining({ categoryLabelId: "housing", paidOn: null }),
+      ])
     })
   })
 
@@ -305,8 +373,18 @@ describe("SpendDialog", () => {
     expect(JSON.parse(init.body)).toEqual({
       currency: "SGD",
       entries: [
-        { categoryLabelId: "housing", categoryName: "Housing", actual: 2100 },
-        { categoryLabelId: "travel", categoryName: "Travel", actual: 450 },
+        {
+          categoryLabelId: "housing",
+          categoryName: "Housing",
+          actual: 2100,
+          paidOn: null,
+        },
+        {
+          categoryLabelId: "travel",
+          categoryName: "Travel",
+          actual: 450,
+          paidOn: null,
+        },
       ],
       debit: preferred,
     })
