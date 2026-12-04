@@ -140,6 +140,12 @@ function resolvePageView(view: unknown): PageView {
 
 const SETUP_SECTIONS: SetupSection[] = [
   {
+    id: "work",
+    label: "Work",
+    hint: "What you earn and spend before you stop working.",
+    icon: "fa-briefcase",
+  },
+  {
     id: "stages",
     label: "Stages",
     hint: "The ages each stage covers, and what changes between them.",
@@ -153,15 +159,9 @@ const SETUP_SECTIONS: SetupSection[] = [
   },
   {
     id: "wealth",
-    label: "What counts as wealth",
+    label: "Wealth",
     hint: "Which portfolios this plan draws on, and how each one is treated.",
     icon: "fa-wallet",
-  },
-  {
-    id: "work",
-    label: "Working years",
-    hint: "What you earn and spend before you stop working.",
-    icon: "fa-briefcase",
   },
   {
     id: "profile",

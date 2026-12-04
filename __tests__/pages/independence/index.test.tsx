@@ -306,8 +306,8 @@ describe("/independence — the Plan tab follows the active plan's phases", () =
     ["phases", "Stages"],
     ["plans", "Stages"],
     ["profile", "About you"],
-    ["work", "Working years"],
-    ["wealth", "What counts as wealth"],
+    ["work", "Work"],
+    ["wealth", "Wealth"],
     ["assumptions", "Assumptions"],
   ])(
     "follows ?view=%s into Set up, so old links keep working",
@@ -541,22 +541,22 @@ describe("/independence — plan config lives with what it configures", () => {
     expect(modes).toContain("assumptions")
   })
 
-  it("puts Assumptions directly after Stages in the Set up nav", () => {
+  it("leads the Set up nav with Work, then Stages, Assumptions and Wealth", () => {
     mockQuery = { view: "stages" }
     mockActiveJourney = makeJourney({ id: "jrn-owning" })
     mockSwr([ownedPhase])
 
     render(<Page />)
 
-    const order = ["Stages", "Assumptions", "What counts as wealth"].map(
-      (label) =>
-        screen
-          .getAllByRole("button")
-          .findIndex((b) => (b.textContent ?? "").startsWith(label)),
+    const order = ["Work", "Stages", "Assumptions", "Wealth"].map((label) =>
+      screen
+        .getAllByRole("button")
+        .findIndex((b) => (b.textContent ?? "").startsWith(label)),
     )
     expect(order[0]).toBeGreaterThanOrEqual(0)
     expect(order[1]).toBe(order[0] + 1)
     expect(order[2]).toBe(order[1] + 1)
+    expect(order[3]).toBe(order[2] + 1)
   })
 
   it("renders Working years through the composite, so the picker has one writer", () => {

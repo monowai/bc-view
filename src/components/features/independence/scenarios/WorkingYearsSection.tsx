@@ -5,7 +5,7 @@ import { useCompositeProjectionContext } from "../composite/CompositeProjectionC
 import { landingPlan } from "@lib/independence/journeyPhases"
 
 /**
- * Working years: which scenario this plan runs on, and the scenarios to choose
+ * Work: which scenario this plan runs on, and the scenarios to choose
  * from.
  *
  * Rendered inside the composite provider so the picker writes through the one
