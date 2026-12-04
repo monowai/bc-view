@@ -70,6 +70,16 @@ describe("IndependenceSettingsModal", () => {
     expect(screen.getByText(/25-year horizon \(65 to 90\)/)).toBeInTheDocument()
   })
 
+  it("hides the horizon while life expectancy is not past the target age", () => {
+    render(<IndependenceSettingsModal {...defaultProps} />)
+
+    fireEvent.change(screen.getByLabelText(/life expectancy/i), {
+      target: { value: "60" },
+    })
+
+    expect(screen.queryByText(/year horizon/)).not.toBeInTheDocument()
+  })
+
   it("calls updateSettings with monthOfBirth on save", async () => {
     render(<IndependenceSettingsModal {...defaultProps} />)
 

@@ -122,7 +122,8 @@ export default function IndependenceSettingsFields({
         </label>
         {!retired &&
           targetIndependenceAge != null &&
-          lifeExpectancy != null && (
+          lifeExpectancy != null &&
+          lifeExpectancy > targetIndependenceAge && (
             <span>
               {lifeExpectancy - targetIndependenceAge}-year horizon (
               {targetIndependenceAge} to {lifeExpectancy})
