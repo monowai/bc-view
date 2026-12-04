@@ -254,7 +254,8 @@ describe("AllAssetsTable", () => {
     )
   })
 
-  it("keeps the edits and shows the reason when a save fails", async () => {
+  it("keeps the edits, shows the reason and still refreshes holdings when a save fails", async () => {
+    callbacks.onSaved.mockClear()
     renderTable()
     await loaded()
     fetchMock.mockImplementation((url: string) => {
@@ -284,6 +285,8 @@ describe("AllAssetsTable", () => {
       ),
     ).toBeInTheDocument()
     expect(input).toHaveValue("750000")
+    // Part of a failed save may have landed, so holdings refresh anyway.
+    expect(callbacks.onSaved).toHaveBeenCalledTimes(1)
   })
 
   it("explains an empty list", () => {

@@ -20,7 +20,7 @@ interface UseBulkSaveOptions {
   refresh: () => Promise<unknown>
   /** Drops the entered edits; called only when the save succeeds. */
   clear: () => void
-  /** Called after a successful save. */
+  /** Called after every attempt: part of a failed save may still have landed. */
   onSaved?: () => void
   fallbackError: string
 }
@@ -45,10 +45,10 @@ export function useBulkSave({
     try {
       await saveThenRefresh(save, refresh)
       clear()
-      onSaved?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : fallbackError)
     } finally {
+      onSaved?.()
       setIsSaving(false)
     }
   }
