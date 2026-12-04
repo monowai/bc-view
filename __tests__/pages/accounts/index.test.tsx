@@ -142,6 +142,44 @@ jest.mock("@components/features/holdings/SetBalanceDialog", () => ({
     </div>
   ),
 }))
+jest.mock("@components/features/accounts/UpdateBalancesDialog", () => ({
+  __esModule: true,
+  default: (p: {
+    accounts: Asset[]
+    onClose: () => void
+    onComplete: () => void
+  }) => (
+    <div>
+      <span>{`updating ${p.accounts.map((a) => a.name).join(",")}`}</span>
+      <button onClick={p.onComplete}>{"complete-update"}</button>
+      <button onClick={p.onClose}>{"close-update"}</button>
+    </div>
+  ),
+}))
+jest.mock("@components/features/accounts/MutualFundPriceTable", () => ({
+  __esModule: true,
+  default: (p: { funds: Asset[]; onDirtyChange: (n: number) => void }) => (
+    <div>
+      <span>{`fund prices ${p.funds.map((a) => a.name).join(",")}`}</span>
+      <button onClick={() => p.onDirtyChange(1)}>{"dirty-funds"}</button>
+    </div>
+  ),
+}))
+jest.mock("@components/features/accounts/AllAssetsTable", () => ({
+  __esModule: true,
+  default: (p: {
+    assets: Asset[]
+    onSaved: () => void
+    onDirtyChange: (n: number) => void
+  }) => (
+    <div>
+      <span>{`all assets ${p.assets.map((a) => a.name).join(",")}`}</span>
+      <button onClick={p.onSaved}>{"saved-all"}</button>
+      <button onClick={() => p.onDirtyChange(2)}>{"dirty-all"}</button>
+      <button onClick={() => p.onDirtyChange(0)}>{"clean-all"}</button>
+    </div>
+  ),
+}))
 jest.mock("@components/ui/CsvImportDialog", () => ({
   __esModule: true,
   default: (p: { onClose: () => void; onComplete: () => void }) => (
@@ -198,6 +236,7 @@ function setSwr({ assets, error, loading }: SwrState = {}): void {
             { id: "ACCOUNT", name: "Bank Account" },
             { id: "RE", name: "Real Estate" },
             { id: "POLICY", name: "Policy" },
+            { id: "MUTUAL FUND", name: "Mutual Fund" },
             { id: "EQUITY", name: "Equity" },
           ],
         },
@@ -249,15 +288,126 @@ describe("Custom Assets page", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("lists every asset on the All tab and filters by category", async () => {
+  it("edits every asset inline on the All tab and filters by category", async () => {
     const user = userEvent.setup()
     render(<AccountsPage />)
     await user.click(screen.getByRole("button", { name: "All 3" }))
-    expect(within(rows()).getByText("Savings")).toBeInTheDocument()
-    expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
+    expect(
+      screen.getByText("all assets Savings,Family Home,Pension Pot"),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
     expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
     expect(within(rows()).queryByText("Savings")).not.toBeInTheDocument()
+  })
+
+  it("refreshes holdings once the All tab saves", async () => {
+    const user = userEvent.setup()
+    render(<AccountsPage />)
+    await user.click(screen.getByRole("button", { name: "All 3" }))
+    await user.click(screen.getByText("saved-all"))
+    expect(mutate).toHaveBeenCalledWith("/api/holdings/aggregated")
+  })
+
+  describe("leaving a tab with unsaved changes", () => {
+    it("asks first, and stays on the tab to keep editing", async () => {
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("button", { name: "All 3" }))
+      await user.click(screen.getByText("dirty-all"))
+      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+
+      expect(
+        screen.getByText("Discard 2 unsaved change(s)?"),
+      ).toBeInTheDocument()
+      await user.click(screen.getByRole("button", { name: "Keep editing" }))
+      expect(screen.queryByText(/unsaved change/)).not.toBeInTheDocument()
+      expect(screen.getByText(/^all assets/)).toBeInTheDocument()
+
+      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+      await user.click(screen.getByRole("button", { name: "Discard" }))
+      expect(screen.queryByText(/^all assets/)).not.toBeInTheDocument()
+      expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
+    })
+
+    it("guards unsaved prices on the Mutual Fund tab too", async () => {
+      const fund = makeAsset({
+        id: "a4",
+        code: "FUND",
+        name: "Global Fund",
+        displayCode: "FUND",
+        assetCategory: { id: "MUTUAL FUND", name: "Mutual Fund" },
+      })
+      setSwr({ assets: { data: { a1: bank, a4: fund } } })
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("button", { name: "Mutual Fund 1" }))
+      await user.click(screen.getByText("dirty-funds"))
+      await user.click(screen.getByRole("button", { name: "Overview" }))
+      expect(
+        screen.getByText("Discard 1 unsaved change(s)?"),
+      ).toBeInTheDocument()
+      await user.click(screen.getByRole("button", { name: "Discard" }))
+      expect(screen.getByText("overview-pick-RE")).toBeInTheDocument()
+    })
+
+    it("switches at once when nothing is unsaved", async () => {
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("button", { name: "All 3" }))
+      await user.click(screen.getByText("dirty-all"))
+      await user.click(screen.getByText("clean-all"))
+      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+      expect(screen.queryByText(/unsaved change/)).not.toBeInTheDocument()
+      expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
+    })
+  })
+
+  it("lists a category's assets by name", async () => {
+    const other = makeAsset({
+      id: "a5",
+      code: "BACH",
+      name: "Beach House",
+      displayCode: "BACH",
+      assetCategory: { id: "RE", name: "Real Estate" },
+    })
+    setSwr({ assets: { data: { a2: house, a5: other } } })
+    const user = userEvent.setup()
+    render(<AccountsPage />)
+    await user.click(screen.getByRole("button", { name: "Real Estate 2" }))
+    const names = within(rows())
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[1].textContent)
+    expect(names).toEqual(["Beach House", "Family Home"])
+  })
+
+  it("updates every bank account's balance from the Bank Account tab", async () => {
+    const user = userEvent.setup()
+    render(<AccountsPage />)
+    expect(
+      screen.queryByRole("button", { name: /Update Balances/ }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Bank Account 1" }))
+    await user.click(screen.getByRole("button", { name: /Update Balances/ }))
+    expect(screen.getByText("updating Savings")).toBeInTheDocument()
+    await user.click(screen.getByText("complete-update"))
+    expect(screen.queryByText(/updating/)).not.toBeInTheDocument()
+    expect(mutate).toHaveBeenCalledWith("/api/holdings/aggregated")
+  })
+
+  it("prices mutual funds in a table on the Mutual Fund tab", async () => {
+    const fund = makeAsset({
+      id: "a4",
+      code: "FUND",
+      name: "Global Fund",
+      displayCode: "FUND",
+      assetCategory: { id: "MUTUAL FUND", name: "Mutual Fund" },
+    })
+    setSwr({ assets: { data: { a1: bank, a4: fund } } })
+    const user = userEvent.setup()
+    render(<AccountsPage />)
+    await user.click(screen.getByRole("button", { name: "Mutual Fund 1" }))
+    expect(screen.getByText("fund prices Global Fund")).toBeInTheDocument()
   })
 
   it("navigates to a category from the overview", async () => {
@@ -267,16 +417,12 @@ describe("Custom Assets page", () => {
     expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
   })
 
-  it("explains an empty category and an empty All tab", async () => {
+  it("explains an empty category", async () => {
     setSwr({ assets: { data: {} } })
     const user = userEvent.setup()
     render(<AccountsPage />)
     await user.click(screen.getByRole("button", { name: "All 0" }))
-    expect(
-      screen.getByText(
-        "You have no custom assets. Click Add Asset to create one.",
-      ),
-    ).toBeInTheDocument()
+    expect(screen.getByText("all assets")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Real Estate 0" }))
     expect(screen.getByText("No Real Estate assets yet.")).toBeInTheDocument()
   })

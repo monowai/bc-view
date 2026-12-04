@@ -232,3 +232,35 @@ export const cashTrnUnits = (
   amount: number,
 ): { quantity: number; price?: number } =>
   trnType === "INCOME" ? { quantity: 1, price: amount } : { quantity: amount }
+
+/**
+ * The settled trn that moves a cash asset by [amount] toward a new balance. The asset
+ * settles against itself. tradeDate is left to the server, which resolves "today" in
+ * the configured zone rather than the browser's.
+ */
+export const balanceAdjustmentTrn = ({
+  assetId,
+  trnType,
+  amount,
+  currency,
+  comments,
+}: {
+  assetId: string
+  trnType: CashType["value"]
+  amount: number
+  currency: string
+  comments: string
+}): Record<string, unknown> & { quantity: number; price?: number } => ({
+  assetId,
+  cashAssetId: assetId,
+  trnType,
+  ...cashTrnUnits(trnType, amount),
+  // INCOME accrues its trade amount as income on the position.
+  tradeAmount: amount,
+  // cashAmount is what the cash ladder reads; the backend signs it from the trn type.
+  cashAmount: amount,
+  tradeCurrency: currency,
+  cashCurrency: currency,
+  status: "SETTLED",
+  comments,
+})

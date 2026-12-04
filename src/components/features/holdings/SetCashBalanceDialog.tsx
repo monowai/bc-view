@@ -5,15 +5,16 @@ import {
   CashBalanceAdjustment,
 } from "@lib/trns/tradeUtils"
 import {
+  balanceAdjustmentTrn,
   balanceAdjustmentTypes,
   CashType,
-  cashTrnUnits,
 } from "@lib/trns/cashFormHelpers"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import MathInput from "@components/ui/MathInput"
 import Dialog from "@components/ui/Dialog"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { createTrns } from "@utils/api/client/trns"
+import { readServerMessage } from "@utils/api/client/request"
 
 interface SetCashBalanceDialogProps {
   modalOpen: boolean
@@ -79,8 +80,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
    * This used to publish a row to the async CSV import topic, where a server-side
    * rejection was retried, acked away and never seen — the dialog reported success
    * and no transaction existed (#1067). The cash asset settles against itself, so
-   * cashAssetId is the asset being adjusted. tradeDate is left to the server, which
-   * resolves "today" in the configured zone rather than the browser's.
+   * cashAssetId is the asset being adjusted.
    */
   const handleProceed = async (): Promise<void> => {
     if (calculation.amount === 0) return
@@ -89,28 +89,19 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
       const response = await createTrns({
         portfolioId: portfolio.id,
         data: [
-          {
+          balanceAdjustmentTrn({
             assetId,
-            cashAssetId: assetId,
             trnType,
-            ...cashTrnUnits(trnType, calculation.amount),
-            // INCOME accrues its trade amount as income on the position.
-            tradeAmount: calculation.amount,
-            // The import path set both; cashAmount is what the cash ladder reads,
-            // and the backend signs it from the trn type.
-            cashAmount: calculation.amount,
-            tradeCurrency: currency,
-            cashCurrency: currency,
-            status: "SETTLED",
+            amount: calculation.amount,
+            currency,
             comments: `Set ${displayName} balance to ${currency} ${calculation.newBalance.toFixed(2)}`,
-          },
+          }),
         ],
       })
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
         throw new Error(
-          errorData.message || errorData.detail || "Failed to set balance",
+          (await readServerMessage(response)) ?? "Failed to set balance",
         )
       }
     })
@@ -188,6 +179,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
           <MathInput
             value={targetBalance === "" ? "" : parseFloat(targetBalance)}
             onChange={(value) => setTargetBalance(String(value))}
+            onClear={() => setTargetBalance("")}
             placeholder={currentBalance.toFixed(2)}
             className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-purple-500 focus:border-purple-500"
           />

@@ -231,3 +231,9 @@ export function buildNewsAsset(asset: Asset): NewsAssetRef {
     assetName: asset.name || "",
   }
 }
+
+/** Orders assets (or anything named) by name, ignoring case and accents. */
+export const compareByName = (
+  a: { name: string },
+  b: { name: string },
+): number => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })

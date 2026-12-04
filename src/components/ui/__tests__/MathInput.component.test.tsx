@@ -76,4 +76,20 @@ describe("MathInput component", () => {
       expect(onChange).toHaveBeenLastCalledWith(3.5)
     })
   })
+
+  describe("clearing", () => {
+    it("reports an emptied field through onClear, not its last value", () => {
+      const onChange = jest.fn()
+      const onClear = jest.fn()
+      render(<MathInput value={0} onChange={onChange} onClear={onClear} />)
+      const input = screen.getByRole("textbox") as HTMLInputElement
+
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: "3" } })
+      fireEvent.change(input, { target: { value: "" } })
+
+      expect(onClear).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledTimes(1)
+    })
+  })
 })

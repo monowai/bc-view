@@ -169,4 +169,16 @@ describe("SetCashBalanceDialog", () => {
     ).toBeInTheDocument()
     expect(screen.queryByText("Success")).not.toBeInTheDocument()
   })
+
+  it("treats a cleared target as no change, never as its last digit", async () => {
+    renderOpen()
+    const input = screen.getByPlaceholderText("500.00")
+    await userEvent.type(input, "1500")
+    await userEvent.clear(input)
+
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /Proceed/i })).toBeDisabled()
+    await userEvent.click(screen.getByRole("button", { name: /Proceed/i }))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })

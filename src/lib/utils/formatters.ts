@@ -16,6 +16,15 @@ export const formatCurrency = (value: number, fractionDigits = 2): string => {
   }).format(value)
 }
 
+// Unit prices carry more places than money; show what was entered.
+const PRICE_DISPLAY_DECIMALS = 6
+
+/** Format a unit price to as many places as it was entered with, up to 6. */
+export const formatPrice = (close: number): string =>
+  close.toLocaleString(undefined, {
+    maximumFractionDigits: PRICE_DISPLAY_DECIMALS,
+  })
+
 /**
  * Format a holding quantity: whole units bare, fractions to at most 4dp.
  * @param value - Quantity

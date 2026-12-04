@@ -43,3 +43,16 @@ export interface CorporateEventResponse {
 export interface CorporateEventsResponse {
   data: CorporateEvent[]
 }
+
+// A stored closing price: svc-data MarketData, as POST /prices/bulk returns it.
+export interface StoredPrice {
+  asset: { id: string }
+  priceDate: string
+  close: number
+}
+
+// svc-data POST /prices/bulk body: the prices on or before each requested date,
+// keyed by that date.
+export interface BulkPriceResponse {
+  data: Record<string, StoredPrice[]>
+}

@@ -10,11 +10,15 @@ import SetBalanceDialog from "@components/features/holdings/SetBalanceDialog"
 import AccountActions from "@components/features/accounts/AccountActions"
 import OverviewTab from "@components/features/accounts/OverviewTab"
 import AssetTable from "@components/features/accounts/AssetTable"
+import AllAssetsTable from "@components/features/accounts/AllAssetsTable"
+import UpdateBalancesDialog from "@components/features/accounts/UpdateBalancesDialog"
+import MutualFundPriceTable from "@components/features/accounts/MutualFundPriceTable"
 import EditAccountDialog from "@components/features/accounts/EditAccountDialog"
 import DeleteAccountDialog from "@components/features/accounts/DeleteAccountDialog"
 import SetPriceDialog from "@components/features/assets/SetPriceDialog"
 import CsvImportDialog from "@components/ui/CsvImportDialog"
 import Alert from "@components/ui/Alert"
+import ConfirmDialog from "@components/ui/ConfirmDialog"
 import {
   SectorInfo,
   SectorOption,
@@ -47,8 +51,27 @@ const categoryLabels: Record<string, string> = {
   POLICY: "Policies",
 }
 
+/**
+ * Refreshes what a write can move: holdings and net worth always, and the asset list
+ * when [assetsChanged]. Resolves once the asset list has reloaded.
+ */
+async function refreshAfterWrite(assetsChanged: boolean): Promise<void> {
+  const assetList = assetsChanged ? mutate(assetsKey) : undefined
+  mutate(aggregatedHoldingsTodayKey)
+  refreshNetWorth()
+  await assetList
+}
+
+// New balances and prices move holdings and net worth, not the asset list.
+const refreshHoldings = (): void => {
+  void refreshAfterWrite(false)
+}
+
 function AccountsPage(): React.ReactElement {
   const [activeTab, setActiveTab] = useState<TabType>("overview")
+  // Unsaved changes on the open tab's table, and the tab asked for while it had some.
+  const [dirtyCount, setDirtyCount] = useState(0)
+  const [pendingTab, setPendingTab] = useState<TabType | null>(null)
   const {
     data: accountsData,
     error,
@@ -100,6 +123,7 @@ function AccountsPage(): React.ReactElement {
     SetBalanceData | undefined
   >(undefined)
   const [showImportDialog, setShowImportDialog] = useState(false)
+  const [showUpdateBalances, setShowUpdateBalances] = useState(false)
 
   const handleEdit = useCallback((asset: Asset) => {
     setEditData({ asset })
@@ -148,8 +172,7 @@ function AccountsPage(): React.ReactElement {
           console.error("Failed to update sector classification:", err)
         }
       }
-      // Refresh the assets list
-      await mutate(assetsKey)
+      await refreshAfterWrite(true)
       setEditData(undefined)
     },
     [],
@@ -165,10 +188,7 @@ function AccountsPage(): React.ReactElement {
       console.error("Error deleting asset:", message)
       throw error
     }
-    // Refresh the assets list and invalidate holdings
-    await mutate(assetsKey)
-    mutate(aggregatedHoldingsTodayKey)
-    refreshNetWorth()
+    await refreshAfterWrite(true)
     setDeleteData(undefined)
   }, [])
 
@@ -202,9 +222,14 @@ function AccountsPage(): React.ReactElement {
   }, [])
 
   const handleSetBalanceComplete = useCallback(async () => {
-    await mutate(assetsKey)
+    await refreshAfterWrite(true)
     setSetBalanceData(undefined)
   }, [])
+
+  const handleUpdateBalancesComplete = (): void => {
+    setShowUpdateBalances(false)
+    refreshHoldings()
+  }
 
   const handleImportClick = useCallback(() => {
     setShowImportDialog(true)
@@ -215,7 +240,7 @@ function AccountsPage(): React.ReactElement {
   }, [])
 
   const handleImportComplete = useCallback(async () => {
-    await mutate(assetsKey)
+    await refreshAfterWrite(true)
     setShowImportDialog(false)
   }, [])
 
@@ -236,9 +261,18 @@ function AccountsPage(): React.ReactElement {
     [],
   )
 
-  const handleSelectCategory = useCallback((category: string) => {
-    setActiveTab(category)
-  }, [])
+  // Leaving a table with unsaved changes asks first; with none, the tab switches.
+  const switchTab = (tab: TabType): void => {
+    if (tab === activeTab) return
+    if (dirtyCount > 0) setPendingTab(tab)
+    else setActiveTab(tab)
+  }
+
+  const discardAndSwitch = (tab: TabType): void => {
+    setDirtyCount(0)
+    setPendingTab(null)
+    setActiveTab(tab)
+  }
 
   // Convert accounts data to array
   const accounts: Asset[] = accountsData?.data
@@ -298,7 +332,7 @@ function AccountsPage(): React.ReactElement {
           {tabs.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => switchTab(tab.id)}
               className={`whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm ${
                 activeTab === tab.id
                   ? "border-blue-500 text-blue-600"
@@ -325,12 +359,43 @@ function AccountsPage(): React.ReactElement {
         </nav>
       </div>
 
+      {activeTab === "ACCOUNT" && filteredAccounts.length > 0 && (
+        <div className="flex justify-end mb-3">
+          <button
+            type="button"
+            onClick={() => setShowUpdateBalances(true)}
+            className="px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
+          >
+            <i className="fas fa-balance-scale mr-2"></i>
+            {"Update Balances"}
+          </button>
+        </div>
+      )}
+
       {/* Tab Content */}
       {activeTab === "overview" ? (
         <OverviewTab
           accounts={accounts}
           categoryOptions={categoryOptions}
-          onSelectCategory={handleSelectCategory}
+          onSelectCategory={switchTab}
+        />
+      ) : activeTab === "all" ? (
+        <AllAssetsTable
+          assets={accounts}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onSetPrice={handleSetPrice}
+          onSetBalances={handleSetBalances}
+          onSetBalance={handleSetBalance}
+          onSaved={refreshHoldings}
+          onDirtyChange={setDirtyCount}
+        />
+      ) : activeTab === "MUTUAL FUND" ? (
+        <MutualFundPriceTable
+          funds={filteredAccounts}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onDirtyChange={setDirtyCount}
         />
       ) : (
         <AssetTable
@@ -340,11 +405,7 @@ function AccountsPage(): React.ReactElement {
           onSetPrice={handleSetPrice}
           onSetBalances={handleSetBalances}
           onSetBalance={handleSetBalance}
-          emptyMessage={
-            activeTab === "all"
-              ? "You have no custom assets. Click Add Asset to create one."
-              : `No ${categoryLabels[activeTab] || activeTab} assets yet.`
-          }
+          emptyMessage={`No ${categoryLabels[activeTab] || activeTab} assets yet.`}
         />
       )}
 
@@ -393,6 +454,27 @@ function AccountsPage(): React.ReactElement {
           asset={setBalanceData.asset}
           onClose={handleSetBalanceClose}
           onComplete={handleSetBalanceComplete}
+        />
+      )}
+
+      {/* Update Balances Dialog (every ACCOUNT asset at once) */}
+      {showUpdateBalances && (
+        <UpdateBalancesDialog
+          accounts={filteredAccounts}
+          onClose={() => setShowUpdateBalances(false)}
+          onComplete={handleUpdateBalancesComplete}
+        />
+      )}
+
+      {pendingTab !== null && (
+        <ConfirmDialog
+          title={"Unsaved changes"}
+          message={`Discard ${dirtyCount} unsaved change(s)?`}
+          confirmLabel={"Discard"}
+          cancelLabel={"Keep editing"}
+          variant="red"
+          onConfirm={() => discardAndSwitch(pendingTab)}
+          onCancel={() => setPendingTab(null)}
         />
       )}
 
