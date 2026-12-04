@@ -288,7 +288,7 @@ function SpendMonthForm({
     0,
   )
 
-  const setActual = (id: string, actual: number): void =>
+  const setActual = (id: string, actual: number | null): void =>
     setRows((prev) => ({ ...prev, [id]: { ...prev[id], actual } }))
   const setPaidOn = (id: string, day: string): void =>
     setRows((prev) => ({
@@ -344,7 +344,7 @@ function SpendMonthForm({
             aria-label={`${b.categoryName} actual`}
             className={INPUT_CLS}
             value={actual ?? ""}
-            onChange={(n) => setActual(b.categoryLabelId, n)}
+            onChange={(n) => setActual(b.categoryLabelId, n ?? null)}
           />
         </span>
         <span role="cell" className="text-right">

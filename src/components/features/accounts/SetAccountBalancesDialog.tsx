@@ -10,6 +10,7 @@ import {
   CashBalanceAdjustment,
 } from "@lib/trns/tradeUtils"
 import MathInput from "@components/ui/MathInput"
+import { amountOrBlank, parseAmountOrBlank } from "@lib/formatters"
 import { getAssetCurrency } from "@lib/assets/assetUtils"
 import { portfoliosKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
@@ -310,8 +311,8 @@ const SetAccountBalancesDialog: React.FC<SetAccountBalancesDialogProps> = ({
                 </label>
                 <MathInput
                   id="balance-input"
-                  value={targetBalance === "" ? "" : parseFloat(targetBalance)}
-                  onChange={(value) => setTargetBalance(String(value))}
+                  value={parseAmountOrBlank(targetBalance)}
+                  onChange={(value) => setTargetBalance(amountOrBlank(value))}
                   className="w-full text-right border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-500 focus:border-blue-500"
                   placeholder="0.00"
                   disabled={isSubmitting}
@@ -370,13 +371,9 @@ const SetAccountBalancesDialog: React.FC<SetAccountBalancesDialogProps> = ({
               <MathInput
                 id={`target-balance-${entry.portfolio.id}`}
                 aria-label={`Target balance for ${entry.portfolio.name}`}
-                value={
-                  entry.targetBalance === ""
-                    ? ""
-                    : parseFloat(entry.targetBalance)
-                }
+                value={parseAmountOrBlank(entry.targetBalance)}
                 onChange={(value) =>
-                  handleBalanceChange(entry.portfolio.id, String(value))
+                  handleBalanceChange(entry.portfolio.id, amountOrBlank(value))
                 }
                 className="w-full text-right border-gray-300 rounded-md shadow-sm px-4 py-3 text-lg border focus:ring-blue-500 focus:border-blue-500"
                 disabled={isSubmitting || submitSuccess}

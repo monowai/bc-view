@@ -13,7 +13,7 @@ import {
   ShowZeroToggle,
 } from "@components/features/accounts/BulkEditParts"
 import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
-import { formatCurrency, formatPrice } from "@lib/formatters"
+import { formatCurrency, formatPrice, amountOrBlank } from "@lib/formatters"
 import {
   BalanceRow,
   saveBalanceChanges,
@@ -174,9 +174,8 @@ const AllAssetsTable: React.FC<AllAssetsTableProps> = ({
               aria-label={`New balance for ${asset.name} in ${row.portfolio.name}`}
               value={balances.edits[row.key]?.target ?? row.balance}
               onChange={(value) =>
-                balances.edit(row.key, { target: String(value) })
+                balances.edit(row.key, { target: amountOrBlank(value) })
               }
-              onClear={() => balances.edit(row.key, { target: "" })}
               className={AMOUNT_INPUT_CLASS}
               disabled={isSaving}
             />

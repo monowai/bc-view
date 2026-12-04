@@ -176,6 +176,7 @@ function SellAndDownsizeForm({
                 setCurrentValue(v)
                 setIsCurrentValueDirty(true)
               }}
+              emptyAs={0}
               min={0}
               placeholder="e.g. 1m or 1000000"
               className="w-full pl-7 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"

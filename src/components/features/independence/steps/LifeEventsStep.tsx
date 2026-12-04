@@ -9,6 +9,7 @@ import { WizardFormData, LifeEvent } from "types/independence"
 import { StepHeader } from "../form"
 import QuickScenarios from "./QuickScenarios"
 import MathInput from "@components/ui/MathInput"
+import { roundOrUndefined } from "@lib/formatters"
 import AssetDisposalsList from "./AssetDisposalsList"
 
 interface LifeEventsStepProps {
@@ -98,7 +99,9 @@ export default function LifeEventsStep({
             </label>
             <MathInput
               value={newEvent.age || 0}
-              onChange={(v) => setNewEvent({ ...newEvent, age: Math.round(v) })}
+              onChange={(v) =>
+                setNewEvent({ ...newEvent, age: roundOrUndefined(v) })
+              }
               min={18}
               max={120}
               placeholder="70"
@@ -234,9 +237,13 @@ export default function LifeEventsStep({
                           </label>
                           <MathInput
                             value={event.age}
-                            onChange={(v) =>
-                              setValue(`lifeEvents.${index}.age`, Math.round(v))
-                            }
+                            onChange={(v) => {
+                              if (v !== undefined)
+                                setValue(
+                                  `lifeEvents.${index}.age`,
+                                  Math.round(v),
+                                )
+                            }}
                             min={18}
                             max={120}
                             className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-independence-500"
@@ -251,6 +258,7 @@ export default function LifeEventsStep({
                             onChange={(v) =>
                               setValue(`lifeEvents.${index}.amount`, v)
                             }
+                            emptyAs={0}
                             min={0}
                             placeholder="e.g. 100k or 1.5m"
                             className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-independence-500"

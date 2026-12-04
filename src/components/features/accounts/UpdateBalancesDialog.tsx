@@ -8,7 +8,7 @@ import {
   LoadingBlock,
   ShowZeroToggle,
 } from "@components/features/accounts/BulkEditParts"
-import { formatCurrency } from "@lib/formatters"
+import { formatCurrency, amountOrBlank } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { saveThenRefresh } from "@hooks/useBulkSave"
 import {
@@ -144,9 +144,8 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
                         aria-label={`New balance for ${row.account.name} in ${row.portfolio.name}`}
                         value={edits[row.key]?.target ?? row.balance}
                         onChange={(value) =>
-                          edit(row.key, { target: String(value) })
+                          edit(row.key, { target: amountOrBlank(value) })
                         }
-                        onClear={() => edit(row.key, { target: "" })}
                         placeholder={formatCurrency(row.balance)}
                         className="w-36 text-right border-gray-300 rounded-md shadow-sm px-2 py-1 border focus:ring-blue-500 focus:border-blue-500"
                         disabled={isSubmitting || submitSuccess}

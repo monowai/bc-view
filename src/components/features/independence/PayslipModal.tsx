@@ -26,7 +26,13 @@ import { parseAmount } from "@lib/independence/payslipCpf"
 import { buildPayslipRequest } from "@utils/trns/payslipRequest"
 import { nextPayDate, payDay } from "@utils/trns/payDates"
 import { showPortfolioPicker, solePortfolioId } from "@lib/user/zenMode"
-import { formatCurrency, formatDate, todayIso } from "@lib/formatters"
+import {
+  formatCurrency,
+  formatDate,
+  todayIso,
+  amountOrBlank,
+  parseAmountOrBlank,
+} from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { assetPositionsKey } from "@utils/api/client/assets"
 import { plansKey, workScenariosKey } from "@utils/api/client/independence"
@@ -563,10 +569,10 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
           {"Gross salary"}
         </label>
         <MathInput
-          value={grossSalary === "" ? "" : parseFloat(grossSalary)}
+          value={parseAmountOrBlank(grossSalary)}
           onChange={(value) => {
             setGrossTouched(true)
-            setGrossSalary(String(value))
+            setGrossSalary(amountOrBlank(value))
             cpf.onCpfInputChanged()
           }}
           placeholder={"0.00"}
@@ -779,8 +785,8 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
           {"Tax deducted (optional)"}
         </label>
         <MathInput
-          value={tax === "" ? "" : parseFloat(tax)}
-          onChange={(value) => setTax(String(value))}
+          value={parseAmountOrBlank(tax)}
+          onChange={(value) => setTax(amountOrBlank(value))}
           placeholder={"0.00"}
           aria-label={"Tax deducted"}
           className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border"

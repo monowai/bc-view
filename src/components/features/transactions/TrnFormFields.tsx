@@ -82,6 +82,7 @@ export function TrnMathField<T extends FieldValues>({
           onChange={
             onChange ? (next) => onChange(next, applyChange) : applyChange
           }
+          emptyAs={0}
           className={inputClassName}
         />
       )}

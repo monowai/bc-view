@@ -173,4 +173,20 @@ describe("CashTransferDialog target step", () => {
 
     expect(screen.getByRole("button", { name: "Transfer" })).toBeEnabled()
   })
+
+  test("a cleared sent amount blocks Next instead of keeping its last value", async () => {
+    const user = userEvent.setup()
+    renderOpen(makeSource("sgd-pf"))
+    const next = await screen.findByRole("button", { name: "Next" })
+    expect(next).toBeEnabled()
+
+    const sent = screen
+      .getByText("Amount Sent")
+      .parentElement!.querySelector("input") as HTMLInputElement
+    await user.clear(sent)
+    await user.type(sent, "75{Backspace}{Backspace}")
+    await user.tab()
+
+    expect(next).toBeDisabled()
+  })
 })

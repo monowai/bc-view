@@ -4,6 +4,7 @@ import { Asset, CurrencyOption } from "types/beancounter"
 import { PolicyType, SubAccountRequest, TaxTreatment } from "types/beancounter"
 import { getAssetCurrency } from "@lib/assets/assetUtils"
 import MathInput from "@components/ui/MathInput"
+import { amountOrBlank } from "@lib/formatters"
 import CompositeAssetEditor from "@components/features/assets/CompositeAssetEditor"
 import { CategoryOption, SectorOption } from "./accountTypes"
 import Alert from "@components/ui/Alert"
@@ -846,7 +847,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                             onChange={(val) =>
                               setConfig({
                                 ...config,
-                                monthlyPayoutAmount: String(val),
+                                monthlyPayoutAmount: amountOrBlank(val),
                               })
                             }
                             placeholder="e.g. 2k, 500*12"
@@ -879,7 +880,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                 onChange={(val) =>
                                   setConfig({
                                     ...config,
-                                    monthlyContribution: String(val),
+                                    monthlyContribution: amountOrBlank(val),
                                   })
                                 }
                                 placeholder="e.g. 500, 1k"
@@ -1058,7 +1059,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                               onChange={(val) =>
                                 setConfig({
                                   ...config,
-                                  monthlyRentalIncome: String(val),
+                                  monthlyRentalIncome: amountOrBlank(val),
                                 })
                               }
                               placeholder="e.g. 2k, 500*4"
@@ -1120,7 +1121,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                               onChange={(val) =>
                                 setConfig({
                                   ...config,
-                                  monthlyManagementFee: String(val),
+                                  monthlyManagementFee: amountOrBlank(val),
                                 })
                               }
                               placeholder="e.g. 200, 2.5k/12"
@@ -1163,7 +1164,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                 onChange={(val) =>
                                   setConfig({
                                     ...config,
-                                    monthlyBodyCorporateFee: String(val),
+                                    monthlyBodyCorporateFee: amountOrBlank(val),
                                   })
                                 }
                                 placeholder="e.g. 300, 3.6k/12"
@@ -1179,7 +1180,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                 onChange={(val) =>
                                   setConfig({
                                     ...config,
-                                    annualPropertyTax: String(val),
+                                    annualPropertyTax: amountOrBlank(val),
                                   })
                                 }
                                 placeholder="e.g. 5k, 400*12"
@@ -1195,7 +1196,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                 onChange={(val) =>
                                   setConfig({
                                     ...config,
-                                    annualInsurance: String(val),
+                                    annualInsurance: amountOrBlank(val),
                                   })
                                 }
                                 placeholder="e.g. 2k, 180*12"
@@ -1211,7 +1212,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                 onChange={(val) =>
                                   setConfig({
                                     ...config,
-                                    monthlyOtherExpenses: String(val),
+                                    monthlyOtherExpenses: amountOrBlank(val),
                                   })
                                 }
                                 placeholder="e.g. 100, 50+75"

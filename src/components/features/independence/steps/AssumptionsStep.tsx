@@ -336,6 +336,7 @@ export default function AssumptionsStep({
                       id="equityAllocation"
                       value={field.value ?? 0}
                       onChange={field.onChange}
+                      emptyAs={0}
                       min={0}
                       max={100}
                       step={5}
@@ -365,6 +366,7 @@ export default function AssumptionsStep({
                       id="cashAllocation"
                       value={field.value ?? 0}
                       onChange={field.onChange}
+                      emptyAs={0}
                       min={0}
                       max={100}
                       step={5}
@@ -394,6 +396,7 @@ export default function AssumptionsStep({
                       id="housingAllocation"
                       value={field.value ?? 0}
                       onChange={field.onChange}
+                      emptyAs={0}
                       min={0}
                       max={100}
                       step={5}
@@ -583,6 +586,7 @@ export default function AssumptionsStep({
                         id="equityReturnRate"
                         value={field.value ?? 0}
                         onChange={field.onChange}
+                        emptyAs={0}
                         min={0}
                         max={30}
                         step={0.5}
@@ -612,6 +616,7 @@ export default function AssumptionsStep({
                         id="cashReturnRate"
                         value={field.value ?? 0}
                         onChange={field.onChange}
+                        emptyAs={0}
                         min={0}
                         max={20}
                         step={0.5}
@@ -641,6 +646,7 @@ export default function AssumptionsStep({
                         id="housingReturnRate"
                         value={field.value ?? 0}
                         onChange={field.onChange}
+                        emptyAs={0}
                         min={0}
                         max={20}
                         step={0.5}
@@ -676,6 +682,7 @@ export default function AssumptionsStep({
                         id="inflationRate"
                         value={field.value ?? 0}
                         onChange={field.onChange}
+                        emptyAs={0}
                         min={0}
                         max={10}
                         step={0.5}

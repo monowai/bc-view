@@ -588,6 +588,7 @@ export default function CompositeAssetEditor({
                         onChange={(val) =>
                           handleSubAccountChange(index, "balance", val)
                         }
+                        emptyAs={0}
                         placeholder="0"
                         className="w-full min-w-[6rem] text-right border-gray-300 rounded px-2 py-1.5 border focus:ring-indigo-500 focus:border-indigo-500"
                       />

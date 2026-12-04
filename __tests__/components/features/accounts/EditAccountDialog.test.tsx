@@ -414,6 +414,23 @@ describe("EditAccountDialog", () => {
       })
     })
 
+    it("saves a cleared amount as 0, not its stored value or first digit", async () => {
+      const user = await openIncome()
+      const insurance = screen.getByPlaceholderText("e.g. 2k, 180*12")
+      await user.clear(insurance)
+      await user.tab()
+      const rental = screen.getByPlaceholderText("e.g. 2k, 500*4")
+      await user.clear(rental)
+      await user.type(rental, "45{Backspace}{Backspace}")
+      await user.tab()
+      await user.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(mockSaveAssetConfig).toHaveBeenCalled())
+      expect(mockSaveAssetConfig.mock.calls[0][1]).toMatchObject({
+        annualInsurance: 0,
+        monthlyRentalIncome: 0,
+      })
+    })
+
     it("reports a failed configuration save and does not close", async () => {
       mockSaveAssetConfig.mockResolvedValue({ ok: false })
       const user = await openIncome()

@@ -101,6 +101,7 @@ export default function CurrencyInputWithPeriod({
                 id={name}
                 value={displayValue}
                 onChange={handleChange}
+                emptyAs={0}
                 min={min}
                 step={period === "annual" ? step * 12 : step}
                 placeholder="0"

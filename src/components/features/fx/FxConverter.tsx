@@ -36,6 +36,7 @@ export default function FxConverter({
         <MathInput
           value={amount || undefined}
           onChange={setAmount}
+          emptyAs={0}
           className="w-28 rounded-md bg-white/20 border border-white/30 px-2 py-1 text-sm tabular-nums text-white placeholder-blue-200 focus:bg-white/30 focus:outline-none focus:ring-1 focus:ring-white/50"
           placeholder="Amount"
         />
@@ -61,6 +62,7 @@ export default function FxConverter({
           <MathInput
             value={amount || undefined}
             onChange={setAmount}
+            emptyAs={0}
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             placeholder="Enter amount"
           />

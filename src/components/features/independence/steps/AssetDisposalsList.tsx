@@ -246,6 +246,7 @@ function DisposalEditRow({
               onChange={(v) =>
                 setValue(`assetDisposals.${index}.currentValue`, v)
               }
+              emptyAs={0}
               min={0}
               className="w-full pl-7 pr-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500"
             />

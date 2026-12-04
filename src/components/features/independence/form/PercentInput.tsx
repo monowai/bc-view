@@ -56,6 +56,7 @@ export default function PercentInput({
               id={name}
               value={field.value}
               onChange={field.onChange}
+              emptyAs={0}
               min={min}
               max={max}
               step={step}

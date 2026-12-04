@@ -9,7 +9,7 @@ import {
   resolveAssetId,
   getAssetCurrency,
 } from "@lib/assets/assetUtils"
-import { todayIso } from "@lib/formatters"
+import { todayIso, amountOrBlank } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { accountsKey } from "@utils/api/client/assets"
 import { createTrns } from "@utils/api/client/trns"
@@ -145,10 +145,12 @@ const CashTransferDialog: React.FC<CashTransferDialogProps> = ({
     ...eligibleTargetAssets.accounts,
   ]
 
-  const handleSentChange = (value: number): void => {
-    setSentAmount(String(value))
+  const handleSentChange = (value: number | undefined): void => {
+    const text = amountOrBlank(value)
+    setSentAmount(text)
+    // Received follows sent while it still matched the old sent (no fee keyed).
     if (receivedAmount === "" || receivedAmount === sentAmount) {
-      setReceivedAmount(String(value))
+      setReceivedAmount(text)
     }
   }
 
@@ -395,7 +397,7 @@ const CashTransferDialog: React.FC<CashTransferDialogProps> = ({
               <span className="text-gray-500">{sourceData.currency}</span>
               <MathInput
                 value={receivedAmount === "" ? "" : parsedReceivedAmount}
-                onChange={(value) => setReceivedAmount(String(value))}
+                onChange={(value) => setReceivedAmount(amountOrBlank(value))}
                 placeholder="0.00"
                 className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-purple-500 focus:border-purple-500"
               />

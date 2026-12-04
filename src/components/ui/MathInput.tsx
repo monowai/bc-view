@@ -170,11 +170,8 @@ function parseExpression(tokens: Token[]): number {
   return parseAddSub()
 }
 
-interface MathInputProps {
+interface MathInputBaseProps {
   value: number | string | undefined
-  onChange: (value: number) => void
-  /** Called when the field is emptied, which onChange cannot report. */
-  onClear?: () => void
   className?: string
   placeholder?: string
   min?: number
@@ -186,13 +183,26 @@ interface MathInputProps {
 }
 
 /**
+ * onChange gets the parsed value. An emptied field is reported too, and each
+ * caller picks one of three policies for it:
+ * - zero: pass `emptyAs={0}`; onChange then always gets a number.
+ * - unset: omit `emptyAs`; onChange gets undefined and validation asks again.
+ * - revert: omit `emptyAs` and keep the prior value when onChange gets undefined.
+ */
+type MathInputProps = MathInputBaseProps &
+  (
+    | { emptyAs: number; onChange: (value: number) => void }
+    | { emptyAs?: undefined; onChange: (value: number | undefined) => void }
+  )
+
+/**
  * Number input that supports basic math expressions.
  * Enter expressions like "400*2", "1000/4", "100+50" and they'll be evaluated on blur or Enter.
  */
 export default function MathInput({
   value,
   onChange,
-  onClear,
+  emptyAs,
   className = "",
   placeholder,
   min,
@@ -232,7 +242,8 @@ export default function MathInput({
     setIsExpression(hasOperators || hasShorthand)
 
     if (newValue.trim() === "") {
-      onClear?.()
+      // The union keeps emptyAs and onChange's parameter in step.
+      ;(onChange as (value: number | undefined) => void)(emptyAs)
       return
     }
 

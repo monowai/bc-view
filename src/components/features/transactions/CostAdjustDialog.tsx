@@ -3,7 +3,7 @@ import { Asset, Currency } from "types/beancounter"
 import MathInput from "@components/ui/MathInput"
 import Dialog from "@components/ui/Dialog"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
-import { todayIso } from "@lib/formatters"
+import { todayIso, amountOrBlank, parseAmountOrBlank } from "@lib/formatters"
 import {
   ASSET_DIALOG_INPUT_CLASS,
   AssetDateField,
@@ -101,8 +101,8 @@ export default function CostAdjustDialog({
           {"New Cost Basis"} ({currency.code})
         </label>
         <MathInput
-          value={newCostBasis === "" ? "" : parseFloat(newCostBasis)}
-          onChange={(value) => setNewCostBasis(String(value))}
+          value={parseAmountOrBlank(newCostBasis)}
+          onChange={(value) => setNewCostBasis(amountOrBlank(value))}
           placeholder={currentCostBasis.toFixed(2)}
           className={ASSET_DIALOG_INPUT_CLASS}
         />

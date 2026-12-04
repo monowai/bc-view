@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { amountOrBlank } from "@lib/formatters"
 import type { CpfSource, Payslip } from "types/beancounter"
 import {
   DefinedContributionResponse,
@@ -44,8 +45,8 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
    * CPF amount is keyed.
    */
   recordedSource: CpfSource | undefined
-  setEmployeeContribution: (value: number) => void
-  setBucket: (code: string, value: number) => void
+  setEmployeeContribution: (value: number | undefined) => void
+  setBucket: (code: string, value: number | undefined) => void
   onCpfInputChanged: () => void
 } {
   const { modalOpen, payslip } = args
@@ -101,11 +102,11 @@ export function usePayslipCpf(args: UsePayslipCpfArgs): PayslipCpf & {
     recordedSource: inputsChanged || cpfKeyed ? undefined : payslip?.cpfSource,
     setEmployeeContribution: (value) => {
       setCpfKeyed(true)
-      setEmployeeOverride(String(value))
+      setEmployeeOverride(amountOrBlank(value))
     },
     setBucket: (code, value) => {
       setCpfKeyed(true)
-      setBucketOverrides((prev) => ({ ...prev, [code]: String(value) }))
+      setBucketOverrides((prev) => ({ ...prev, [code]: amountOrBlank(value) }))
     },
     onCpfInputChanged: () => {
       if (!payslip || inputsChanged) return
