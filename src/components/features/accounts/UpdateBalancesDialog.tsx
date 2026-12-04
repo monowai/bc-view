@@ -91,6 +91,12 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
   )
   const rows = loaded?.rows
   const [edits, setEdits] = useState<Record<string, RowEdit>>({})
+  const [showZero, setShowZero] = useState(false)
+  // A row typed into stays shown, so no entered change is ever hidden.
+  const shown = (rows ?? []).filter(
+    (row) => showZero || row.balance !== 0 || row.key in edits,
+  )
+  const zeroCount = (rows ?? []).filter((row) => row.balance === 0).length
   const { isSubmitting, submitError, submitSuccess, handleSubmit } =
     useDialogSubmit({
       onSuccess: onComplete,
@@ -182,6 +188,20 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
         }
       </p>
 
+      {zeroCount > 0 && (
+        <div className="flex items-center gap-2 text-sm text-gray-600">
+          <input
+            id="show-zero-balances"
+            type="checkbox"
+            checked={showZero}
+            onChange={(e) => setShowZero(e.target.checked)}
+          />
+          <label htmlFor="show-zero-balances">
+            {`Show zero balances (${zeroCount})`}
+          </label>
+        </div>
+      )}
+
       <Dialog.ErrorAlert
         message={submitError ?? (loadError ? loadError.message : null)}
       />
@@ -205,7 +225,7 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {rows.map((row) => {
+              {shown.map((row) => {
                 const change = changeByKey.get(row.key)
                 return (
                   <tr key={row.key}>
@@ -225,6 +245,7 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
                         onChange={(value) =>
                           edit(row.key, { target: String(value) })
                         }
+                        onClear={() => edit(row.key, { target: "" })}
                         placeholder={formatCurrency(row.balance)}
                         className="w-36 text-right border-gray-300 rounded-md shadow-sm px-2 py-1 border focus:ring-blue-500 focus:border-blue-500"
                         disabled={isSubmitting || submitSuccess}

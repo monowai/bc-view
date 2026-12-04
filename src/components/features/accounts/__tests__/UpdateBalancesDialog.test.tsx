@@ -27,6 +27,7 @@ const accounts = [
   account("zeta", "Zeta Saver"),
   account("idle", "Idle Account"),
   account("alpha", "Alpha Cheque"),
+  account("empty", "Empty Saver"),
 ]
 
 const positions: Record<string, unknown[]> = {
@@ -36,6 +37,7 @@ const positions: Record<string, unknown[]> = {
     { portfolio: kids, position: null, balance: 20 },
     { portfolio: core, position: null, balance: 500 },
   ],
+  empty: [{ portfolio: core, position: null, balance: 0 }],
 }
 
 const fetchMock = jest.fn()
@@ -145,6 +147,64 @@ describe("UpdateBalancesDialog", () => {
         ],
       }),
     )
+  })
+
+  it("hides zero-balance rows until asked to show them", async () => {
+    renderDialog()
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+    expect(
+      screen.queryByRole("row", { name: /Empty Saver/ }),
+    ).not.toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: /Show zero balances/ }),
+    )
+    expect(
+      screen.getByRole("row", { name: /Empty Saver.*Core/ }),
+    ).toBeInTheDocument()
+  })
+
+  it("treats a cleared input as no change, never as its last digit", async () => {
+    renderDialog()
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+    const row = rowFor("Zeta Saver", "Core")
+    const input = within(row).getByLabelText(/New balance/i)
+    await userEvent.type(input, "301")
+    await userEvent.clear(input)
+    expect(within(row).queryByRole("radio")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /No changes/ })).toBeDisabled()
+  })
+
+  it("shows the applied balance when reopened", async () => {
+    const cache = new Map()
+    const open = (): ReturnType<typeof render> =>
+      render(
+        <SWRConfig value={{ provider: () => cache }}>
+          <UpdateBalancesDialog
+            accounts={accounts}
+            onClose={jest.fn()}
+            onComplete={jest.fn()}
+          />
+        </SWRConfig>,
+      )
+    const first = open()
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+    await userEvent.type(
+      within(rowFor("Zeta Saver", "Core")).getByLabelText(/New balance/i),
+      "150",
+    )
+    await userEvent.click(screen.getByRole("button", { name: /Apply \(1\)/ }))
+    await waitFor(() => expect(postedTrns()).toHaveLength(1))
+    positions.zeta = [{ portfolio: core, position: null, balance: 150 }]
+    first.unmount()
+
+    open()
+    expect(
+      await within(
+        await screen.findByRole("row", { name: /Zeta Saver/ }),
+      ).findByText(/150\.00/),
+    ).toBeInTheDocument()
+    positions.zeta = [{ portfolio: core, position: null, balance: 100 }]
   })
 
   it("offers no type picker on a row whose balance is unchanged", async () => {

@@ -173,6 +173,8 @@ function parseExpression(tokens: Token[]): number {
 interface MathInputProps {
   value: number | string | undefined
   onChange: (value: number) => void
+  /** Called when the field is emptied, which onChange cannot report. */
+  onClear?: () => void
   className?: string
   placeholder?: string
   min?: number
@@ -190,6 +192,7 @@ interface MathInputProps {
 export default function MathInput({
   value,
   onChange,
+  onClear,
   className = "",
   placeholder,
   min,
@@ -227,6 +230,11 @@ export default function MathInput({
     const hasOperators = /[+\-*/]/.test(newValue.replace(/^-/, "")) // ignore leading minus
     const hasShorthand = /[hkm]/i.test(newValue)
     setIsExpression(hasOperators || hasShorthand)
+
+    if (newValue.trim() === "") {
+      onClear?.()
+      return
+    }
 
     // If it's a plain number (no operators, no shorthand), update immediately
     if (!hasOperators && !hasShorthand) {

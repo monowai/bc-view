@@ -115,6 +115,43 @@ describe("MutualFundPriceTable", () => {
     )
   })
 
+  it("shows the saved price as current once saved", async () => {
+    renderTable()
+    await screen.findByText("2026-11-30")
+    const saved = {
+      data: {
+        "2026-12-04": [
+          { asset: { id: "mf-a" }, priceDate: "2026-11-30", close: 2.441 },
+          { asset: { id: "mf-z" }, priceDate: "2026-12-03", close: 1.102 },
+        ],
+      },
+    }
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(url === "/api/prices/bulk" ? saved : {}),
+      }),
+    )
+
+    const zeta = bodyRows()[1]
+    await userEvent.type(within(zeta).getByLabelText(/New price/i), "1.102")
+    await userEvent.click(
+      screen.getByRole("button", { name: /Save prices \(1\)/ }),
+    )
+
+    expect(await within(zeta).findByText("2026-12-03")).toBeInTheDocument()
+    expect(zeta).toHaveTextContent("1.102")
+  })
+
+  it("forgets a price whose input is cleared", async () => {
+    renderTable()
+    await screen.findByText("2026-11-30")
+    const input = within(bodyRows()[1]).getByLabelText(/New price/i)
+    await userEvent.type(input, "12")
+    await userEvent.clear(input)
+    expect(screen.getByRole("button", { name: /Save prices/ })).toBeDisabled()
+  })
+
   it("has nothing to save until a price is entered", async () => {
     renderTable()
     await screen.findByText("2026-11-30")

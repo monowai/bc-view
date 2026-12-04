@@ -93,7 +93,8 @@ const MutualFundPriceTable: React.FC<MutualFundPriceTableProps> = ({
         if (!response.ok) throw new Error("Failed to save a price")
       }
       setEdits({})
-      await mutate()
+      // Hand SWR the fresh read: a bare mutate() resolved to the cached prices.
+      await mutate(fetchStoredPrices(assetIds), { revalidate: false })
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Failed to save prices")
     } finally {
@@ -171,6 +172,7 @@ const MutualFundPriceTable: React.FC<MutualFundPriceTableProps> = ({
                       aria-label={`New price for ${fund.name}`}
                       value={price}
                       onChange={(value) => edit(fund.id, { price: value })}
+                      onClear={() => edit(fund.id, { price: "" })}
                       className="w-28 text-right border-gray-300 rounded-md shadow-sm px-2 py-1 border focus:ring-blue-500 focus:border-blue-500"
                       disabled={isSaving}
                     />
