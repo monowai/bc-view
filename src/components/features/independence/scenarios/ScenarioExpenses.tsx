@@ -107,15 +107,15 @@ export default function ScenarioExpenses({
     row: Row,
     amount: number,
     dueDay: number | null = row.expense?.dueDay ?? null,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const existing = row.expense
     if (
       existing &&
       existing.monthlyAmount === amount &&
       (existing.dueDay ?? null) === dueDay
     )
-      return
-    if (!existing && amount === 0) return
+      return true
+    if (!existing && amount === 0) return true
     const request: PlanExpenseRequest = {
       dueDay,
       categoryLabelId: row.categoryLabelId,
@@ -141,8 +141,10 @@ export default function ScenarioExpenses({
       })
       await refreshExpenses()
       onChanged()
+      return true
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Save failed")
+      return false
     } finally {
       setSaving(null)
     }
@@ -152,7 +154,7 @@ export default function ScenarioExpenses({
     const name = newName.trim()
     const amount = parseFloat(newAmount) || 0
     if (!name || amount <= 0) return
-    await save(
+    const saved = await save(
       {
         categoryLabelId: `custom-${Date.now()}`,
         categoryName: name,
@@ -160,6 +162,7 @@ export default function ScenarioExpenses({
       },
       amount,
     )
+    if (!saved) return
     setNewName("")
     setNewAmount("")
   }

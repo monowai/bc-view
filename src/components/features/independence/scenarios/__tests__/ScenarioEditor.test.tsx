@@ -132,6 +132,36 @@ describe("ScenarioEditor", () => {
     )
   })
 
+  it("says so when the server's total cannot be re-read", async () => {
+    global.fetch = jest.fn(() =>
+      Promise.reject(new Error("offline")),
+    ) as jest.Mock
+    render(
+      <ScenarioEditor scenario={scenario} onSave={noop} onClose={() => {}} />,
+    )
+
+    fireEvent.click(screen.getByText("changed"))
+
+    expect(
+      await screen.findByText(/Monthly Expenses could not be refreshed/),
+    ).toBeInTheDocument()
+  })
+
+  it("says so when the server refuses to return the total", async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: false, status: 500 }),
+    ) as jest.Mock
+    render(
+      <ScenarioEditor scenario={scenario} onSave={noop} onClose={() => {}} />,
+    )
+
+    fireEvent.click(screen.getByText("changed"))
+
+    expect(
+      await screen.findByText(/Monthly Expenses could not be refreshed/),
+    ).toBeInTheDocument()
+  })
+
   it("keeps Expenses and Pensions on their own tabs", () => {
     render(
       <ScenarioEditor scenario={scenario} onSave={noop} onClose={() => {}} />,

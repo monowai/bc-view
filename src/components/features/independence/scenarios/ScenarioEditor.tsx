@@ -166,14 +166,18 @@ export default function ScenarioEditor({
   const scenarioId = scenario?.id
   const refreshTotal = useCallback(async (): Promise<void> => {
     if (!scenarioId) return
-    const res = await fetch(workScenarioKey(scenarioId))
-    if (!res.ok) return
-    const body: WorkScenarioResponse = await res.json()
-    setForm((prev) => ({
-      ...prev,
-      workingExpensesMonthly: body.data.scenario.workingExpensesMonthly,
-    }))
-    mutate(workScenariosKey)
+    try {
+      const res = await fetch(workScenarioKey(scenarioId))
+      if (!res.ok) throw new Error(`status ${res.status}`)
+      const body: WorkScenarioResponse = await res.json()
+      setForm((prev) => ({
+        ...prev,
+        workingExpensesMonthly: body.data.scenario.workingExpensesMonthly,
+      }))
+      mutate(workScenariosKey)
+    } catch {
+      setError("Monthly Expenses could not be refreshed. Reopen the scenario.")
+    }
   }, [scenarioId])
 
   const handleSubmit = async (): Promise<void> => {
@@ -210,13 +214,11 @@ export default function ScenarioEditor({
       {label}
     </button>
   )
-  const expensesNote = categorised ? (
-    <>From categories · {toExpenses("Edit")}</>
-  ) : isEditing ? (
-    toExpenses("Set by category")
-  ) : (
-    "Save first to set it by category"
-  )
+  const expensesNote = ((): React.ReactNode => {
+    if (categorised) return <>From categories · {toExpenses("Edit")}</>
+    if (isEditing) return toExpenses("Set by category")
+    return "Save first to set it by category"
+  })()
 
   return (
     <Dialog

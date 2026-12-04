@@ -264,4 +264,23 @@ describe("ScenarioExpenses", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("400")
   })
+
+  it("keeps a new category's name and amount when adding it fails", async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: false, status: 400 }),
+    ) as jest.Mock
+    renderExpenses()
+
+    fireEvent.change(screen.getByLabelText("New category name"), {
+      target: { value: "Gym" },
+    })
+    fireEvent.change(screen.getByLabelText("New category monthly amount"), {
+      target: { value: "80" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Add" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("400")
+    expect(screen.getByLabelText("New category name")).toHaveValue("Gym")
+    expect(screen.getByLabelText("New category monthly amount")).toHaveValue(80)
+  })
 })
