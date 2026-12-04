@@ -55,7 +55,8 @@ export default function PercentInput({
             <MathInput
               id={name}
               value={field.value}
-              onChange={(v) => field.onChange(v ?? 0)}
+              onChange={field.onChange}
+              emptyAs={0}
               min={min}
               max={max}
               step={step}

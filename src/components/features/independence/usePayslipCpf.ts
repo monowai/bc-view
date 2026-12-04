@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { amountOrBlank } from "@components/ui/MathInput"
+import { amountOrBlank } from "@lib/formatters"
 import type { CpfSource, Payslip } from "types/beancounter"
 import {
   DefinedContributionResponse,

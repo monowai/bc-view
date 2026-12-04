@@ -160,7 +160,6 @@ export default function PhaseTimeline({
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <MathInput
                     value={phase.fromAge}
-                    // An emptied box moves no seam; blur shows the age again.
                     onChange={(v) => {
                       if (v !== undefined) onBoundaryChange(index, v)
                     }}

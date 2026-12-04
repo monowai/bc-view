@@ -286,3 +286,16 @@ export function gainLossClass(value: number): string {
 
 /** An exchange rate as quoted: four decimals. */
 export const formatFxRate = (rate: number): string => rate.toFixed(4)
+
+/** A MathInput value as text for string-backed state: empty stays "". */
+export const amountOrBlank = (value: number | undefined): string =>
+  value === undefined ? "" : String(value)
+
+/** String-backed amount state as a MathInput value: "" stays blank. */
+export const parseAmountOrBlank = (text: string): number | "" =>
+  text === "" ? "" : parseFloat(text)
+
+/** A whole number, or undefined when the field was emptied. */
+export const roundOrUndefined = (
+  value: number | undefined,
+): number | undefined => (value === undefined ? undefined : Math.round(value))

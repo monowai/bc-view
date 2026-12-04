@@ -2,13 +2,13 @@ import React, { useState } from "react"
 import { Asset } from "types/beancounter"
 import Dialog from "@components/ui/Dialog"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
-import MathInput, { amountOrBlank } from "@components/ui/MathInput"
+import MathInput from "@components/ui/MathInput"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import {
   LoadingBlock,
   ShowZeroToggle,
 } from "@components/features/accounts/BulkEditParts"
-import { formatCurrency } from "@lib/formatters"
+import { formatCurrency, amountOrBlank } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { saveThenRefresh } from "@hooks/useBulkSave"
 import {

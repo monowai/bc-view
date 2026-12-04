@@ -10,7 +10,8 @@ import {
   CashType,
 } from "@lib/trns/cashFormHelpers"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
-import MathInput, { amountOrBlank } from "@components/ui/MathInput"
+import MathInput from "@components/ui/MathInput"
+import { amountOrBlank, parseAmountOrBlank } from "@lib/formatters"
 import Dialog from "@components/ui/Dialog"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { createTrns } from "@utils/api/client/trns"
@@ -177,7 +178,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
         <div className="flex items-center gap-2">
           <span className="text-gray-500">{currency}</span>
           <MathInput
-            value={targetBalance === "" ? "" : parseFloat(targetBalance)}
+            value={parseAmountOrBlank(targetBalance)}
             onChange={(value) => setTargetBalance(amountOrBlank(value))}
             placeholder={currentBalance.toFixed(2)}
             className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-purple-500 focus:border-purple-500"

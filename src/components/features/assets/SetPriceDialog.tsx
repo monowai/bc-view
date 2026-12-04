@@ -1,10 +1,10 @@
 import React, { useState } from "react"
 import { Asset } from "types/beancounter"
-import MathInput, { amountOrBlank } from "@components/ui/MathInput"
+import MathInput from "@components/ui/MathInput"
 import Dialog from "@components/ui/Dialog"
 import { getAssetCurrency } from "@lib/assets/assetUtils"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
-import { todayIso } from "@lib/formatters"
+import { todayIso, amountOrBlank } from "@lib/formatters"
 import {
   ASSET_DIALOG_INPUT_CLASS,
   AssetDateField,

@@ -45,7 +45,8 @@ export default function SubAccountBalanceInputs({
           </span>
           <MathInput
             value={values[sa.code] || 0}
-            onChange={(value) => onChange(sa.code, value ?? 0)}
+            onChange={(value) => onChange(sa.code, value)}
+            emptyAs={0}
             placeholder="0"
             aria-label={sa.displayName || sa.code}
             className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-amber-500 focus:border-amber-500"

@@ -47,6 +47,7 @@ import AssetSearch from "@components/features/assets/AssetSearch"
 import { AssetOption } from "types/beancounter"
 import { NumericFormat } from "react-number-format"
 import MathInput from "@components/ui/MathInput"
+import { TrnMathField } from "@components/features/transactions/TrnFormFields"
 import DateInput from "@components/ui/DateInput"
 import { convert } from "@lib/trns/tradeUtils"
 import {
@@ -447,14 +448,7 @@ const TradeInputForm: React.FC<{
 
   // Target weight is the weight the POSITION lands on. An existing holding is
   // re-weighed against the same portfolio value; a new one grows it.
-  // An emptied weight is no trade: the position keeps its weight.
-  const handleTargetWeightChange = (
-    newTargetWeight: number | undefined,
-  ): void => {
-    if (newTargetWeight === undefined) {
-      setValue("quantity", 0)
-      return
-    }
+  const handleTargetWeightChange = (newTargetWeight: number): void => {
     if (newTargetWeight < 0) return
     const result =
       currentPositionWeight === null
@@ -477,21 +471,15 @@ const TradeInputForm: React.FC<{
   }
 
   // Cash amount → the whole shares that amount buys at the current price.
-  const handleInvestAmountChange = (
-    newInvestAmount: number | undefined,
-  ): void => {
-    const qty = calculateQuantityFromTradeValue(newInvestAmount ?? 0, price)
+  const handleInvestAmountChange = (newInvestAmount: number): void => {
+    const qty = calculateQuantityFromTradeValue(newInvestAmount, price)
     if (qty !== null && Number.isFinite(qty))
       setValue("quantity", Math.max(qty, 0))
   }
 
   // Guarded: a non-finite quantity would propagate NaN through every derived
   // figure on the tab (amount, weight, the whole ledger).
-  const handleTradeQuantityChange = (newQuantity: number | undefined): void => {
-    if (newQuantity === undefined) {
-      setValue("quantity", 0)
-      return
-    }
+  const handleTradeQuantityChange = (newQuantity: number): void => {
     if (!Number.isFinite(newQuantity)) return
     setValue("quantity", Math.max(newQuantity, 0))
   }
@@ -1220,7 +1208,8 @@ const TradeInputForm: React.FC<{
                         <MathInput
                           id="trade-amount"
                           value={field.value}
-                          onChange={(v) => field.onChange(v ?? 0)}
+                          onChange={field.onChange}
+                          emptyAs={0}
                           className={`${inputClass} text-lg font-medium`}
                           placeholder={
                             isIncome
@@ -1240,20 +1229,13 @@ const TradeInputForm: React.FC<{
 
                 {/* Fees - shown for EXPENSE/INCOME types */}
                 {isSimpleAmount && (
-                  <div>
-                    <label className={labelClass}>{"Fees"}</label>
-                    <Controller
-                      name="fees"
-                      control={control as any}
-                      render={({ field }) => (
-                        <MathInput
-                          value={field.value}
-                          onChange={(v) => field.onChange(v ?? 0)}
-                          className={inputClass}
-                        />
-                      )}
-                    />
-                  </div>
+                  <TrnMathField
+                    name="fees"
+                    control={control as any}
+                    label={"Fees"}
+                    labelClassName={labelClass}
+                    inputClassName={inputClass}
+                  />
                 )}
 
                 {/* Quantity, Price, Fees - hidden for EXPENSE/INCOME types */}
@@ -1265,9 +1247,12 @@ const TradeInputForm: React.FC<{
                       own row is what pushes Broker below the fold on a
                       phone. */}
                     <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                      <div>
-                        <label htmlFor="trade-quantity" className={labelClass}>
-                          {actualPositionQuantity > 0 ? (
+                      <TrnMathField
+                        id="trade-quantity"
+                        name="quantity"
+                        control={control as any}
+                        label={
+                          actualPositionQuantity > 0 ? (
                             hasHeldBrokers ? (
                               <>
                                 {"Qty ("}
@@ -1288,21 +1273,11 @@ const TradeInputForm: React.FC<{
                             )
                           ) : (
                             "Qty"
-                          )}
-                        </label>
-                        <Controller
-                          name="quantity"
-                          control={control as any}
-                          render={({ field }) => (
-                            <MathInput
-                              id="trade-quantity"
-                              value={field.value}
-                              onChange={(v) => field.onChange(v ?? 0)}
-                              className={inputClass}
-                            />
-                          )}
-                        />
-                      </div>
+                          )
+                        }
+                        labelClassName={labelClass}
+                        inputClassName={inputClass}
+                      />
                       <div>
                         <label className={labelClass}>{"Price"}</label>
                         <Controller
@@ -1311,27 +1286,21 @@ const TradeInputForm: React.FC<{
                           render={({ field }) => (
                             <MathInput
                               value={field.value}
-                              onChange={(v) => field.onChange(v ?? 0)}
+                              onChange={field.onChange}
+                              emptyAs={0}
                               step="0.01"
                               className={inputClass}
                             />
                           )}
                         />
                       </div>
-                      <div>
-                        <label className={labelClass}>{"Fees"}</label>
-                        <Controller
-                          name="fees"
-                          control={control as any}
-                          render={({ field }) => (
-                            <MathInput
-                              value={field.value}
-                              onChange={(v) => field.onChange(v ?? 0)}
-                              className={inputClass}
-                            />
-                          )}
-                        />
-                      </div>
+                      <TrnMathField
+                        name="fees"
+                        control={control as any}
+                        label={"Fees"}
+                        labelClassName={labelClass}
+                        inputClassName={inputClass}
+                      />
                     </div>
                   </div>
                 )}
@@ -1402,6 +1371,7 @@ const TradeInputForm: React.FC<{
                         id="invest-amount"
                         value={investAmount}
                         onChange={handleInvestAmountChange}
+                        emptyAs={0}
                         placeholder="0.00"
                         className={`${inputClass} pr-11`}
                       />
@@ -1418,6 +1388,7 @@ const TradeInputForm: React.FC<{
                       id="invest-shares"
                       value={quantity}
                       onChange={handleTradeQuantityChange}
+                      emptyAs={0}
                       placeholder="0"
                       className={inputClass}
                     />
@@ -1433,7 +1404,12 @@ const TradeInputForm: React.FC<{
                       <MathInput
                         id="invest-target-weight"
                         value={targetWeightValue}
-                        onChange={handleTargetWeightChange}
+                        // Empty is no trade, never 0% (which sells the whole position).
+                        onChange={(v) =>
+                          v === undefined
+                            ? setValue("quantity", 0)
+                            : handleTargetWeightChange(v)
+                        }
                         placeholder={canSizeByWeight ? "0.0" : "—"}
                         disabled={!canSizeByWeight}
                         className={`${inputClass} pr-7 disabled:bg-gray-100 disabled:text-gray-500`}
@@ -1528,7 +1504,8 @@ const TradeInputForm: React.FC<{
                         <MathInput
                           id="invest-fees"
                           value={field.value}
-                          onChange={(v) => field.onChange(v ?? 0)}
+                          onChange={field.onChange}
+                          emptyAs={0}
                           className={inputClass}
                         />
                       )}
@@ -1579,37 +1556,23 @@ const TradeInputForm: React.FC<{
 
                 {/* Charges — hidden for EXPENSE/INCOME (they have fees on Trade tab) */}
                 {!isSimpleAmount && (
-                  <div>
-                    <label className={labelClass}>{"Fees"}</label>
-                    <Controller
-                      name="fees"
-                      control={control as any}
-                      render={({ field }) => (
-                        <MathInput
-                          value={field.value}
-                          onChange={(v) => field.onChange(v ?? 0)}
-                          className={inputClass}
-                        />
-                      )}
-                    />
-                  </div>
+                  <TrnMathField
+                    name="fees"
+                    control={control as any}
+                    label={"Fees"}
+                    labelClassName={labelClass}
+                    inputClassName={inputClass}
+                  />
                 )}
 
                 {/* Tax */}
-                <div>
-                  <label className={labelClass}>{"Tax"}</label>
-                  <Controller
-                    name="tax"
-                    control={control as any}
-                    render={({ field }) => (
-                      <MathInput
-                        value={field.value}
-                        onChange={(v) => field.onChange(v ?? 0)}
-                        className={inputClass}
-                      />
-                    )}
-                  />
-                </div>
+                <TrnMathField
+                  name="tax"
+                  control={control as any}
+                  label={"Tax"}
+                  labelClassName={labelClass}
+                  inputClassName={inputClass}
+                />
 
                 {/* Trade Amount (read-only display) */}
                 <div className="flex justify-between items-center py-2 border-b border-gray-100">

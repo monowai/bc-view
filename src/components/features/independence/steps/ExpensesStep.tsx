@@ -341,7 +341,8 @@ export default function ExpensesStep({
                 <div className="flex items-center gap-1">
                   <MathInput
                     value={copyPercent}
-                    onChange={(v) => setCopyPercent(v ?? DEFAULT_COPY_PERCENT)}
+                    onChange={setCopyPercent}
+                    emptyAs={DEFAULT_COPY_PERCENT}
                     min={10}
                     max={100}
                     placeholder="80"
@@ -515,7 +516,8 @@ export default function ExpensesStep({
                           render={({ field: inputField }) => (
                             <MathInput
                               value={inputField.value || 0}
-                              onChange={(v) => inputField.onChange(v ?? 0)}
+                              onChange={inputField.onChange}
+                              emptyAs={0}
                               placeholder="0"
                               min={0}
                               step={50}

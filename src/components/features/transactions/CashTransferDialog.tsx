@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react"
 import Dialog from "@components/ui/Dialog"
 import { Portfolio, CashTransferData, Asset } from "types/beancounter"
-import MathInput, { amountOrBlank } from "@components/ui/MathInput"
+import MathInput from "@components/ui/MathInput"
 import useSWR, { mutate } from "swr"
 import { simpleFetcher, ccyKey, holdingKey } from "@utils/api/fetchHelper"
 import {
@@ -9,7 +9,7 @@ import {
   resolveAssetId,
   getAssetCurrency,
 } from "@lib/assets/assetUtils"
-import { todayIso } from "@lib/formatters"
+import { todayIso, amountOrBlank } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { accountsKey } from "@utils/api/client/assets"
 import { createTrns } from "@utils/api/client/trns"
@@ -148,6 +148,7 @@ const CashTransferDialog: React.FC<CashTransferDialogProps> = ({
   const handleSentChange = (value: number | undefined): void => {
     const text = amountOrBlank(value)
     setSentAmount(text)
+    // Received follows sent while it still matched the old sent (no fee keyed).
     if (receivedAmount === "" || receivedAmount === sentAmount) {
       setReceivedAmount(text)
     }

@@ -92,6 +92,18 @@ describe("MathInput component", () => {
       expect(onChange).toHaveBeenLastCalledWith(undefined)
     })
 
+    it("reports an emptied field as emptyAs when it is set", () => {
+      const onChange = jest.fn()
+      render(<MathInput value={5} onChange={onChange} emptyAs={0} />)
+      const input = screen.getByRole("textbox") as HTMLInputElement
+
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: "" } })
+
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenLastCalledWith(0)
+    })
+
     it("reports a whitespace-only field as undefined", () => {
       const onChange = jest.fn()
       render(<MathInput value={7} onChange={onChange} />)

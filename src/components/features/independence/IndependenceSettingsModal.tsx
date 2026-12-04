@@ -3,12 +3,9 @@ import MathInput from "@components/ui/MathInput"
 import { INPUT_CLS } from "@lib/ui/formClasses"
 import Dialog from "@components/ui/Dialog"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
+import { roundOrUndefined } from "@lib/formatters"
 import IndependenceSettingsFields from "@components/features/independence/IndependenceSettingsFields"
 import { useIndependenceSettingsForm } from "@components/features/independence/useIndependenceSettingsForm"
-
-/** An emptied field is unset, so validation asks for it again. */
-const roundOrUnset = (v: number | undefined): number | undefined =>
-  v === undefined ? undefined : Math.round(v)
 
 interface IndependenceSettingsModalProps {
   isOpen: boolean
@@ -85,7 +82,7 @@ export default function IndependenceSettingsModal({
             <MathInput
               id="settings-yearOfBirth"
               value={form.yearOfBirth}
-              onChange={(v) => form.setYearOfBirth(roundOrUnset(v))}
+              onChange={(v) => form.setYearOfBirth(roundOrUndefined(v))}
               min={1920}
               max={form.maxYearOfBirth}
               className={INPUT_CLS}
@@ -95,7 +92,9 @@ export default function IndependenceSettingsModal({
             <MathInput
               id="settings-targetIndependenceAge"
               value={form.targetIndependenceAge}
-              onChange={(v) => form.setTargetIndependenceAge(roundOrUnset(v))}
+              onChange={(v) =>
+                form.setTargetIndependenceAge(roundOrUndefined(v))
+              }
               min={18}
               max={100}
               className={INPUT_CLS}
@@ -105,7 +104,7 @@ export default function IndependenceSettingsModal({
             <MathInput
               id="settings-lifeExpectancy"
               value={form.lifeExpectancy}
-              onChange={(v) => form.setLifeExpectancy(roundOrUnset(v))}
+              onChange={(v) => form.setLifeExpectancy(roundOrUndefined(v))}
               min={50}
               max={120}
               className={INPUT_CLS}

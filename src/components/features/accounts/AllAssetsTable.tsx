@@ -1,6 +1,6 @@
 import React, { useEffect } from "react"
 import { Asset } from "types/beancounter"
-import MathInput, { amountOrBlank } from "@components/ui/MathInput"
+import MathInput from "@components/ui/MathInput"
 import EmptyState from "@components/ui/EmptyState"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import { categoryLabel } from "@components/features/accounts/accountTypes"
@@ -13,7 +13,7 @@ import {
   ShowZeroToggle,
 } from "@components/features/accounts/BulkEditParts"
 import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
-import { formatCurrency, formatPrice } from "@lib/formatters"
+import { formatCurrency, formatPrice, amountOrBlank } from "@lib/formatters"
 import {
   BalanceRow,
   saveBalanceChanges,

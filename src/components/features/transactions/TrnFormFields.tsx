@@ -79,10 +79,10 @@ export function TrnMathField<T extends FieldValues>({
         <MathInput
           id={field.id}
           value={value}
-          // An emptied field is 0, the blank these forms default to.
-          onChange={(next) =>
-            onChange ? onChange(next ?? 0, applyChange) : applyChange(next ?? 0)
+          onChange={
+            onChange ? (next) => onChange(next, applyChange) : applyChange
           }
+          emptyAs={0}
           className={inputClassName}
         />
       )}

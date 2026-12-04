@@ -1,4 +1,5 @@
 import {
+  amountOrBlank,
   formatCompact,
   formatCompactBare,
   formatCompactSymbol,
@@ -9,6 +10,8 @@ import {
   formatSignedPercent,
   formatWholePercent,
   localIsoDate,
+  parseAmountOrBlank,
+  roundOrUndefined,
   signOf,
   todayIso,
 } from "./formatters"
@@ -207,5 +210,20 @@ describe("formatShare", () => {
     [997, 1000, ">99%"],
   ])("formats %d of %d as %s", (count, total, expected) => {
     expect(formatShare(count, total)).toBe(expected)
+  })
+})
+
+describe("emptied MathInput values", () => {
+  it("keeps an emptied amount blank as text and back", () => {
+    expect(amountOrBlank(undefined)).toBe("")
+    expect(amountOrBlank(0)).toBe("0")
+    expect(amountOrBlank(12.5)).toBe("12.5")
+    expect(parseAmountOrBlank("")).toBe("")
+    expect(parseAmountOrBlank("12.5")).toBe(12.5)
+  })
+
+  it("rounds a value and leaves an emptied one undefined", () => {
+    expect(roundOrUndefined(undefined)).toBeUndefined()
+    expect(roundOrUndefined(64.6)).toBe(65)
   })
 })
