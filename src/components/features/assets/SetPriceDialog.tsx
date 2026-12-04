@@ -65,6 +65,7 @@ export default function SetPriceDialog({
         <MathInput
           value={price ? parseFloat(price) : 0}
           onChange={(value) => setPrice(String(value))}
+          onClear={() => setPrice("")}
           placeholder={"Current market value or valuation"}
           className={ASSET_DIALOG_INPUT_CLASS}
         />

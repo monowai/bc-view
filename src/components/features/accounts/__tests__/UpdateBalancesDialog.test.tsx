@@ -300,4 +300,58 @@ describe("UpdateBalancesDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Discard" }))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+
+  it("posts only the portfolios that failed when Apply is retried", async () => {
+    const saved = { ...positions }
+    // The backend: Core saves and moves its balance; Kids fails the first time.
+    let kidsFails = true
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/trns" && init?.method === "POST") {
+        const { portfolioId } = JSON.parse(String(init.body))
+        if (portfolioId === "pf-kids" && kidsFails) {
+          kidsFails = false
+          return Promise.resolve({
+            ok: false,
+            json: () => Promise.resolve({ message: "Kids rejected" }),
+          })
+        }
+        if (portfolioId === "pf-core") {
+          positions.alpha = [
+            { portfolio: kids, position: null, balance: 20 },
+            { portfolio: core, position: null, balance: 510 },
+          ]
+        }
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+      }
+      const match = /\/api\/assets\/([^/]+)\/positions/.exec(url)
+      const body = match ? { data: positions[match[1]] } : { data: [] }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
+    })
+    try {
+      renderDialog()
+      await screen.findByRole("row", { name: /Zeta Saver/ })
+      await retype(
+        within(rowFor("Alpha Cheque", "Core")).getByLabelText(/New balance/i),
+        "510",
+      )
+      await retype(
+        within(rowFor("Alpha Cheque", "Kids")).getByLabelText(/New balance/i),
+        "25",
+      )
+      await userEvent.click(screen.getByRole("button", { name: /Apply \(2\)/ }))
+      expect(await screen.findByText("Kids rejected")).toBeInTheDocument()
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: /Apply \(1\)/ }),
+      )
+      await waitFor(() => expect(postedTrns()).toHaveLength(3))
+      expect(postedTrns().map((r) => r.portfolioId)).toEqual([
+        "pf-core",
+        "pf-kids",
+        "pf-kids",
+      ])
+    } finally {
+      Object.assign(positions, saved)
+    }
+  })
 })

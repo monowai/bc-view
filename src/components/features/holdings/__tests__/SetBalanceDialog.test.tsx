@@ -155,6 +155,43 @@ describe("SetBalanceDialog", () => {
     expect(trn.subAccounts).toEqual({ OA: 15, SA: 20 })
   })
 
+  it("treats a cleared target as no change, never as its last digit", async () => {
+    const user = userEvent.setup()
+    mockBackend({ balance: 100, portfolioId: "p-1" })
+    renderDialog()
+    await screen.findByText(/Current Balance/)
+    const input = screen.getByPlaceholderText(
+      "Enter the balance you want to set",
+    )
+    await user.tripleClick(input)
+    await user.keyboard("250")
+    await user.clear(input)
+
+    expect(screen.queryByText("New snapshot:")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Set Balance" })).toBeDisabled()
+  })
+
+  it("counts a cleared sub-account as zero, never as its last digit", async () => {
+    const user = userEvent.setup()
+    mockBackend({
+      balance: 30,
+      portfolioId: "p-1",
+      subAccounts: [
+        { code: "OA", displayName: "Ordinary", balance: 10 },
+        { code: "SA", displayName: "Special", balance: 20 },
+      ],
+    })
+    mockCreateTrns.mockResolvedValue(json({}))
+    renderDialog()
+    await user.clear(await screen.findByLabelText("Special"))
+    await user.click(screen.getByRole("button", { name: "Set Balance" }))
+
+    await waitFor(() => expect(mockCreateTrns).toHaveBeenCalled())
+    const trn = mockCreateTrns.mock.calls[0][0].data[0]
+    expect(trn.quantity).toBe(10)
+    expect(trn.subAccounts).toEqual({ OA: 10 })
+  })
+
   it("surfaces the server message when the write is rejected", async () => {
     const user = userEvent.setup()
     mockBackend({ balance: 0, portfolioId: "p-1" })

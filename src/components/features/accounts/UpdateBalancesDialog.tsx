@@ -30,11 +30,12 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
   onClose,
   onComplete,
 }) => {
-  const { loaded, error: loadError } = useBalanceRows(accounts)
+  const { loaded, error: loadError, refresh } = useBalanceRows(accounts)
   const rows = loaded?.rows
   const [edits, setEdits] = useState<Record<string, BalanceEdit>>({})
   const [showZero, setShowZero] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [appliedCount, setAppliedCount] = useState(0)
   // A row typed into stays shown, so no entered change is ever hidden.
   const shown = shownBalanceRows(rows ?? [], edits, showZero)
   const zeroCount = (rows ?? []).filter((row) => row.balance === 0).length
@@ -61,7 +62,16 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
     }))
 
   const handleApply = async (): Promise<void> => {
-    await handleSubmit(() => saveBalanceChanges(changes))
+    setAppliedCount(changes.length)
+    await handleSubmit(async () => {
+      try {
+        await saveBalanceChanges(changes)
+      } finally {
+        // Reread either way: a portfolio that saved then matches its new balance,
+        // so it is no longer a change and a retry cannot post it twice.
+        await refresh().catch(() => undefined)
+      }
+    })
   }
 
   return (
@@ -209,7 +219,7 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
         <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-center">
           <i className="fas fa-check-circle text-green-700 text-2xl mb-2"></i>
           <p className="text-green-700 font-medium">
-            {`Updated ${changes.length} balance(s)`}
+            {`Updated ${appliedCount} balance(s)`}
           </p>
         </div>
       )}

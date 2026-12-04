@@ -14,6 +14,7 @@ import MathInput from "@components/ui/MathInput"
 import Dialog from "@components/ui/Dialog"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { createTrns } from "@utils/api/client/trns"
+import { readServerMessage } from "@utils/api/client/request"
 
 interface SetCashBalanceDialogProps {
   modalOpen: boolean
@@ -99,9 +100,8 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
       })
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
         throw new Error(
-          errorData.message || errorData.detail || "Failed to set balance",
+          (await readServerMessage(response)) ?? "Failed to set balance",
         )
       }
     })
@@ -179,6 +179,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
           <MathInput
             value={targetBalance === "" ? "" : parseFloat(targetBalance)}
             onChange={(value) => setTargetBalance(String(value))}
+            onClear={() => setTargetBalance("")}
             placeholder={currentBalance.toFixed(2)}
             className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-purple-500 focus:border-purple-500"
           />
