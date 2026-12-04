@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef } from "react"
 import {
   PayslipTemplate,
+  PayslipTemplateRequest,
   WorkScenario,
   WorkScenarioRequest,
   WorkScenarioResponse,
@@ -16,9 +17,11 @@ import { mutate } from "swr"
 import ScenarioContributions from "@components/features/independence/scenarios/ScenarioContributions"
 import ScenarioExpenses from "@components/features/independence/scenarios/ScenarioExpenses"
 import {
+  savePayslipTemplate,
   workScenarioKey,
   workScenariosKey,
 } from "@utils/api/client/independence"
+import { readServerMessage } from "@utils/api/client/request"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { currentAgeFromSettings } from "@lib/independence/age"
 import { grossIncomeHint } from "@utils/independence/messages"
@@ -116,11 +119,42 @@ function seedForm(
   }
 }
 
-const MAX_PAY_DAY = 31
+const payslipSelectClass = "w-48 rounded-md border border-gray-300 px-2 py-1.5"
 
-/** A typed pay day as a day of the month, 1-31. */
-const toPayDay = (text: string): number =>
-  Math.min(MAX_PAY_DAY, Math.max(1, parseInt(text, 10) || 1))
+/** One payslip line: the label on the left, its field on the right. */
+function Row({
+  id,
+  label,
+  children,
+}: {
+  id: string
+  label: string
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <label htmlFor={id} className="text-sm text-gray-700">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+/** The template as PUT sends it: svc-retire resolves its pay date. */
+const toTemplateRequest = ({
+  payDay,
+  grossSalary,
+  tax,
+  portfolioId,
+  cashAssetId,
+}: PayslipTemplateRequest): PayslipTemplateRequest => ({
+  payDay,
+  grossSalary,
+  tax,
+  portfolioId,
+  cashAssetId,
+})
 
 /**
  * The work plan's payslip: what Enter Payslip starts from. Saving a payslip
@@ -131,7 +165,7 @@ function PayslipFields({
   onChange,
 }: {
   template: PayslipTemplate | null
-  onChange: (patch: Partial<PayslipTemplate>) => void
+  onChange: (patch: Partial<PayslipTemplateRequest>) => void
 }): React.ReactElement {
   const { portfolios, accountOptions, cashOptions } = usePayslipAccounts(
     template !== null,
@@ -143,30 +177,18 @@ function PayslipFields({
       </legend>
       {template ? (
         <div className="grid grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-2">
-          <div className="flex items-center justify-between gap-3">
-            <label
-              htmlFor="scenario-payslip-day"
-              className="text-sm text-gray-700"
-            >
-              Pay day
-            </label>
+          <Row id="scenario-payslip-day" label="Pay day">
             <input
               id="scenario-payslip-day"
               type="number"
               min={1}
-              max={MAX_PAY_DAY}
+              max={31}
               value={template.payDay}
-              onChange={(e) => onChange({ payDay: toPayDay(e.target.value) })}
+              onChange={(e) => onChange({ payDay: Number(e.target.value) })}
               className={`${fieldClass} w-20 text-right`}
             />
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <label
-              htmlFor="scenario-payslip-gross"
-              className="text-sm text-gray-700"
-            >
-              Gross
-            </label>
+          </Row>
+          <Row id="scenario-payslip-gross" label="Gross">
             <MathInput
               id="scenario-payslip-gross"
               aria-label="Payslip gross"
@@ -175,14 +197,8 @@ function PayslipFields({
               onChange={(grossSalary) => onChange({ grossSalary })}
               className={`${fieldClass} w-32 text-right`}
             />
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <label
-              htmlFor="scenario-payslip-tax"
-              className="text-sm text-gray-700"
-            >
-              Tax
-            </label>
+          </Row>
+          <Row id="scenario-payslip-tax" label="Tax">
             <MathInput
               id="scenario-payslip-tax"
               aria-label="Payslip tax"
@@ -191,30 +207,18 @@ function PayslipFields({
               onChange={(tax) => onChange({ tax })}
               className={`${fieldClass} w-32 text-right`}
             />
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <label
-              htmlFor="scenario-payslip-portfolio"
-              className="text-sm text-gray-700"
-            >
-              Portfolio
-            </label>
+          </Row>
+          <Row id="scenario-payslip-portfolio" label="Portfolio">
             <PayslipPortfolioSelect
               id="scenario-payslip-portfolio"
               aria-label="Payslip portfolio"
               value={template.portfolioId}
               onChange={(portfolioId) => onChange({ portfolioId })}
               portfolios={portfolios}
-              className="w-48 rounded-md border border-gray-300 px-2 py-1.5"
+              className={payslipSelectClass}
             />
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <label
-              htmlFor="scenario-payslip-pay-into"
-              className="text-sm text-gray-700"
-            >
-              Pay into
-            </label>
+          </Row>
+          <Row id="scenario-payslip-pay-into" label="Pay into">
             <PayslipPayIntoSelect
               id="scenario-payslip-pay-into"
               aria-label="Payslip pay into"
@@ -222,9 +226,9 @@ function PayslipFields({
               onChange={(cashAssetId) => onChange({ cashAssetId })}
               accountOptions={accountOptions}
               cashOptions={cashOptions}
-              className="w-48 rounded-md border border-gray-300 px-2 py-1.5"
+              className={payslipSelectClass}
             />
-          </div>
+          </Row>
         </div>
       ) : (
         <p className="text-xs text-gray-500">
@@ -257,12 +261,11 @@ export default function ScenarioEditor({
   const [form, setForm] = useState<WorkScenarioRequest>(() =>
     seedForm(scenario, defaultCurrency),
   )
-  // The payslip template is sent only when edited here, so saving the work
-  // plan never overwrites one a payslip stored meanwhile.
-  const [payslip, setPayslip] = useState<PayslipTemplate | null>(
-    () => scenario?.payslipTemplate ?? null,
-  )
-  const [payslipChanged, setPayslipChanged] = useState(false)
+  // Edits to the payslip template; null until one is made. The template is
+  // PUT only when edited, so saving the work plan never overwrites one a
+  // payslip stored meanwhile.
+  const [payslipEdit, setPayslipEdit] =
+    useState<Partial<PayslipTemplateRequest> | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   // With categories, Monthly Expenses is their total, kept by svc-retire.
   const [categorised, setCategorised] = useState(false)
@@ -286,14 +289,16 @@ export default function ScenarioEditor({
   if (scenario !== prevScenario) {
     setPrevScenario(scenario)
     setForm(seedForm(scenario, defaultCurrency))
-    setPayslip(scenario?.payslipTemplate ?? null)
-    setPayslipChanged(false)
+    setPayslipEdit(null)
   }
 
-  const changePayslip = useCallback((patch: Partial<PayslipTemplate>) => {
-    setPayslip((prev) => prev && { ...prev, ...patch })
-    setPayslipChanged(true)
-  }, [])
+  const storedPayslip = scenario?.payslipTemplate ?? null
+  const payslip = storedPayslip && { ...storedPayslip, ...payslipEdit }
+  const changePayslip = useCallback(
+    (patch: Partial<PayslipTemplateRequest>) =>
+      setPayslipEdit((prev) => ({ ...prev, ...patch })),
+    [],
+  )
 
   const handleChange = useCallback(
     (field: keyof WorkScenarioRequest, value: string | number) => {
@@ -327,12 +332,23 @@ export default function ScenarioEditor({
     setIsSubmitting(true)
     setError(null)
     try {
+      // The template has its own endpoint; save it first so the work plan
+      // list the parent refreshes after onSave carries it.
+      if (scenario && payslip && payslipEdit) {
+        const res = await savePayslipTemplate(
+          scenario.id,
+          toTemplateRequest(payslip),
+        )
+        if (!res.ok)
+          throw new Error(
+            (await readServerMessage(res)) || "Failed to save the payslip",
+          )
+      }
       await onSave({
         ...form,
         // Convert the 0–100 percent back to the decimal fraction the API stores.
         investmentAllocationPercent:
           (form.investmentAllocationPercent ?? 80) / 100,
-        ...(payslipChanged && payslip ? { payslipTemplate: payslip } : {}),
       })
     } catch (err: unknown) {
       const message =

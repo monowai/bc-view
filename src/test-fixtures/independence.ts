@@ -237,12 +237,16 @@ export function makeWorkScenario(
   }
 }
 
-/** A work plan's payslip template: the 25th, into SGD cash in pf-1. */
+/**
+ * A work plan's payslip template as svc-retire returns it: the 25th, into SGD
+ * cash in pf-1, with the pay date it resolved for the current month.
+ */
 export function makePayslipTemplate(
   overrides: Partial<PayslipTemplate> = {},
 ): PayslipTemplate {
   return {
     payDay: 25,
+    payDate: "2026-12-25",
     grossSalary: 6000,
     tax: 500,
     portfolioId: "pf-1",

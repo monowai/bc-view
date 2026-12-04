@@ -2,17 +2,24 @@ import type { PlanContribution, PlanExpense } from "./cashflow"
 
 // ============ Work Scenario Types ============
 /**
- * The payslip a work plan expects: paid on `payDay` of the month, of
+ * The payslip a work plan expects, as sent to
+ * `PUT /scenarios/{id}/payslip-template`: paid on `payDay` of the month, of
  * `grossSalary` less `tax`, into `cashAssetId` held in `portfolioId`. svc-retire
- * stores it on the owner's current work plan when a manual payslip is saved.
+ * also stores it on the owner's current work plan when a manual payslip is saved.
  */
-export interface PayslipTemplate {
+export interface PayslipTemplateRequest {
   /** Day of the month, 1-31; shorter months pay on their last day. */
   payDay: number
   grossSalary: number
   tax: number
   portfolioId: string
   cashAssetId: string
+}
+
+/** A stored payslip template, with the pay date svc-retire resolved for it. */
+export interface PayslipTemplate extends PayslipTemplateRequest {
+  /** `payDay` in the current month, clamped to its last day (ISO date). */
+  readonly payDate: string
 }
 
 export interface WorkScenario {
@@ -48,8 +55,6 @@ export interface WorkScenarioRequest {
   bonusMonthly?: number
   investmentAllocationPercent?: number
   currency?: string
-  /** Absent keeps the stored template; present replaces it. */
-  payslipTemplate?: PayslipTemplate
 }
 
 export interface WorkScenarioDetail {

@@ -219,7 +219,19 @@ describe("ScenarioEditor", () => {
       expect(screen.getByLabelText("Payslip pay into")).toBeInTheDocument()
     })
 
-    it("sends the payslip template when the pay day changed", async () => {
+    const putCalls = (): unknown[][] =>
+      (global.fetch as jest.Mock).mock.calls.filter(
+        (c) => (c[1] as RequestInit | undefined)?.method === "PUT",
+      )
+
+    beforeEach(() => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({}),
+      }) as unknown as typeof fetch
+    })
+
+    it("PUTs the edited template, without its pay date, and saves the work plan", async () => {
       const onSave = jest.fn().mockResolvedValue(undefined)
       render(
         <ScenarioEditor
@@ -234,16 +246,20 @@ describe("ScenarioEditor", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
       await waitFor(() => expect(onSave).toHaveBeenCalled())
-      expect(onSave.mock.calls[0][0].payslipTemplate).toEqual({
+      expect(putCalls()).toHaveLength(1)
+      const [url, init] = putCalls()[0] as [string, RequestInit]
+      expect(url).toBe("/api/independence/work-scenarios/ws1/payslip-template")
+      expect(JSON.parse(String(init.body))).toEqual({
         payDay: 15,
         grossSalary: 6000,
         tax: 500,
         portfolioId: "pf-1",
         cashAssetId: "cash-sgd",
       })
+      expect(onSave.mock.calls[0][0]).not.toHaveProperty("payslipTemplate")
     })
 
-    it("leaves the payslip template out after an unrelated edit", async () => {
+    it("sends no template PUT after an unrelated edit", async () => {
       const onSave = jest.fn().mockResolvedValue(undefined)
       render(
         <ScenarioEditor
@@ -260,6 +276,32 @@ describe("ScenarioEditor", () => {
       await waitFor(() => expect(onSave).toHaveBeenCalled())
       expect(onSave.mock.calls[0][0].workingIncomeMonthly).toBe(8000)
       expect(onSave.mock.calls[0][0]).not.toHaveProperty("payslipTemplate")
+      expect(putCalls()).toEqual([])
+    })
+
+    it("shows the refused template and keeps the work plan unsaved", async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        statusText: "Bad Request",
+        json: () => Promise.resolve({ message: "payDay must be 1-31" }),
+        text: () => Promise.resolve('{"message":"payDay must be 1-31"}'),
+      }) as unknown as typeof fetch
+      const onSave = jest.fn().mockResolvedValue(undefined)
+      render(
+        <ScenarioEditor
+          scenario={withTemplate}
+          onSave={onSave}
+          onClose={() => {}}
+        />,
+      )
+      fireEvent.change(screen.getByLabelText("Payslip tax"), {
+        target: { value: "600" },
+      })
+      fireEvent.blur(screen.getByLabelText("Payslip tax"))
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      expect(await screen.findByText(/payDay must be 1-31/)).toBeInTheDocument()
+      expect(onSave).not.toHaveBeenCalled()
     })
 
     it("says saving a payslip sets it when the work plan has none", () => {

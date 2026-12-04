@@ -5,10 +5,10 @@ import { toAssetArray } from "@lib/assets/assetUtils"
 import {
   accountsKey,
   cashKey,
-  portfoliosKey,
   simpleFetcher,
   tradeAccountsKey,
 } from "@utils/api/fetchHelper"
+import { portfoliosKey } from "@utils/api/client/portfolios"
 import {
   SettlementAccountOption,
   toCashAssetOptions,

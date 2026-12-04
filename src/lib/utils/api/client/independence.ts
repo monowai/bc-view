@@ -8,7 +8,10 @@
  * caller keeps its own error wording.
  */
 import { jsonInit } from "@utils/api/client/request"
-import type { PlanExpenseRequest } from "types/independence"
+import type {
+  PayslipTemplateRequest,
+  PlanExpenseRequest,
+} from "types/independence"
 
 const base = "/api/independence"
 
@@ -52,6 +55,8 @@ export const workScenarioContributionsKey = (scenarioId: string): string =>
   `${workScenarioKey(scenarioId)}/contributions`
 export const workScenarioExpensesKey = (scenarioId: string): string =>
   `${workScenarioKey(scenarioId)}/expenses`
+export const workScenarioPayslipTemplateUrl = (scenarioId: string): string =>
+  `${workScenarioKey(scenarioId)}/payslip-template`
 
 export const independenceSettingsKey = `${base}/settings`
 export const expenseCategoriesKey = `${base}/categories`
@@ -193,6 +198,17 @@ export function updateWorkScenario(
   request: unknown,
 ): Promise<Response> {
   return fetch(workScenarioKey(scenarioId), jsonInit("PATCH", request))
+}
+
+/** Replace the work plan's payslip template. */
+export function savePayslipTemplate(
+  scenarioId: string,
+  template: PayslipTemplateRequest,
+): Promise<Response> {
+  return fetch(
+    workScenarioPayslipTemplateUrl(scenarioId),
+    jsonInit("PUT", template),
+  )
 }
 
 export function saveWorkScenarioContributions(
