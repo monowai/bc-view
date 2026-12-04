@@ -1,5 +1,11 @@
 import React from "react"
-import { render, screen, fireEvent, waitFor } from "@testing-library/react"
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import "@testing-library/jest-dom"
 import ScenarioExpenses from "@components/features/independence/scenarios/ScenarioExpenses"
 
@@ -180,6 +186,70 @@ describe("ScenarioExpenses", () => {
     renderExpenses()
 
     expect(screen.queryByText("Monthly Expenses")).not.toBeInTheDocument()
+  })
+
+  it("saves the day a category falls due", async () => {
+    scenarioExpenses = [food]
+    renderExpenses()
+
+    fireEvent.change(screen.getByLabelText("Food paid on"), {
+      target: { value: "15" },
+    })
+
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith(
+        "/api/independence/work-scenarios/s1/expenses/e1",
+        expect.objectContaining({ method: "PATCH" }),
+      ),
+    )
+    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body)
+    expect(body).toMatchObject({ dueDay: 15, monthlyAmount: 500 })
+  })
+
+  it("puts a category back with the rest", async () => {
+    scenarioExpenses = [{ ...food, dueDay: 15 }]
+    renderExpenses()
+
+    const day = screen.getByLabelText("Food paid on")
+    expect(day).toHaveValue("15")
+    expect(
+      within(day).getByRole("option", { name: "Day 31" }),
+    ).toBeInTheDocument()
+    fireEvent.change(day, { target: { value: "" } })
+
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled())
+    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body)
+    expect(body.dueDay).toBeNull()
+  })
+
+  it("keeps a category's day when its amount changes", async () => {
+    scenarioExpenses = [{ ...food, dueDay: 5 }]
+    renderExpenses()
+
+    const input = screen.getByLabelText("Monthly Food")
+    fireEvent.change(input, { target: { value: "650" } })
+    fireEvent.blur(input)
+
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled())
+    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body)
+    expect(body).toMatchObject({ dueDay: 5, monthlyAmount: 650 })
+  })
+
+  it("offers a day only once a category has an amount", () => {
+    scenarioExpenses = [food]
+    renderExpenses()
+
+    expect(screen.getByLabelText("Food paid on")).toBeEnabled()
+    expect(screen.getByLabelText("Housing paid on")).toBeDisabled()
+  })
+
+  it("explains how the categories and their days are used", () => {
+    renderExpenses()
+
+    expect(screen.getByText("How this works")).toBeInTheDocument()
+    expect(
+      screen.getByText(/Each new month's spend sheet dates it on that day/),
+    ).toBeInTheDocument()
   })
 
   it("shows the error when a save fails", async () => {

@@ -11,6 +11,8 @@ export interface PlanExpense {
   sortOrder: number
   /** Which part of life the expense belongs to; svc-retire defaults to RETIREMENT. */
   expensePhase?: "WORKING" | "RETIREMENT"
+  /** Day of the month (1-31) it falls due; null when paid with the rest. */
+  dueDay?: number | null
 }
 
 export interface PlanExpenseRequest {

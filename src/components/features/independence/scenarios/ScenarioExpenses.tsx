@@ -27,6 +27,20 @@ interface ScenarioExpensesProps {
   total: number
 }
 
+/** Every day a month can have; a shorter month uses its last day. */
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
+
+const WITH_THE_REST = "With the rest"
+
+/** How a work plan's categories are used, for the curious; closed until asked. */
+const HOW_IT_WORKS = [
+  "Each category is your monthly spend budget while you work. Together they set the work plan's Monthly Expenses.",
+  "A figure is saved when you leave its field. Clear it to remove the category.",
+  "Choose a day for an expense that leaves your account on a set date, such as rent. Each new month's spend sheet dates it on that day, or on the month's last day when the month is shorter, and it is withdrawn on its own.",
+  "With the rest: paid together with the month's other spend.",
+  "A day can be chosen once the category has an amount.",
+]
+
 interface Row {
   categoryLabelId: string
   categoryName: string
@@ -90,11 +104,21 @@ export default function ScenarioExpenses({
     edits[row.categoryLabelId] ??
     (row.expense ? String(row.expense.monthlyAmount) : "")
 
-  const save = async (row: Row, amount: number): Promise<void> => {
+  const save = async (
+    row: Row,
+    amount: number,
+    dueDay: number | null = row.expense?.dueDay ?? null,
+  ): Promise<void> => {
     const existing = row.expense
-    if (existing && existing.monthlyAmount === amount) return
+    if (
+      existing &&
+      existing.monthlyAmount === amount &&
+      (existing.dueDay ?? null) === dueDay
+    )
+      return
     if (!existing && amount === 0) return
     const request = {
+      dueDay,
       categoryLabelId: row.categoryLabelId,
       categoryName: row.categoryName,
       monthlyAmount: amount,
@@ -156,7 +180,7 @@ export default function ScenarioExpenses({
       <div className="flex items-center gap-3 text-xs text-gray-500">
         <span className="flex-1">Category</span>
         <span className="w-32 pr-2 text-right">{currency} per month</span>
-        <span className="w-12" aria-hidden="true" />
+        <span className="w-32 pl-2">Paid on</span>
       </div>
       <ul className="divide-y divide-gray-100">
         {rows.map((row) => (
@@ -193,7 +217,32 @@ export default function ScenarioExpenses({
               disabled={saving === row.categoryLabelId}
               className="w-32 border border-gray-300 rounded-md px-2 py-1 text-right text-sm font-mono tabular-nums focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
             />
-            <span className="w-12" aria-hidden="true" />
+            <select
+              aria-label={`${row.categoryName} paid on`}
+              title={
+                row.expense
+                  ? "The day it leaves your account each month"
+                  : "Give it an amount first"
+              }
+              disabled={!row.expense || saving === row.categoryLabelId}
+              value={row.expense?.dueDay ?? ""}
+              onChange={(e) =>
+                row.expense &&
+                save(
+                  row,
+                  row.expense.monthlyAmount,
+                  e.target.value ? Number(e.target.value) : null,
+                )
+              }
+              className="w-32 rounded-md border border-gray-300 px-2 py-1 text-sm focus:ring-2 focus:ring-independence-500 focus:border-independence-500 disabled:bg-gray-50 disabled:text-gray-300"
+            >
+              <option value="">{WITH_THE_REST}</option>
+              {DAYS.map((d) => (
+                <option key={d} value={d}>
+                  Day {d}
+                </option>
+              ))}
+            </select>
           </li>
         ))}
       </ul>
@@ -220,7 +269,7 @@ export default function ScenarioExpenses({
           type="button"
           onClick={addCustom}
           disabled={!newName.trim() || !(parseFloat(newAmount) > 0)}
-          className="w-12 text-sm font-medium text-independence-700 hover:text-independence-800 disabled:cursor-not-allowed disabled:text-gray-300"
+          className="w-32 text-left pl-2 text-sm font-medium text-independence-700 hover:text-independence-800 disabled:cursor-not-allowed disabled:text-gray-300"
         >
           Add
         </button>
@@ -231,13 +280,19 @@ export default function ScenarioExpenses({
           <span className="w-32 pr-2 text-right font-mono tabular-nums">
             {total.toLocaleString()}
           </span>
-          <span className="w-12" aria-hidden="true" />
+          <span className="w-32" aria-hidden="true" />
         </div>
       )}
-      <p className="text-xs text-gray-500">
-        Saved when you leave the field. Clear a figure to remove its category.
-        These are your spend budget while you work.
-      </p>
+      <details className="text-sm text-gray-600">
+        <summary className="cursor-pointer select-none text-independence-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500">
+          How this works
+        </summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          {HOW_IT_WORKS.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </details>
     </div>
   )
 }
