@@ -22,6 +22,21 @@ export const CATEGORY_ICONS: Record<string, string> = {
   POLICY: "fa-piggy-bank",
 }
 
+const CATEGORY_LABELS: Record<string, string> = {
+  PENSION: "Policies",
+  ACCOUNT: "Bank Account",
+  TRADE: "Trade Account",
+  RE: "Real Estate",
+  "MUTUAL FUND": "Mutual Fund",
+  POLICY: "Policies",
+}
+
+/** The label an asset's category shows under in the asset tables. */
+export const categoryLabel = (asset: Asset): string =>
+  CATEGORY_LABELS[asset.assetCategory?.id || ""] ||
+  asset.assetCategory?.name ||
+  "-"
+
 export interface CategoryOption {
   value: string
   label: string

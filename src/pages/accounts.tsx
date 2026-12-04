@@ -10,6 +10,7 @@ import SetBalanceDialog from "@components/features/holdings/SetBalanceDialog"
 import AccountActions from "@components/features/accounts/AccountActions"
 import OverviewTab from "@components/features/accounts/OverviewTab"
 import AssetTable from "@components/features/accounts/AssetTable"
+import AllAssetsTable from "@components/features/accounts/AllAssetsTable"
 import UpdateBalancesDialog from "@components/features/accounts/UpdateBalancesDialog"
 import MutualFundPriceTable from "@components/features/accounts/MutualFundPriceTable"
 import EditAccountDialog from "@components/features/accounts/EditAccountDialog"
@@ -209,11 +210,15 @@ function AccountsPage(): React.ReactElement {
     setSetBalanceData(undefined)
   }, [])
 
-  // New balances move holdings and net worth, not the asset list.
-  const handleUpdateBalancesComplete = (): void => {
-    setShowUpdateBalances(false)
+  // New balances and prices move holdings and net worth, not the asset list.
+  const refreshHoldings = (): void => {
     mutate(aggregatedHoldingsTodayKey)
     refreshNetWorth()
+  }
+
+  const handleUpdateBalancesComplete = (): void => {
+    setShowUpdateBalances(false)
+    refreshHoldings()
   }
 
   const handleImportClick = useCallback(() => {
@@ -355,6 +360,16 @@ function AccountsPage(): React.ReactElement {
           categoryOptions={categoryOptions}
           onSelectCategory={handleSelectCategory}
         />
+      ) : activeTab === "all" ? (
+        <AllAssetsTable
+          assets={accounts}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onSetPrice={handleSetPrice}
+          onSetBalances={handleSetBalances}
+          onSetBalance={handleSetBalance}
+          onSaved={refreshHoldings}
+        />
       ) : activeTab === "MUTUAL FUND" ? (
         <MutualFundPriceTable
           funds={filteredAccounts}
@@ -369,11 +384,7 @@ function AccountsPage(): React.ReactElement {
           onSetPrice={handleSetPrice}
           onSetBalances={handleSetBalances}
           onSetBalance={handleSetBalance}
-          emptyMessage={
-            activeTab === "all"
-              ? "You have no custom assets. Click Add Asset to create one."
-              : `No ${categoryLabels[activeTab] || activeTab} assets yet.`
-          }
+          emptyMessage={`No ${categoryLabels[activeTab] || activeTab} assets yet.`}
         />
       )}
 

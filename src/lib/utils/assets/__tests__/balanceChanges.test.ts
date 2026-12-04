@@ -1,0 +1,74 @@
+import { BalanceRow, balanceChanges, shownBalanceRows } from "../balanceChanges"
+import { makeAsset } from "@test-fixtures/asset"
+import { makePortfolio } from "@test-fixtures/portfolio"
+
+const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
+const row = (id: string, balance: number): BalanceRow => ({
+  key: `${id}:pf-core`,
+  account: makeAsset({ id, name: id }),
+  portfolio: core,
+  currency: "NZD",
+  balance,
+})
+
+describe("balanceChanges", () => {
+  const rows = [row("a", 100), row("b", 20)]
+
+  it("has no change for a row never edited", () => {
+    expect(balanceChanges(rows, {})).toEqual([])
+  })
+
+  it("has no change for a row whose new balance equals its current one", () => {
+    expect(
+      balanceChanges(rows, {
+        "a:pf-core": { target: "100", chosenType: null },
+      }),
+    ).toEqual([])
+  })
+
+  it("has no change for a cleared input", () => {
+    expect(
+      balanceChanges(rows, { "a:pf-core": { target: "", chosenType: null } }),
+    ).toEqual([])
+  })
+
+  it("moves an increase in as a deposit unless income is chosen", () => {
+    const [deposit] = balanceChanges(rows, {
+      "a:pf-core": { target: "155.2", chosenType: null },
+    })
+    expect(deposit.row.key).toBe("a:pf-core")
+    expect(deposit.type).toBe("DEPOSIT")
+    expect(deposit.adjustment.amount).toBe(55.2)
+
+    const [income] = balanceChanges(rows, {
+      "a:pf-core": { target: "155.2", chosenType: "INCOME" },
+    })
+    expect(income.type).toBe("INCOME")
+  })
+
+  it("moves a decrease out as a withdrawal", () => {
+    const [change] = balanceChanges(rows, {
+      "b:pf-core": { target: "15", chosenType: null },
+    })
+    expect(change.type).toBe("WITHDRAWAL")
+    expect(change.adjustment.amount).toBe(5)
+  })
+})
+
+describe("shownBalanceRows", () => {
+  const rows = [row("a", 100), row("z", 0)]
+
+  it("hides zero balances unless asked or edited", () => {
+    expect(shownBalanceRows(rows, {}, false).map((r) => r.key)).toEqual([
+      "a:pf-core",
+    ])
+    expect(shownBalanceRows(rows, {}, true)).toHaveLength(2)
+    expect(
+      shownBalanceRows(
+        rows,
+        { "z:pf-core": { target: "5", chosenType: null } },
+        false,
+      ),
+    ).toHaveLength(2)
+  })
+})

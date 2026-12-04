@@ -27,6 +27,12 @@ const fund = (id: string, name: string): ReturnType<typeof makeAsset> =>
 // Unsorted on purpose: the table lists funds by name.
 const funds = [fund("mf-z", "Zeta Bond"), fund("mf-a", "Alpha Equity")]
 
+/** Replaces an input's prefilled value with [text]. */
+const retype = async (input: HTMLElement, text: string): Promise<void> => {
+  await userEvent.clear(input)
+  await userEvent.type(input, text)
+}
+
 const fetchMock = jest.fn()
 
 beforeEach(() => {
@@ -185,5 +191,39 @@ describe("MutualFundPriceTable", () => {
     renderTable()
     await screen.findByText("2026-11-30")
     expect(screen.getByRole("button", { name: /Save prices/ })).toBeDisabled()
+  })
+
+  it("prefills each new price with the fund's current price", async () => {
+    renderTable()
+    await screen.findByText("2026-11-30")
+    const [alpha, zeta] = bodyRows()
+    await waitFor(() =>
+      expect(within(alpha).getByLabelText(/New price/i)).toHaveValue("2.441"),
+    )
+    expect(within(zeta).getByLabelText(/New price/i)).toHaveValue("")
+  })
+
+  it("counts only a new price as a change, never a new date alone", async () => {
+    renderTable()
+    await screen.findByText("2026-11-30")
+    const alpha = bodyRows()[0]
+    fireEvent.change(within(alpha).getByLabelText(/Price date/i), {
+      target: { value: "2026-11-28" },
+    })
+    expect(screen.getByRole("button", { name: /Save prices/ })).toBeDisabled()
+
+    const input = within(alpha).getByLabelText(/New price/i)
+    await retype(input, "2.441")
+    expect(screen.getByRole("button", { name: /Save prices/ })).toBeDisabled()
+
+    await retype(input, "2.5")
+    await userEvent.click(
+      screen.getByRole("button", { name: /Save prices \(1\)/ }),
+    )
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        { assetId: "mf-a", date: "2026-11-28", closePrice: 2.5 },
+      ]),
+    )
   })
 })

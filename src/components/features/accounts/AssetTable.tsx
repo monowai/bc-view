@@ -1,15 +1,7 @@
 import React from "react"
 import { Asset } from "types/beancounter"
 import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
-
-const CATEGORY_LABELS: Record<string, string> = {
-  PENSION: "Policies",
-  ACCOUNT: "Bank Account",
-  TRADE: "Trade Account",
-  RE: "Real Estate",
-  "MUTUAL FUND": "Mutual Fund",
-  POLICY: "Policies",
-}
+import { categoryLabel } from "@components/features/accounts/accountTypes"
 
 interface AssetTableProps {
   accounts: Asset[]
@@ -104,9 +96,7 @@ const AssetTable: React.FC<AssetTableProps> = ({
             </div>
             <div className="flex gap-2 mb-3">
               <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                {CATEGORY_LABELS[account.assetCategory?.id || ""] ||
-                  account.assetCategory?.name ||
-                  "-"}
+                {categoryLabel(account)}
               </span>
               <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
                 {getAssetCurrency(account) || "-"}
@@ -152,9 +142,7 @@ const AssetTable: React.FC<AssetTableProps> = ({
                     {account.name}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {CATEGORY_LABELS[account.assetCategory?.id || ""] ||
-                      account.assetCategory?.name ||
-                      "-"}
+                    {categoryLabel(account)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {getAssetCurrency(account) || "-"}

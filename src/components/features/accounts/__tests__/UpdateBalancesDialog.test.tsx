@@ -40,6 +40,12 @@ const positions: Record<string, unknown[]> = {
   empty: [{ portfolio: core, position: null, balance: 0 }],
 }
 
+/** Replaces an input's prefilled value with [text]. */
+const retype = async (input: HTMLElement, text: string): Promise<void> => {
+  await userEvent.clear(input)
+  await userEvent.type(input, text)
+}
+
 const fetchMock = jest.fn()
 
 beforeEach(() => {
@@ -52,12 +58,12 @@ beforeEach(() => {
   global.fetch = fetchMock as unknown as typeof fetch
 })
 
-const renderDialog = (onComplete = jest.fn()): void => {
+const renderDialog = (onComplete = jest.fn(), onClose = jest.fn()): void => {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
       <UpdateBalancesDialog
         accounts={accounts}
-        onClose={jest.fn()}
+        onClose={onClose}
         onComplete={onComplete}
       />
     </SWRConfig>,
@@ -96,10 +102,7 @@ describe("UpdateBalancesDialog", () => {
     await screen.findByRole("row", { name: /Zeta Saver/ })
 
     const row = rowFor("Zeta Saver", "Core")
-    await userEvent.type(
-      within(row).getByLabelText(/New balance/i),
-      "{selectall}155.2",
-    )
+    await retype(within(row).getByLabelText(/New balance/i), "155.2")
     await userEvent.click(within(row).getByRole("radio", { name: "Income" }))
     await userEvent.click(screen.getByRole("button", { name: /Apply \(1\)/ }))
 
@@ -124,10 +127,7 @@ describe("UpdateBalancesDialog", () => {
     await screen.findByRole("row", { name: /Zeta Saver/ })
 
     const row = rowFor("Alpha Cheque", "Kids")
-    await userEvent.type(
-      within(row).getByLabelText(/New balance/i),
-      "{selectall}15",
-    )
+    await retype(within(row).getByLabelText(/New balance/i), "15")
     expect(within(row).getByRole("radio", { name: "Withdrawal" })).toBeChecked()
     expect(
       within(row).getByRole("radio", { name: "Deduction" }),
@@ -169,6 +169,7 @@ describe("UpdateBalancesDialog", () => {
     await screen.findByRole("row", { name: /Zeta Saver/ })
     const row = rowFor("Zeta Saver", "Core")
     const input = within(row).getByLabelText(/New balance/i)
+    await userEvent.clear(input)
     await userEvent.type(input, "301")
     await userEvent.clear(input)
     expect(within(row).queryByRole("radio")).not.toBeInTheDocument()
@@ -189,7 +190,7 @@ describe("UpdateBalancesDialog", () => {
       )
     const first = open()
     await screen.findByRole("row", { name: /Zeta Saver/ })
-    await userEvent.type(
+    await retype(
       within(rowFor("Zeta Saver", "Core")).getByLabelText(/New balance/i),
       "150",
     )
@@ -229,5 +230,74 @@ describe("UpdateBalancesDialog", () => {
       within(rowFor("Zeta Saver", "Core")).queryByRole("radio"),
     ).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: /No changes/ })).toBeDisabled()
+  })
+
+  it("prefills each new balance with the current balance", async () => {
+    renderDialog()
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+    expect(
+      within(rowFor("Zeta Saver", "Core")).getByLabelText(/New balance/i),
+    ).toHaveValue("100")
+    expect(
+      within(rowFor("Alpha Cheque", "Core")).getByLabelText(/New balance/i),
+    ).toHaveValue("500")
+  })
+
+  it("saves only the rows whose balance changed", async () => {
+    renderDialog()
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+    await retype(
+      within(rowFor("Zeta Saver", "Core")).getByLabelText(/New balance/i),
+      "100",
+    )
+    await retype(
+      within(rowFor("Alpha Cheque", "Core")).getByLabelText(/New balance/i),
+      "510",
+    )
+    await userEvent.click(screen.getByRole("button", { name: /Apply \(1\)/ }))
+
+    await waitFor(() => expect(postedTrns()).toHaveLength(1))
+    expect(postedTrns()[0].data).toEqual([
+      expect.objectContaining({ assetId: "alpha", quantity: 10 }),
+    ])
+  })
+
+  it("closes at once when nothing has changed", async () => {
+    const onClose = jest.fn()
+    renderDialog(jest.fn(), onClose)
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks before discarding unsaved changes, however the dialog is closed", async () => {
+    const onClose = jest.fn()
+    renderDialog(jest.fn(), onClose)
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+    const input = within(rowFor("Zeta Saver", "Core")).getByLabelText(
+      /New balance/i,
+    )
+    await retype(input, "120")
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(screen.getByText("Discard 1 unsaved change(s)?")).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }))
+    expect(screen.queryByText(/unsaved change/)).not.toBeInTheDocument()
+    expect(
+      within(rowFor("Zeta Saver", "Core")).getByLabelText(/New balance/i),
+    ).toHaveValue("120")
+
+    await userEvent.click(screen.getByRole("button", { name: "Close dialog" }))
+    expect(screen.getByText(/unsaved change/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }))
+
+    await userEvent.keyboard("{Escape}")
+    expect(screen.getByText(/unsaved change/)).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

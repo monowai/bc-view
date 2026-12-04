@@ -1,81 +1,23 @@
-import React, { useMemo, useState } from "react"
-import useSwr from "swr"
-import { Asset, Portfolio } from "types/beancounter"
+import React, { useState } from "react"
+import { Asset } from "types/beancounter"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
 import MathInput from "@components/ui/MathInput"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
-import { calculateCashAdjustment } from "@lib/trns/tradeUtils"
-import {
-  balanceAdjustmentTrn,
-  balanceAdjustmentTypes,
-  CashType,
-} from "@lib/trns/cashFormHelpers"
-import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
 import { formatCurrency } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
-import { assetsKey, getAssetPositions } from "@utils/api/client/assets"
-import { createTrns } from "@utils/api/client/trns"
-import { readServerMessage } from "@utils/api/client/request"
+import {
+  BalanceEdit,
+  balanceChanges,
+  saveBalanceChanges,
+  shownBalanceRows,
+  useBalanceRows,
+} from "@lib/assets/balanceChanges"
 
 interface UpdateBalancesDialogProps {
   accounts: Asset[]
   onClose: () => void
   onComplete: () => void
-}
-
-interface BalanceRow {
-  key: string
-  account: Asset
-  portfolio: Portfolio
-  currency: string
-  balance: number
-}
-
-interface RowEdit {
-  target: string
-  chosenType: CashType["value"] | null
-}
-
-/** Every account × portfolio holding, by account name then portfolio name. */
-async function loadRows(
-  accounts: Asset[],
-): Promise<{ rows: BalanceRow[]; notHeld: Asset[] }> {
-  const held = await Promise.all(
-    accounts.map(async (account) => {
-      const response = await getAssetPositions(account.id)
-      if (!response.ok) {
-        throw new Error(`Failed to load balances for ${account.name}`)
-      }
-      const body: {
-        data: { portfolio: Portfolio | null; balance: number }[]
-      } = await response.json()
-      // A composite balance has no portfolio to post to, so it is not a row.
-      const positions = body.data.flatMap(({ portfolio, balance }) =>
-        portfolio ? [{ portfolio, balance }] : [],
-      )
-      return { account, positions }
-    }),
-  )
-  const rows = held
-    .flatMap(({ account, positions }) =>
-      positions.map((p) => ({
-        key: `${account.id}:${p.portfolio.id}`,
-        account,
-        portfolio: p.portfolio,
-        currency: getAssetCurrency(account),
-        balance: p.balance,
-      })),
-    )
-    .sort(
-      (a, b) =>
-        compareByName(a.account, b.account) ||
-        compareByName(a.portfolio, b.portfolio),
-    )
-  const notHeld = held
-    .filter(({ positions }) => positions.length === 0)
-    .map(({ account }) => account)
-  return { rows, notHeld }
 }
 
 /**
@@ -88,19 +30,13 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
   onClose,
   onComplete,
 }) => {
-  // Keyed by account ids, so a fresh array of the same accounts does not reload.
-  const { data: loaded, error: loadError } = useSwr(
-    [`${assetsKey}/balances`, ...accounts.map((a) => a.id)],
-    () => loadRows(accounts),
-    { revalidateOnFocus: false },
-  )
+  const { loaded, error: loadError } = useBalanceRows(accounts)
   const rows = loaded?.rows
-  const [edits, setEdits] = useState<Record<string, RowEdit>>({})
+  const [edits, setEdits] = useState<Record<string, BalanceEdit>>({})
   const [showZero, setShowZero] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   // A row typed into stays shown, so no entered change is ever hidden.
-  const shown = (rows ?? []).filter(
-    (row) => showZero || row.balance !== 0 || row.key in edits,
-  )
+  const shown = shownBalanceRows(rows ?? [], edits, showZero)
   const zeroCount = (rows ?? []).filter((row) => row.balance === 0).length
   const { isSubmitting, submitError, submitSuccess, handleSubmit } =
     useDialogSubmit({
@@ -109,82 +45,68 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
       fallbackError: "Failed to update balances",
     })
 
-  // Each changed row with the trn type that moves it to its target.
-  const changes = useMemo(
-    () =>
-      (rows ?? []).flatMap((row) => {
-        const edit = edits[row.key]
-        const target = parseFloat(edit?.target ?? "")
-        if (isNaN(target) || target === row.balance) return []
-        const adjustment = calculateCashAdjustment(row.balance, target)
-        const { options, type } = balanceAdjustmentTypes(
-          adjustment.type === "DEPOSIT" ? "in" : "out",
-          edit?.chosenType ?? null,
-        )
-        return [{ row, adjustment, options, type }]
-      }),
-    [rows, edits],
-  )
+  const changes = balanceChanges(rows ?? [], edits)
   const changeByKey = new Map(changes.map((c) => [c.row.key, c]))
 
-  const edit = (key: string, patch: Partial<RowEdit>): void =>
+  // Every way out (Cancel, the X, Escape, the backdrop) asks before losing edits.
+  const requestClose = (): void => {
+    if (changes.length > 0 && !submitSuccess) setConfirmDiscard(true)
+    else onClose()
+  }
+
+  const edit = (key: string, patch: Partial<BalanceEdit>): void =>
     setEdits((prev) => ({
       ...prev,
       [key]: { ...(prev[key] ?? { target: "", chosenType: null }), ...patch },
     }))
 
-  // One request per portfolio, carrying that portfolio's changed rows.
   const handleApply = async (): Promise<void> => {
-    await handleSubmit(async () => {
-      const byPortfolio = new Map<string, Record<string, unknown>[]>()
-      for (const { row, adjustment, type } of changes) {
-        const trns = byPortfolio.get(row.portfolio.id) ?? []
-        trns.push(
-          balanceAdjustmentTrn({
-            assetId: row.account.id,
-            trnType: type,
-            amount: adjustment.amount,
-            currency: row.currency,
-            comments: `Set ${row.account.name} balance to ${row.currency} ${adjustment.newBalance.toFixed(2)}`,
-          }),
-        )
-        byPortfolio.set(row.portfolio.id, trns)
-      }
-      for (const [portfolioId, data] of byPortfolio) {
-        const response = await createTrns({ portfolioId, data })
-        if (!response.ok) {
-          throw new Error(
-            (await readServerMessage(response)) ?? "Failed to set balance",
-          )
-        }
-      }
-    })
+    await handleSubmit(() => saveBalanceChanges(changes))
   }
 
   return (
     <Dialog
       title={"Update Balances"}
-      onClose={onClose}
+      onClose={requestClose}
       maxWidth="4xl"
       scrollable={true}
       footer={
-        <>
-          <Dialog.CancelButton onClick={onClose} label={"Cancel"} />
-          {!submitSuccess && (
-            <Dialog.SubmitButton
-              onClick={handleApply}
-              label={
-                changes.length === 0
-                  ? "No changes"
-                  : `Apply (${changes.length})`
-              }
-              loadingLabel={"Applying changes..."}
-              isSubmitting={isSubmitting}
-              disabled={changes.length === 0}
-              variant="blue"
+        confirmDiscard ? (
+          <>
+            <span role="alert" className="mr-auto text-sm text-gray-700">
+              {`Discard ${changes.length} unsaved change(s)?`}
+            </span>
+            <Dialog.CancelButton
+              onClick={() => setConfirmDiscard(false)}
+              label={"Keep editing"}
             />
-          )}
-        </>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded text-white bg-red-600 hover:bg-red-700"
+            >
+              {"Discard"}
+            </button>
+          </>
+        ) : (
+          <>
+            <Dialog.CancelButton onClick={requestClose} label={"Cancel"} />
+            {!submitSuccess && (
+              <Dialog.SubmitButton
+                onClick={handleApply}
+                label={
+                  changes.length === 0
+                    ? "No changes"
+                    : `Apply (${changes.length})`
+                }
+                loadingLabel={"Applying changes..."}
+                isSubmitting={isSubmitting}
+                disabled={changes.length === 0}
+                variant="blue"
+              />
+            )}
+          </>
+        )
       }
     >
       <p className="text-sm text-gray-600">
@@ -246,7 +168,7 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
                     <td className="px-3 py-2">
                       <MathInput
                         aria-label={`New balance for ${row.account.name} in ${row.portfolio.name}`}
-                        value={edits[row.key]?.target ?? ""}
+                        value={edits[row.key]?.target ?? row.balance}
                         onChange={(value) =>
                           edit(row.key, { target: String(value) })
                         }

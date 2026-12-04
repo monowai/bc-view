@@ -1,16 +1,16 @@
 import React, { useMemo, useState } from "react"
-import useSwr from "swr"
-import { Asset, BulkPriceResponse, StoredPrice } from "types/beancounter"
+import { Asset } from "types/beancounter"
 import MathInput from "@components/ui/MathInput"
 import Alert from "@components/ui/Alert"
 import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
 import { todayIso } from "@lib/formatters"
 import {
-  bulkPricesUrl,
-  getBulkPrices,
-  writePrice,
-} from "@utils/api/client/prices"
-import { readServerMessage } from "@utils/api/client/request"
+  formatPrice,
+  PriceEdit,
+  priceChanges,
+  savePriceChanges,
+  useStoredPrices,
+} from "@lib/assets/priceChanges"
 
 interface MutualFundPriceTableProps {
   funds: Asset[]
@@ -18,36 +18,7 @@ interface MutualFundPriceTableProps {
   onDelete: (asset: Asset) => void
 }
 
-interface PriceEdit {
-  price: number | ""
-  date: string
-}
-
 const NONE = "—"
-
-// Fund unit prices carry more places than money; show what was entered.
-const PRICE_DISPLAY_DECIMALS = 6
-
-const formatPrice = (close: number): string =>
-  close.toLocaleString(undefined, {
-    maximumFractionDigits: PRICE_DISPLAY_DECIMALS,
-  })
-
-/** Each fund's latest stored price, keyed by asset id. */
-async function fetchStoredPrices(
-  assetIds: string[],
-): Promise<Map<string, StoredPrice>> {
-  const response = await getBulkPrices({
-    dates: ["today"],
-    assets: assetIds.map((assetId) => ({ assetId })),
-  })
-  if (!response.ok) throw new Error("Failed to load prices")
-  const body: BulkPriceResponse = await response.json()
-  // One date was asked for, so the response holds one list; svc-data always sends it.
-  const [prices] = Object.values(body.data)
-  if (!prices) throw new Error("Prices reply had no date")
-  return new Map(prices.map((p) => [p.asset.id, p]))
-}
 
 /**
  * Private mutual funds with their current price and its date, and a new price and
@@ -58,26 +29,25 @@ const MutualFundPriceTable: React.FC<MutualFundPriceTableProps> = ({
   onEdit,
   onDelete,
 }) => {
-  const assetIds = funds.map((f) => f.id)
   const {
-    data: stored,
+    stored,
     error: loadError,
-    mutate,
-  } = useSwr(assetIds.length ? [bulkPricesUrl, ...assetIds] : null, () =>
-    fetchStoredPrices(assetIds),
-  )
+    refresh,
+  } = useStoredPrices(funds.map((f) => f.id))
   const [edits, setEdits] = useState<Record<string, PriceEdit>>({})
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
   const sorted = useMemo(() => [...funds].sort(compareByName), [funds])
 
+  // Untouched, a fund shows its current price, so only a new price is a change.
   const editOf = (assetId: string): PriceEdit =>
-    edits[assetId] ?? { price: "", date: todayIso() }
+    edits[assetId] ?? {
+      price: stored?.get(assetId)?.close ?? "",
+      date: todayIso(),
+    }
 
-  const changes = Object.entries(edits).filter(
-    ([, e]) => e.price !== "" && e.price > 0,
-  )
+  const changes = priceChanges(edits, stored)
 
   const edit = (assetId: string, patch: Partial<PriceEdit>): void =>
     setEdits((prev) => ({
@@ -89,19 +59,12 @@ const MutualFundPriceTable: React.FC<MutualFundPriceTableProps> = ({
     setIsSaving(true)
     setSaveError(null)
     try {
-      for (const [assetId, { price, date }] of changes) {
-        const response = await writePrice({ assetId, date, closePrice: price })
-        if (!response.ok) {
-          const fund = funds.find((f) => f.id === assetId)?.name ?? assetId
-          const reason = await readServerMessage(response)
-          throw new Error(
-            `Failed to save the price for ${fund}${reason ? `: ${reason}` : ""}`,
-          )
-        }
-      }
+      await savePriceChanges(
+        changes,
+        (assetId) => funds.find((f) => f.id === assetId)?.name ?? assetId,
+      )
       setEdits({})
-      // Hand SWR the fresh read: a bare mutate() resolved to the cached prices.
-      await mutate(fetchStoredPrices(assetIds), { revalidate: false })
+      await refresh()
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Failed to save prices")
     } finally {
