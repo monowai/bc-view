@@ -65,7 +65,7 @@ const HOW_IT_WORKS = [
   "Saving records the month's actual spend and withdraws it from the account shown above.",
   "Rows with no day are paid together as one withdrawal, dated the last day of the month, or today while the month is still running.",
   "A row with a day is withdrawn on its own that day. It is recorded as settled even when the day is still to come this month, and your cash balance drops on that day.",
-  "Next month starts on the same day for that row. Set it to — to pay it with the rest from then on.",
+  "A new month starts each row on the day its budget falls due, set in your work plan's Expenses, otherwise on the day it was last paid on its own. Set it to — to pay it with the rest.",
   "A day can be chosen once the row has an amount.",
   "Saving again replaces the month's withdrawals: change an amount or a day and they are rewritten to match.",
 ]

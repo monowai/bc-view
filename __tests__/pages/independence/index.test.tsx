@@ -305,9 +305,9 @@ describe("/independence — the Plan tab follows the active plan's phases", () =
   it.each([
     ["phases", "Stages"],
     ["plans", "Stages"],
-    ["profile", "About you"],
-    ["work", "Working years"],
-    ["wealth", "What counts as wealth"],
+    ["profile", "You"],
+    ["work", "Work"],
+    ["wealth", "Wealth"],
     ["assumptions", "Assumptions"],
   ])(
     "follows ?view=%s into Set up, so old links keep working",
@@ -330,7 +330,7 @@ describe("/independence — the Plan tab follows the active plan's phases", () =
         "page",
       )
       expect(
-        screen.getByRole("button", { name: new RegExp(section) }),
+        screen.getByRole("button", { name: new RegExp(`^${section}$`) }),
       ).toHaveAttribute("aria-current", "page")
     },
   )
@@ -451,6 +451,19 @@ describe("/independence — Add a stage belongs to the journey on screen", () =>
   const addStage = (): HTMLElement =>
     screen.getByRole("link", { name: /Add a stage/i })
 
+  it("follows the stage cards rather than heading them", () => {
+    mockActiveJourney = makeJourney({ id: "jrn-owning" })
+    mockSwr([ownedPhase])
+
+    render(<Page />)
+
+    const card = screen.getByText(ownedPhase.name)
+    expect(
+      card.compareDocumentPosition(addStage()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it("carries the active journey so the new stage is stamped into it", () => {
     // Unstamped, svc-retire lands the stage ungrouped and every journey's
     // stage list then shows it — the wizard can only stamp what it is told.
@@ -541,22 +554,24 @@ describe("/independence — plan config lives with what it configures", () => {
     expect(modes).toContain("assumptions")
   })
 
-  it("puts Assumptions directly after Stages in the Set up nav", () => {
+  it("leads the Set up nav with You, then Work, Stages, Wealth and Assumptions", () => {
     mockQuery = { view: "stages" }
     mockActiveJourney = makeJourney({ id: "jrn-owning" })
     mockSwr([ownedPhase])
 
     render(<Page />)
 
-    const order = ["Stages", "Assumptions", "What counts as wealth"].map(
+    const order = ["You", "Work", "Stages", "Wealth", "Assumptions"].map(
       (label) =>
         screen
           .getAllByRole("button")
-          .findIndex((b) => (b.textContent ?? "").startsWith(label)),
+          .findIndex((b) => (b.textContent ?? "").trim() === label),
     )
     expect(order[0]).toBeGreaterThanOrEqual(0)
     expect(order[1]).toBe(order[0] + 1)
     expect(order[2]).toBe(order[1] + 1)
+    expect(order[3]).toBe(order[2] + 1)
+    expect(order[4]).toBe(order[3] + 1)
   })
 
   it("renders Working years through the composite, so the picker has one writer", () => {

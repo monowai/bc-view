@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import Head from "next/head"
 import Link from "next/link"
+import AddTile, { CARD_GRID_CLS } from "@components/ui/AddTile"
 import { useRouter } from "next/router"
 import { editPhaseHref } from "@lib/independence/editPhase"
 import useSwr from "swr"
@@ -140,34 +141,34 @@ function resolvePageView(view: unknown): PageView {
 
 const SETUP_SECTIONS: SetupSection[] = [
   {
+    id: "profile",
+    label: "You",
+    hint: "Your age and how long to plan for.",
+    icon: "fa-user",
+  },
+  {
+    id: "work",
+    label: "Work",
+    hint: "What you earn and spend before you stop working.",
+    icon: "fa-briefcase",
+  },
+  {
     id: "stages",
     label: "Stages",
     hint: "The ages each stage covers, and what changes between them.",
     icon: "fa-clipboard-list",
   },
   {
-    id: "assumptions",
-    label: "Assumptions",
-    hint: "Return rates, inflation, fees and tax — set once here; every stage inherits them unless it overrides.",
-    icon: "fa-sliders-h",
-  },
-  {
     id: "wealth",
-    label: "What counts as wealth",
+    label: "Wealth",
     hint: "Which portfolios this plan draws on, and how each one is treated.",
     icon: "fa-wallet",
   },
   {
-    id: "work",
-    label: "Working years",
-    hint: "What you earn and spend before you stop working.",
-    icon: "fa-briefcase",
-  },
-  {
-    id: "profile",
-    label: "About you",
-    hint: "Your age and how long to plan for. Every projection rests on these.",
-    icon: "fa-user",
+    id: "assumptions",
+    label: "Assumptions",
+    hint: "Return rates, inflation, fees and tax — set once here; every stage inherits them unless it overrides.",
+    icon: "fa-sliders-h",
   },
 ]
 
@@ -1208,22 +1209,10 @@ function RetirementPlanning(): React.ReactElement {
 
                     {!isLoading && phaseTabPlans.length > 0 && (
                       <div>
-                        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                          <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
-                            Your stages
-                          </h3>
-                          <Link
-                            href={addStageHref(activePlanId)}
-                            className="inline-flex items-center rounded-lg bg-independence-700 px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-independence-800 motion-reduce:transition-none"
-                          >
-                            <i
-                              aria-hidden="true"
-                              className="fas fa-plus mr-2"
-                            />
-                            Add a stage
-                          </Link>
-                        </div>
-                        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">
+                          Your stages
+                        </h3>
+                        <div className={CARD_GRID_CLS}>
                           {phaseTabPlans.map((plan: RetirementPlan) => (
                             <PlanCard
                               key={plan.id}
@@ -1236,6 +1225,10 @@ function RetirementPlanning(): React.ReactElement {
                               onSetPrimary={handleSetPrimary}
                             />
                           ))}
+                          <AddTile
+                            label="Add a stage"
+                            href={addStageHref(activePlanId)}
+                          />
                         </div>
                       </div>
                     )}

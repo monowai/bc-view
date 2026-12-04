@@ -11,7 +11,7 @@ interface DisplayCurrencyPickerProps {
  * Currency the composite projection is normalised into.
  *
  * A plan-shape decision, so it sits with the other levers rather than under
- * "About you" — and it goes through the composite context, which is the one
+ * "You" — and it goes through the composite context, which is the one
  * writer of `journey.displayCurrency`. Its predecessor wrote
  * `settings.compositeDisplayCurrency`, which nothing has read since the
  * composite moved onto the journey.

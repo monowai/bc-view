@@ -19,6 +19,8 @@ interface IndependenceSettingsFieldsProps {
   onRetiredOnChange: (value: string) => void
   /** Latest selectable retired-on date (today, yyyy-MM-dd). */
   maxRetiredOn: string
+  /** Lay "you" and "your plan's ages" side by side on a wide surface. */
+  wide?: boolean
 }
 
 /** Field layout of the settings form; each form supplies its numeric inputs. */
@@ -36,13 +38,18 @@ export default function IndependenceSettingsFields({
   retiredOn,
   onRetiredOnChange,
   maxRetiredOn,
+  wide = false,
 }: IndependenceSettingsFieldsProps): React.ReactElement {
   return (
-    <>
-      <div className="grid grid-cols-2 gap-3">
+    <div className="space-y-3">
+      <div
+        className={`grid grid-cols-2 items-end gap-3 ${
+          wide ? "md:grid-cols-[minmax(0,1fr)_7rem_8rem_8rem]" : ""
+        }`}
+      >
         <div>
           <label htmlFor="settings-monthOfBirth" className={LABEL_CLS}>
-            Month of Birth
+            Birth month
           </label>
           <select
             id="settings-monthOfBirth"
@@ -64,77 +71,65 @@ export default function IndependenceSettingsFields({
         </div>
         <div>
           <label htmlFor="settings-yearOfBirth" className={LABEL_CLS}>
-            Year of Birth
+            Birth year
           </label>
           {yearOfBirthInput}
         </div>
-      </div>
-      <p className="text-sm text-gray-500">Currently {ageDisplay}</p>
-
-      <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
-        <input
-          id="settings-retired"
-          type="checkbox"
-          checked={retired}
-          onChange={(e) => onRetiredChange(e.target.checked)}
-          className="h-4 w-4 rounded border-gray-300 text-independence-700"
-        />
-        I&apos;m retired
-      </label>
-
-      {retired ? (
-        <div>
-          <label htmlFor="settings-retiredOn" className={LABEL_CLS}>
-            Retired on
-          </label>
-          <input
-            id="settings-retiredOn"
-            type="date"
-            value={retiredOn}
-            max={maxRetiredOn}
-            onChange={(e) => onRetiredOnChange(e.target.value)}
-            className={INPUT_CLS}
-          />
-          <p className="mt-1 text-sm text-gray-500">
-            Your plan treats you as retired from this date; the dashboard shows
-            withdrawals instead of savings.
-          </p>
-        </div>
-      ) : (
-        <div>
-          <label htmlFor="settings-targetIndependenceAge" className={LABEL_CLS}>
-            Target Independence Age
-          </label>
-          {targetIndependenceAgeInput}
-          <p className="mt-1 text-sm text-gray-500">
-            Your baseline age for projections. You can explore different ages
-            using scenarios later.
-          </p>
-        </div>
-      )}
-
-      <div>
-        <label htmlFor="settings-lifeExpectancy" className={LABEL_CLS}>
-          Life Expectancy
-        </label>
-        {lifeExpectancyInput}
-      </div>
-
-      {!retired && targetIndependenceAge != null && lifeExpectancy != null && (
-        <div className="bg-independence-50 border border-independence-200 rounded-lg p-4">
-          <div className="flex">
-            <i className="fas fa-info-circle text-independence-700 mt-0.5 mr-3"></i>
-            <div className="text-sm text-independence-700">
-              <p className="font-medium">Planning horizon</p>
-              <p className="mt-1">
-                Your planning horizon will be{" "}
-                {lifeExpectancy - targetIndependenceAge} years (from age{" "}
-                {targetIndependenceAge} to {lifeExpectancy}).
-              </p>
-            </div>
+        {retired ? (
+          <div>
+            <label htmlFor="settings-retiredOn" className={LABEL_CLS}>
+              Retired on
+            </label>
+            <input
+              id="settings-retiredOn"
+              type="date"
+              value={retiredOn}
+              max={maxRetiredOn}
+              onChange={(e) => onRetiredOnChange(e.target.value)}
+              className={INPUT_CLS}
+            />
           </div>
+        ) : (
+          <div>
+            <label
+              htmlFor="settings-targetIndependenceAge"
+              className={LABEL_CLS}
+            >
+              Independence age
+            </label>
+            {targetIndependenceAgeInput}
+          </div>
+        )}
+        <div>
+          <label htmlFor="settings-lifeExpectancy" className={LABEL_CLS}>
+            Life expectancy
+          </label>
+          {lifeExpectancyInput}
         </div>
-      )}
-    </>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-gray-500">
+        <span>Age {ageDisplay}</span>
+        <label className="flex items-center gap-2 text-gray-700">
+          <input
+            id="settings-retired"
+            type="checkbox"
+            checked={retired}
+            onChange={(e) => onRetiredChange(e.target.checked)}
+            className="h-4 w-4 rounded border-gray-300 text-independence-700"
+          />
+          I&apos;m retired
+        </label>
+        {!retired &&
+          targetIndependenceAge != null &&
+          lifeExpectancy != null &&
+          lifeExpectancy > targetIndependenceAge && (
+            <span>
+              {lifeExpectancy - targetIndependenceAge}-year horizon (
+              {targetIndependenceAge} to {lifeExpectancy})
+            </span>
+          )}
+      </div>
+    </div>
   )
 }

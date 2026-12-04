@@ -93,11 +93,8 @@ describe("IndependenceSettingsModal", () => {
         isoDaysFromToday(0),
       )
       expect(
-        screen.queryByLabelText(/target independence age/i),
+        screen.queryByLabelText(/independence age/i),
       ).not.toBeInTheDocument()
-      expect(
-        screen.getByText(/your plan treats you as retired from this date/i),
-      ).toBeInTheDocument()
     })
 
     it("saves retired with the retired-on date", async () => {
@@ -122,7 +119,7 @@ describe("IndependenceSettingsModal", () => {
       expect(box).toBeChecked()
       expect(screen.getByLabelText(/retired on/i)).toHaveValue("2024-03-01")
       fireEvent.click(box)
-      expect(screen.getByLabelText(/target independence age/i)).toHaveValue(60)
+      expect(screen.getByLabelText(/independence age/i)).toHaveValue(60)
       fireEvent.click(screen.getByRole("button", { name: /save settings/i }))
       await waitFor(() => expect(mockUpdateSettings).toHaveBeenCalled())
       const request = mockUpdateSettings.mock.calls[0][0]

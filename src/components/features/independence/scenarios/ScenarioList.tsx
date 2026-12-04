@@ -9,6 +9,7 @@ import {
 import ScenarioCard from "./ScenarioCard"
 import ScenarioEditor from "./ScenarioEditor"
 import EmptyState from "@components/ui/EmptyState"
+import AddTile, { CARD_GRID_CLS } from "@components/ui/AddTile"
 import Spinner from "@components/ui/Spinner"
 import Alert from "@components/ui/Alert"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
@@ -25,14 +26,17 @@ interface ScenarioListProps {
   defaultCurrency?: string
   /**
    * Scenario the plan being viewed runs on, so the list can say which one is
-   * actually in use. Distinct from `isCurrent` — see ScenarioCard.
+   * actually in use, which need not be the current one.
    */
   usedScenarioId?: string
+  /** Makes the plan run on a scenario. */
+  onUse?: (scenario: WorkScenario) => void
 }
 
 export default function ScenarioList({
   defaultCurrency,
   usedScenarioId,
+  onUse,
 }: ScenarioListProps = {}): React.ReactElement {
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingScenario, setEditingScenario] = useState<WorkScenario | null>(
@@ -179,25 +183,6 @@ export default function ScenarioList({
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-4">
-        <div>
-          <h2 className="text-xl font-semibold text-gray-900">
-            <i className="fas fa-briefcase text-independence-700 mr-2"></i>
-            Work Scenarios
-          </h2>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Pre-independence income, salary and expenses
-          </p>
-        </div>
-        <button
-          onClick={handleCreate}
-          className="bg-independence-700 text-white px-4 py-2 rounded-lg hover:bg-independence-800 font-medium flex items-center text-sm"
-        >
-          <i className="fas fa-plus mr-2"></i>
-          Add Scenario
-        </button>
-      </div>
-
       {actionError && <Alert>{actionError}</Alert>}
 
       {scenarios.length === 0 ? (
@@ -216,7 +201,7 @@ export default function ScenarioList({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className={CARD_GRID_CLS}>
           {scenarios.map((scenario) => (
             <ScenarioCard
               key={scenario.id}
@@ -225,17 +210,18 @@ export default function ScenarioList({
                 // A journey can name a scenario that has since been deleted.
                 // svc-retire degrades that to the current one, so the list has
                 // to as well — matching on the dead id would mark nothing and
-                // disagree with the numbers the plan is showing. The two cases
-                // are labelled differently on the card.
+                // disagree with the numbers the plan is showing.
                 usesNamedScenario
-                  ? scenario.id === usedScenarioId && "named"
-                  : scenario.isCurrent && "default"
+                  ? scenario.id === usedScenarioId
+                  : scenario.isCurrent
               }
+              onUse={scenarios.length > 1 ? onUse : undefined}
               onEdit={handleEdit}
               onDelete={setDeleteTarget}
               onSetCurrent={handleSetCurrent}
             />
           ))}
+          <AddTile label="Add scenario" onClick={handleCreate} />
         </div>
       )}
 

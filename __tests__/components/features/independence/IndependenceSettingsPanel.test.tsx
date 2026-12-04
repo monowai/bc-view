@@ -14,7 +14,7 @@ jest.mock("@components/features/independence/useIndependenceSettings", () => ({
 }))
 
 const save = (): void => {
-  fireEvent.click(screen.getByRole("button", { name: /Save Settings/ }))
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }))
 }
 
 describe("IndependenceSettingsPanel", () => {
@@ -31,18 +31,18 @@ describe("IndependenceSettingsPanel", () => {
 
   it("should seed the fields and show the planning horizon", () => {
     render(<IndependenceSettingsPanel />)
-    expect(screen.getByLabelText("Year of Birth")).toHaveValue(1980)
-    expect(screen.getByLabelText("Month of Birth")).toHaveValue("6")
-    expect(screen.getByText(/planning horizon will be/)).toHaveTextContent(
-      "25 years (from age 60 to 85)",
+    expect(screen.getByLabelText("Birth year")).toHaveValue(1980)
+    expect(screen.getByLabelText("Birth month")).toHaveValue("6")
+    expect(screen.getByText(/-year horizon/)).toHaveTextContent(
+      "25-year horizon (60 to 85)",
     )
   })
 
   it("should leave fields empty and require a year when settings are unset", () => {
     mockSettings = undefined
     render(<IndependenceSettingsPanel />)
-    expect(screen.getByLabelText("Year of Birth")).toHaveValue(null)
-    expect(screen.getByText("Currently —")).toBeInTheDocument()
+    expect(screen.getByLabelText("Birth year")).toHaveValue(null)
+    expect(screen.getByText("Age —")).toBeInTheDocument()
     save()
     expect(screen.getByText("Year of birth is required")).toBeInTheDocument()
     expect(mockUpdateSettings).not.toHaveBeenCalled()
@@ -50,7 +50,7 @@ describe("IndependenceSettingsPanel", () => {
 
   it("should reject life expectancy at or before the target age", () => {
     render(<IndependenceSettingsPanel />)
-    fireEvent.change(screen.getByLabelText("Life Expectancy"), {
+    fireEvent.change(screen.getByLabelText("Life expectancy"), {
       target: { value: "60" },
     })
     save()

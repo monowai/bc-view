@@ -37,12 +37,7 @@ export default function IndependenceSettingsPanel(): React.ReactElement {
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-lg p-6 max-w-lg">
-      <p className="text-sm text-gray-600 mb-6">
-        These settings apply across all your independence plans and composite
-        projections.
-      </p>
-
+    <div className="bg-white rounded-2xl shadow-lg p-6 max-w-3xl">
       {error && (
         <Alert variant="error" className="mb-4">
           {error}
@@ -68,6 +63,7 @@ export default function IndependenceSettingsPanel(): React.ReactElement {
           retiredOn={form.retiredOn}
           onRetiredOnChange={form.setRetiredOn}
           maxRetiredOn={form.maxRetiredOn}
+          wide
           yearOfBirthInput={
             <input
               id="settings-yearOfBirth"
@@ -113,7 +109,7 @@ export default function IndependenceSettingsPanel(): React.ReactElement {
         <button
           onClick={handleSave}
           disabled={isSaving}
-          className="w-full py-2 px-4 bg-independence-500 text-white rounded-lg font-medium hover:bg-independence-600 transition-colors disabled:opacity-50"
+          className="ml-auto block py-2 px-4 bg-independence-500 text-white rounded-lg font-medium hover:bg-independence-600 transition-colors disabled:opacity-50"
         >
           {isSaving ? (
             <>
@@ -123,7 +119,7 @@ export default function IndependenceSettingsPanel(): React.ReactElement {
           ) : (
             <>
               <i className="fas fa-check mr-2"></i>
-              Save Settings
+              Save
             </>
           )}
         </button>

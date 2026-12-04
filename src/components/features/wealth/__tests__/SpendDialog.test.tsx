@@ -635,7 +635,7 @@ describe("SpendDialog", () => {
       expect(text).toMatch(/together as one withdrawal/)
       expect(text).toMatch(/on its own that day/)
       expect(text).toMatch(/still to come/)
-      expect(text).toMatch(/next month starts on the same day/i)
+      expect(text).toMatch(/on the day its budget falls due/)
     })
 
     it("explains Paid on from its column header", async () => {

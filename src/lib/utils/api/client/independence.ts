@@ -8,6 +8,7 @@
  * caller keeps its own error wording.
  */
 import { jsonInit } from "@utils/api/client/request"
+import type { PlanExpenseRequest } from "types/independence"
 
 const base = "/api/independence"
 
@@ -49,6 +50,8 @@ export const workScenarioKey = (scenarioId: string): string =>
 export const deletedWorkScenariosKey = `${workScenariosKey}/deleted`
 export const workScenarioContributionsKey = (scenarioId: string): string =>
   `${workScenarioKey(scenarioId)}/contributions`
+export const workScenarioExpensesKey = (scenarioId: string): string =>
+  `${workScenarioKey(scenarioId)}/expenses`
 
 export const independenceSettingsKey = `${base}/settings`
 export const expenseCategoriesKey = `${base}/categories`
@@ -200,6 +203,33 @@ export function saveWorkScenarioContributions(
     workScenarioContributionsKey(scenarioId),
     jsonInit("POST", request),
   )
+}
+
+export function addWorkScenarioExpense(
+  scenarioId: string,
+  request: PlanExpenseRequest,
+): Promise<Response> {
+  return fetch(workScenarioExpensesKey(scenarioId), jsonInit("POST", request))
+}
+
+export function updateWorkScenarioExpense(
+  scenarioId: string,
+  expenseId: string,
+  request: PlanExpenseRequest,
+): Promise<Response> {
+  return fetch(
+    `${workScenarioExpensesKey(scenarioId)}/${expenseId}`,
+    jsonInit("PATCH", request),
+  )
+}
+
+export function deleteWorkScenarioExpense(
+  scenarioId: string,
+  expenseId: string,
+): Promise<Response> {
+  return fetch(`${workScenarioExpensesKey(scenarioId)}/${expenseId}`, {
+    method: "DELETE",
+  })
 }
 
 export function updateIndependenceSettings(

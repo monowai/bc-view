@@ -1,7 +1,17 @@
-import React, { useState, useCallback } from "react"
-import { WorkScenario, WorkScenarioRequest } from "types/independence"
+import React, { useState, useCallback, useRef } from "react"
+import {
+  WorkScenario,
+  WorkScenarioRequest,
+  WorkScenarioResponse,
+} from "types/independence"
 import Dialog from "@components/ui/Dialog"
+import { mutate } from "swr"
 import ScenarioContributions from "@components/features/independence/scenarios/ScenarioContributions"
+import ScenarioExpenses from "@components/features/independence/scenarios/ScenarioExpenses"
+import {
+  workScenarioKey,
+  workScenariosKey,
+} from "@utils/api/client/independence"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { currentAgeFromSettings } from "@lib/independence/age"
 import { grossIncomeHint } from "@utils/independence/messages"
@@ -18,6 +28,56 @@ interface ScenarioEditorProps {
 const CURRENCIES = ["NZD", "USD", "AUD", "GBP", "EUR", "SGD", "CAD", "JPY"]
 
 const FALLBACK_CURRENCY = "SGD"
+
+type EditorTab = "details" | "expenses" | "pensions"
+
+const TABS: { id: EditorTab; label: string }[] = [
+  { id: "details", label: "Details" },
+  { id: "expenses", label: "Expenses" },
+  { id: "pensions", label: "Pensions" },
+]
+
+const fieldClass =
+  "rounded-md border border-gray-300 px-2 py-1.5 font-mono tabular-nums focus:border-independence-500 focus:ring-2 focus:ring-independence-500"
+
+/** One ledger line: the label on the left, its figure right-aligned. */
+function MoneyRow({
+  id,
+  label,
+  value,
+  onChange,
+  readOnly = false,
+  note,
+}: {
+  id: string
+  label: string
+  value: number | undefined
+  onChange: (value: number) => void
+  readOnly?: boolean
+  note?: React.ReactNode
+}): React.ReactElement {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <label htmlFor={id} className="text-sm text-gray-700">
+          {label}
+        </label>
+        {note && <div className="text-xs text-gray-500">{note}</div>}
+      </div>
+      <input
+        id={id}
+        type="number"
+        min={0}
+        readOnly={readOnly}
+        value={value ?? 0}
+        onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+        className={`${fieldClass} w-32 text-right ${
+          readOnly ? "bg-gray-50 text-gray-600" : ""
+        }`}
+      />
+    </div>
+  )
+}
 
 // Seed the editor form: hydrate from an existing scenario, otherwise start
 // blank with the supplied plan/default currency.
@@ -72,6 +132,15 @@ export default function ScenarioEditor({
     seedForm(scenario, defaultCurrency),
   )
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // With categories, Monthly Expenses is their total, kept by svc-retire.
+  const [categorised, setCategorised] = useState(false)
+  const [tab, setTabState] = useState<EditorTab>("details")
+  const tablistRef = useRef<HTMLDivElement>(null)
+  // A tab opens at its top, not at the last tab's scroll position.
+  const setTab = useCallback((next: EditorTab) => {
+    setTabState(next)
+    tablistRef.current?.scrollIntoView?.({ block: "nearest" })
+  }, [])
   const [error, setError] = useState<string | null>(null)
   // yearOfBirth lives in user-level Independence settings (svc-retire) now,
   // not on the plan — the prior fetch of /api/independence/plans[0].yearOfBirth
@@ -93,6 +162,23 @@ export default function ScenarioEditor({
     },
     [],
   )
+
+  const scenarioId = scenario?.id
+  const refreshTotal = useCallback(async (): Promise<void> => {
+    if (!scenarioId) return
+    try {
+      const res = await fetch(workScenarioKey(scenarioId))
+      if (!res.ok) throw new Error(`status ${res.status}`)
+      const body: WorkScenarioResponse = await res.json()
+      setForm((prev) => ({
+        ...prev,
+        workingExpensesMonthly: body.data.scenario.workingExpensesMonthly,
+      }))
+      mutate(workScenariosKey)
+    } catch {
+      setError("Monthly Expenses could not be refreshed. Reopen the scenario.")
+    }
+  }, [scenarioId])
 
   const handleSubmit = async (): Promise<void> => {
     if (!form.name.trim()) {
@@ -119,11 +205,26 @@ export default function ScenarioEditor({
 
   const contribution = computeContribution(form)
 
+  const toExpenses = (label: string): React.ReactElement => (
+    <button
+      type="button"
+      onClick={() => setTab("expenses")}
+      className="text-independence-700 underline underline-offset-2 hover:text-independence-800"
+    >
+      {label}
+    </button>
+  )
+  const expensesNote = ((): React.ReactNode => {
+    if (categorised) return <>From categories · {toExpenses("Edit")}</>
+    if (isEditing) return toExpenses("Set by category")
+    return "Save first to set it by category"
+  })()
+
   return (
     <Dialog
       title={isEditing ? "Edit Scenario" : "Create Scenario"}
       onClose={onClose}
-      maxWidth="md"
+      maxWidth="3xl"
       scrollable
       footer={
         <>
@@ -141,174 +242,205 @@ export default function ScenarioEditor({
     >
       <Dialog.ErrorAlert message={error} />
 
-      <div className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Scenario Name
+      <div
+        ref={tablistRef}
+        role="tablist"
+        aria-label="Scenario sections"
+        className="flex gap-6 border-b border-gray-200"
+      >
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            id={`scenario-tab-${t.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-controls={`scenario-panel-${t.id}`}
+            disabled={!isEditing && t.id !== "details"}
+            title={
+              !isEditing && t.id !== "details"
+                ? "Create the scenario first"
+                : undefined
+            }
+            onClick={() => setTab(t.id)}
+            className={`-mb-px border-b-2 px-1 pb-2 text-sm disabled:cursor-not-allowed disabled:text-gray-300 ${
+              tab === t.id
+                ? "border-independence-500 font-medium text-gray-900"
+                : "border-transparent text-gray-500 hover:text-gray-700"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div
+        id="scenario-panel-details"
+        role="tabpanel"
+        aria-labelledby="scenario-tab-details"
+        hidden={tab !== "details"}
+        className="space-y-4"
+      >
+        <div className="flex items-center gap-3">
+          <label
+            htmlFor="scenario-name"
+            className="text-sm font-medium text-gray-700"
+          >
+            Name
           </label>
           <input
+            id="scenario-name"
             type="text"
             value={form.name}
             onChange={(e) => handleChange("name", e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+            className="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-1.5 focus:border-independence-500 focus:ring-2 focus:ring-independence-500"
             placeholder="e.g. My Job"
             autoFocus
           />
+          <label
+            htmlFor="scenario-currency"
+            className="text-sm font-medium text-gray-700"
+          >
+            Currency
+          </label>
+          <select
+            id="scenario-currency"
+            value={form.currency ?? FALLBACK_CURRENCY}
+            onChange={(e) => handleChange("currency", e.target.value)}
+            className="w-24 rounded-md border border-gray-300 px-2 py-1.5 focus:border-independence-500 focus:ring-2 focus:ring-independence-500"
+          >
+            {CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Gross Monthly Income
-            </label>
-            <input
-              type="number"
-              min={0}
-              value={form.workingIncomeMonthly ?? 0}
-              onChange={(e) =>
-                handleChange(
-                  "workingIncomeMonthly",
-                  parseFloat(e.target.value) || 0,
-                )
-              }
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+        <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-semibold text-gray-900">
+              Coming in each month
+            </legend>
+            <MoneyRow
+              id="scenario-income"
+              label="Gross Monthly Income"
+              value={form.workingIncomeMonthly}
+              onChange={(v) => handleChange("workingIncomeMonthly", v)}
             />
-            <p className="mt-1 text-xs text-gray-500">{grossIncomeHint}</p>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Monthly Expenses
-            </label>
-            <input
-              type="number"
-              min={0}
-              value={form.workingExpensesMonthly ?? 0}
-              onChange={(e) =>
-                handleChange(
-                  "workingExpensesMonthly",
-                  parseFloat(e.target.value) || 0,
-                )
-              }
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+            <MoneyRow
+              id="scenario-bonus"
+              label="Monthly Bonus (avg)"
+              value={form.bonusMonthly}
+              onChange={(v) => handleChange("bonusMonthly", v)}
             />
-          </div>
-        </div>
+          </fieldset>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Monthly Taxes
-            </label>
-            <input
-              type="number"
-              min={0}
-              value={form.taxesMonthly ?? 0}
-              onChange={(e) =>
-                handleChange("taxesMonthly", parseFloat(e.target.value) || 0)
-              }
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-semibold text-gray-900">
+              Going out each month
+            </legend>
+            <MoneyRow
+              id="scenario-taxes"
+              label="Monthly Taxes"
+              value={form.taxesMonthly}
+              onChange={(v) => handleChange("taxesMonthly", v)}
             />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Monthly Bonus (avg)
-            </label>
-            <input
-              type="number"
-              min={0}
-              value={form.bonusMonthly ?? 0}
-              onChange={(e) =>
-                handleChange("bonusMonthly", parseFloat(e.target.value) || 0)
-              }
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+            <MoneyRow
+              id="scenario-expenses"
+              label="Monthly Expenses"
+              value={form.workingExpensesMonthly}
+              onChange={(v) => handleChange("workingExpensesMonthly", v)}
+              readOnly={categorised}
+              note={expensesNote}
             />
-          </div>
+          </fieldset>
         </div>
+        <p className="text-xs text-gray-500">{grossIncomeHint}</p>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="flex items-end justify-between gap-4 border-t border-gray-200 pt-3">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Investment Allocation %
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={form.investmentAllocationPercent ?? 80}
-              onChange={(e) =>
-                handleChange(
-                  "investmentAllocationPercent",
-                  parseFloat(e.target.value) || 0,
-                )
-              }
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
-            />
-            <p className="text-xs text-gray-500 mt-1">
-              % of surplus allocated to investments
+            <div className="flex items-center gap-3">
+              <label
+                htmlFor="scenario-allocation"
+                className="text-sm text-gray-700"
+              >
+                Invested %
+              </label>
+              <input
+                id="scenario-allocation"
+                type="number"
+                min={0}
+                max={100}
+                value={form.investmentAllocationPercent ?? 80}
+                onChange={(e) =>
+                  handleChange(
+                    "investmentAllocationPercent",
+                    parseFloat(e.target.value) || 0,
+                  )
+                }
+                className={`${fieldClass} w-20`}
+              />
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              (Income + Bonus − Taxes − Expenses) ×{" "}
+              {form.investmentAllocationPercent ?? 80}% of the surplus
             </p>
           </div>
-          <div>
-            <label
-              htmlFor="scenario-currency"
-              className="block text-sm font-medium text-gray-700 mb-1"
-            >
-              Currency
-            </label>
-            <select
-              id="scenario-currency"
-              value={form.currency ?? FALLBACK_CURRENCY}
-              onChange={(e) => handleChange("currency", e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
-            >
-              {CURRENCIES.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {isEditing && scenario && (
-          <div className="border-t border-gray-200 pt-4">
-            <h4 className="text-sm font-semibold text-gray-700 mb-2">
-              Pension contributions
-            </h4>
-            <ScenarioContributions
-              scenarioId={scenario.id}
-              currency={form.currency || FALLBACK_CURRENCY}
-              monthlySalary={form.workingIncomeMonthly}
-              currentAge={currentAge}
-            />
-          </div>
-        )}
-
-        <div className="bg-gradient-to-r from-independence-50 to-independence-100 rounded-lg p-3 border border-independence-100">
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-600">
-              <i className="fas fa-piggy-bank text-independence-700 mr-1"></i>
-              Computed Monthly Contribution
-            </span>
-            <span
-              className={`font-bold ${
-                contribution >= 0 ? "text-independence-700" : "text-red-600"
+          <div className="text-right">
+            <div className="text-sm text-gray-600">Monthly contribution</div>
+            <div
+              className={`font-mono text-lg font-semibold tabular-nums ${
+                contribution < 0 ? "text-red-600" : "text-gray-900"
               }`}
             >
-              {form.currency || "$"}
+              {contribution < 0 ? "−" : ""}
+              {form.currency || FALLBACK_CURRENCY}{" "}
               {Math.abs(contribution).toLocaleString()}
               {contribution < 0 && (
-                <span className="text-xs font-normal text-red-600 ml-1">
-                  (deficit)
+                <span className="ml-1 font-sans text-xs font-normal">
+                  deficit
                 </span>
               )}
-            </span>
+            </div>
           </div>
-          <p className="text-xs text-gray-500 mt-1">
-            (Income + Bonus - Expenses - Taxes) x{" "}
-            {form.investmentAllocationPercent ?? 80}%
-          </p>
         </div>
       </div>
+
+      {isEditing && scenario && (
+        <>
+          <div
+            id="scenario-panel-expenses"
+            role="tabpanel"
+            aria-labelledby="scenario-tab-expenses"
+            hidden={tab !== "expenses"}
+            className="space-y-3"
+          >
+            <ScenarioExpenses
+              scenarioId={scenario.id}
+              currency={form.currency || FALLBACK_CURRENCY}
+              onCategorisedChange={setCategorised}
+              onChanged={refreshTotal}
+              total={form.workingExpensesMonthly ?? 0}
+            />
+          </div>
+
+          {tab === "pensions" && (
+            <div
+              id="scenario-panel-pensions"
+              role="tabpanel"
+              aria-labelledby="scenario-tab-pensions"
+            >
+              <ScenarioContributions
+                scenarioId={scenario.id}
+                currency={form.currency || FALLBACK_CURRENCY}
+                monthlySalary={form.workingIncomeMonthly}
+                currentAge={currentAge}
+              />
+            </div>
+          )}
+        </>
+      )}
     </Dialog>
   )
 }

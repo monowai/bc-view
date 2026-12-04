@@ -11,13 +11,19 @@ export interface PlanExpense {
   sortOrder: number
   /** Which part of life the expense belongs to; svc-retire defaults to RETIREMENT. */
   expensePhase?: "WORKING" | "RETIREMENT"
+  /** Day of the month (1-31) it falls due; null when paid with the rest. */
+  dueDay?: number | null
 }
 
 export interface PlanExpenseRequest {
   categoryLabelId: string
+  categoryName?: string
   monthlyAmount: number
   currency?: string
   sortOrder?: number
+  expensePhase?: PlanExpense["expensePhase"]
+  /** Day of the month it falls due, 1–31; null pays it with the rest. */
+  dueDay?: number | null
 }
 
 export interface PlanExpensesResponse {
