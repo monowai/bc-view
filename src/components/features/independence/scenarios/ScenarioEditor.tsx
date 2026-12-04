@@ -1,17 +1,27 @@
 import React, { useState, useCallback, useRef } from "react"
 import {
+  PayslipTemplate,
+  PayslipTemplateRequest,
   WorkScenario,
   WorkScenarioRequest,
   WorkScenarioResponse,
 } from "types/independence"
 import Dialog from "@components/ui/Dialog"
+import MathInput from "@components/ui/MathInput"
+import {
+  PayslipPayIntoSelect,
+  PayslipPortfolioSelect,
+  usePayslipAccounts,
+} from "@components/features/independence/PayslipAccountSelects"
 import { mutate } from "swr"
 import ScenarioContributions from "@components/features/independence/scenarios/ScenarioContributions"
 import ScenarioExpenses from "@components/features/independence/scenarios/ScenarioExpenses"
 import {
+  savePayslipTemplate,
   workScenarioKey,
   workScenariosKey,
 } from "@utils/api/client/independence"
+import { readServerMessage } from "@utils/api/client/request"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { currentAgeFromSettings } from "@lib/independence/age"
 import { grossIncomeHint } from "@utils/independence/messages"
@@ -109,6 +119,126 @@ function seedForm(
   }
 }
 
+const payslipSelectClass = "w-48 rounded-md border border-gray-300 px-2 py-1.5"
+
+/** One payslip line: the label on the left, its field on the right. */
+function Row({
+  id,
+  label,
+  children,
+}: {
+  id: string
+  label: string
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <label htmlFor={id} className="text-sm text-gray-700">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+/** The template as PUT sends it: svc-retire resolves its pay date. */
+const toTemplateRequest = ({
+  payDay,
+  grossSalary,
+  tax,
+  portfolioId,
+  cashAssetId,
+}: PayslipTemplateRequest): PayslipTemplateRequest => ({
+  payDay,
+  grossSalary,
+  tax,
+  portfolioId,
+  cashAssetId,
+})
+
+/**
+ * The work plan's payslip: what Enter Payslip starts from. Saving a payslip
+ * sets it; here it can be corrected.
+ */
+function PayslipFields({
+  template,
+  onChange,
+}: {
+  template: PayslipTemplate | null
+  onChange: (patch: Partial<PayslipTemplateRequest>) => void
+}): React.ReactElement {
+  const { portfolios, accountOptions, cashOptions } = usePayslipAccounts(
+    template !== null,
+  )
+  return (
+    <fieldset className="space-y-2 border-t border-gray-200 pt-3">
+      <legend className="mb-2 text-sm font-semibold text-gray-900">
+        Payslip
+      </legend>
+      {template ? (
+        <div className="grid grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-2">
+          <Row id="scenario-payslip-day" label="Pay day">
+            <input
+              id="scenario-payslip-day"
+              type="number"
+              min={1}
+              max={31}
+              value={template.payDay}
+              onChange={(e) => onChange({ payDay: Number(e.target.value) })}
+              className={`${fieldClass} w-20 text-right`}
+            />
+          </Row>
+          <Row id="scenario-payslip-gross" label="Gross">
+            <MathInput
+              id="scenario-payslip-gross"
+              aria-label="Payslip gross"
+              value={template.grossSalary}
+              emptyAs={0}
+              onChange={(grossSalary) => onChange({ grossSalary })}
+              className={`${fieldClass} w-32 text-right`}
+            />
+          </Row>
+          <Row id="scenario-payslip-tax" label="Tax">
+            <MathInput
+              id="scenario-payslip-tax"
+              aria-label="Payslip tax"
+              value={template.tax}
+              emptyAs={0}
+              onChange={(tax) => onChange({ tax })}
+              className={`${fieldClass} w-32 text-right`}
+            />
+          </Row>
+          <Row id="scenario-payslip-portfolio" label="Portfolio">
+            <PayslipPortfolioSelect
+              id="scenario-payslip-portfolio"
+              aria-label="Payslip portfolio"
+              value={template.portfolioId}
+              onChange={(portfolioId) => onChange({ portfolioId })}
+              portfolios={portfolios}
+              className={payslipSelectClass}
+            />
+          </Row>
+          <Row id="scenario-payslip-pay-into" label="Pay into">
+            <PayslipPayIntoSelect
+              id="scenario-payslip-pay-into"
+              aria-label="Payslip pay into"
+              value={template.cashAssetId}
+              onChange={(cashAssetId) => onChange({ cashAssetId })}
+              accountOptions={accountOptions}
+              cashOptions={cashOptions}
+              className={payslipSelectClass}
+            />
+          </Row>
+        </div>
+      ) : (
+        <p className="text-xs text-gray-500">
+          Saving a payslip sets it, and Enter Payslip then starts from it.
+        </p>
+      )}
+    </fieldset>
+  )
+}
+
 function computeContribution(form: WorkScenarioRequest): number {
   const income = (form.workingIncomeMonthly || 0) + (form.bonusMonthly || 0)
   const outgoings =
@@ -131,6 +261,11 @@ export default function ScenarioEditor({
   const [form, setForm] = useState<WorkScenarioRequest>(() =>
     seedForm(scenario, defaultCurrency),
   )
+  // Edits to the payslip template; null until one is made. The template is
+  // PUT only when edited, so saving the work plan never overwrites one a
+  // payslip stored meanwhile.
+  const [payslipEdit, setPayslipEdit] =
+    useState<Partial<PayslipTemplateRequest> | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   // With categories, Monthly Expenses is their total, kept by svc-retire.
   const [categorised, setCategorised] = useState(false)
@@ -154,7 +289,16 @@ export default function ScenarioEditor({
   if (scenario !== prevScenario) {
     setPrevScenario(scenario)
     setForm(seedForm(scenario, defaultCurrency))
+    setPayslipEdit(null)
   }
+
+  const storedPayslip = scenario?.payslipTemplate ?? null
+  const payslip = storedPayslip && { ...storedPayslip, ...payslipEdit }
+  const changePayslip = useCallback(
+    (patch: Partial<PayslipTemplateRequest>) =>
+      setPayslipEdit((prev) => ({ ...prev, ...patch })),
+    [],
+  )
 
   const handleChange = useCallback(
     (field: keyof WorkScenarioRequest, value: string | number) => {
@@ -185,9 +329,26 @@ export default function ScenarioEditor({
       setError("Name is required")
       return
     }
+    // svc-retire stores blank ids, and Enter Payslip would then skip them.
+    if (payslipEdit && !(payslip?.portfolioId && payslip.cashAssetId)) {
+      setError("Choose the payslip's portfolio and pay-into account")
+      return
+    }
     setIsSubmitting(true)
     setError(null)
     try {
+      // The template has its own endpoint; save it first so the work plan
+      // list the parent refreshes after onSave carries it.
+      if (scenario && payslip && payslipEdit) {
+        const res = await savePayslipTemplate(
+          scenario.id,
+          toTemplateRequest(payslip),
+        )
+        if (!res.ok)
+          throw new Error(
+            (await readServerMessage(res)) || "Failed to save the payslip",
+          )
+      }
       await onSave({
         ...form,
         // Convert the 0–100 percent back to the decimal fraction the API stores.
@@ -405,6 +566,8 @@ export default function ScenarioEditor({
             </div>
           </div>
         </div>
+
+        <PayslipFields template={payslip} onChange={changePayslip} />
       </div>
 
       {isEditing && scenario && (
