@@ -43,7 +43,9 @@ export default function IndependenceSettingsFields({
   return (
     <div
       className={
-        wide ? "grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2" : "space-y-4"
+        wide
+          ? "grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2 xl:grid-cols-3"
+          : "space-y-4"
       }
     >
       <div className="space-y-4">
@@ -127,7 +129,9 @@ export default function IndependenceSettingsFields({
           </div>
         </div>
       </div>
-      <div className={wide ? "space-y-3 md:col-span-2" : "space-y-4"}>
+      <div
+        className={wide ? "space-y-3 md:col-span-2 xl:col-span-1" : "space-y-4"}
+      >
         <p className="text-sm text-gray-500">
           {retired
             ? "Your plan treats you as retired from this date; the dashboard shows withdrawals instead of savings."
