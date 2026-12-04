@@ -142,7 +142,7 @@ const SETUP_SECTIONS: SetupSection[] = [
   {
     id: "profile",
     label: "You",
-    hint: "Your age and how long to plan for. Every projection rests on these.",
+    hint: "Your age and how long to plan for.",
     icon: "fa-user",
   },
   {

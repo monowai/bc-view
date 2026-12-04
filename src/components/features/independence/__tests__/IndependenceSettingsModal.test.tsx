@@ -47,11 +47,9 @@ describe("IndependenceSettingsModal", () => {
   it("renders settings fields when open", () => {
     render(<IndependenceSettingsModal {...defaultProps} />)
 
-    expect(screen.getByLabelText(/year of birth/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/month of birth/i)).toBeInTheDocument()
-    expect(
-      screen.getByLabelText(/target independence age/i),
-    ).toBeInTheDocument()
+    expect(screen.getByLabelText(/birth year/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/birth month/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/independence age/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/life expectancy/i)).toBeInTheDocument()
   })
 
@@ -60,7 +58,7 @@ describe("IndependenceSettingsModal", () => {
 
     // Age depends on current month relative to June birth month
     const expectedAge = currentYear - 1971
-    expect(screen.getByText(/Currently/)).toBeInTheDocument()
+    expect(screen.getByText(/^Age /)).toBeInTheDocument()
     expect(
       screen.getByText(new RegExp(`${expectedAge - 1}|${expectedAge}`)),
     ).toBeInTheDocument()
@@ -69,9 +67,7 @@ describe("IndependenceSettingsModal", () => {
   it("shows planning horizon info", () => {
     render(<IndependenceSettingsModal {...defaultProps} />)
 
-    expect(
-      screen.getByText(/25 years \(from age 65 to 90\)/),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/25-year horizon \(65 to 90\)/)).toBeInTheDocument()
   })
 
   it("calls updateSettings with monthOfBirth on save", async () => {
@@ -134,8 +130,8 @@ describe("IndependenceSettingsModal", () => {
   it("initializes with settings values", () => {
     render(<IndependenceSettingsModal {...defaultProps} />)
 
-    expect(screen.getByLabelText(/year of birth/i)).toHaveValue("1971")
-    expect(screen.getByLabelText(/target independence age/i)).toHaveValue("65")
+    expect(screen.getByLabelText(/birth year/i)).toHaveValue("1971")
+    expect(screen.getByLabelText(/independence age/i)).toHaveValue("65")
     expect(screen.getByLabelText(/life expectancy/i)).toHaveValue("90")
   })
 })

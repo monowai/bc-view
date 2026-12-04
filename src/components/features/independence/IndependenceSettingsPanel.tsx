@@ -37,12 +37,7 @@ export default function IndependenceSettingsPanel(): React.ReactElement {
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-lg p-6 max-w-5xl">
-      <p className="text-sm text-gray-600 mb-4">
-        These settings apply across all your independence plans and composite
-        projections.
-      </p>
-
+    <div className="bg-white rounded-2xl shadow-lg p-6 max-w-3xl">
       {error && (
         <Alert variant="error" className="mb-4">
           {error}
@@ -124,7 +119,7 @@ export default function IndependenceSettingsPanel(): React.ReactElement {
           ) : (
             <>
               <i className="fas fa-check mr-2"></i>
-              Save Settings
+              Save
             </>
           )}
         </button>
