@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import type { WorkScenario } from "types/independence"
 import ScenarioCard from "../ScenarioCard"
@@ -27,12 +27,14 @@ const scenario = (overrides: Partial<WorkScenario> = {}): WorkScenario =>
 
 const renderCard = (
   s: WorkScenario,
-  usedByPlan: "named" | "default" | false = false,
+  usedByPlan = false,
+  onUse?: (scenario: WorkScenario) => void,
 ): HTMLElement | null => {
   const { container } = render(
     <ScenarioCard
       scenario={s}
       usedByPlan={usedByPlan}
+      onUse={onUse}
       onEdit={jest.fn()}
       onDelete={jest.fn()}
       onSetCurrent={jest.fn()}
@@ -41,54 +43,33 @@ const renderCard = (
   return container.firstElementChild as HTMLElement
 }
 
-describe("ScenarioCard — what the outline means", () => {
-  it("outlines the scenario this plan actually uses", () => {
-    // The ring is the strongest signal on the card, so it has to carry the
-    // per-plan association rather than restate the account-wide default.
-    const card = renderCard(scenario(), "named")
+describe("ScenarioCard — which scenario this plan runs on", () => {
+  it("outlines and labels the scenario this plan uses", () => {
+    const card = renderCard(scenario({ isCurrent: true }), true)
     expect(card?.className).toContain("ring-independence-500")
-    expect(screen.getByText(/Used by this plan/i)).toBeInTheDocument()
+    expect(screen.getByText("In this plan")).toBeInTheDocument()
+    expect(screen.queryByText("Current")).not.toBeInTheDocument()
   })
 
-  it("does not outline a scenario merely because it is the account default", () => {
-    // "Current" already says this, and a ring here read as "this plan uses
-    // it" — which it could not know.
+  it("marks the current scenario when the plan runs on another", () => {
     const card = renderCard(scenario({ isCurrent: true }), false)
     expect(card?.className).not.toContain("ring-independence-500")
     expect(screen.getByText("Current")).toBeInTheDocument()
-    expect(screen.queryByText(/Used by this plan/i)).not.toBeInTheDocument()
+    expect(screen.queryByText("In this plan")).not.toBeInTheDocument()
   })
 
-  it("can say both when the plan uses the account default", () => {
-    renderCard(scenario({ isCurrent: true }), "named")
-    expect(screen.getByText("Current")).toBeInTheDocument()
-    expect(screen.getByText(/Used by this plan/i)).toBeInTheDocument()
-  })
-})
-
-describe("ScenarioCard — a plan naming a scenario that no longer exists", () => {
-  it("falls back to marking the current one, as the projection does", () => {
-    // svc-retire degrades an unresolvable workScenarioId to the current
-    // scenario. If the list kept matching on the dead id, nothing would be
-    // marked and the UI would disagree with the numbers on screen.
-    renderCard(scenario({ isCurrent: true }), "default")
-    expect(screen.getByText(/Used by default/i)).toBeInTheDocument()
-  })
-})
-
-describe("ScenarioCard — chosen versus defaulted", () => {
-  it("distinguishes a scenario the plan named from one it fell back to", () => {
-    // Both drive the projection, so both earn the ring — but "we picked this"
-    // and "this is whatever is current" are different facts, and showing the
-    // same badge for each re-blurs exactly what the ring was fixed to say.
-    renderCard(scenario({ isCurrent: true }), "default")
-    expect(screen.getByText(/Used by default/i)).toBeInTheDocument()
-    expect(screen.queryByText(/^Used by this plan$/i)).not.toBeInTheDocument()
+  it("offers to use a scenario the plan does not run on", () => {
+    const onUse = jest.fn()
+    const s = scenario()
+    renderCard(s, false, onUse)
+    fireEvent.click(screen.getByRole("button", { name: "Use in this plan" }))
+    expect(onUse).toHaveBeenCalledWith(s)
   })
 
-  it("says the plan named it when it did", () => {
-    renderCard(scenario(), "named")
-    expect(screen.getByText(/Used by this plan/i)).toBeInTheDocument()
-    expect(screen.queryByText(/Used by default/i)).not.toBeInTheDocument()
+  it("offers nothing on the scenario already in use", () => {
+    renderCard(scenario(), true, jest.fn())
+    expect(
+      screen.queryByRole("button", { name: "Use in this plan" }),
+    ).not.toBeInTheDocument()
   })
 })

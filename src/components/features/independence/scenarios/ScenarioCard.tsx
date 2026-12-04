@@ -10,23 +10,10 @@ interface ScenarioCardProps {
   onEdit: (scenario: WorkScenario) => void
   onDelete: (scenario: WorkScenario) => void
   onSetCurrent: (scenarioId: string) => void
-  /**
-   * How this scenario comes to drive the plan being viewed, if it does.
-   *
-   * `"named"` — the plan chose it. `"default"` — the plan named nothing (or
-   * named one since deleted) and svc-retire degrades to whichever is current,
-   * so this is what the projection actually runs on.
-   *
-   * Both earn the outline, because both answer "which scenario is driving the
-   * numbers". They get different words, because "we picked this" and "this is
-   * whatever is current" are different facts — saying "Used by this plan" for
-   * the fallback re-blurs exactly what the outline was changed to mean.
-   *
-   * All of this is distinct from `isCurrent`, the account-wide default. The
-   * outline used to key off that, duplicating the badge beside it and spending
-   * the card's strongest signal on a claim it could not make.
-   */
-  usedByPlan?: "named" | "default" | false
+  /** Whether the plan being viewed runs on this scenario. */
+  usedByPlan?: boolean
+  /** Makes the plan run on this scenario; offered on the ones it does not. */
+  onUse?: (scenario: WorkScenario) => void
 }
 
 export default function ScenarioCard({
@@ -35,6 +22,7 @@ export default function ScenarioCard({
   onEdit,
   onDelete,
   onSetCurrent,
+  onUse,
 }: ScenarioCardProps): React.ReactElement {
   const { hideValues } = usePrivacyMode()
   const currency = scenario.currency || "$"
@@ -64,12 +52,10 @@ export default function ScenarioCard({
                   aria-hidden="true"
                   className="fas fa-link mr-1 text-[10px] text-independence-700"
                 ></i>
-                {usedByPlan === "named"
-                  ? "Used by this plan"
-                  : "Used by default"}
+                In this plan
               </span>
             )}
-            {scenario.isCurrent && (
+            {scenario.isCurrent && !usedByPlan && (
               <span className="inline-flex items-center whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
                 <i className="fas fa-check-circle mr-1 text-[10px] text-gray-400"></i>
                 Current
@@ -131,7 +117,7 @@ export default function ScenarioCard({
         </div>
         {scenario.bonusMonthly > 0 && (
           <div className="flex justify-between text-sm">
-            <span className="text-gray-500">Bonus (monthly avg)</span>
+            <span className="text-gray-500">Bonus</span>
             <span
               className={`font-medium ${hideValues ? "text-gray-500" : "text-green-700"}`}
             >
@@ -147,11 +133,21 @@ export default function ScenarioCard({
         </div>
       </div>
 
+      {!usedByPlan && onUse && (
+        <button
+          type="button"
+          onClick={() => onUse(scenario)}
+          className="mb-3 text-sm font-medium text-independence-700 underline underline-offset-2 hover:text-independence-800"
+        >
+          Use in this plan
+        </button>
+      )}
+
       <div className="bg-gradient-to-r from-independence-50 to-independence-100 rounded-lg p-3 border border-independence-100">
         <div className="flex justify-between items-center">
           <span className="text-sm text-gray-600">
             <i className="fas fa-piggy-bank text-independence-700 mr-1"></i>
-            Net Contribution
+            Invested
           </span>
           <span
             className={`font-bold ${

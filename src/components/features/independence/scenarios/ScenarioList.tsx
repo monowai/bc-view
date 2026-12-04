@@ -28,11 +28,14 @@ interface ScenarioListProps {
    * actually in use. Distinct from `isCurrent` — see ScenarioCard.
    */
   usedScenarioId?: string
+  /** Makes the plan run on a scenario. */
+  onUse?: (scenario: WorkScenario) => void
 }
 
 export default function ScenarioList({
   defaultCurrency,
   usedScenarioId,
+  onUse,
 }: ScenarioListProps = {}): React.ReactElement {
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingScenario, setEditingScenario] = useState<WorkScenario | null>(
@@ -179,16 +182,7 @@ export default function ScenarioList({
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-4">
-        <div>
-          <h2 className="text-xl font-semibold text-gray-900">
-            <i className="fas fa-briefcase text-independence-700 mr-2"></i>
-            Work Scenarios
-          </h2>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Pre-independence income, salary and expenses
-          </p>
-        </div>
+      <div className="mb-4 flex justify-end">
         <button
           onClick={handleCreate}
           className="bg-independence-700 text-white px-4 py-2 rounded-lg hover:bg-independence-800 font-medium flex items-center text-sm"
@@ -216,7 +210,7 @@ export default function ScenarioList({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-[repeat(auto-fill,20rem)]">
           {scenarios.map((scenario) => (
             <ScenarioCard
               key={scenario.id}
@@ -228,9 +222,10 @@ export default function ScenarioList({
                 // disagree with the numbers the plan is showing. The two cases
                 // are labelled differently on the card.
                 usesNamedScenario
-                  ? scenario.id === usedScenarioId && "named"
-                  : scenario.isCurrent && "default"
+                  ? scenario.id === usedScenarioId
+                  : scenario.isCurrent
               }
+              onUse={scenarios.length > 1 ? onUse : undefined}
               onEdit={handleEdit}
               onDelete={setDeleteTarget}
               onSetCurrent={handleSetCurrent}

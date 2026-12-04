@@ -1,32 +1,29 @@
 import React from "react"
 import ScenarioList from "./ScenarioList"
-import WorkScenarioPicker from "./WorkScenarioPicker"
 import { useCompositeProjectionContext } from "../composite/CompositeProjectionContext"
 import { landingPlan } from "@lib/independence/journeyPhases"
 
 /**
- * Work: which scenario this plan runs on, and the scenarios to choose
- * from.
+ * Work: the scenarios, each saying whether this plan runs on it.
  *
- * Rendered inside the composite provider so the picker writes through the one
- * component that owns `journey.workScenarioId`, and so the list can mark the
- * scenario actually in use rather than the account-wide default.
+ * Rendered inside the composite provider, the one writer of
+ * `journey.workScenarioId`, so "Use in this plan" saves through it. Choosing
+ * the current scenario stores no id, so the plan follows whichever is current.
  */
 export default function WorkingYearsSection(): React.ReactElement {
-  const { plans, compositeWorkScenarioId } = useCompositeProjectionContext()
+  const { plans, compositeWorkScenarioId, setCompositeWorkScenarioId } =
+    useCompositeProjectionContext()
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-        <WorkScenarioPicker />
-      </section>
-      <ScenarioList
-        // Journey-scoped: with a primary per journey (svc-retire#248),
-        // searching every owned row defaults the currency to whichever
-        // journey happens to sort first.
-        defaultCurrency={landingPlan(plans)?.expensesCurrency}
-        usedScenarioId={compositeWorkScenarioId}
-      />
-    </div>
+    <ScenarioList
+      // Journey-scoped: with a primary per journey (svc-retire#248),
+      // searching every owned row defaults the currency to whichever
+      // journey happens to sort first.
+      defaultCurrency={landingPlan(plans)?.expensesCurrency}
+      usedScenarioId={compositeWorkScenarioId}
+      onUse={(scenario) =>
+        setCompositeWorkScenarioId(scenario.isCurrent ? undefined : scenario.id)
+      }
+    />
   )
 }
