@@ -38,7 +38,7 @@ export default function IndependenceSettingsPanel(): React.ReactElement {
 
   return (
     <div className="bg-white rounded-2xl shadow-lg p-6 max-w-lg">
-      <p className="text-sm text-gray-600 mb-6">
+      <p className="text-sm text-gray-600 mb-4">
         These settings apply across all your independence plans and composite
         projections.
       </p>
@@ -113,7 +113,7 @@ export default function IndependenceSettingsPanel(): React.ReactElement {
         <button
           onClick={handleSave}
           disabled={isSaving}
-          className="w-full py-2 px-4 bg-independence-500 text-white rounded-lg font-medium hover:bg-independence-600 transition-colors disabled:opacity-50"
+          className="ml-auto block py-2 px-4 bg-independence-500 text-white rounded-lg font-medium hover:bg-independence-600 transition-colors disabled:opacity-50"
         >
           {isSaving ? (
             <>
