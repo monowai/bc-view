@@ -254,6 +254,41 @@ describe("PayslipModal", () => {
     }
   })
 
+  it("skips a saved Pay into the user no longer holds", () => {
+    const prev = mockPreferences.preferences
+    mockPreferences.preferences = {
+      ...prev,
+      defaultPayslipCashAssetId: "cash-deleted",
+      reportingCurrencyCode: "SGD",
+    }
+    try {
+      render(<PayslipModal modalOpen onClose={jest.fn()} />)
+      expect(
+        (screen.getByLabelText("Pay into") as HTMLSelectElement).value,
+      ).toBe("dbs-sgd")
+    } finally {
+      mockPreferences.preferences = prev
+    }
+  })
+
+  it("skips a saved Portfolio the user no longer holds", () => {
+    mockPortfolios = masterPortfolios
+    const prev = mockPreferences.preferences
+    mockPreferences.preferences = {
+      ...prev,
+      defaultPayslipPortfolioId: "pf-deleted",
+    }
+    try {
+      render(<PayslipModal modalOpen onClose={jest.fn()} />)
+      fireEvent.change(screen.getByLabelText("Gross salary"), {
+        target: { value: "4000" },
+      })
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+    } finally {
+      mockPreferences.preferences = prev
+    }
+  })
+
   it("defaults the Portfolio to the CPF-holding portfolio, over a different saved default", () => {
     mockConfigs = [{ assetId: "cpf-asset", policyType: "CPF" }]
     const prev = mockPreferences.preferences

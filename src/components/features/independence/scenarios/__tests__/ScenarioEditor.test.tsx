@@ -304,6 +304,27 @@ describe("ScenarioEditor", () => {
       expect(onSave).not.toHaveBeenCalled()
     })
 
+    it("asks for a portfolio and pay-into account before saving the template", async () => {
+      const onSave = jest.fn().mockResolvedValue(undefined)
+      render(
+        <ScenarioEditor
+          scenario={withTemplate}
+          onSave={onSave}
+          onClose={() => {}}
+        />,
+      )
+      fireEvent.change(screen.getByLabelText("Payslip portfolio"), {
+        target: { value: "" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      expect(
+        await screen.findByText(/payslip's portfolio and pay-into account/),
+      ).toBeInTheDocument()
+      expect(putCalls()).toEqual([])
+      expect(onSave).not.toHaveBeenCalled()
+    })
+
     it("says saving a payslip sets it when the work plan has none", () => {
       render(
         <ScenarioEditor scenario={scenario} onSave={noop} onClose={() => {}} />,

@@ -329,6 +329,11 @@ export default function ScenarioEditor({
       setError("Name is required")
       return
     }
+    // svc-retire stores blank ids, and Enter Payslip would then skip them.
+    if (payslipEdit && !(payslip?.portfolioId && payslip.cashAssetId)) {
+      setError("Choose the payslip's portfolio and pay-into account")
+      return
+    }
     setIsSubmitting(true)
     setError(null)
     try {

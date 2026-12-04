@@ -87,7 +87,7 @@ const failure = async (res: Response, fallback: string): Promise<Error> =>
 const amountText = (n: number): string => (n ? String(n) : "")
 
 /** `id` when `ids` holds it, else "": a stored id the user no longer holds. */
-const heldOr = (id: string | undefined, ids: string[]): string =>
+const heldOr = (id: string | null | undefined, ids: string[]): string =>
   id && ids.includes(id) ? id : ""
 
 /** The form's fields. Text fields hold what the inputs show. */
@@ -226,8 +226,8 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
 
   // What each field shows until the user changes it. An amend shows the
   // recorded payslip. A new one starts from the work plan's payslip template,
-  // on the pay date svc-retire resolved for it; template ids the user no
-  // longer holds are skipped. Without a template: plan income and today.
+  // on the pay date svc-retire resolved for it; template and saved-pref ids
+  // the user no longer holds are skipped. Without a template: plan income and today.
   // Portfolio order: template → CPF-holding portfolio → sole portfolio →
   // saved pref. The sole portfolio outranks the saved default so a
   // single-portfolio user can't post to a stale/deleted id that the hidden
@@ -249,11 +249,10 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
           heldOr(template?.portfolioId, portfolioIds) ||
           cpfPortfolioId ||
           soleId ||
-          preferences?.defaultPayslipPortfolioId ||
-          "",
+          heldOr(preferences?.defaultPayslipPortfolioId, portfolioIds),
         cashAssetId:
           heldOr(template?.cashAssetId, cashIds) ||
-          preferences?.defaultPayslipCashAssetId ||
+          heldOr(preferences?.defaultPayslipCashAssetId, cashIds) ||
           preferredCashAssetId,
       }
   const grossSalary = edits.grossSalary ?? defaults.grossSalary
