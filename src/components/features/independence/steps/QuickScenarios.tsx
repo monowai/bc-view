@@ -173,7 +173,7 @@ function SellAndDownsizeForm({
             <MathInput
               value={currentValue || ""}
               onChange={(v) => {
-                setCurrentValue(v)
+                setCurrentValue(v ?? 0)
                 setIsCurrentValueDirty(true)
               }}
               min={0}

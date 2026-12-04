@@ -175,7 +175,9 @@ function PercentFields({
           <div className="relative">
             <MathInput
               value={formData[field]}
-              onChange={(v) => setFormData((prev) => ({ ...prev, [field]: v }))}
+              onChange={(v) =>
+                setFormData((prev) => ({ ...prev, [field]: v ?? 0 }))
+              }
               className="w-full pl-2 pr-6 py-2 text-sm border rounded-lg focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
               min={0}
               max={max}
@@ -468,7 +470,7 @@ export default function EditPlanDetailsModal({
           <MathInput
             value={formData.inflationRate}
             onChange={(v) =>
-              setFormData((prev) => ({ ...prev, inflationRate: v }))
+              setFormData((prev) => ({ ...prev, inflationRate: v ?? 0 }))
             }
             className="w-full pl-4 pr-8 py-2 border rounded-lg focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
             min={0}

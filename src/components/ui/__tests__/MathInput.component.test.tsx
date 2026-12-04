@@ -78,18 +78,44 @@ describe("MathInput component", () => {
   })
 
   describe("clearing", () => {
-    it("reports an emptied field through onClear, not its last value", () => {
+    it("reports an emptied field as undefined, not its last value", () => {
       const onChange = jest.fn()
-      const onClear = jest.fn()
-      render(<MathInput value={0} onChange={onChange} onClear={onClear} />)
+      render(<MathInput value={0} onChange={onChange} />)
       const input = screen.getByRole("textbox") as HTMLInputElement
 
       fireEvent.focus(input)
       fireEvent.change(input, { target: { value: "3" } })
       fireEvent.change(input, { target: { value: "" } })
 
-      expect(onClear).toHaveBeenCalledTimes(1)
-      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledTimes(2)
+      expect(onChange).toHaveBeenNthCalledWith(1, 3)
+      expect(onChange).toHaveBeenLastCalledWith(undefined)
+    })
+
+    it("reports a whitespace-only field as undefined", () => {
+      const onChange = jest.fn()
+      render(<MathInput value={7} onChange={onChange} />)
+      const input = screen.getByRole("textbox") as HTMLInputElement
+
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: "  " } })
+
+      expect(onChange).toHaveBeenLastCalledWith(undefined)
+    })
+
+    it("still reports plain numbers and evaluated expressions", () => {
+      const onChange = jest.fn()
+      render(<MathInput value={0} onChange={onChange} />)
+      const input = screen.getByRole("textbox") as HTMLInputElement
+
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: "12" } })
+      expect(onChange).toHaveBeenLastCalledWith(12)
+
+      fireEvent.change(input, { target: { value: "4k*2" } })
+      fireEvent.blur(input)
+      expect(onChange).toHaveBeenLastCalledWith(8000)
+      expect(onChange).not.toHaveBeenCalledWith(undefined)
     })
   })
 })

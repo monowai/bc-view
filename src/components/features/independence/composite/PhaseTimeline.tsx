@@ -160,7 +160,10 @@ export default function PhaseTimeline({
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <MathInput
                     value={phase.fromAge}
-                    onChange={(v) => onBoundaryChange(index, v)}
+                    // An emptied box moves no seam; blur shows the age again.
+                    onChange={(v) => {
+                      if (v !== undefined) onBoundaryChange(index, v)
+                    }}
                     className={AGE_INPUT_CLASS}
                     aria-label={`${phase.planName} starts at age`}
                   />

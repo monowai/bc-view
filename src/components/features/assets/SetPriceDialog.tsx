@@ -1,6 +1,6 @@
 import React, { useState } from "react"
 import { Asset } from "types/beancounter"
-import MathInput from "@components/ui/MathInput"
+import MathInput, { amountOrBlank } from "@components/ui/MathInput"
 import Dialog from "@components/ui/Dialog"
 import { getAssetCurrency } from "@lib/assets/assetUtils"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
@@ -64,8 +64,7 @@ export default function SetPriceDialog({
         </label>
         <MathInput
           value={price ? parseFloat(price) : 0}
-          onChange={(value) => setPrice(String(value))}
-          onClear={() => setPrice("")}
+          onChange={(value) => setPrice(amountOrBlank(value))}
           placeholder={"Current market value or valuation"}
           className={ASSET_DIALOG_INPUT_CLASS}
         />

@@ -1,6 +1,6 @@
 import React, { useEffect } from "react"
 import { Asset } from "types/beancounter"
-import MathInput from "@components/ui/MathInput"
+import MathInput, { amountOrBlank } from "@components/ui/MathInput"
 import EmptyState from "@components/ui/EmptyState"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import { categoryLabel } from "@components/features/accounts/accountTypes"
@@ -174,9 +174,8 @@ const AllAssetsTable: React.FC<AllAssetsTableProps> = ({
               aria-label={`New balance for ${asset.name} in ${row.portfolio.name}`}
               value={balances.edits[row.key]?.target ?? row.balance}
               onChange={(value) =>
-                balances.edit(row.key, { target: String(value) })
+                balances.edit(row.key, { target: amountOrBlank(value) })
               }
-              onClear={() => balances.edit(row.key, { target: "" })}
               className={AMOUNT_INPUT_CLASS}
               disabled={isSaving}
             />

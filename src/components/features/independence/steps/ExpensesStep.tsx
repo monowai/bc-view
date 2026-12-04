@@ -30,6 +30,8 @@ import {
 } from "@utils/api/client/independence"
 
 const msg = wizardMessages.steps.expenses
+// An emptied "Apply at" field falls back to this, never 0% (it would zero every expense).
+const DEFAULT_COPY_PERCENT = 80
 
 interface ExpensesStepProps {
   control: Control<WizardFormData>
@@ -66,7 +68,7 @@ export default function ExpensesStep({
   )
   const [showAddCustom, setShowAddCustom] = useState(false)
   const [customCategoryName, setCustomCategoryName] = useState("")
-  const [copyPercent, setCopyPercent] = useState(80)
+  const [copyPercent, setCopyPercent] = useState(DEFAULT_COPY_PERCENT)
   const [copyApplied, setCopyApplied] = useState(false)
   // Mood Board is the default surface for a plan with no retirement
   // expenses recorded yet; an edit-mode plan with real amounts opens on
@@ -339,7 +341,7 @@ export default function ExpensesStep({
                 <div className="flex items-center gap-1">
                   <MathInput
                     value={copyPercent}
-                    onChange={setCopyPercent}
+                    onChange={(v) => setCopyPercent(v ?? DEFAULT_COPY_PERCENT)}
                     min={10}
                     max={100}
                     placeholder="80"
@@ -513,7 +515,7 @@ export default function ExpensesStep({
                           render={({ field: inputField }) => (
                             <MathInput
                               value={inputField.value || 0}
-                              onChange={inputField.onChange}
+                              onChange={(v) => inputField.onChange(v ?? 0)}
                               placeholder="0"
                               min={0}
                               step={50}

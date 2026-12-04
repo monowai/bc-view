@@ -6,6 +6,10 @@ import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import IndependenceSettingsFields from "@components/features/independence/IndependenceSettingsFields"
 import { useIndependenceSettingsForm } from "@components/features/independence/useIndependenceSettingsForm"
 
+/** An emptied field is unset, so validation asks for it again. */
+const roundOrUnset = (v: number | undefined): number | undefined =>
+  v === undefined ? undefined : Math.round(v)
+
 interface IndependenceSettingsModalProps {
   isOpen: boolean
   onClose: () => void
@@ -81,7 +85,7 @@ export default function IndependenceSettingsModal({
             <MathInput
               id="settings-yearOfBirth"
               value={form.yearOfBirth}
-              onChange={(v) => form.setYearOfBirth(Math.round(v))}
+              onChange={(v) => form.setYearOfBirth(roundOrUnset(v))}
               min={1920}
               max={form.maxYearOfBirth}
               className={INPUT_CLS}
@@ -91,7 +95,7 @@ export default function IndependenceSettingsModal({
             <MathInput
               id="settings-targetIndependenceAge"
               value={form.targetIndependenceAge}
-              onChange={(v) => form.setTargetIndependenceAge(Math.round(v))}
+              onChange={(v) => form.setTargetIndependenceAge(roundOrUnset(v))}
               min={18}
               max={100}
               className={INPUT_CLS}
@@ -101,7 +105,7 @@ export default function IndependenceSettingsModal({
             <MathInput
               id="settings-lifeExpectancy"
               value={form.lifeExpectancy}
-              onChange={(v) => form.setLifeExpectancy(Math.round(v))}
+              onChange={(v) => form.setLifeExpectancy(roundOrUnset(v))}
               min={50}
               max={120}
               className={INPUT_CLS}

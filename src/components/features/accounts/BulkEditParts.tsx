@@ -89,8 +89,7 @@ export function PriceInputCells({
         <MathInput
           aria-label={`New price for ${label}`}
           value={edit.price}
-          onChange={(value) => onEdit({ price: value })}
-          onClear={() => onEdit({ price: "" })}
+          onChange={(value) => onEdit({ price: value ?? "" })}
           className={AMOUNT_INPUT_CLASS}
           disabled={disabled}
         />

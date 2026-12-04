@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
 import Dialog from "@components/ui/Dialog"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
-import MathInput from "@components/ui/MathInput"
+import MathInput, { amountOrBlank } from "@components/ui/MathInput"
 import { Asset, Payslip, PayslipRequest, Portfolio } from "types/beancounter"
 import { toAssetArray } from "@lib/assets/assetUtils"
 import { PlansResponse, WorkScenariosResponse } from "types/independence"
@@ -566,7 +566,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
           value={grossSalary === "" ? "" : parseFloat(grossSalary)}
           onChange={(value) => {
             setGrossTouched(true)
-            setGrossSalary(String(value))
+            setGrossSalary(amountOrBlank(value))
             cpf.onCpfInputChanged()
           }}
           placeholder={"0.00"}
@@ -780,7 +780,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
         </label>
         <MathInput
           value={tax === "" ? "" : parseFloat(tax)}
-          onChange={(value) => setTax(String(value))}
+          onChange={(value) => setTax(amountOrBlank(value))}
           placeholder={"0.00"}
           aria-label={"Tax deducted"}
           className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border"

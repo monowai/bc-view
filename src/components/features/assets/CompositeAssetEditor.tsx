@@ -586,7 +586,7 @@ export default function CompositeAssetEditor({
                         step="100"
                         value={account.balance || ""}
                         onChange={(val) =>
-                          handleSubAccountChange(index, "balance", val)
+                          handleSubAccountChange(index, "balance", val ?? 0)
                         }
                         placeholder="0"
                         className="w-full min-w-[6rem] text-right border-gray-300 rounded px-2 py-1.5 border focus:ring-indigo-500 focus:border-indigo-500"

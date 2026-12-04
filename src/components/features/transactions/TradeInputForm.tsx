@@ -447,7 +447,14 @@ const TradeInputForm: React.FC<{
 
   // Target weight is the weight the POSITION lands on. An existing holding is
   // re-weighed against the same portfolio value; a new one grows it.
-  const handleTargetWeightChange = (newTargetWeight: number): void => {
+  // An emptied weight is no trade: the position keeps its weight.
+  const handleTargetWeightChange = (
+    newTargetWeight: number | undefined,
+  ): void => {
+    if (newTargetWeight === undefined) {
+      setValue("quantity", 0)
+      return
+    }
     if (newTargetWeight < 0) return
     const result =
       currentPositionWeight === null
@@ -470,15 +477,21 @@ const TradeInputForm: React.FC<{
   }
 
   // Cash amount → the whole shares that amount buys at the current price.
-  const handleInvestAmountChange = (newInvestAmount: number): void => {
-    const qty = calculateQuantityFromTradeValue(newInvestAmount, price)
+  const handleInvestAmountChange = (
+    newInvestAmount: number | undefined,
+  ): void => {
+    const qty = calculateQuantityFromTradeValue(newInvestAmount ?? 0, price)
     if (qty !== null && Number.isFinite(qty))
       setValue("quantity", Math.max(qty, 0))
   }
 
   // Guarded: a non-finite quantity would propagate NaN through every derived
   // figure on the tab (amount, weight, the whole ledger).
-  const handleTradeQuantityChange = (newQuantity: number): void => {
+  const handleTradeQuantityChange = (newQuantity: number | undefined): void => {
+    if (newQuantity === undefined) {
+      setValue("quantity", 0)
+      return
+    }
     if (!Number.isFinite(newQuantity)) return
     setValue("quantity", Math.max(newQuantity, 0))
   }
@@ -1207,7 +1220,7 @@ const TradeInputForm: React.FC<{
                         <MathInput
                           id="trade-amount"
                           value={field.value}
-                          onChange={field.onChange}
+                          onChange={(v) => field.onChange(v ?? 0)}
                           className={`${inputClass} text-lg font-medium`}
                           placeholder={
                             isIncome
@@ -1235,7 +1248,7 @@ const TradeInputForm: React.FC<{
                       render={({ field }) => (
                         <MathInput
                           value={field.value}
-                          onChange={field.onChange}
+                          onChange={(v) => field.onChange(v ?? 0)}
                           className={inputClass}
                         />
                       )}
@@ -1284,7 +1297,7 @@ const TradeInputForm: React.FC<{
                             <MathInput
                               id="trade-quantity"
                               value={field.value}
-                              onChange={field.onChange}
+                              onChange={(v) => field.onChange(v ?? 0)}
                               className={inputClass}
                             />
                           )}
@@ -1298,7 +1311,7 @@ const TradeInputForm: React.FC<{
                           render={({ field }) => (
                             <MathInput
                               value={field.value}
-                              onChange={field.onChange}
+                              onChange={(v) => field.onChange(v ?? 0)}
                               step="0.01"
                               className={inputClass}
                             />
@@ -1313,7 +1326,7 @@ const TradeInputForm: React.FC<{
                           render={({ field }) => (
                             <MathInput
                               value={field.value}
-                              onChange={field.onChange}
+                              onChange={(v) => field.onChange(v ?? 0)}
                               className={inputClass}
                             />
                           )}
@@ -1515,7 +1528,7 @@ const TradeInputForm: React.FC<{
                         <MathInput
                           id="invest-fees"
                           value={field.value}
-                          onChange={field.onChange}
+                          onChange={(v) => field.onChange(v ?? 0)}
                           className={inputClass}
                         />
                       )}
@@ -1574,7 +1587,7 @@ const TradeInputForm: React.FC<{
                       render={({ field }) => (
                         <MathInput
                           value={field.value}
-                          onChange={field.onChange}
+                          onChange={(v) => field.onChange(v ?? 0)}
                           className={inputClass}
                         />
                       )}
@@ -1591,7 +1604,7 @@ const TradeInputForm: React.FC<{
                     render={({ field }) => (
                       <MathInput
                         value={field.value}
-                        onChange={field.onChange}
+                        onChange={(v) => field.onChange(v ?? 0)}
                         className={inputClass}
                       />
                     )}

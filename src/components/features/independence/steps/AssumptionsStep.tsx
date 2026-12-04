@@ -335,7 +335,7 @@ export default function AssumptionsStep({
                     <MathInput
                       id="equityAllocation"
                       value={field.value ?? 0}
-                      onChange={field.onChange}
+                      onChange={(v) => field.onChange(v ?? 0)}
                       min={0}
                       max={100}
                       step={5}
@@ -364,7 +364,7 @@ export default function AssumptionsStep({
                     <MathInput
                       id="cashAllocation"
                       value={field.value ?? 0}
-                      onChange={field.onChange}
+                      onChange={(v) => field.onChange(v ?? 0)}
                       min={0}
                       max={100}
                       step={5}
@@ -393,7 +393,7 @@ export default function AssumptionsStep({
                     <MathInput
                       id="housingAllocation"
                       value={field.value ?? 0}
-                      onChange={field.onChange}
+                      onChange={(v) => field.onChange(v ?? 0)}
                       min={0}
                       max={100}
                       step={5}
@@ -582,7 +582,7 @@ export default function AssumptionsStep({
                       <MathInput
                         id="equityReturnRate"
                         value={field.value ?? 0}
-                        onChange={field.onChange}
+                        onChange={(v) => field.onChange(v ?? 0)}
                         min={0}
                         max={30}
                         step={0.5}
@@ -611,7 +611,7 @@ export default function AssumptionsStep({
                       <MathInput
                         id="cashReturnRate"
                         value={field.value ?? 0}
-                        onChange={field.onChange}
+                        onChange={(v) => field.onChange(v ?? 0)}
                         min={0}
                         max={20}
                         step={0.5}
@@ -640,7 +640,7 @@ export default function AssumptionsStep({
                       <MathInput
                         id="housingReturnRate"
                         value={field.value ?? 0}
-                        onChange={field.onChange}
+                        onChange={(v) => field.onChange(v ?? 0)}
                         min={0}
                         max={20}
                         step={0.5}
@@ -675,7 +675,7 @@ export default function AssumptionsStep({
                       <MathInput
                         id="inflationRate"
                         value={field.value ?? 0}
-                        onChange={field.onChange}
+                        onChange={(v) => field.onChange(v ?? 0)}
                         min={0}
                         max={10}
                         step={0.5}

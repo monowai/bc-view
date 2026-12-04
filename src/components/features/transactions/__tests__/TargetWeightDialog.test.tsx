@@ -327,6 +327,30 @@ describe("TargetWeightDialog Component", () => {
       })
     })
 
+    it("treats a cleared target weight as no trade, not its first digit or 0%", () => {
+      render(
+        <TargetWeightDialog
+          modalOpen={true}
+          onClose={mockOnClose}
+          onConfirm={mockOnConfirm}
+          asset={mockAsset}
+          portfolio={mockPortfolio}
+          currentWeight={5}
+          currentQuantity={100}
+          currentPrice={150}
+        />,
+      )
+
+      const input = screen.getByRole("textbox")
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: "8" } })
+      fireEvent.change(input, { target: { value: "" } })
+      fireEvent.blur(input)
+
+      expect(screen.getByText("Proceed")).toBeDisabled()
+      expect(input).toHaveValue("5")
+    })
+
     it("should clamp negative target weight to 0", async () => {
       render(
         <TargetWeightDialog

@@ -170,11 +170,14 @@ function parseExpression(tokens: Token[]): number {
   return parseAddSub()
 }
 
+/** A MathInput value as text for string-backed state: empty stays "". */
+export const amountOrBlank = (value: number | undefined): string =>
+  value === undefined ? "" : String(value)
+
 interface MathInputProps {
   value: number | string | undefined
-  onChange: (value: number) => void
-  /** Called when the field is emptied, which onChange cannot report. */
-  onClear?: () => void
+  /** Called with the parsed value, or undefined when the field is emptied. */
+  onChange: (value: number | undefined) => void
   className?: string
   placeholder?: string
   min?: number
@@ -192,7 +195,6 @@ interface MathInputProps {
 export default function MathInput({
   value,
   onChange,
-  onClear,
   className = "",
   placeholder,
   min,
@@ -232,7 +234,7 @@ export default function MathInput({
     setIsExpression(hasOperators || hasShorthand)
 
     if (newValue.trim() === "") {
-      onClear?.()
+      onChange(undefined)
       return
     }
 

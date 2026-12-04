@@ -270,9 +270,8 @@ export default function SetBalanceDialog({
           </label>
           <MathInput
             value={targetBalance}
-            onChange={(value) => setTargetBalance(value)}
             // An emptied field is no change, not the last digit typed.
-            onClear={() => setTargetBalance(currentBalance)}
+            onChange={(value) => setTargetBalance(value ?? currentBalance)}
             placeholder={"Enter the balance you want to set"}
             className="w-full border-gray-300 rounded-md shadow-sm px-4 py-3 text-lg border focus:ring-amber-500 focus:border-amber-500"
           />

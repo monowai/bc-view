@@ -91,8 +91,8 @@ export default function CurrencyInputWithPeriod({
             const displayValue = convertForDisplay(field.value || 0, period)
 
             // Handle input change: convert display value back to monthly for storage
-            const handleChange = (inputValue: number): void => {
-              const monthlyValue = convertForStorage(inputValue, period)
+            const handleChange = (inputValue: number | undefined): void => {
+              const monthlyValue = convertForStorage(inputValue ?? 0, period)
               field.onChange(monthlyValue)
             }
 

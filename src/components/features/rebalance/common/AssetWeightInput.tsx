@@ -86,7 +86,9 @@ const AssetWeightInput: React.FC<AssetWeightInputProps> = ({
                 value={capturedPrice ?? 0}
                 placeholder={"Price"}
                 onChange={(value) => {
-                  onPriceChange?.(value > 0 ? value : undefined)
+                  onPriceChange?.(
+                    value !== undefined && value > 0 ? value : undefined,
+                  )
                 }}
                 disabled={readOnly}
                 className="w-20 sm:w-24 px-2 py-1 text-right font-mono tabular-nums border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-100"
@@ -100,7 +102,7 @@ const AssetWeightInput: React.FC<AssetWeightInputProps> = ({
             value={weight}
             onChange={(value) => {
               // Clamp to 0-100 and round to 2 decimal places
-              const clamped = Math.max(0, Math.min(100, value))
+              const clamped = Math.max(0, Math.min(100, value ?? 0))
               onChange(Math.round(clamped * 100) / 100)
             }}
             disabled={readOnly}

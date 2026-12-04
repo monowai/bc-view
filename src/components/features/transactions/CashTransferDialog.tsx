@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react"
 import Dialog from "@components/ui/Dialog"
 import { Portfolio, CashTransferData, Asset } from "types/beancounter"
-import MathInput from "@components/ui/MathInput"
+import MathInput, { amountOrBlank } from "@components/ui/MathInput"
 import useSWR, { mutate } from "swr"
 import { simpleFetcher, ccyKey, holdingKey } from "@utils/api/fetchHelper"
 import {
@@ -145,10 +145,11 @@ const CashTransferDialog: React.FC<CashTransferDialogProps> = ({
     ...eligibleTargetAssets.accounts,
   ]
 
-  const handleSentChange = (value: number): void => {
-    setSentAmount(String(value))
+  const handleSentChange = (value: number | undefined): void => {
+    const text = amountOrBlank(value)
+    setSentAmount(text)
     if (receivedAmount === "" || receivedAmount === sentAmount) {
-      setReceivedAmount(String(value))
+      setReceivedAmount(text)
     }
   }
 
@@ -395,7 +396,7 @@ const CashTransferDialog: React.FC<CashTransferDialogProps> = ({
               <span className="text-gray-500">{sourceData.currency}</span>
               <MathInput
                 value={receivedAmount === "" ? "" : parsedReceivedAmount}
-                onChange={(value) => setReceivedAmount(String(value))}
+                onChange={(value) => setReceivedAmount(amountOrBlank(value))}
                 placeholder="0.00"
                 className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-purple-500 focus:border-purple-500"
               />

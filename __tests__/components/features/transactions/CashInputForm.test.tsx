@@ -142,6 +142,18 @@ describe("CashInputForm", () => {
     expect(screen.getByTestId("trn-summary")).toHaveTextContent("250.00")
   })
 
+  it("a cleared amount reads back nothing, not its first digit", async () => {
+    await renderForm()
+    const amount = labelledField("Amount").querySelector("input")!
+    fireEvent.focus(amount)
+    for (const typed of ["2", "25", "2", ""]) {
+      fireEvent.change(amount, { target: { value: typed } })
+    }
+    fireEvent.blur(amount)
+    await act(async () => {})
+    expect(screen.queryByTestId("trn-summary")).not.toBeInTheDocument()
+  })
+
   it("goes back to the market rate after a typed buy amount", async () => {
     ;(postFxRates as jest.Mock).mockResolvedValue({
       ok: true,
