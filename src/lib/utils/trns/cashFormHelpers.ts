@@ -206,3 +206,18 @@ export const CASH_TYPES: readonly CashType[] = [
 /** The cash type for a transaction type code; unknown codes read as a deposit. */
 export const cashTypeOf = (value: string): CashType =>
   CASH_TYPES.find((t) => t.value === value) ?? CASH_TYPES[0]
+
+/**
+ * The types that can set a cash balance, given which way it moves, and the chosen type
+ * if it is one of them, else the first. A balance often grows by interest or shrinks by
+ * a bank fee, which the user records as INCOME or DEDUCTION rather than a deposit or
+ * withdrawal.
+ */
+export const balanceAdjustmentTypes = (
+  flow: CashType["flow"],
+  chosen: string,
+): { options: CashType[]; type: CashType["value"] } => {
+  const options = CASH_TYPES.filter((t) => t.flow === flow && t.value !== "FX")
+  const type = (options.find((t) => t.value === chosen) ?? options[0]).value
+  return { options, type }
+}

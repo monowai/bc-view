@@ -4,6 +4,7 @@ import {
   calculateCashAdjustment,
   CashBalanceAdjustment,
 } from "@lib/trns/tradeUtils"
+import { balanceAdjustmentTypes } from "@lib/trns/cashFormHelpers"
 import MathInput from "@components/ui/MathInput"
 import Dialog from "@components/ui/Dialog"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
@@ -31,6 +32,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
   assetName,
 }) => {
   const [targetBalance, setTargetBalance] = useState<string>("")
+  const [chosenType, setChosenType] = useState<string>("")
   const { isSubmitting, submitError, submitSuccess, handleSubmit, reset } =
     useDialogSubmit({
       onSuccess: onClose,
@@ -46,6 +48,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
     setPrevModalOpen(modalOpen)
     if (modalOpen) {
       setTargetBalance("")
+      setChosenType("")
       reset()
     }
   }
@@ -58,6 +61,12 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
     }
     return calculateCashAdjustment(currentBalance, target)
   }, [targetBalance, currentBalance])
+
+  // The choice holds only while it moves cash the way the target needs.
+  const { options: typeOptions, type: trnType } = balanceAdjustmentTypes(
+    calculation.type === "DEPOSIT" ? "in" : "out",
+    chosenType,
+  )
 
   /**
    * Writes the adjustment through the synchronous trn endpoint.
@@ -78,8 +87,10 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
           {
             assetId,
             cashAssetId: assetId,
-            trnType: calculation.type,
+            trnType,
             quantity: calculation.amount,
+            // INCOME accrues its trade amount as income on the position.
+            tradeAmount: calculation.amount,
             // The import path set both; cashAmount is what the cash ladder reads,
             // and the backend signs it from the trn type.
             cashAmount: calculation.amount,
@@ -188,16 +199,25 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
           }`}
         >
           <div className="flex justify-between items-center mb-2">
-            <span className="text-sm font-medium">{"Action"}</span>
-            <span
-              className={`font-bold ${
+            <label htmlFor="cash-trn-type" className="text-sm font-medium">
+              {"Transaction Type"}
+            </label>
+            <select
+              id="cash-trn-type"
+              value={trnType}
+              onChange={(e) => setChosenType(e.target.value)}
+              className={`font-bold bg-white border border-gray-300 rounded-md px-2 py-1 ${
                 calculation.type === "DEPOSIT"
                   ? "text-green-700"
                   : "text-red-600"
               }`}
             >
-              {calculation.type === "DEPOSIT" ? "Deposit" : "Withdraw"}
-            </span>
+              {typeOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-sm font-medium">{"Amount"}</span>
