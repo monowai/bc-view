@@ -1,7 +1,10 @@
 import React from "react"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import ScenarioEditor from "../ScenarioEditor"
-import { WorkScenario } from "types/independence"
+import {
+  makePayslipTemplate,
+  makeWorkScenario,
+} from "@test-fixtures/independence"
 
 jest.mock("@components/features/independence/useIndependenceSettings", () => ({
   useIndependenceSettings: () => ({ settings: undefined }),
@@ -35,21 +38,7 @@ jest.mock(
   }),
 )
 
-const scenario: WorkScenario = {
-  id: "ws1",
-  ownerId: "u1",
-  name: "My Job",
-  isCurrent: true,
-  workingIncomeMonthly: 7500,
-  workingExpensesMonthly: 5100,
-  taxesMonthly: 700,
-  bonusMonthly: 300,
-  investmentAllocationPercent: 0.8,
-  currency: "SGD",
-  createdDate: "2026-01-01",
-  updatedDate: "2026-01-01",
-  computedMonthlyContribution: 1460,
-}
+const scenario = makeWorkScenario({ id: "ws1" })
 
 const noop = async (): Promise<void> => {}
 
@@ -202,5 +191,83 @@ describe("ScenarioEditor", () => {
     ).toBeInTheDocument()
     expect(screen.queryByText("categorise")).not.toBeInTheDocument()
     expect(screen.getByRole("tab", { name: "Expenses" })).toBeDisabled()
+  })
+  describe("payslip template", () => {
+    const withTemplate = makeWorkScenario({
+      id: "ws1",
+      payslipTemplate: makePayslipTemplate({
+        payDay: 25,
+        grossSalary: 6000,
+        tax: 500,
+        portfolioId: "pf-1",
+        cashAssetId: "cash-sgd",
+      }),
+    })
+
+    it("shows the work plan's payslip", () => {
+      render(
+        <ScenarioEditor
+          scenario={withTemplate}
+          onSave={noop}
+          onClose={() => {}}
+        />,
+      )
+      expect(screen.getByLabelText("Pay day")).toHaveValue(25)
+      expect(screen.getByLabelText("Payslip gross")).toHaveValue("6000")
+      expect(screen.getByLabelText("Payslip tax")).toHaveValue("500")
+      expect(screen.getByLabelText("Payslip portfolio")).toBeInTheDocument()
+      expect(screen.getByLabelText("Payslip pay into")).toBeInTheDocument()
+    })
+
+    it("sends the payslip template when the pay day changed", async () => {
+      const onSave = jest.fn().mockResolvedValue(undefined)
+      render(
+        <ScenarioEditor
+          scenario={withTemplate}
+          onSave={onSave}
+          onClose={() => {}}
+        />,
+      )
+      fireEvent.change(screen.getByLabelText("Pay day"), {
+        target: { value: "15" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => expect(onSave).toHaveBeenCalled())
+      expect(onSave.mock.calls[0][0].payslipTemplate).toEqual({
+        payDay: 15,
+        grossSalary: 6000,
+        tax: 500,
+        portfolioId: "pf-1",
+        cashAssetId: "cash-sgd",
+      })
+    })
+
+    it("leaves the payslip template out after an unrelated edit", async () => {
+      const onSave = jest.fn().mockResolvedValue(undefined)
+      render(
+        <ScenarioEditor
+          scenario={withTemplate}
+          onSave={onSave}
+          onClose={() => {}}
+        />,
+      )
+      fireEvent.change(screen.getByLabelText("Gross Monthly Income"), {
+        target: { value: "8000" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => expect(onSave).toHaveBeenCalled())
+      expect(onSave.mock.calls[0][0].workingIncomeMonthly).toBe(8000)
+      expect(onSave.mock.calls[0][0]).not.toHaveProperty("payslipTemplate")
+    })
+
+    it("says saving a payslip sets it when the work plan has none", () => {
+      render(
+        <ScenarioEditor scenario={scenario} onSave={noop} onClose={() => {}} />,
+      )
+      expect(screen.getByText(/Saving a payslip sets it/)).toBeInTheDocument()
+      expect(screen.queryByLabelText("Pay day")).not.toBeInTheDocument()
+    })
   })
 })

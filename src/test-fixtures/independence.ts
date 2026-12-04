@@ -7,11 +7,13 @@ import type {
   CompositeProjectionResult,
   DrawStatus,
   IndependencePlan,
+  PayslipTemplate,
   RetirementPlan,
   SpendMonthSummary,
   SpendSheetResponse,
   SpendSheetRow,
   UserIndependenceSettings,
+  WorkScenario,
 } from "types/independence"
 import type { CompositeProjectionValue } from "@components/features/independence/composite/CompositeProjectionContext"
 
@@ -208,6 +210,43 @@ export function makeIndependenceSettings(
     spendAccount: null,
     createdDate: "2026-01-01",
     updatedDate: "2026-01-01",
+    ...overrides,
+  }
+}
+
+/** A current work plan as svc-retire returns it: no payslip template yet. */
+export function makeWorkScenario(
+  overrides: Partial<WorkScenario> = {},
+): WorkScenario {
+  return {
+    id: "ws-1",
+    ownerId: "owner-1",
+    name: "My Job",
+    isCurrent: true,
+    workingIncomeMonthly: 7500,
+    workingExpensesMonthly: 5100,
+    taxesMonthly: 700,
+    bonusMonthly: 300,
+    investmentAllocationPercent: 0.8,
+    currency: "SGD",
+    createdDate: "2026-01-01",
+    updatedDate: "2026-01-01",
+    computedMonthlyContribution: 1460,
+    payslipTemplate: null,
+    ...overrides,
+  }
+}
+
+/** A work plan's payslip template: the 25th, into SGD cash in pf-1. */
+export function makePayslipTemplate(
+  overrides: Partial<PayslipTemplate> = {},
+): PayslipTemplate {
+  return {
+    payDay: 25,
+    grossSalary: 6000,
+    tax: 500,
+    portfolioId: "pf-1",
+    cashAssetId: "cash-sgd",
     ...overrides,
   }
 }

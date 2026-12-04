@@ -18,3 +18,15 @@ export function nextPayDate(isoDate: string, day: number): string {
   const next = new Date(Date.UTC(year, month, Math.min(day, lastDay)))
   return next.toISOString().slice(0, "yyyy-MM-dd".length)
 }
+
+/**
+ * The pay date on `day` in the month of `isoDate`, clamped to that month's
+ * last day: the 31st in a 30-day month is the 30th.
+ */
+export function payDateThisMonth(day: number, isoDate: string): string {
+  const [year, month] = isoDate.split("-").map(Number)
+  // Day 0 of the following month (0-based index `month`) is this month's last.
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const date = new Date(Date.UTC(year, month - 1, Math.min(day, lastDay)))
+  return date.toISOString().slice(0, "yyyy-MM-dd".length)
+}

@@ -9,7 +9,13 @@ import {
 import "@testing-library/jest-dom"
 import PayslipModal from "../PayslipModal"
 import { SGD, makePayslip, makePortfolio } from "@test-fixtures/beancounter"
+import {
+  makePayslipTemplate,
+  makeWorkScenario,
+} from "@test-fixtures/independence"
 import { formatDate, todayIso } from "@lib/formatters"
+import { workScenariosKey } from "@utils/api/client/independence"
+import type { WorkScenario } from "types/independence"
 
 // Two portfolios by default → "master" mode where the Portfolio selector is
 // shown. Zen mode (a single portfolio, selector hidden) is exercised below by
@@ -59,9 +65,7 @@ const mockBankAccounts = {
 }
 
 let mockPlans: { data: Array<{ workingIncomeMonthly?: number }> } = { data: [] }
-let mockScenarios: {
-  data: Array<{ isCurrent: boolean; workingIncomeMonthly?: number }>
-} = { data: [] }
+let mockScenarios: { data: Array<Partial<WorkScenario>> } = { data: [] }
 const mockMutate = jest.fn()
 let mockRecurring: { data: Record<string, unknown> | null } = { data: null }
 
@@ -129,6 +133,12 @@ jest.mock("@components/features/independence/useDefinedContribution", () => ({
     return { data: mockDc }
   },
 }))
+
+const payDayOf = (isoDate: string): number => Number(isoDate.split("-")[2])
+const daysInThisMonth = (): number => {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+}
 
 describe("PayslipModal", () => {
   beforeEach(() => {
@@ -1135,6 +1145,134 @@ describe("PayslipModal", () => {
       expect(
         screen.queryByRole("button", { name: "Delete payslip" }),
       ).not.toBeInTheDocument()
+    })
+  })
+  describe("prefill from the work plan's payslip template", () => {
+    const value = (label: string): string =>
+      (screen.getByLabelText(label) as HTMLInputElement).value
+    const template = makePayslipTemplate({
+      payDay: 31,
+      grossSalary: 8000,
+      tax: 900,
+      portfolioId: "pf-2",
+      cashAssetId: "dbs-sgd",
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it("opens a new payslip on the template's pay day this month, clamped to the month's end", () => {
+      jest.useFakeTimers({ now: new Date(2026, 10, 10) })
+      mockScenarios = {
+        data: [makeWorkScenario({ payslipTemplate: template })],
+      }
+      render(<PayslipModal modalOpen onClose={jest.fn()} />)
+      expect(value("Pay date")).toBe("2026-11-30")
+    })
+
+    it("opens a new payslip with the template's amounts and accounts over the saved preferences", () => {
+      mockScenarios = {
+        data: [makeWorkScenario({ payslipTemplate: template })],
+      }
+      render(<PayslipModal modalOpen onClose={jest.fn()} />)
+      expect(value("Gross salary")).toBe("8000")
+      expect(value("Tax deducted")).toBe("900")
+      expect(value("Portfolio")).toBe("pf-2")
+      expect(value("Pay into")).toBe("dbs-sgd")
+    })
+
+    it("applies a template that arrives after the dialog opened", async () => {
+      mockScenarios = { data: [makeWorkScenario()] }
+      const { rerender } = render(
+        <PayslipModal modalOpen onClose={jest.fn()} />,
+      )
+      expect(value("Gross salary")).toBe("7500")
+
+      mockScenarios = {
+        data: [makeWorkScenario({ payslipTemplate: template })],
+      }
+      rerender(<PayslipModal modalOpen onClose={jest.fn()} />)
+
+      expect(value("Tax deducted")).toBe("900")
+      expect(payDayOf(value("Pay date"))).toBe(Math.min(31, daysInThisMonth()))
+      // Gross salary has focus on open, so it shows the late value on blur;
+      // what it posts is the template's.
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => {
+        const post = (global.fetch as jest.Mock).mock.calls.find(
+          (c) => c[0] === "/api/payslips",
+        )
+        expect(JSON.parse(post![1].body).grossSalary).toBe(8000)
+      })
+    })
+
+    it("keeps today, the plan income and the saved preferences when there is no template", () => {
+      mockScenarios = { data: [makeWorkScenario({ payslipTemplate: null })] }
+      render(<PayslipModal modalOpen onClose={jest.fn()} />)
+      expect(value("Pay date")).toBe(todayIso())
+      expect(value("Gross salary")).toBe("7500")
+      expect(value("Tax deducted")).toBe("")
+      expect(value("Portfolio")).toBe("pf-1")
+      expect(value("Pay into")).toBe("cash-sgd")
+    })
+
+    it("amends a recorded payslip from its own values, not the template", () => {
+      mockScenarios = {
+        data: [makeWorkScenario({ payslipTemplate: template })],
+      }
+      const recorded = makePayslip({
+        portfolioId: "pf-1",
+        cashAssetId: "cash-sgd",
+        tradeDate: "2026-10-27",
+        grossSalary: 7000,
+        tax: 400,
+      })
+      render(<PayslipModal modalOpen payslip={recorded} onClose={jest.fn()} />)
+      expect(value("Pay date")).toBe("2026-10-27")
+      expect(value("Gross salary")).toBe("7000")
+      expect(value("Tax deducted")).toBe("400")
+      expect(value("Portfolio")).toBe("pf-1")
+      expect(value("Pay into")).toBe("cash-sgd")
+    })
+
+    it("caches the saved payslip as the template and revalidates, writing no template itself", async () => {
+      mockScenarios = {
+        data: [makeWorkScenario({ payslipTemplate: template })],
+      }
+      render(<PayslipModal modalOpen onClose={jest.fn()} />)
+      fireEvent.change(screen.getByLabelText("Pay date"), {
+        target: { value: "2026-08-12" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      let call: unknown[] | undefined
+      await waitFor(() => {
+        call = mockMutate.mock.calls.find((c) => c[0] === workScenariosKey)
+        expect(call).toBeDefined()
+      })
+      const [, update, options] = call as [
+        string,
+        (current: unknown) => { data: WorkScenario[] },
+        { revalidate: boolean },
+      ]
+      expect(options).toEqual({ revalidate: true })
+      const cached = update({
+        data: [
+          makeWorkScenario({ id: "old", isCurrent: false }),
+          makeWorkScenario({ id: "now", isCurrent: true }),
+        ],
+      })
+      expect(cached.data[0].payslipTemplate).toBeNull()
+      expect(cached.data[1].payslipTemplate).toEqual({
+        ...template,
+        payDay: 12,
+      })
+      expect(
+        (global.fetch as jest.Mock).mock.calls.filter((c) =>
+          String(c[0]).includes("work-scenarios"),
+        ),
+      ).toEqual([])
     })
   })
 })

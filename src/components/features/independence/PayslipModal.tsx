@@ -3,28 +3,29 @@ import useSWR, { mutate as globalMutate } from "swr"
 import Dialog from "@components/ui/Dialog"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import MathInput from "@components/ui/MathInput"
-import { Asset, Payslip, PayslipRequest, Portfolio } from "types/beancounter"
-import { toAssetArray } from "@lib/assets/assetUtils"
-import { PlansResponse, WorkScenariosResponse } from "types/independence"
+import { Payslip, PayslipRequest } from "types/beancounter"
 import {
-  accountsKey,
-  cashKey,
+  PayslipTemplate,
+  PlansResponse,
+  WorkScenariosResponse,
+} from "types/independence"
+import {
   holdingKey,
   portfoliosKey,
   simpleFetcher,
-  tradeAccountsKey,
 } from "@utils/api/fetchHelper"
 import {
-  toCashAssetOptions,
-  toSettlementAccountOptions,
-} from "@components/features/transactions/SettlementAccountSelect"
+  PayslipPayIntoSelect,
+  PayslipPortfolioSelect,
+  usePayslipAccounts,
+} from "@components/features/independence/PayslipAccountSelects"
 import { usePrivateAssetConfigs } from "@lib/assets/usePrivateAssetConfigs"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { usePayslipCpf } from "@components/features/independence/usePayslipCpf"
 import CpfSourceNote from "@components/features/independence/CpfSourceNote"
 import { parseAmount } from "@lib/independence/payslipCpf"
 import { buildPayslipRequest } from "@utils/trns/payslipRequest"
-import { nextPayDate, payDay } from "@utils/trns/payDates"
+import { nextPayDate, payDateThisMonth, payDay } from "@utils/trns/payDates"
 import { showPortfolioPicker, solePortfolioId } from "@lib/user/zenMode"
 import {
   formatCurrency,
@@ -92,6 +93,22 @@ const failure = async (res: Response, fallback: string): Promise<Error> =>
 /** A money field's text: blank for zero, so the placeholder shows. */
 const amountText = (n: number): string => (n ? String(n) : "")
 
+/** The work plans with `template` on the current one, as svc-retire stores it. */
+const withPayslipTemplate = (
+  current: WorkScenariosResponse | undefined,
+  template: PayslipTemplate,
+): WorkScenariosResponse | undefined =>
+  current && {
+    ...current,
+    data: current.data.map((s) =>
+      s.isCurrent ? { ...s, payslipTemplate: template } : s,
+    ),
+  }
+
+/** A new payslip's pay date: the template's pay day this month, else today. */
+const newPayDate = (template: PayslipTemplate | null): string =>
+  template ? payDateThisMonth(template.payDay, todayIso()) : todayIso()
+
 const PayslipModal: React.FC<PayslipModalProps> = ({
   modalOpen,
   onClose,
@@ -101,31 +118,15 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
   const { preferences } = useUserPreferences()
   const { configs } = usePrivateAssetConfigs()
 
-  // Portfolios + cash assets (account-wide CASH market). Only fetch when open.
-  const { data: portfoliosData } = useSWR(
-    modalOpen ? portfoliosKey : null,
-    simpleFetcher(portfoliosKey),
-  )
-  const { data: cashData } = useSWR(
-    modalOpen ? cashKey : null,
-    simpleFetcher(cashKey),
-  )
-  // Private cash-bearing assets held across the account: TRADE (brokerage cash)
-  // and ACCOUNT (bank) categories. Mirrors trade-settlement so "Pay into" can
-  // target a named private account, not just a generic currency balance.
-  const { data: tradeAccountsData } = useSWR(
-    modalOpen ? tradeAccountsKey : null,
-    simpleFetcher(tradeAccountsKey),
-  )
-  const { data: bankAccountsData } = useSWR(
-    modalOpen ? accountsKey : null,
-    simpleFetcher(accountsKey),
-  )
-  // Seed the Gross salary from the user's work plan — a payslip is one
-  // month's pay. The authoritative monthly working income lives on the
-  // ACTIVE work scenario, not the RetirementPlan (whose workingIncomeMonthly
-  // is 0 when income is held in the scenario). Prefer the current scenario,
-  // fall back to the primary plan's field.
+  // Portfolios and pay-into accounts. Only fetch when open.
+  const { portfolios, accountOptions, cashOptions } =
+    usePayslipAccounts(modalOpen)
+  // Seed a new payslip from the user's work plan. The payslip template the
+  // last saved payslip left on the current work plan wins; otherwise Gross
+  // salary is one month's pay. The authoritative monthly working income lives
+  // on the ACTIVE work scenario, not the RetirementPlan (whose
+  // workingIncomeMonthly is 0 when income is held in the scenario). Prefer
+  // the current scenario, fall back to the primary plan's field.
   const scenariosKey = workScenariosKey
   const { data: scenariosData } = useSWR<WorkScenariosResponse>(
     modalOpen ? scenariosKey : null,
@@ -141,43 +142,14 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     simpleFetcher(recurringPayslipKey),
   )
   const recurring = recurringData?.data ?? null
-  const scenarioIncome = scenariosData?.data?.find(
-    (s) => s.isCurrent,
-  )?.workingIncomeMonthly
+  const currentScenario = scenariosData?.data?.find((s) => s.isCurrent)
+  // An amend shows the recorded payslip, never the template.
+  const template = editing ? null : (currentScenario?.payslipTemplate ?? null)
   const planIncome = plansData?.data?.[0]?.workingIncomeMonthly
-  const income = scenarioIncome ?? planIncome
-  const defaultGross = income && income > 0 ? String(income) : ""
-
-  const portfolios: Portfolio[] = useMemo(
-    () => portfoliosData?.data ?? [],
-    [portfoliosData],
-  )
-  const cashAssets: Asset[] = useMemo(
-    () => toAssetArray(cashData?.data),
-    [cashData],
-  )
-  const tradeAccounts: Asset[] = useMemo(
-    () => toAssetArray(tradeAccountsData?.data),
-    [tradeAccountsData],
-  )
-  const bankAccounts: Asset[] = useMemo(
-    () => toAssetArray(bankAccountsData?.data),
-    [bankAccountsData],
-  )
-
-  // Generic currency balances (CASH market) shown as one group...
-  const cashOptions = useMemo(
-    () => toCashAssetOptions(cashAssets),
-    [cashAssets],
-  )
-  // ...and named private accounts (bank first, then brokerage) as another.
-  const accountOptions = useMemo(
-    () => [
-      ...toSettlementAccountOptions(bankAccounts),
-      ...toSettlementAccountOptions(tradeAccounts),
-    ],
-    [bankAccounts, tradeAccounts],
-  )
+  const income = currentScenario?.workingIncomeMonthly ?? planIncome
+  const incomeGross = income && income > 0 ? String(income) : ""
+  const defaultGross = template ? String(template.grossSalary) : incomeGross
+  const defaultTax = template ? amountText(template.tax) : ""
 
   // The user's CPF policy asset, if any.
   const cpfConfig = useMemo(
@@ -200,8 +172,8 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     },
   )
 
-  // Form state. Portfolio + cash asset prefill from saved preferences (also
-  // re-applied on each open below).
+  // Form state, re-applied on each open below. A new payslip starts from the
+  // work plan's payslip template, else saved preferences.
   // A recorded payslip being amended seeds every field from what it holds.
   const [grossSalary, setGrossSalary] = useState<string>(() =>
     payslip ? String(payslip.grossSalary) : defaultGross,
@@ -213,17 +185,21 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
   const [portfolioId, setPortfolioId] = useState<string>(
     () => payslip?.portfolioId ?? "",
   )
+  // Explicit user pick; "" follows the derived default (template first).
   const [cashAssetId, setCashAssetId] = useState<string>(
-    () => payslip?.cashAssetId ?? preferences?.defaultPayslipCashAssetId ?? "",
+    () => payslip?.cashAssetId ?? "",
   )
   const [tax, setTax] = useState<string>(() =>
-    payslip ? amountText(payslip.tax) : "",
+    payslip ? amountText(payslip.tax) : defaultTax,
   )
-  // Pay date the legs post on. Defaults to today; editable so a payslip can be
-  // recorded on the day it was actually paid.
+  // Pay date the legs post on. Defaults to the template's pay day this month,
+  // else today; editable so a payslip can be recorded on the day it was paid.
   const [payDate, setPayDate] = useState<string>(
-    () => payslip?.tradeDate ?? todayIso(),
+    () => payslip?.tradeDate ?? newPayDate(template),
   )
+  // Whether the user has changed Tax or Pay date, so a late template never
+  // clobbers a manual entry.
+  const [fieldsTouched, setFieldsTouched] = useState(editing)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   // Repeat this payslip monthly from the Pay date.
@@ -252,16 +228,28 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     if (modalOpen) {
       setGrossSalary(payslip ? String(payslip.grossSalary) : defaultGross)
       setGrossTouched(editing)
-      setTax(payslip ? amountText(payslip.tax) : "")
-      setPayDate(payslip?.tradeDate ?? todayIso())
+      setTax(payslip ? amountText(payslip.tax) : defaultTax)
+      setPayDate(payslip?.tradeDate ?? newPayDate(template))
+      setFieldsTouched(editing)
       setConfirmDelete(false)
       setRepeat(false)
       setEditingRepeat(false)
       reset()
       setPortfolioId(payslip?.portfolioId ?? "")
-      setCashAssetId(
-        payslip?.cashAssetId ?? preferences?.defaultPayslipCashAssetId ?? "",
-      )
+      setCashAssetId(payslip?.cashAssetId ?? "")
+    }
+  }
+
+  // The work plan often loads after the modal opens, and is revalidated after
+  // a save: apply a template that arrives while Tax and Pay date are pristine.
+  // Gross salary follows defaultGross below.
+  const templateKey = template ? JSON.stringify(template) : ""
+  const [prevTemplateKey, setPrevTemplateKey] = useState(templateKey)
+  if (templateKey !== prevTemplateKey) {
+    setPrevTemplateKey(templateKey)
+    if (modalOpen && !fieldsTouched && !editingRepeat) {
+      setTax(defaultTax)
+      setPayDate(newPayDate(template))
     }
   }
 
@@ -291,10 +279,20 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
   // Derived selection: the user's explicit pick, else the reporting-currency
   // default. Derived (not effect-set) so the React Compiler is happy and the
   // default appears the moment the account lists load.
-  const effectiveCashAssetId = cashAssetId || preferredCashAssetId
+  const allCashOptions = [...accountOptions, ...cashOptions]
+  // A template id the user no longer holds is skipped, like a recurring one.
+  const templateCashAssetId =
+    template && allCashOptions.some((o) => o.value === template.cashAssetId)
+      ? template.cashAssetId
+      : ""
+  const effectiveCashAssetId =
+    cashAssetId ||
+    templateCashAssetId ||
+    preferences?.defaultPayslipCashAssetId ||
+    preferredCashAssetId
 
   // CPF is paid in SGD: only pay into an SGD account is a CPF payslip.
-  const payCurrency = [...accountOptions, ...cashOptions].find(
+  const payCurrency = allCashOptions.find(
     (o) => o.value === effectiveCashAssetId,
   )?.currency
   const cpfApplies = hasCpfAsset && payCurrency === CPF_CURRENCY
@@ -323,13 +321,19 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
   const showPicker = showPortfolioPicker(portfolios, preferences)
   const soleId = solePortfolioId(portfolios)
 
-  // Portfolio default order: explicit pick → CPF-holding portfolio → sole
+  // Portfolio default order: explicit pick → the work plan's payslip template
+  // (when the portfolio is still held) → CPF-holding portfolio → sole
   // portfolio → saved pref. The sole portfolio outranks the saved default so a
   // single-portfolio user can't post to a stale/deleted id that the now-hidden
   // selector gives no way to correct. CPF still wins so contributions land
   // right (for a single-portfolio user CPF and sole are the same portfolio).
+  const templatePortfolioId =
+    template && portfolios.some((p) => p.id === template.portfolioId)
+      ? template.portfolioId
+      : ""
   const effectivePortfolioId =
     portfolioId ||
+    templatePortfolioId ||
     cpfPortfolioId ||
     soleId ||
     preferences?.defaultPayslipPortfolioId ||
@@ -389,13 +393,10 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     // default instead, which the visible selectors show.
     if (portfolios.some((p) => p.id === recurring.portfolioId))
       setPortfolioId(recurring.portfolioId)
-    if (
-      [...accountOptions, ...cashOptions].some(
-        (o) => o.value === recurring.cashAssetId,
-      )
-    )
+    if (allCashOptions.some((o) => o.value === recurring.cashAssetId))
       setCashAssetId(recurring.cashAssetId)
     setPayDate(recurring.nextPayDate)
+    setFieldsTouched(true)
     setEditingRepeat(true)
     reset()
   }
@@ -453,7 +454,23 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
       const response = await createPayslip(buildRequest())
       if (!response.ok) throw await failure(response, "Failed to save payslip")
 
-      // Remember the selection for next time (best-effort).
+      // svc-retire stored this payslip as the current work plan's template.
+      // Put it in the cache now, so the next Enter Payslip opens on it before
+      // the refetch lands, then revalidate.
+      globalMutate<WorkScenariosResponse>(
+        workScenariosKey,
+        (current) =>
+          withPayslipTemplate(current, {
+            payDay: payDay(payDate),
+            grossSalary: grossNum,
+            tax: parseAmount(tax),
+            portfolioId: effectivePortfolioId,
+            cashAssetId: effectiveCashAssetId,
+          }),
+        { revalidate: true },
+      )
+      // Remember the selection for next time (best-effort); the fallback for
+      // a user with no work plan.
       try {
         await updateMe({
           defaultPayslipPortfolioId: effectivePortfolioId,
@@ -595,6 +612,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
           value={payDate}
           onChange={(e) => {
             setPayDate(e.target.value)
+            setFieldsTouched(true)
             cpf.onCpfInputChanged()
           }}
           className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
@@ -722,21 +740,13 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
           >
             {"Portfolio"}
           </label>
-          <select
+          <PayslipPortfolioSelect
             id="payslip-portfolio"
             value={effectivePortfolioId}
-            onChange={(e) => {
-              setPortfolioId(e.target.value)
-            }}
+            onChange={setPortfolioId}
+            portfolios={portfolios}
             className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
-          >
-            <option value="">{"Select a portfolio..."}</option>
-            {portfolios.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.code} — {p.name}
-              </option>
-            ))}
-          </select>
+          />
         </div>
       )}
 
@@ -748,35 +758,17 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
         >
           {"Pay into"}
         </label>
-        <select
+        <PayslipPayIntoSelect
           id="payslip-cash-asset"
           value={effectiveCashAssetId}
-          onChange={(e) => {
-            setCashAssetId(e.target.value)
+          onChange={(value) => {
+            setCashAssetId(value)
             cpf.onCpfInputChanged()
           }}
+          accountOptions={accountOptions}
+          cashOptions={cashOptions}
           className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
-        >
-          <option value="">{"Select a cash account..."}</option>
-          {accountOptions.length > 0 && (
-            <optgroup label="Accounts">
-              {accountOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {cashOptions.length > 0 && (
-            <optgroup label="Cash balances">
-              {cashOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
+        />
       </div>
 
       {/* Tax */}
@@ -786,7 +778,10 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
         </label>
         <MathInput
           value={parseAmountOrBlank(tax)}
-          onChange={(value) => setTax(amountOrBlank(value))}
+          onChange={(value) => {
+            setTax(amountOrBlank(value))
+            setFieldsTouched(true)
+          }}
           placeholder={"0.00"}
           aria-label={"Tax deducted"}
           className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border"
