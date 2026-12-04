@@ -142,6 +142,26 @@ jest.mock("@components/features/holdings/SetBalanceDialog", () => ({
     </div>
   ),
 }))
+jest.mock("@components/features/accounts/UpdateBalancesDialog", () => ({
+  __esModule: true,
+  default: (p: {
+    accounts: Asset[]
+    onClose: () => void
+    onComplete: () => void
+  }) => (
+    <div>
+      <span>{`updating ${p.accounts.map((a) => a.name).join(",")}`}</span>
+      <button onClick={p.onComplete}>{"complete-update"}</button>
+      <button onClick={p.onClose}>{"close-update"}</button>
+    </div>
+  ),
+}))
+jest.mock("@components/features/accounts/MutualFundPriceTable", () => ({
+  __esModule: true,
+  default: (p: { funds: Asset[] }) => (
+    <span>{`fund prices ${p.funds.map((a) => a.name).join(",")}`}</span>
+  ),
+}))
 jest.mock("@components/ui/CsvImportDialog", () => ({
   __esModule: true,
   default: (p: { onClose: () => void; onComplete: () => void }) => (
@@ -198,6 +218,7 @@ function setSwr({ assets, error, loading }: SwrState = {}): void {
             { id: "ACCOUNT", name: "Bank Account" },
             { id: "RE", name: "Real Estate" },
             { id: "POLICY", name: "Policy" },
+            { id: "MUTUAL FUND", name: "Mutual Fund" },
             { id: "EQUITY", name: "Equity" },
           ],
         },
@@ -258,6 +279,46 @@ describe("Custom Assets page", () => {
     await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
     expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
     expect(within(rows()).queryByText("Savings")).not.toBeInTheDocument()
+  })
+
+  it("lists assets by name", async () => {
+    const user = userEvent.setup()
+    render(<AccountsPage />)
+    await user.click(screen.getByRole("button", { name: "All 3" }))
+    const names = within(rows())
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[1].textContent)
+    expect(names).toEqual(["Family Home", "Pension Pot", "Savings"])
+  })
+
+  it("updates every bank account's balance from the Bank Account tab", async () => {
+    const user = userEvent.setup()
+    render(<AccountsPage />)
+    expect(
+      screen.queryByRole("button", { name: /Update Balances/ }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Bank Account 1" }))
+    await user.click(screen.getByRole("button", { name: /Update Balances/ }))
+    expect(screen.getByText("updating Savings")).toBeInTheDocument()
+    await user.click(screen.getByText("complete-update"))
+    expect(screen.queryByText(/updating/)).not.toBeInTheDocument()
+    expect(mutate).toHaveBeenCalledWith("/api/holdings/aggregated")
+  })
+
+  it("prices mutual funds in a table on the Mutual Fund tab", async () => {
+    const fund = makeAsset({
+      id: "a4",
+      code: "FUND",
+      name: "Global Fund",
+      displayCode: "FUND",
+      assetCategory: { id: "MUTUAL FUND", name: "Mutual Fund" },
+    })
+    setSwr({ assets: { data: { a1: bank, a4: fund } } })
+    const user = userEvent.setup()
+    render(<AccountsPage />)
+    await user.click(screen.getByRole("button", { name: "Mutual Fund 1" }))
+    expect(screen.getByText("fund prices Global Fund")).toBeInTheDocument()
   })
 
   it("navigates to a category from the overview", async () => {

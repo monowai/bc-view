@@ -1,0 +1,158 @@
+import React from "react"
+import { render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import "@testing-library/jest-dom"
+import { SWRConfig } from "swr"
+import UpdateBalancesDialog from "../UpdateBalancesDialog"
+import { makeAsset } from "@test-fixtures/asset"
+import { makePortfolio } from "@test-fixtures/portfolio"
+
+const nzd = { code: "NZD", name: "Dollar", symbol: "$" }
+const account = (id: string, name: string): ReturnType<typeof makeAsset> =>
+  makeAsset({
+    id,
+    code: id.toUpperCase(),
+    displayCode: id.toUpperCase(),
+    name,
+    assetCategory: { id: "ACCOUNT", name: "Bank Account" },
+    market: { code: "PRIVATE", name: "Private", currency: nzd },
+    priceSymbol: "NZD",
+  })
+
+const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
+const kids = makePortfolio({ id: "pf-kids", code: "KIDS", name: "Kids" })
+
+// Unsorted on purpose: the dialog lists accounts by name.
+const accounts = [
+  account("zeta", "Zeta Saver"),
+  account("idle", "Idle Account"),
+  account("alpha", "Alpha Cheque"),
+]
+
+const positions: Record<string, unknown[]> = {
+  zeta: [{ portfolio: core, position: null, balance: 100 }],
+  idle: [],
+  alpha: [
+    { portfolio: kids, position: null, balance: 20 },
+    { portfolio: core, position: null, balance: 500 },
+  ],
+}
+
+const fetchMock = jest.fn()
+
+beforeEach(() => {
+  fetchMock.mockReset()
+  fetchMock.mockImplementation((url: string) => {
+    const match = /\/api\/assets\/([^/]+)\/positions/.exec(url)
+    const body = match ? { data: positions[match[1]] } : { data: [] }
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
+  })
+  global.fetch = fetchMock as unknown as typeof fetch
+})
+
+const renderDialog = (onComplete = jest.fn()): void => {
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <UpdateBalancesDialog
+        accounts={accounts}
+        onClose={jest.fn()}
+        onComplete={onComplete}
+      />
+    </SWRConfig>,
+  )
+}
+
+const rowFor = (account: string, portfolio: string): HTMLElement =>
+  screen.getByRole("row", { name: new RegExp(`${account}.*${portfolio}`) })
+
+const postedTrns = (): { portfolioId: string; data: unknown[] }[] =>
+  fetchMock.mock.calls
+    .filter(([url, init]) => url === "/api/trns" && init?.method === "POST")
+    .map(([, init]) => JSON.parse(init.body))
+
+describe("UpdateBalancesDialog", () => {
+  it("lists each held account and portfolio, sorted by account then portfolio", async () => {
+    renderDialog()
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+
+    const names = screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[0].textContent)
+    expect(names).toEqual(["Alpha Cheque", "Alpha Cheque", "Zeta Saver"])
+    const portfolios = screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[1].textContent)
+    expect(portfolios).toEqual(["Core", "Kids", "Core"])
+    expect(screen.getByText(/Idle Account/)).toBeInTheDocument()
+  })
+
+  it("records interest as INCOME on the row's portfolio, leaving unchanged rows alone", async () => {
+    const onComplete = jest.fn()
+    renderDialog(onComplete)
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+
+    const row = rowFor("Zeta Saver", "Core")
+    await userEvent.type(
+      within(row).getByLabelText(/New balance/i),
+      "{selectall}155.2",
+    )
+    await userEvent.click(within(row).getByRole("radio", { name: "Income" }))
+    await userEvent.click(screen.getByRole("button", { name: /Apply \(1\)/ }))
+
+    await waitFor(() => expect(postedTrns()).toHaveLength(1))
+    const [request] = postedTrns()
+    expect(request.portfolioId).toBe("pf-core")
+    expect(request.data).toEqual([
+      expect.objectContaining({
+        assetId: "zeta",
+        cashAssetId: "zeta",
+        trnType: "INCOME",
+        quantity: 1,
+        price: 55.2,
+        cashAmount: 55.2,
+        cashCurrency: "NZD",
+      }),
+    ])
+  })
+
+  it("defaults a decrease to a withdrawal and offers a deduction", async () => {
+    renderDialog()
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+
+    const row = rowFor("Alpha Cheque", "Kids")
+    await userEvent.type(
+      within(row).getByLabelText(/New balance/i),
+      "{selectall}15",
+    )
+    expect(within(row).getByRole("radio", { name: "Withdrawal" })).toBeChecked()
+    expect(
+      within(row).getByRole("radio", { name: "Deduction" }),
+    ).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole("button", { name: /Apply \(1\)/ }))
+    await waitFor(() => expect(postedTrns()).toHaveLength(1))
+    expect(postedTrns()[0]).toEqual(
+      expect.objectContaining({
+        portfolioId: "pf-kids",
+        data: [
+          expect.objectContaining({
+            assetId: "alpha",
+            trnType: "WITHDRAWAL",
+            quantity: 5,
+          }),
+        ],
+      }),
+    )
+  })
+
+  it("offers no type picker on a row whose balance is unchanged", async () => {
+    renderDialog()
+    await screen.findByRole("row", { name: /Zeta Saver/ })
+    expect(
+      within(rowFor("Zeta Saver", "Core")).queryByRole("radio"),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /No changes/ })).toBeDisabled()
+  })
+})

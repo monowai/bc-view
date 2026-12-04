@@ -10,6 +10,7 @@ import {
   resolveFxDisplayInfo,
   groupAssetOptions,
   cashTypeOf,
+  balanceAdjustmentTrn,
   CASH_TYPES,
   balanceAdjustmentTypes,
   cashTrnUnits,
@@ -492,5 +493,37 @@ describe("fxBuyChoice", () => {
       currency: "EUR",
       market: "CASH",
     })
+  })
+})
+
+describe("balanceAdjustmentTrn", () => {
+  const base = {
+    assetId: "acc-1",
+    amount: 55.2,
+    currency: "NZD",
+    comments: "Set Saver balance to NZD 100.00",
+  }
+
+  it("records INCOME as one unit priced at the amount, settling to the account", () => {
+    expect(balanceAdjustmentTrn({ ...base, trnType: "INCOME" })).toEqual({
+      assetId: "acc-1",
+      cashAssetId: "acc-1",
+      trnType: "INCOME",
+      quantity: 1,
+      price: 55.2,
+      tradeAmount: 55.2,
+      cashAmount: 55.2,
+      tradeCurrency: "NZD",
+      cashCurrency: "NZD",
+      status: "SETTLED",
+      comments: "Set Saver balance to NZD 100.00",
+    })
+  })
+
+  it("carries a withdrawal's amount as its quantity", () => {
+    const trn = balanceAdjustmentTrn({ ...base, trnType: "WITHDRAWAL" })
+    expect(trn.quantity).toBe(55.2)
+    expect(trn.price).toBeUndefined()
+    expect(trn.cashAmount).toBe(55.2)
   })
 })

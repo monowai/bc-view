@@ -1,6 +1,6 @@
 import React from "react"
 import { Asset } from "types/beancounter"
-import { getAssetCurrency } from "@lib/assets/assetUtils"
+import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
 
 const CATEGORY_LABELS: Record<string, string> = {
   PENSION: "Policies",
@@ -38,6 +38,8 @@ const AssetTable: React.FC<AssetTableProps> = ({
       </div>
     )
   }
+
+  const sorted = [...accounts].sort(compareByName)
 
   const renderActions = (account: Asset): React.ReactElement => (
     <>
@@ -87,7 +89,7 @@ const AssetTable: React.FC<AssetTableProps> = ({
     <>
       {/* Mobile card layout */}
       <div className="sm:hidden space-y-3">
-        {accounts.map((account) => (
+        {sorted.map((account) => (
           <div
             key={account.id}
             className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm"
@@ -141,7 +143,7 @@ const AssetTable: React.FC<AssetTableProps> = ({
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {accounts.map((account) => (
+              {sorted.map((account) => (
                 <tr key={account.id}>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                     {account.displayCode}

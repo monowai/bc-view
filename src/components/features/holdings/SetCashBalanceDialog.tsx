@@ -5,9 +5,9 @@ import {
   CashBalanceAdjustment,
 } from "@lib/trns/tradeUtils"
 import {
+  balanceAdjustmentTrn,
   balanceAdjustmentTypes,
   CashType,
-  cashTrnUnits,
 } from "@lib/trns/cashFormHelpers"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import MathInput from "@components/ui/MathInput"
@@ -79,8 +79,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
    * This used to publish a row to the async CSV import topic, where a server-side
    * rejection was retried, acked away and never seen — the dialog reported success
    * and no transaction existed (#1067). The cash asset settles against itself, so
-   * cashAssetId is the asset being adjusted. tradeDate is left to the server, which
-   * resolves "today" in the configured zone rather than the browser's.
+   * cashAssetId is the asset being adjusted.
    */
   const handleProceed = async (): Promise<void> => {
     if (calculation.amount === 0) return
@@ -89,21 +88,13 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
       const response = await createTrns({
         portfolioId: portfolio.id,
         data: [
-          {
+          balanceAdjustmentTrn({
             assetId,
-            cashAssetId: assetId,
             trnType,
-            ...cashTrnUnits(trnType, calculation.amount),
-            // INCOME accrues its trade amount as income on the position.
-            tradeAmount: calculation.amount,
-            // The import path set both; cashAmount is what the cash ladder reads,
-            // and the backend signs it from the trn type.
-            cashAmount: calculation.amount,
-            tradeCurrency: currency,
-            cashCurrency: currency,
-            status: "SETTLED",
+            amount: calculation.amount,
+            currency,
             comments: `Set ${displayName} balance to ${currency} ${calculation.newBalance.toFixed(2)}`,
-          },
+          }),
         ],
       })
 

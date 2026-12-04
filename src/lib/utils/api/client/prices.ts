@@ -18,6 +18,16 @@ export const priceQuoteKey = (assetId: string): string =>
 export const marketPriceUrl = (market: string, assetCode: string): string =>
   `${pricesBase}/${market}/${assetCode}`
 
+export const bulkPricesUrl = `${pricesBase}/bulk`
+
+/** Stored prices on or before each requested date, per asset. Database only. */
+export function getBulkPrices(request: {
+  dates: string[]
+  assets: { assetId: string }[]
+}): Promise<Response> {
+  return fetch(bulkPricesUrl, jsonInit("POST", request))
+}
+
 /** Record a closing price, e.g. a user-set value for a private asset. */
 export function writePrice(request: unknown): Promise<Response> {
   return fetch(`${pricesBase}/write`, jsonInit("POST", request))

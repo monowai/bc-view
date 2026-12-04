@@ -55,6 +55,9 @@ export const buildCashRow = (params: CashRowParams): string[] => {
   ]
 }
 
+// Finer than any currency's minor unit, so rounding only strips float noise.
+const CASH_ADJUSTMENT_DECIMALS = 8
+
 // Calculate the cash adjustment needed to reach a target balance
 export interface CashBalanceAdjustment {
   type: CashTrnType
@@ -69,7 +72,8 @@ export const calculateCashAdjustment = (
   const diff = targetBalance - currentBalance
   return {
     type: diff >= 0 ? "DEPOSIT" : "WITHDRAWAL",
-    amount: Math.abs(diff),
+    // Round away float noise (155.2 - 100 = 55.19999999999999).
+    amount: Number(Math.abs(diff).toFixed(CASH_ADJUSTMENT_DECIMALS)),
     newBalance: targetBalance,
   }
 }

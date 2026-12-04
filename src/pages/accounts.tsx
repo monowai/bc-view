@@ -10,6 +10,8 @@ import SetBalanceDialog from "@components/features/holdings/SetBalanceDialog"
 import AccountActions from "@components/features/accounts/AccountActions"
 import OverviewTab from "@components/features/accounts/OverviewTab"
 import AssetTable from "@components/features/accounts/AssetTable"
+import UpdateBalancesDialog from "@components/features/accounts/UpdateBalancesDialog"
+import MutualFundPriceTable from "@components/features/accounts/MutualFundPriceTable"
 import EditAccountDialog from "@components/features/accounts/EditAccountDialog"
 import DeleteAccountDialog from "@components/features/accounts/DeleteAccountDialog"
 import SetPriceDialog from "@components/features/assets/SetPriceDialog"
@@ -100,6 +102,7 @@ function AccountsPage(): React.ReactElement {
     SetBalanceData | undefined
   >(undefined)
   const [showImportDialog, setShowImportDialog] = useState(false)
+  const [showUpdateBalances, setShowUpdateBalances] = useState(false)
 
   const handleEdit = useCallback((asset: Asset) => {
     setEditData({ asset })
@@ -205,6 +208,13 @@ function AccountsPage(): React.ReactElement {
     await mutate(assetsKey)
     setSetBalanceData(undefined)
   }, [])
+
+  // New balances move holdings and net worth, not the asset list.
+  const handleUpdateBalancesComplete = (): void => {
+    setShowUpdateBalances(false)
+    mutate(aggregatedHoldingsTodayKey)
+    refreshNetWorth()
+  }
 
   const handleImportClick = useCallback(() => {
     setShowImportDialog(true)
@@ -325,12 +335,31 @@ function AccountsPage(): React.ReactElement {
         </nav>
       </div>
 
+      {activeTab === "ACCOUNT" && filteredAccounts.length > 0 && (
+        <div className="flex justify-end mb-3">
+          <button
+            type="button"
+            onClick={() => setShowUpdateBalances(true)}
+            className="px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
+          >
+            <i className="fas fa-balance-scale mr-2"></i>
+            {"Update Balances"}
+          </button>
+        </div>
+      )}
+
       {/* Tab Content */}
       {activeTab === "overview" ? (
         <OverviewTab
           accounts={accounts}
           categoryOptions={categoryOptions}
           onSelectCategory={handleSelectCategory}
+        />
+      ) : activeTab === "MUTUAL FUND" ? (
+        <MutualFundPriceTable
+          funds={filteredAccounts}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
         />
       ) : (
         <AssetTable
@@ -393,6 +422,15 @@ function AccountsPage(): React.ReactElement {
           asset={setBalanceData.asset}
           onClose={handleSetBalanceClose}
           onComplete={handleSetBalanceComplete}
+        />
+      )}
+
+      {/* Update Balances Dialog (every ACCOUNT asset at once) */}
+      {showUpdateBalances && (
+        <UpdateBalancesDialog
+          accounts={filteredAccounts}
+          onClose={() => setShowUpdateBalances(false)}
+          onComplete={handleUpdateBalancesComplete}
         />
       )}
 

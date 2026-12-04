@@ -1,4 +1,5 @@
 import {
+  calculateCashAdjustment,
   calculateCashAmount,
   calculateTradeAmount,
   calculateTradeWeight,
@@ -1286,5 +1287,23 @@ describe("buildTradeGroups", () => {
     )
 
     expect(groups.map((g) => g.label)).toEqual(["DBS", "No Account"])
+  })
+})
+
+describe("calculateCashAdjustment", () => {
+  it("carries no floating-point noise into the amount", () => {
+    expect(calculateCashAdjustment(100, 155.2)).toEqual({
+      type: "DEPOSIT",
+      amount: 55.2,
+      newBalance: 155.2,
+    })
+  })
+
+  it("withdraws when the target is lower", () => {
+    expect(calculateCashAdjustment(20, 15)).toEqual({
+      type: "WITHDRAWAL",
+      amount: 5,
+      newBalance: 15,
+    })
   })
 })
