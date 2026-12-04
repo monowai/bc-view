@@ -9,6 +9,7 @@ import {
 import ScenarioCard from "./ScenarioCard"
 import ScenarioEditor from "./ScenarioEditor"
 import EmptyState from "@components/ui/EmptyState"
+import AddTile, { CARD_GRID_CLS } from "@components/ui/AddTile"
 import Spinner from "@components/ui/Spinner"
 import Alert from "@components/ui/Alert"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
@@ -25,7 +26,7 @@ interface ScenarioListProps {
   defaultCurrency?: string
   /**
    * Scenario the plan being viewed runs on, so the list can say which one is
-   * actually in use. Distinct from `isCurrent` — see ScenarioCard.
+   * actually in use, which need not be the current one.
    */
   usedScenarioId?: string
   /** Makes the plan run on a scenario. */
@@ -200,7 +201,7 @@ export default function ScenarioList({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-[repeat(auto-fill,20rem)]">
+        <div className={CARD_GRID_CLS}>
           {scenarios.map((scenario) => (
             <ScenarioCard
               key={scenario.id}
@@ -220,14 +221,7 @@ export default function ScenarioList({
               onSetCurrent={handleSetCurrent}
             />
           ))}
-          <button
-            type="button"
-            onClick={handleCreate}
-            className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 text-sm font-medium text-gray-500 transition-colors hover:border-independence-500 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
-          >
-            <i className="fas fa-plus" aria-hidden="true"></i>
-            Add scenario
-          </button>
+          <AddTile label="Add scenario" onClick={handleCreate} />
         </div>
       )}
 

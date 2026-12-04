@@ -17,9 +17,13 @@ export interface PlanExpense {
 
 export interface PlanExpenseRequest {
   categoryLabelId: string
+  categoryName?: string
   monthlyAmount: number
   currency?: string
   sortOrder?: number
+  expensePhase?: PlanExpense["expensePhase"]
+  /** Day of the month it falls due, 1–31; null pays it with the rest. */
+  dueDay?: number | null
 }
 
 export interface PlanExpensesResponse {

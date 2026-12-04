@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from "react"
 import useSWR from "swr"
-import { CategoryLabelsResponse, PlanExpense } from "types/independence"
+import type { PlanExpense, PlanExpenseRequest } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import {
   addWorkScenarioExpense,
   deleteWorkScenarioExpense,
-  expenseCategoriesKey,
   updateWorkScenarioExpense,
   workScenarioExpensesKey,
 } from "@utils/api/client/independence"
+import { INPUT_CLS_COMPACT } from "@utils/ui/formClasses"
+import { formatCurrencySymbol } from "@lib/formatters"
+import { useExpenseCategories } from "../useExpenseCategories"
 
 /**
  * Monthly expenses by category for a work plan. These rows are the spend
@@ -56,10 +58,7 @@ export default function ScenarioExpenses({
   total,
 }: ScenarioExpensesProps): React.ReactElement | null {
   const expensesKey = workScenarioExpensesKey(scenarioId)
-  const { data: categoriesResp } = useSWR<CategoryLabelsResponse>(
-    expenseCategoriesKey,
-    simpleFetcher(expenseCategoriesKey),
-  )
+  const { labels } = useExpenseCategories()
   const { data: expensesResp, mutate: refreshExpenses } = useSWR<PlanExpense[]>(
     expensesKey,
     simpleFetcher(expensesKey),
@@ -79,7 +78,7 @@ export default function ScenarioExpenses({
 
   const rows: Row[] = useMemo(() => {
     const byLabel = new Map(expenses.map((e) => [e.categoryLabelId, e]))
-    const system = (categoriesResp?.data || [])
+    const system = (labels ?? [])
       .filter((c) => c.ownerId.toUpperCase() === "SYSTEM")
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((c) => ({
@@ -98,7 +97,7 @@ export default function ScenarioExpenses({
         expense: e,
       }))
     return [...system, ...others]
-  }, [categoriesResp, expenses])
+  }, [labels, expenses])
 
   const valueOf = (row: Row): string =>
     edits[row.categoryLabelId] ??
@@ -117,7 +116,7 @@ export default function ScenarioExpenses({
     )
       return
     if (!existing && amount === 0) return
-    const request = {
+    const request: PlanExpenseRequest = {
       dueDay,
       categoryLabelId: row.categoryLabelId,
       categoryName: row.categoryName,
@@ -165,7 +164,7 @@ export default function ScenarioExpenses({
     setNewAmount("")
   }
 
-  if (!categoriesResp || !expensesResp) return null
+  if (!labels || !expensesResp) return null
 
   return (
     <div className="space-y-2">
@@ -226,7 +225,7 @@ export default function ScenarioExpenses({
               }
               onBlur={() => save(row, parseFloat(valueOf(row)) || 0)}
               disabled={saving === row.categoryLabelId}
-              className="w-24 border border-gray-300 rounded-md px-2 py-1 text-right text-sm font-mono tabular-nums focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+              className={`${INPUT_CLS_COMPACT} w-24 text-right font-mono tabular-nums`}
             />
             <select
               aria-label={`${row.categoryName} paid on`}
@@ -245,7 +244,7 @@ export default function ScenarioExpenses({
                   e.target.value ? Number(e.target.value) : null,
                 )
               }
-              className="w-32 rounded-md border border-gray-300 px-2 py-1 text-sm focus:ring-2 focus:ring-independence-500 focus:border-independence-500 disabled:bg-gray-50 disabled:text-gray-300"
+              className={`${INPUT_CLS_COMPACT} w-32 disabled:bg-gray-50 disabled:text-gray-300`}
             >
               <option value="">{WITH_THE_REST}</option>
               {DAYS.map((d) => (
@@ -265,7 +264,7 @@ export default function ScenarioExpenses({
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Another category"
             aria-label="New category name"
-            className="w-44 border border-gray-300 rounded-md px-2 py-1 text-sm focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+            className={`${INPUT_CLS_COMPACT} w-44`}
           />
           <input
             type="number"
@@ -275,7 +274,7 @@ export default function ScenarioExpenses({
             onChange={(e) => setNewAmount(e.target.value)}
             placeholder="0"
             aria-label="New category monthly amount"
-            className="w-24 border border-gray-300 rounded-md px-2 py-1 text-right text-sm font-mono tabular-nums focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+            className={`${INPUT_CLS_COMPACT} w-24 text-right font-mono tabular-nums`}
           />
           <button
             type="button"
@@ -290,7 +289,7 @@ export default function ScenarioExpenses({
           <div className="flex items-baseline gap-3 text-sm font-semibold text-gray-900">
             <span>Monthly Expenses</span>
             <span className="font-mono tabular-nums">
-              {currency} {total.toLocaleString()}
+              {formatCurrencySymbol(Math.round(total), currency)}
             </span>
           </div>
         )}

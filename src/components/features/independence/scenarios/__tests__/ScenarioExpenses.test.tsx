@@ -179,7 +179,7 @@ describe("ScenarioExpenses", () => {
     renderExpenses()
 
     expect(screen.getByText("Monthly Expenses")).toBeInTheDocument()
-    expect(screen.getByText("SGD 500")).toBeInTheDocument()
+    expect(screen.getByText("SGD500")).toBeInTheDocument()
   })
 
   it("shows no total before any category has a figure", () => {

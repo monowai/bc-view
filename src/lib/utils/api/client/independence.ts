@@ -8,6 +8,7 @@
  * caller keeps its own error wording.
  */
 import { jsonInit } from "@utils/api/client/request"
+import type { PlanExpenseRequest } from "types/independence"
 
 const base = "/api/independence"
 
@@ -206,7 +207,7 @@ export function saveWorkScenarioContributions(
 
 export function addWorkScenarioExpense(
   scenarioId: string,
-  request: unknown,
+  request: PlanExpenseRequest,
 ): Promise<Response> {
   return fetch(workScenarioExpensesKey(scenarioId), jsonInit("POST", request))
 }
@@ -214,7 +215,7 @@ export function addWorkScenarioExpense(
 export function updateWorkScenarioExpense(
   scenarioId: string,
   expenseId: string,
-  request: unknown,
+  request: PlanExpenseRequest,
 ): Promise<Response> {
   return fetch(
     `${workScenarioExpensesKey(scenarioId)}/${expenseId}`,

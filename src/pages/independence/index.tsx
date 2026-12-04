@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import Head from "next/head"
 import Link from "next/link"
+import AddTile, { CARD_GRID_CLS } from "@components/ui/AddTile"
 import { useRouter } from "next/router"
 import { editPhaseHref } from "@lib/independence/editPhase"
 import useSwr from "swr"
@@ -1211,7 +1212,7 @@ function RetirementPlanning(): React.ReactElement {
                         <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">
                           Your stages
                         </h3>
-                        <div className="grid grid-cols-1 gap-6 sm:grid-cols-[repeat(auto-fill,20rem)]">
+                        <div className={CARD_GRID_CLS}>
                           {phaseTabPlans.map((plan: RetirementPlan) => (
                             <PlanCard
                               key={plan.id}
@@ -1224,13 +1225,10 @@ function RetirementPlanning(): React.ReactElement {
                               onSetPrimary={handleSetPrimary}
                             />
                           ))}
-                          <Link
+                          <AddTile
+                            label="Add a stage"
                             href={addStageHref(activePlanId)}
-                            className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 text-sm font-medium text-gray-500 transition-colors hover:border-independence-500 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
-                          >
-                            <i aria-hidden="true" className="fas fa-plus" />
-                            Add a stage
-                          </Link>
+                          />
                         </div>
                       </div>
                     )}

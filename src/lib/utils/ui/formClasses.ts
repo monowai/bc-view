@@ -18,3 +18,7 @@ export const INPUT_CLS_BASE =
  */
 export const INPUT_CLS =
   "w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-independence-500 focus:border-independence-500 border-gray-300"
+
+/** Compact input for dense rows and ledgers; add width and alignment on top. */
+export const INPUT_CLS_COMPACT =
+  "rounded-md border border-gray-300 px-2 py-1 text-sm focus:ring-2 focus:ring-independence-500 focus:border-independence-500"

@@ -201,6 +201,23 @@ export default function ScenarioEditor({
 
   const contribution = computeContribution(form)
 
+  const toExpenses = (label: string): React.ReactElement => (
+    <button
+      type="button"
+      onClick={() => setTab("expenses")}
+      className="text-independence-700 underline underline-offset-2 hover:text-independence-800"
+    >
+      {label}
+    </button>
+  )
+  const expensesNote = categorised ? (
+    <>From categories · {toExpenses("Edit")}</>
+  ) : isEditing ? (
+    toExpenses("Set by category")
+  ) : (
+    "Save first to set it by category"
+  )
+
   return (
     <Dialog
       title={isEditing ? "Edit Scenario" : "Create Scenario"}
@@ -333,30 +350,7 @@ export default function ScenarioEditor({
               value={form.workingExpensesMonthly}
               onChange={(v) => handleChange("workingExpensesMonthly", v)}
               readOnly={categorised}
-              note={
-                categorised ? (
-                  <>
-                    From categories ·{" "}
-                    <button
-                      type="button"
-                      onClick={() => setTab("expenses")}
-                      className="text-independence-700 underline underline-offset-2 hover:text-independence-800"
-                    >
-                      Edit
-                    </button>
-                  </>
-                ) : isEditing ? (
-                  <button
-                    type="button"
-                    onClick={() => setTab("expenses")}
-                    className="text-independence-700 underline underline-offset-2 hover:text-independence-800"
-                  >
-                    Set by category
-                  </button>
-                ) : (
-                  "Save first to set it by category"
-                )
-              }
+              note={expensesNote}
             />
           </fieldset>
         </div>
