@@ -177,20 +177,31 @@ export default function ScenarioExpenses({
           {error}
         </div>
       )}
-      <div className="flex items-center gap-3 text-xs text-gray-500">
-        <span className="flex-1">Category</span>
-        <span className="w-32 pr-2 text-right">{currency} per month</span>
-        <span className="w-32 pl-2">Paid on</span>
+      <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
+        {[0, 1].map((column) => (
+          <div
+            key={column}
+            aria-hidden={column === 1}
+            className={`items-center gap-2 text-xs text-gray-500 ${
+              column === 1 ? "hidden md:flex" : "flex"
+            }`}
+          >
+            <span className="flex-1">Category</span>
+            <span className="w-24 pr-2 text-right">{currency} / month</span>
+            <span className="w-32 pl-2">Paid on</span>
+          </div>
+        ))}
       </div>
-      <ul className="divide-y divide-gray-100">
+      {/* Fills top to bottom, then the second column, keeping the categories' order. */}
+      <ul className="gap-x-8 md:columns-2">
         {rows.map((row) => (
           <li
             key={row.categoryLabelId}
-            className="py-1 flex items-center gap-3"
+            className="flex break-inside-avoid items-center gap-2 border-b border-gray-100 py-1"
           >
             <label
               htmlFor={`expense-${row.categoryLabelId}`}
-              className="flex-1 text-sm text-gray-700"
+              className="min-w-0 flex-1 truncate text-sm text-gray-700"
             >
               {row.categoryName}
               {row.expense && row.expense.currency !== currency && (
@@ -215,7 +226,7 @@ export default function ScenarioExpenses({
               }
               onBlur={() => save(row, parseFloat(valueOf(row)) || 0)}
               disabled={saving === row.categoryLabelId}
-              className="w-32 border border-gray-300 rounded-md px-2 py-1 text-right text-sm font-mono tabular-nums focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+              className="w-24 border border-gray-300 rounded-md px-2 py-1 text-right text-sm font-mono tabular-nums focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
             />
             <select
               aria-label={`${row.categoryName} paid on`}
@@ -246,43 +257,44 @@ export default function ScenarioExpenses({
           </li>
         ))}
       </ul>
-      <div className="flex items-center gap-3 pt-1">
-        <input
-          type="text"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          placeholder="Another category"
-          aria-label="New category name"
-          className="flex-1 border border-gray-300 rounded-md px-2 py-1 text-sm focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
-        />
-        <input
-          type="number"
-          min={0}
-          step="any"
-          value={newAmount}
-          onChange={(e) => setNewAmount(e.target.value)}
-          placeholder="0"
-          aria-label="New category monthly amount"
-          className="w-32 border border-gray-300 rounded-md px-2 py-1 text-right text-sm font-mono tabular-nums focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
-        />
-        <button
-          type="button"
-          onClick={addCustom}
-          disabled={!newName.trim() || !(parseFloat(newAmount) > 0)}
-          className="w-32 text-left pl-2 text-sm font-medium text-independence-700 hover:text-independence-800 disabled:cursor-not-allowed disabled:text-gray-300"
-        >
-          Add
-        </button>
-      </div>
-      {categorised && (
-        <div className="flex items-center gap-3 mt-1 border-t border-gray-300 pt-2 text-sm font-semibold text-gray-900">
-          <span className="flex-1">Monthly Expenses</span>
-          <span className="w-32 pr-2 text-right font-mono tabular-nums">
-            {total.toLocaleString()}
-          </span>
-          <span className="w-32" aria-hidden="true" />
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 pt-1">
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Another category"
+            aria-label="New category name"
+            className="w-44 border border-gray-300 rounded-md px-2 py-1 text-sm focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+          />
+          <input
+            type="number"
+            min={0}
+            step="any"
+            value={newAmount}
+            onChange={(e) => setNewAmount(e.target.value)}
+            placeholder="0"
+            aria-label="New category monthly amount"
+            className="w-24 border border-gray-300 rounded-md px-2 py-1 text-right text-sm font-mono tabular-nums focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+          />
+          <button
+            type="button"
+            onClick={addCustom}
+            disabled={!newName.trim() || !(parseFloat(newAmount) > 0)}
+            className="px-1 text-sm font-medium text-independence-700 hover:text-independence-800 disabled:cursor-not-allowed disabled:text-gray-300"
+          >
+            Add
+          </button>
         </div>
-      )}
+        {categorised && (
+          <div className="flex items-baseline gap-3 text-sm font-semibold text-gray-900">
+            <span>Monthly Expenses</span>
+            <span className="font-mono tabular-nums">
+              {currency} {total.toLocaleString()}
+            </span>
+          </div>
+        )}
+      </div>
       <details className="text-sm text-gray-600">
         <summary className="cursor-pointer select-none text-independence-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500">
           How this works

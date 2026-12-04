@@ -38,37 +38,43 @@ const TABS: { id: EditorTab; label: string }[] = [
 ]
 
 const fieldClass =
-  "w-full border border-gray-300 rounded-md px-3 py-2 font-mono tabular-nums focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+  "rounded-md border border-gray-300 px-2 py-1.5 font-mono tabular-nums focus:border-independence-500 focus:ring-2 focus:ring-independence-500"
 
-const labelClass = "block text-sm font-medium text-gray-700 mb-1"
-
-function MoneyField({
+/** One ledger line: the label on the left, its figure right-aligned. */
+function MoneyRow({
   id,
   label,
   value,
   onChange,
-  hint,
+  readOnly = false,
+  note,
 }: {
   id: string
   label: string
   value: number | undefined
   onChange: (value: number) => void
-  hint?: React.ReactNode
+  readOnly?: boolean
+  note?: React.ReactNode
 }): React.ReactElement {
   return (
-    <div>
-      <label htmlFor={id} className={labelClass}>
-        {label}
-      </label>
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <label htmlFor={id} className="text-sm text-gray-700">
+          {label}
+        </label>
+        {note && <div className="text-xs text-gray-500">{note}</div>}
+      </div>
       <input
         id={id}
         type="number"
         min={0}
+        readOnly={readOnly}
         value={value ?? 0}
         onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
-        className={fieldClass}
+        className={`${fieldClass} w-32 text-right ${
+          readOnly ? "bg-gray-50 text-gray-600" : ""
+        }`}
       />
-      {hint && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
     </div>
   )
 }
@@ -199,7 +205,7 @@ export default function ScenarioEditor({
     <Dialog
       title={isEditing ? "Edit Scenario" : "Create Scenario"}
       onClose={onClose}
-      maxWidth="lg"
+      maxWidth="3xl"
       scrollable
       footer={
         <>
@@ -254,98 +260,83 @@ export default function ScenarioEditor({
         role="tabpanel"
         aria-labelledby="scenario-tab-details"
         hidden={tab !== "details"}
-        className="space-y-5"
+        className="space-y-4"
       >
-        <div className="grid grid-cols-[1fr_8rem] gap-4">
-          <div>
-            <label htmlFor="scenario-name" className={labelClass}>
-              Scenario Name
-            </label>
-            <input
-              id="scenario-name"
-              type="text"
-              value={form.name}
-              onChange={(e) => handleChange("name", e.target.value)}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
-              placeholder="e.g. My Job"
-              autoFocus
-            />
-          </div>
-          <div>
-            <label htmlFor="scenario-currency" className={labelClass}>
-              Currency
-            </label>
-            <select
-              id="scenario-currency"
-              value={form.currency ?? FALLBACK_CURRENCY}
-              onChange={(e) => handleChange("currency", e.target.value)}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
-            >
-              {CURRENCIES.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="flex items-center gap-3">
+          <label
+            htmlFor="scenario-name"
+            className="text-sm font-medium text-gray-700"
+          >
+            Name
+          </label>
+          <input
+            id="scenario-name"
+            type="text"
+            value={form.name}
+            onChange={(e) => handleChange("name", e.target.value)}
+            className="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-1.5 focus:border-independence-500 focus:ring-2 focus:ring-independence-500"
+            placeholder="e.g. My Job"
+            autoFocus
+          />
+          <label
+            htmlFor="scenario-currency"
+            className="text-sm font-medium text-gray-700"
+          >
+            Currency
+          </label>
+          <select
+            id="scenario-currency"
+            value={form.currency ?? FALLBACK_CURRENCY}
+            onChange={(e) => handleChange("currency", e.target.value)}
+            className="w-24 rounded-md border border-gray-300 px-2 py-1.5 focus:border-independence-500 focus:ring-2 focus:ring-independence-500"
+          >
+            {CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <fieldset className="space-y-3">
-          <legend className="text-sm font-semibold text-gray-900 mb-2">
-            Coming in each month
-          </legend>
-          <div className="grid grid-cols-2 gap-4">
-            <MoneyField
+        <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-semibold text-gray-900">
+              Coming in each month
+            </legend>
+            <MoneyRow
               id="scenario-income"
               label="Gross Monthly Income"
               value={form.workingIncomeMonthly}
               onChange={(v) => handleChange("workingIncomeMonthly", v)}
             />
-            <MoneyField
+            <MoneyRow
               id="scenario-bonus"
               label="Monthly Bonus (avg)"
               value={form.bonusMonthly}
               onChange={(v) => handleChange("bonusMonthly", v)}
             />
-          </div>
-          <p className="text-xs text-gray-500">{grossIncomeHint}</p>
-        </fieldset>
+          </fieldset>
 
-        <fieldset className="space-y-3">
-          <legend className="text-sm font-semibold text-gray-900 mb-2">
-            Going out each month
-          </legend>
-          <div className="grid grid-cols-2 gap-4">
-            <MoneyField
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-semibold text-gray-900">
+              Going out each month
+            </legend>
+            <MoneyRow
               id="scenario-taxes"
               label="Monthly Taxes"
               value={form.taxesMonthly}
               onChange={(v) => handleChange("taxesMonthly", v)}
             />
-            <div>
-              <label htmlFor="scenario-expenses" className={labelClass}>
-                Monthly Expenses
-              </label>
-              <input
-                id="scenario-expenses"
-                type="number"
-                min={0}
-                readOnly={categorised}
-                value={form.workingExpensesMonthly ?? 0}
-                onChange={(e) =>
-                  handleChange(
-                    "workingExpensesMonthly",
-                    parseFloat(e.target.value) || 0,
-                  )
-                }
-                className={`${fieldClass} ${
-                  categorised ? "bg-gray-50 text-gray-600" : ""
-                }`}
-              />
-              <p className="mt-1 text-xs text-gray-500">
-                {categorised ? (
+            <MoneyRow
+              id="scenario-expenses"
+              label="Monthly Expenses"
+              value={form.workingExpensesMonthly}
+              onChange={(v) => handleChange("workingExpensesMonthly", v)}
+              readOnly={categorised}
+              note={
+                categorised ? (
                   <>
-                    Total of your categories ·{" "}
+                    From categories ·{" "}
                     <button
                       type="button"
                       onClick={() => setTab("expenses")}
@@ -364,23 +355,46 @@ export default function ScenarioEditor({
                   </button>
                 ) : (
                   "Save first to set it by category"
-                )}
-              </p>
-            </div>
-          </div>
-        </fieldset>
+                )
+              }
+            />
+          </fieldset>
+        </div>
+        <p className="text-xs text-gray-500">{grossIncomeHint}</p>
 
-        <div className="grid grid-cols-[8rem_1fr] items-end gap-4 border-t border-gray-200 pt-4">
-          <MoneyField
-            id="scenario-allocation"
-            label="Invested %"
-            value={form.investmentAllocationPercent}
-            onChange={(v) => handleChange("investmentAllocationPercent", v)}
-          />
-          <div className="pb-2 text-right">
+        <div className="flex items-end justify-between gap-4 border-t border-gray-200 pt-3">
+          <div>
+            <div className="flex items-center gap-3">
+              <label
+                htmlFor="scenario-allocation"
+                className="text-sm text-gray-700"
+              >
+                Invested %
+              </label>
+              <input
+                id="scenario-allocation"
+                type="number"
+                min={0}
+                max={100}
+                value={form.investmentAllocationPercent ?? 80}
+                onChange={(e) =>
+                  handleChange(
+                    "investmentAllocationPercent",
+                    parseFloat(e.target.value) || 0,
+                  )
+                }
+                className={`${fieldClass} w-20`}
+              />
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              (Income + Bonus − Taxes − Expenses) ×{" "}
+              {form.investmentAllocationPercent ?? 80}% of the surplus
+            </p>
+          </div>
+          <div className="text-right">
             <div className="text-sm text-gray-600">Monthly contribution</div>
             <div
-              className={`font-mono tabular-nums text-lg font-semibold ${
+              className={`font-mono text-lg font-semibold tabular-nums ${
                 contribution < 0 ? "text-red-600" : "text-gray-900"
               }`}
             >
@@ -395,10 +409,6 @@ export default function ScenarioEditor({
             </div>
           </div>
         </div>
-        <p className="-mt-3 text-xs text-gray-500">
-          (Income + Bonus − Taxes − Expenses) ×{" "}
-          {form.investmentAllocationPercent ?? 80}% of the surplus
-        </p>
       </div>
 
       {isEditing && scenario && (

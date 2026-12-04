@@ -107,7 +107,7 @@ describe("ScenarioEditor", () => {
     fireEvent.click(screen.getByText("categorise"))
 
     expect(expenses).toHaveAttribute("readonly")
-    expect(screen.getByText(/Total of your categories/)).toBeInTheDocument()
+    expect(screen.getByText(/From categories/)).toBeInTheDocument()
   })
 
   it("re-reads the server's total after a category changes", async () => {
