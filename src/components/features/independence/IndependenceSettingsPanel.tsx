@@ -37,7 +37,7 @@ export default function IndependenceSettingsPanel(): React.ReactElement {
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-lg p-6 max-w-lg">
+    <div className="bg-white rounded-2xl shadow-lg p-6 max-w-3xl">
       <p className="text-sm text-gray-600 mb-4">
         These settings apply across all your independence plans and composite
         projections.
@@ -68,6 +68,7 @@ export default function IndependenceSettingsPanel(): React.ReactElement {
           retiredOn={form.retiredOn}
           onRetiredOnChange={form.setRetiredOn}
           maxRetiredOn={form.maxRetiredOn}
+          wide
           yearOfBirthInput={
             <input
               id="settings-yearOfBirth"
