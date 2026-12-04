@@ -4,7 +4,8 @@ import {
   calculateCashAdjustment,
   CashBalanceAdjustment,
 } from "@lib/trns/tradeUtils"
-import { balanceAdjustmentTypes } from "@lib/trns/cashFormHelpers"
+import { balanceAdjustmentTypes, CashType } from "@lib/trns/cashFormHelpers"
+import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import MathInput from "@components/ui/MathInput"
 import Dialog from "@components/ui/Dialog"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
@@ -32,7 +33,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
   assetName,
 }) => {
   const [targetBalance, setTargetBalance] = useState<string>("")
-  const [chosenType, setChosenType] = useState<string>("")
+  const [chosenType, setChosenType] = useState<CashType["value"] | null>(null)
   const { isSubmitting, submitError, submitSuccess, handleSubmit, reset } =
     useDialogSubmit({
       onSuccess: onClose,
@@ -48,7 +49,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
     setPrevModalOpen(modalOpen)
     if (modalOpen) {
       setTargetBalance("")
-      setChosenType("")
+      setChosenType(null)
       reset()
     }
   }
@@ -198,27 +199,13 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
               : "bg-red-50 border border-red-200"
           }`}
         >
-          <div className="flex justify-between items-center mb-2">
-            <label htmlFor="cash-trn-type" className="text-sm font-medium">
-              {"Transaction Type"}
-            </label>
-            <select
-              id="cash-trn-type"
-              value={trnType}
-              onChange={(e) => setChosenType(e.target.value)}
-              className={`font-bold bg-white border border-gray-300 rounded-md px-2 py-1 ${
-                calculation.type === "DEPOSIT"
-                  ? "text-green-700"
-                  : "text-red-600"
-              }`}
-            >
-              {typeOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SegmentedChoice
+            name="cash-trn-type"
+            legend="Transaction type"
+            value={trnType}
+            options={typeOptions}
+            onChange={setChosenType}
+          />
           <div className="flex justify-between items-center">
             <span className="text-sm font-medium">{"Amount"}</span>
             <span className="text-2xl font-bold">

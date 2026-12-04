@@ -45,6 +45,11 @@ async function submitTarget(target: string): Promise<void> {
   await userEvent.click(screen.getByRole("button", { name: /Proceed/i }))
 }
 
+async function postedTrn(): Promise<Record<string, unknown>> {
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+  return JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).data[0]
+}
+
 beforeEach(() => {
   fetchMock.resetMocks()
 })
@@ -93,58 +98,38 @@ describe("SetCashBalanceDialog", () => {
     })
   })
 
-  it("records an increase as interest income when the user picks Interest", async () => {
-    fetchMock.mockResponse(JSON.stringify({ data: { trns: [] } }))
-    renderOpen()
+  it.each([
+    ["an increase as interest", "1500", "Income", "INCOME", 1000],
+    ["a decrease as a bank fee", "200", "Deduction", "DEDUCTION", 300],
+  ])(
+    "records %s when the user picks that type",
+    async (_case, target, label, trnType, amount) => {
+      fetchMock.mockResponse(JSON.stringify({ data: { trns: [] } }))
+      renderOpen()
 
-    await userEvent.type(screen.getByPlaceholderText("500.00"), "1500")
-    await userEvent.selectOptions(
-      screen.getByLabelText("Transaction Type"),
-      "INCOME",
-    )
-    await userEvent.click(screen.getByRole("button", { name: /Proceed/i }))
+      await userEvent.type(screen.getByPlaceholderText("500.00"), target)
+      await userEvent.click(screen.getByRole("radio", { name: label }))
+      await userEvent.click(screen.getByRole("button", { name: /Proceed/i }))
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
-    expect(body.data[0]).toMatchObject({
-      assetId: "eur-cash-id",
-      cashAssetId: "eur-cash-id",
-      trnType: "INCOME",
-      quantity: 1000,
-      tradeAmount: 1000,
-      cashAmount: 1000,
-    })
-  })
-
-  it("records a decrease as a fee when the user picks Fee", async () => {
-    fetchMock.mockResponse(JSON.stringify({ data: { trns: [] } }))
-    renderOpen()
-
-    await userEvent.type(screen.getByPlaceholderText("500.00"), "200")
-    await userEvent.selectOptions(
-      screen.getByLabelText("Transaction Type"),
-      "DEDUCTION",
-    )
-    await userEvent.click(screen.getByRole("button", { name: /Proceed/i }))
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
-    expect(body.data[0]).toMatchObject({
-      trnType: "DEDUCTION",
-      quantity: 300,
-      cashAmount: 300,
-    })
-  })
+      expect(await postedTrn()).toMatchObject({
+        assetId: "eur-cash-id",
+        cashAssetId: "eur-cash-id",
+        trnType,
+        quantity: amount,
+        tradeAmount: amount,
+        cashAmount: amount,
+      })
+    },
+  )
 
   it("offers only the types that move cash in the needed direction", async () => {
     renderOpen()
 
     await userEvent.type(screen.getByPlaceholderText("500.00"), "1500")
 
-    const options = Array.from(
-      (screen.getByLabelText("Transaction Type") as HTMLSelectElement).options,
-    ).map((o) => o.value)
-    expect(options).toEqual(["DEPOSIT", "INCOME"])
+    expect(
+      screen.getAllByRole("radio").map((r) => (r as HTMLInputElement).value),
+    ).toEqual(["DEPOSIT", "INCOME"])
   })
 
   it("falls back to the direction's default when the target flips direction", async () => {
@@ -153,17 +138,12 @@ describe("SetCashBalanceDialog", () => {
     const input = screen.getByPlaceholderText("500.00")
 
     await userEvent.type(input, "1500")
-    await userEvent.selectOptions(
-      screen.getByLabelText("Transaction Type"),
-      "INCOME",
-    )
+    await userEvent.click(screen.getByRole("radio", { name: "Income" }))
     await userEvent.clear(input)
     await userEvent.type(input, "200")
     await userEvent.click(screen.getByRole("button", { name: /Proceed/i }))
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
-    expect(body.data[0].trnType).toBe("WITHDRAWAL")
+    expect((await postedTrn()).trnType).toBe("WITHDRAWAL")
   })
 
   it("shows the server's rejection instead of reporting success", async () => {

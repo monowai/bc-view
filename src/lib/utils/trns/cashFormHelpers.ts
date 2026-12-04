@@ -211,11 +211,12 @@ export const cashTypeOf = (value: string): CashType =>
  * The types that can set a cash balance, given which way it moves, and the chosen type
  * if it is one of them, else the first. A balance often grows by interest or shrinks by
  * a bank fee, which the user records as INCOME or DEDUCTION rather than a deposit or
- * withdrawal.
+ * withdrawal. FX is left out: it exchanges one currency for another, so it cannot set
+ * a single balance.
  */
 export const balanceAdjustmentTypes = (
   flow: CashType["flow"],
-  chosen: string,
+  chosen: CashType["value"] | null,
 ): { options: CashType[]; type: CashType["value"] } => {
   const options = CASH_TYPES.filter((t) => t.flow === flow && t.value !== "FX")
   const type = (options.find((t) => t.value === chosen) ?? options[0]).value
