@@ -140,6 +140,12 @@ function resolvePageView(view: unknown): PageView {
 
 const SETUP_SECTIONS: SetupSection[] = [
   {
+    id: "profile",
+    label: "You",
+    hint: "Your age and how long to plan for. Every projection rests on these.",
+    icon: "fa-user",
+  },
+  {
     id: "work",
     label: "Work",
     hint: "What you earn and spend before you stop working.",
@@ -152,22 +158,16 @@ const SETUP_SECTIONS: SetupSection[] = [
     icon: "fa-clipboard-list",
   },
   {
-    id: "assumptions",
-    label: "Assumptions",
-    hint: "Return rates, inflation, fees and tax — set once here; every stage inherits them unless it overrides.",
-    icon: "fa-sliders-h",
-  },
-  {
     id: "wealth",
     label: "Wealth",
     hint: "Which portfolios this plan draws on, and how each one is treated.",
     icon: "fa-wallet",
   },
   {
-    id: "profile",
-    label: "About you",
-    hint: "Your age and how long to plan for. Every projection rests on these.",
-    icon: "fa-user",
+    id: "assumptions",
+    label: "Assumptions",
+    hint: "Return rates, inflation, fees and tax — set once here; every stage inherits them unless it overrides.",
+    icon: "fa-sliders-h",
   },
 ]
 

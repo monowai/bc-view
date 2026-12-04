@@ -305,7 +305,7 @@ describe("/independence — the Plan tab follows the active plan's phases", () =
   it.each([
     ["phases", "Stages"],
     ["plans", "Stages"],
-    ["profile", "About you"],
+    ["profile", "You"],
     ["work", "Work"],
     ["wealth", "Wealth"],
     ["assumptions", "Assumptions"],
@@ -330,7 +330,7 @@ describe("/independence — the Plan tab follows the active plan's phases", () =
         "page",
       )
       expect(
-        screen.getByRole("button", { name: new RegExp(section) }),
+        screen.getByRole("button", { name: new RegExp(`^${section}$`) }),
       ).toHaveAttribute("aria-current", "page")
     },
   )
@@ -541,22 +541,24 @@ describe("/independence — plan config lives with what it configures", () => {
     expect(modes).toContain("assumptions")
   })
 
-  it("leads the Set up nav with Work, then Stages, Assumptions and Wealth", () => {
+  it("leads the Set up nav with You, then Work, Stages, Wealth and Assumptions", () => {
     mockQuery = { view: "stages" }
     mockActiveJourney = makeJourney({ id: "jrn-owning" })
     mockSwr([ownedPhase])
 
     render(<Page />)
 
-    const order = ["Work", "Stages", "Assumptions", "Wealth"].map((label) =>
-      screen
-        .getAllByRole("button")
-        .findIndex((b) => (b.textContent ?? "").startsWith(label)),
+    const order = ["You", "Work", "Stages", "Wealth", "Assumptions"].map(
+      (label) =>
+        screen
+          .getAllByRole("button")
+          .findIndex((b) => (b.textContent ?? "").trim() === label),
     )
     expect(order[0]).toBeGreaterThanOrEqual(0)
     expect(order[1]).toBe(order[0] + 1)
     expect(order[2]).toBe(order[1] + 1)
     expect(order[3]).toBe(order[2] + 1)
+    expect(order[4]).toBe(order[3] + 1)
   })
 
   it("renders Working years through the composite, so the picker has one writer", () => {

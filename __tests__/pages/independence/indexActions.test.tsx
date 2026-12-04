@@ -270,7 +270,7 @@ describe("independence page — stage cards", () => {
 
   it("navigates between setup sections by updating the URL", async () => {
     render(<Page />)
-    await userEvent.click(screen.getByRole("button", { name: /About you/ }))
+    await userEvent.click(screen.getByRole("button", { name: /^You$/ }))
     expect(mockReplace).toHaveBeenCalledWith(
       { pathname: "/independence", query: { view: "profile" } },
       undefined,
