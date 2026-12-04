@@ -1,6 +1,21 @@
-import { BalanceRow, balanceChanges, shownBalanceRows } from "../balanceChanges"
+import {
+  BalanceRow,
+  balanceChanges,
+  saveBalanceChanges,
+  shownBalanceRows,
+} from "../balanceChanges"
+import { createTrns } from "@utils/api/client/trns"
 import { makeAsset } from "@test-fixtures/asset"
 import { makePortfolio } from "@test-fixtures/portfolio"
+
+jest.mock("@utils/api/client/trns", () => ({ createTrns: jest.fn() }))
+
+const jsonResponse = (status: number, body: unknown): Response =>
+  ({
+    ok: status < 400,
+    status,
+    json: () => Promise.resolve(body),
+  }) as unknown as Response
 
 const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
 const row = (id: string, balance: number): BalanceRow => ({
@@ -70,5 +85,20 @@ describe("shownBalanceRows", () => {
         false,
       ),
     ).toHaveLength(2)
+  })
+})
+
+describe("saveBalanceChanges", () => {
+  it("names the portfolio whose post failed, with the server's reason", async () => {
+    jest
+      .mocked(createTrns)
+      .mockResolvedValue(jsonResponse(400, { message: "Closed" }))
+    await expect(
+      saveBalanceChanges(
+        balanceChanges([row("a", 100)], {
+          "a:pf-core": { target: "150", chosenType: null },
+        }),
+      ),
+    ).rejects.toThrow("Failed to set balances in Core: Closed")
   })
 })

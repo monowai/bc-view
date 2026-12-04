@@ -171,14 +171,23 @@ export function useBalanceEdits(rows: BalanceRow[]): {
   }
 }
 
-/** Posts the changes, one request per portfolio carrying that portfolio's rows. */
+/**
+ * Posts the changes, one request per portfolio carrying that portfolio's rows. A
+ * failure names the portfolio; the portfolios before it have landed.
+ */
 export async function saveBalanceChanges(
   changes: BalanceChange[],
 ): Promise<void> {
-  const byPortfolio = new Map<string, Record<string, unknown>[]>()
+  const byPortfolio = new Map<
+    string,
+    { portfolio: Portfolio; data: Record<string, unknown>[] }
+  >()
   for (const { row, adjustment, type } of changes) {
-    const trns = byPortfolio.get(row.portfolio.id) ?? []
-    trns.push(
+    const entry = byPortfolio.get(row.portfolio.id) ?? {
+      portfolio: row.portfolio,
+      data: [],
+    }
+    entry.data.push(
       balanceAdjustmentTrn({
         assetId: row.account.id,
         trnType: type,
@@ -187,13 +196,14 @@ export async function saveBalanceChanges(
         comments: `Set ${row.account.name} balance to ${row.currency} ${adjustment.newBalance.toFixed(2)}`,
       }),
     )
-    byPortfolio.set(row.portfolio.id, trns)
+    byPortfolio.set(row.portfolio.id, entry)
   }
-  for (const [portfolioId, data] of byPortfolio) {
-    const response = await createTrns({ portfolioId, data })
+  for (const { portfolio, data } of byPortfolio.values()) {
+    const response = await createTrns({ portfolioId: portfolio.id, data })
     if (!response.ok) {
+      const reason = await readServerMessage(response)
       throw new Error(
-        (await readServerMessage(response)) ?? "Failed to set balance",
+        `Failed to set balances in ${portfolio.name}${reason ? `: ${reason}` : ""}`,
       )
     }
   }

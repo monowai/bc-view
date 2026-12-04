@@ -22,7 +22,7 @@ export interface PriceChange {
 }
 
 /** Each asset's latest stored price, keyed by asset id. */
-async function fetchStoredPrices(
+export async function fetchStoredPrices(
   assetIds: string[],
 ): Promise<Map<string, StoredPrice>> {
   const response = await getBulkPrices({
@@ -31,9 +31,9 @@ async function fetchStoredPrices(
   })
   if (!response.ok) throw new Error("Failed to load prices")
   const body: BulkPriceResponse = await response.json()
-  // One date was asked for, so the response holds one list; svc-data always sends it.
-  const [prices] = Object.values(body.data)
-  if (!prices) throw new Error("Prices reply had no date")
+  // One date was asked for, so the response holds at most one list. svc-data sends
+  // none when it resolves none of the assets, and then no asset has a price.
+  const [prices = []] = Object.values(body.data)
   return new Map(prices.map((p) => [p.asset.id, p]))
 }
 
@@ -84,18 +84,18 @@ export function usePriceEdits(stored: Map<string, StoredPrice> | undefined): {
   const [edits, setEdits] = useState<Record<string, PriceEdit>>({})
 
   // Untouched, an asset shows its current price, so only a new price is a change.
-  const editOf = (assetId: string): PriceEdit =>
-    edits[assetId] ?? {
-      price: stored?.get(assetId)?.close ?? "",
-      date: todayIso(),
-    }
+  const untouched = (assetId: string): PriceEdit => ({
+    price: stored?.get(assetId)?.close ?? "",
+    date: todayIso(),
+  })
 
   return {
-    editOf,
+    editOf: (assetId) => edits[assetId] ?? untouched(assetId),
+    // Patch the latest edits, not this render's, so batched edits all land.
     edit: (assetId, patch) =>
       setEdits((prev) => ({
         ...prev,
-        [assetId]: { ...editOf(assetId), ...patch },
+        [assetId]: { ...(prev[assetId] ?? untouched(assetId)), ...patch },
       })),
     changes: priceChanges(edits, stored),
     clear: () => setEdits({}),

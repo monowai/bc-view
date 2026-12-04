@@ -339,7 +339,11 @@ describe("UpdateBalancesDialog", () => {
         "25",
       )
       await userEvent.click(screen.getByRole("button", { name: /Apply \(2\)/ }))
-      expect(await screen.findByText("Kids rejected")).toBeInTheDocument()
+      expect(
+        await screen.findByText(
+          "Failed to set balances in Kids: Kids rejected",
+        ),
+      ).toBeInTheDocument()
 
       await userEvent.click(
         await screen.findByRole("button", { name: /Apply \(1\)/ }),
