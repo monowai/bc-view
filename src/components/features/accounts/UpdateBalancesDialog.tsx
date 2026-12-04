@@ -47,9 +47,14 @@ async function loadRows(
       if (!response.ok) {
         throw new Error(`Failed to load balances for ${account.name}`)
       }
-      const body: { data: { portfolio: Portfolio; balance: number }[] } =
-        await response.json()
-      return { account, positions: body.data }
+      const body: {
+        data: { portfolio: Portfolio | null; balance: number }[]
+      } = await response.json()
+      // A composite balance has no portfolio to post to, so it is not a row.
+      const positions = body.data.flatMap(({ portfolio, balance }) =>
+        portfolio ? [{ portfolio, balance }] : [],
+      )
+      return { account, positions }
     }),
   )
   const rows = held

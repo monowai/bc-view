@@ -10,6 +10,7 @@ import {
   getBulkPrices,
   writePrice,
 } from "@utils/api/client/prices"
+import { readServerMessage } from "@utils/api/client/request"
 
 interface MutualFundPriceTableProps {
   funds: Asset[]
@@ -90,7 +91,13 @@ const MutualFundPriceTable: React.FC<MutualFundPriceTableProps> = ({
     try {
       for (const [assetId, { price, date }] of changes) {
         const response = await writePrice({ assetId, date, closePrice: price })
-        if (!response.ok) throw new Error("Failed to save a price")
+        if (!response.ok) {
+          const fund = funds.find((f) => f.id === assetId)?.name ?? assetId
+          const reason = await readServerMessage(response)
+          throw new Error(
+            `Failed to save the price for ${fund}${reason ? `: ${reason}` : ""}`,
+          )
+        }
       }
       setEdits({})
       // Hand SWR the fresh read: a bare mutate() resolved to the cached prices.

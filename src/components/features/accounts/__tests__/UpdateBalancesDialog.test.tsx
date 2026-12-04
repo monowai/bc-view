@@ -207,6 +207,21 @@ describe("UpdateBalancesDialog", () => {
     positions.zeta = [{ portfolio: core, position: null, balance: 100 }]
   })
 
+  it("lists an account whose only balance has no portfolio as not held", async () => {
+    positions.zeta = [{ portfolio: null, position: null, balance: 100 }]
+    try {
+      renderDialog()
+      expect(
+        await screen.findByText(/Not held in any portfolio/),
+      ).toHaveTextContent(/Zeta Saver/)
+      expect(
+        screen.queryByRole("row", { name: /Zeta Saver/ }),
+      ).not.toBeInTheDocument()
+    } finally {
+      positions.zeta = [{ portfolio: core, position: null, balance: 100 }]
+    }
+  })
+
   it("offers no type picker on a row whose balance is unchanged", async () => {
     renderDialog()
     await screen.findByRole("row", { name: /Zeta Saver/ })

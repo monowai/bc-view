@@ -143,6 +143,35 @@ describe("MutualFundPriceTable", () => {
     expect(zeta).toHaveTextContent("1.102")
   })
 
+  it("names the fund and the server's reason when a price fails to save", async () => {
+    renderTable()
+    await screen.findByText("2026-11-30")
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url === "/api/prices/write"
+          ? {
+              ok: false,
+              json: () => Promise.resolve({ message: "Price date in future" }),
+            }
+          : { ok: true, json: () => Promise.resolve({ data: {} }) },
+      ),
+    )
+
+    await userEvent.type(
+      within(bodyRows()[1]).getByLabelText(/New price/i),
+      "1.102",
+    )
+    await userEvent.click(
+      screen.getByRole("button", { name: /Save prices \(1\)/ }),
+    )
+
+    expect(
+      await screen.findByText(
+        "Failed to save the price for Zeta Bond: Price date in future",
+      ),
+    ).toBeInTheDocument()
+  })
+
   it("forgets a price whose input is cleared", async () => {
     renderTable()
     await screen.findByText("2026-11-30")
