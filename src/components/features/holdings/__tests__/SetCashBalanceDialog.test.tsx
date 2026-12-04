@@ -45,6 +45,11 @@ async function submitTarget(target: string): Promise<void> {
   await userEvent.click(screen.getByRole("button", { name: /Proceed/i }))
 }
 
+async function postedTrn(): Promise<Record<string, unknown>> {
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+  return JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).data[0]
+}
+
 beforeEach(() => {
   fetchMock.resetMocks()
 })
@@ -91,6 +96,64 @@ describe("SetCashBalanceDialog", () => {
       quantity: 300,
       cashAmount: 300,
     })
+  })
+
+  it.each([
+    ["an increase as interest", "1500", "Income", "INCOME", 1000, 1, 1000],
+    [
+      "a decrease as a bank fee",
+      "200",
+      "Deduction",
+      "DEDUCTION",
+      300,
+      300,
+      undefined,
+    ],
+  ])(
+    "records %s when the user picks that type",
+    async (_case, target, label, trnType, amount, quantity, price) => {
+      fetchMock.mockResponse(JSON.stringify({ data: { trns: [] } }))
+      renderOpen()
+
+      await userEvent.type(screen.getByPlaceholderText("500.00"), target)
+      await userEvent.click(screen.getByRole("radio", { name: label }))
+      await userEvent.click(screen.getByRole("button", { name: /Proceed/i }))
+
+      const trn = await postedTrn()
+      expect(trn).toMatchObject({
+        assetId: "eur-cash-id",
+        cashAssetId: "eur-cash-id",
+        trnType,
+        quantity,
+        tradeAmount: amount,
+        cashAmount: amount,
+      })
+      expect(trn.price).toBe(price)
+    },
+  )
+
+  it("offers only the types that move cash in the needed direction", async () => {
+    renderOpen()
+
+    await userEvent.type(screen.getByPlaceholderText("500.00"), "1500")
+
+    expect(
+      screen.getAllByRole("radio").map((r) => (r as HTMLInputElement).value),
+    ).toEqual(["DEPOSIT", "INCOME"])
+  })
+
+  it("falls back to the direction's default when the target flips direction", async () => {
+    fetchMock.mockResponse(JSON.stringify({ data: { trns: [] } }))
+    renderOpen()
+    const input = screen.getByPlaceholderText("500.00")
+
+    await userEvent.type(input, "1500")
+    await userEvent.click(screen.getByRole("radio", { name: "Income" }))
+    await userEvent.clear(input)
+    await userEvent.type(input, "200")
+    await userEvent.click(screen.getByRole("button", { name: /Proceed/i }))
+
+    expect((await postedTrn()).trnType).toBe("WITHDRAWAL")
   })
 
   it("shows the server's rejection instead of reporting success", async () => {

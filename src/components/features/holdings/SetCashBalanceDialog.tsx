@@ -4,6 +4,12 @@ import {
   calculateCashAdjustment,
   CashBalanceAdjustment,
 } from "@lib/trns/tradeUtils"
+import {
+  balanceAdjustmentTypes,
+  CashType,
+  cashTrnUnits,
+} from "@lib/trns/cashFormHelpers"
+import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import MathInput from "@components/ui/MathInput"
 import Dialog from "@components/ui/Dialog"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
@@ -31,6 +37,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
   assetName,
 }) => {
   const [targetBalance, setTargetBalance] = useState<string>("")
+  const [chosenType, setChosenType] = useState<CashType["value"] | null>(null)
   const { isSubmitting, submitError, submitSuccess, handleSubmit, reset } =
     useDialogSubmit({
       onSuccess: onClose,
@@ -46,6 +53,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
     setPrevModalOpen(modalOpen)
     if (modalOpen) {
       setTargetBalance("")
+      setChosenType(null)
       reset()
     }
   }
@@ -58,6 +66,12 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
     }
     return calculateCashAdjustment(currentBalance, target)
   }, [targetBalance, currentBalance])
+
+  // The choice holds only while it moves cash the way the target needs.
+  const { options: typeOptions, type: trnType } = balanceAdjustmentTypes(
+    calculation.type === "DEPOSIT" ? "in" : "out",
+    chosenType,
+  )
 
   /**
    * Writes the adjustment through the synchronous trn endpoint.
@@ -78,8 +92,10 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
           {
             assetId,
             cashAssetId: assetId,
-            trnType: calculation.type,
-            quantity: calculation.amount,
+            trnType,
+            ...cashTrnUnits(trnType, calculation.amount),
+            // INCOME accrues its trade amount as income on the position.
+            tradeAmount: calculation.amount,
             // The import path set both; cashAmount is what the cash ladder reads,
             // and the backend signs it from the trn type.
             cashAmount: calculation.amount,
@@ -187,18 +203,13 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
               : "bg-red-50 border border-red-200"
           }`}
         >
-          <div className="flex justify-between items-center mb-2">
-            <span className="text-sm font-medium">{"Action"}</span>
-            <span
-              className={`font-bold ${
-                calculation.type === "DEPOSIT"
-                  ? "text-green-700"
-                  : "text-red-600"
-              }`}
-            >
-              {calculation.type === "DEPOSIT" ? "Deposit" : "Withdraw"}
-            </span>
-          </div>
+          <SegmentedChoice
+            name="cash-trn-type"
+            legend="Transaction type"
+            value={trnType}
+            options={typeOptions}
+            onChange={setChosenType}
+          />
           <div className="flex justify-between items-center">
             <span className="text-sm font-medium">{"Amount"}</span>
             <span className="text-2xl font-bold">
