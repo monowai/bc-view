@@ -130,4 +130,28 @@ describe("MathInput component", () => {
       expect(onChange).not.toHaveBeenCalledWith(undefined)
     })
   })
+  describe("a value that arrives while focused", () => {
+    it("shows a value that loads while the field is focused but untouched", () => {
+      const onChange = jest.fn()
+      const { rerender } = render(<MathInput value={0} onChange={onChange} />)
+      const input = screen.getByRole("textbox")
+      fireEvent.focus(input)
+
+      rerender(<MathInput value={5000} onChange={onChange} />)
+
+      expect(input).toHaveValue("5000")
+    })
+
+    it("keeps what the user typed when the value changes while focused", () => {
+      const onChange = jest.fn()
+      const { rerender } = render(<MathInput value={0} onChange={onChange} />)
+      const input = screen.getByRole("textbox")
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: "1." } })
+
+      rerender(<MathInput value={5000} onChange={onChange} />)
+
+      expect(input).toHaveValue("1.")
+    })
+  })
 })
