@@ -1208,22 +1208,10 @@ function RetirementPlanning(): React.ReactElement {
 
                     {!isLoading && phaseTabPlans.length > 0 && (
                       <div>
-                        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                          <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
-                            Your stages
-                          </h3>
-                          <Link
-                            href={addStageHref(activePlanId)}
-                            className="inline-flex items-center rounded-lg bg-independence-700 px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-independence-800 motion-reduce:transition-none"
-                          >
-                            <i
-                              aria-hidden="true"
-                              className="fas fa-plus mr-2"
-                            />
-                            Add a stage
-                          </Link>
-                        </div>
-                        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">
+                          Your stages
+                        </h3>
+                        <div className="grid grid-cols-1 gap-6 sm:grid-cols-[repeat(auto-fill,20rem)]">
                           {phaseTabPlans.map((plan: RetirementPlan) => (
                             <PlanCard
                               key={plan.id}
@@ -1236,6 +1224,13 @@ function RetirementPlanning(): React.ReactElement {
                               onSetPrimary={handleSetPrimary}
                             />
                           ))}
+                          <Link
+                            href={addStageHref(activePlanId)}
+                            className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 text-sm font-medium text-gray-500 transition-colors hover:border-independence-500 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
+                          >
+                            <i aria-hidden="true" className="fas fa-plus" />
+                            Add a stage
+                          </Link>
                         </div>
                       </div>
                     )}

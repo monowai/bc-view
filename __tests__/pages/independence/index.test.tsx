@@ -451,6 +451,19 @@ describe("/independence — Add a stage belongs to the journey on screen", () =>
   const addStage = (): HTMLElement =>
     screen.getByRole("link", { name: /Add a stage/i })
 
+  it("follows the stage cards rather than heading them", () => {
+    mockActiveJourney = makeJourney({ id: "jrn-owning" })
+    mockSwr([ownedPhase])
+
+    render(<Page />)
+
+    const card = screen.getByText(ownedPhase.name)
+    expect(
+      card.compareDocumentPosition(addStage()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it("carries the active journey so the new stage is stamped into it", () => {
     // Unstamped, svc-retire lands the stage ungrouped and every journey's
     // stage list then shows it — the wizard can only stamp what it is told.
