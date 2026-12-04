@@ -1,3 +1,4 @@
+import { useState } from "react"
 import useSwr from "swr"
 import { BulkPriceResponse, StoredPrice } from "types/beancounter"
 import {
@@ -6,20 +7,13 @@ import {
   writePrice,
 } from "@utils/api/client/prices"
 import { readServerMessage } from "@utils/api/client/request"
+import { todayIso } from "@lib/formatters"
 
 /** What was entered for an asset: its new price and the date it applies from. */
 export interface PriceEdit {
   price: number | ""
   date: string
 }
-
-// Unit prices carry more places than money; show what was entered.
-const PRICE_DISPLAY_DECIMALS = 6
-
-export const formatPrice = (close: number): string =>
-  close.toLocaleString(undefined, {
-    maximumFractionDigits: PRICE_DISPLAY_DECIMALS,
-  })
 
 export interface PriceChange {
   assetId: string
@@ -28,7 +22,7 @@ export interface PriceChange {
 }
 
 /** Each asset's latest stored price, keyed by asset id. */
-export async function fetchStoredPrices(
+async function fetchStoredPrices(
   assetIds: string[],
 ): Promise<Map<string, StoredPrice>> {
   const response = await getBulkPrices({
@@ -43,21 +37,26 @@ export async function fetchStoredPrices(
   return new Map(prices.map((p) => [p.asset.id, p]))
 }
 
-/** The stored prices of [assetIds], and `refresh`, which stores a fresh read. */
+/**
+ * The stored prices of [assetIds], and `refresh`, which stores a fresh read. Keyed by
+ * the sorted ids, so the same assets in any order share one cache entry.
+ */
 export function useStoredPrices(assetIds: string[]): {
   stored: Map<string, StoredPrice> | undefined
   error: Error | undefined
   refresh: () => Promise<unknown>
 } {
   const { data, error, mutate } = useSwr<Map<string, StoredPrice>, Error>(
-    assetIds.length ? [bulkPricesUrl, ...assetIds] : null,
+    assetIds.length ? [bulkPricesUrl, ...[...assetIds].sort()] : null,
     () => fetchStoredPrices(assetIds),
   )
   return {
     stored: data,
     error,
-    // Hand SWR the fresh read: a bare mutate() resolved to the cached prices.
-    refresh: () => mutate(fetchStoredPrices(assetIds), { revalidate: false }),
+    // Hand SWR the fresh read: a bare mutate() resolved to the cached prices. SWR
+    // calls the function only when there is a key, so no assets means no request.
+    refresh: () =>
+      mutate(() => fetchStoredPrices(assetIds), { revalidate: false }),
   }
 }
 
@@ -74,6 +73,34 @@ export const priceChanges = (
       ? [{ assetId, price, date }]
       : [],
   )
+
+/** The prices entered against [stored], and the changes they make. */
+export function usePriceEdits(stored: Map<string, StoredPrice> | undefined): {
+  editOf: (assetId: string) => PriceEdit
+  edit: (assetId: string, patch: Partial<PriceEdit>) => void
+  changes: PriceChange[]
+  clear: () => void
+} {
+  const [edits, setEdits] = useState<Record<string, PriceEdit>>({})
+
+  // Untouched, an asset shows its current price, so only a new price is a change.
+  const editOf = (assetId: string): PriceEdit =>
+    edits[assetId] ?? {
+      price: stored?.get(assetId)?.close ?? "",
+      date: todayIso(),
+    }
+
+  return {
+    editOf,
+    edit: (assetId, patch) =>
+      setEdits((prev) => ({
+        ...prev,
+        [assetId]: { ...editOf(assetId), ...patch },
+      })),
+    changes: priceChanges(edits, stored),
+    clear: () => setEdits({}),
+  }
+}
 
 /** Writes each price in turn; a failure names the asset by [nameOf]. */
 export async function savePriceChanges(

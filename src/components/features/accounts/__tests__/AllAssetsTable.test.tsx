@@ -85,6 +85,7 @@ const callbacks = {
   onSetPrice: jest.fn(),
   onSetBalances: jest.fn(),
   onSetBalance: jest.fn(),
+  onSaved: jest.fn(),
 }
 
 const renderTable = (list: Asset[] = assets): void => {

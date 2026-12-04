@@ -1,3 +1,4 @@
+import { useState } from "react"
 import useSwr from "swr"
 import { Asset, Portfolio } from "types/beancounter"
 import {
@@ -43,9 +44,7 @@ export interface LoadedBalances {
 }
 
 /** Every account × portfolio holding, by account name then portfolio name. */
-export async function loadBalanceRows(
-  accounts: Asset[],
-): Promise<LoadedBalances> {
+async function loadBalanceRows(accounts: Asset[]): Promise<LoadedBalances> {
   const held = await Promise.all(
     accounts.map(async (account) => {
       const response = await getAssetPositions(account.id)
@@ -85,7 +84,7 @@ export async function loadBalanceRows(
 
 /**
  * The balance rows of [accounts], and `refresh`, which stores a fresh read. Keyed by
- * account ids, so a fresh array of the same accounts does not reload.
+ * the sorted account ids, so the same accounts in any order share one cache entry.
  */
 export function useBalanceRows(accounts: Asset[]): {
   loaded: LoadedBalances | undefined
@@ -94,7 +93,7 @@ export function useBalanceRows(accounts: Asset[]): {
 } {
   const { data, error, mutate } = useSwr<LoadedBalances, Error>(
     accounts.length
-      ? [`${assetsKey}/balances`, ...accounts.map((a) => a.id)]
+      ? [`${assetsKey}/balances`, ...accounts.map((a) => a.id).sort()]
       : null,
     () => loadBalanceRows(accounts),
     { revalidateOnFocus: false },
@@ -102,8 +101,10 @@ export function useBalanceRows(accounts: Asset[]): {
   return {
     loaded: data,
     error,
-    // Hand SWR the fresh read: a bare mutate() can resolve to the cached rows.
-    refresh: () => mutate(loadBalanceRows(accounts), { revalidate: false }),
+    // Hand SWR the fresh read: a bare mutate() can resolve to the cached rows. SWR
+    // calls the function only when there is a key, so no accounts means no request.
+    refresh: () =>
+      mutate(() => loadBalanceRows(accounts), { revalidate: false }),
   }
 }
 
@@ -134,6 +135,41 @@ export const balanceChanges = (
     )
     return [{ row, adjustment, options, type }]
   })
+
+/**
+ * The balances entered against [rows]: which rows show, and the changes they make. A
+ * row typed into stays shown, so no entered change is ever hidden.
+ */
+export function useBalanceEdits(rows: BalanceRow[]): {
+  edits: Record<string, BalanceEdit>
+  edit: (key: string, patch: Partial<BalanceEdit>) => void
+  showZero: boolean
+  setShowZero: (show: boolean) => void
+  shown: BalanceRow[]
+  zeroCount: number
+  changes: BalanceChange[]
+  changeByKey: Map<string, BalanceChange>
+  clear: () => void
+} {
+  const [edits, setEdits] = useState<Record<string, BalanceEdit>>({})
+  const [showZero, setShowZero] = useState(false)
+  const changes = balanceChanges(rows, edits)
+  return {
+    edits,
+    edit: (key, patch) =>
+      setEdits((prev) => ({
+        ...prev,
+        [key]: { ...(prev[key] ?? { target: "", chosenType: null }), ...patch },
+      })),
+    showZero,
+    setShowZero,
+    shown: shownBalanceRows(rows, edits, showZero),
+    zeroCount: rows.filter((row) => row.balance === 0).length,
+    changes,
+    changeByKey: new Map(changes.map((c) => [c.row.key, c])),
+    clear: () => setEdits({}),
+  }
+}
 
 /** Posts the changes, one request per portfolio carrying that portfolio's rows. */
 export async function saveBalanceChanges(

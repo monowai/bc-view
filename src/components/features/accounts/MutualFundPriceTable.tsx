@@ -1,21 +1,26 @@
-import React, { useMemo, useState } from "react"
+import React, { useEffect } from "react"
 import { Asset } from "types/beancounter"
-import MathInput from "@components/ui/MathInput"
-import Alert from "@components/ui/Alert"
-import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
-import { todayIso } from "@lib/formatters"
+import EmptyState from "@components/ui/EmptyState"
+import AssetRowActions from "@components/features/accounts/AssetRowActions"
 import {
-  formatPrice,
-  PriceEdit,
-  priceChanges,
+  BulkSaveBar,
+  PriceInputCells,
+} from "@components/features/accounts/BulkEditParts"
+import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
+import { formatPrice } from "@lib/formatters"
+import {
   savePriceChanges,
+  usePriceEdits,
   useStoredPrices,
 } from "@lib/assets/priceChanges"
+import { useBulkSave } from "@hooks/useBulkSave"
 
 interface MutualFundPriceTableProps {
   funds: Asset[]
   onEdit: (asset: Asset) => void
   onDelete: (asset: Asset) => void
+  /** Told how many unsaved changes the table holds, whenever that changes. */
+  onDirtyChange?: (count: number) => void
 }
 
 const NONE = "—"
@@ -28,81 +33,51 @@ const MutualFundPriceTable: React.FC<MutualFundPriceTableProps> = ({
   funds,
   onEdit,
   onDelete,
+  onDirtyChange,
 }) => {
   const {
     stored,
     error: loadError,
     refresh,
   } = useStoredPrices(funds.map((f) => f.id))
-  const [edits, setEdits] = useState<Record<string, PriceEdit>>({})
-  const [isSaving, setIsSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const { editOf, edit, changes, clear } = usePriceEdits(stored)
+  const { isSaving, error, run } = useBulkSave({
+    refresh,
+    clear,
+    fallbackError: "Failed to save prices",
+  })
 
-  const sorted = useMemo(() => [...funds].sort(compareByName), [funds])
-
-  // Untouched, a fund shows its current price, so only a new price is a change.
-  const editOf = (assetId: string): PriceEdit =>
-    edits[assetId] ?? {
-      price: stored?.get(assetId)?.close ?? "",
-      date: todayIso(),
-    }
-
-  const changes = priceChanges(edits, stored)
-
-  const edit = (assetId: string, patch: Partial<PriceEdit>): void =>
-    setEdits((prev) => ({
-      ...prev,
-      [assetId]: { ...editOf(assetId), ...patch },
-    }))
-
-  const handleSave = async (): Promise<void> => {
-    setIsSaving(true)
-    setSaveError(null)
-    try {
-      await savePriceChanges(
-        changes,
-        (assetId) => funds.find((f) => f.id === assetId)?.name ?? assetId,
-      )
-      setEdits({})
-      await refresh()
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Failed to save prices")
-    } finally {
-      setIsSaving(false)
-    }
-  }
+  useEffect(() => {
+    onDirtyChange?.(changes.length)
+  }, [changes.length, onDirtyChange])
 
   if (funds.length === 0) {
     return (
-      <div className="bg-gray-50 border border-gray-200 rounded-lg p-8 text-center text-gray-600">
-        <p>{"No Mutual Fund assets yet."}</p>
-        <p className="text-sm mt-2">{"Click Add Asset to create one."}</p>
-      </div>
+      <EmptyState
+        title={"No Mutual Fund assets yet."}
+        description={"Click Add Asset to create one."}
+      />
     )
   }
 
+  const sorted = [...funds].sort(compareByName)
+  const handleSave = (): Promise<void> =>
+    run(() =>
+      savePriceChanges(
+        changes,
+        (assetId) => funds.find((f) => f.id === assetId)?.name ?? assetId,
+      ),
+    )
+
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={changes.length === 0 || isSaving}
-          className="px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
-        >
-          {isSaving
-            ? "Saving..."
-            : changes.length === 0
-              ? "Save prices"
-              : `Save prices (${changes.length})`}
-        </button>
-      </div>
-
-      {(saveError || loadError) && (
-        <Alert className="p-3">
-          {saveError ?? "Could not load current prices"}
-        </Alert>
-      )}
+      <BulkSaveBar
+        label={"Save prices"}
+        count={changes.length}
+        isSaving={isSaving}
+        onSave={handleSave}
+        error={error ?? (loadError ? "Could not load current prices" : null)}
+      />
 
       <div className="bg-white shadow rounded-lg overflow-x-auto">
         <table className="min-w-full divide-y divide-gray-200 text-sm">
@@ -121,7 +96,6 @@ const MutualFundPriceTable: React.FC<MutualFundPriceTableProps> = ({
           <tbody className="divide-y divide-gray-200">
             {sorted.map((fund) => {
               const current = stored?.get(fund.id)
-              const { price, date } = editOf(fund.id)
               return (
                 <tr key={fund.id}>
                   <td className="px-4 py-2 font-medium text-gray-900 whitespace-nowrap">
@@ -137,44 +111,18 @@ const MutualFundPriceTable: React.FC<MutualFundPriceTableProps> = ({
                   <td className="px-4 py-2 text-gray-500 whitespace-nowrap">
                     {current ? current.priceDate : NONE}
                   </td>
-                  <td className="px-4 py-2">
-                    <MathInput
-                      aria-label={`New price for ${fund.name}`}
-                      value={price}
-                      onChange={(value) => edit(fund.id, { price: value })}
-                      onClear={() => edit(fund.id, { price: "" })}
-                      className="w-28 text-right border-gray-300 rounded-md shadow-sm px-2 py-1 border focus:ring-blue-500 focus:border-blue-500"
-                      disabled={isSaving}
-                    />
-                  </td>
-                  <td className="px-4 py-2">
-                    <input
-                      type="date"
-                      aria-label={`Price date for ${fund.name}`}
-                      value={date}
-                      max={todayIso()}
-                      onChange={(e) => edit(fund.id, { date: e.target.value })}
-                      className="border-gray-300 rounded-md shadow-sm px-2 py-1 border focus:ring-blue-500 focus:border-blue-500"
-                      disabled={isSaving}
-                    />
-                  </td>
+                  <PriceInputCells
+                    label={fund.name}
+                    edit={editOf(fund.id)}
+                    onEdit={(patch) => edit(fund.id, patch)}
+                    disabled={isSaving}
+                  />
                   <td className="px-4 py-2 text-right whitespace-nowrap">
-                    <div className="flex justify-end gap-4 font-medium">
-                      <button
-                        onClick={() => onEdit(fund)}
-                        className="text-indigo-600 hover:text-indigo-900"
-                      >
-                        <i className="fas fa-edit mr-1"></i>
-                        {"Edit"}
-                      </button>
-                      <button
-                        onClick={() => onDelete(fund)}
-                        className="text-red-600 hover:text-red-900"
-                      >
-                        <i className="fas fa-trash mr-1"></i>
-                        {"Delete"}
-                      </button>
-                    </div>
+                    <AssetRowActions
+                      asset={fund}
+                      onEdit={onEdit}
+                      onDelete={onDelete}
+                    />
                   </td>
                 </tr>
               )

@@ -2,6 +2,8 @@ import React from "react"
 import { Asset } from "types/beancounter"
 import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
 import { categoryLabel } from "@components/features/accounts/accountTypes"
+import AssetRowActions from "@components/features/accounts/AssetRowActions"
+import EmptyState from "@components/ui/EmptyState"
 
 interface AssetTableProps {
   accounts: Asset[]
@@ -24,57 +26,25 @@ const AssetTable: React.FC<AssetTableProps> = ({
 }) => {
   if (accounts.length === 0) {
     return (
-      <div className="bg-gray-50 border border-gray-200 rounded-lg p-8 text-center text-gray-600">
-        <p>{emptyMessage || "You have no custom assets."}</p>
-        <p className="text-sm mt-2">{"Click Add Asset to create one."}</p>
-      </div>
+      <EmptyState
+        title={emptyMessage || "You have no custom assets."}
+        description={"Click Add Asset to create one."}
+      />
     )
   }
 
   const sorted = [...accounts].sort(compareByName)
-
-  const renderActions = (account: Asset): React.ReactElement => (
-    <>
-      {account.assetCategory?.id === "ACCOUNT" ? (
-        <button
-          onClick={() => onSetBalances(account)}
-          className="text-purple-600 hover:text-purple-900"
-        >
-          <i className="fas fa-balance-scale mr-1"></i>
-          {"Set Balances"}
-        </button>
-      ) : account.assetCategory?.id === "POLICY" ? (
-        <button
-          onClick={() => onSetBalance(account)}
-          className="text-amber-700 hover:text-amber-900"
-        >
-          <i className="fas fa-piggy-bank mr-1"></i>
-          {"Set Balance"}
-        </button>
-      ) : (
-        <button
-          onClick={() => onSetPrice(account)}
-          className="text-green-700 hover:text-green-900"
-        >
-          <i className="fas fa-dollar-sign mr-1"></i>
-          {"Set Price"}
-        </button>
-      )}
-      <button
-        onClick={() => onEdit(account)}
-        className="text-indigo-600 hover:text-indigo-900"
-      >
-        <i className="fas fa-edit mr-1"></i>
-        {"Edit"}
-      </button>
-      <button
-        onClick={() => onDelete(account)}
-        className="text-red-600 hover:text-red-900"
-      >
-        <i className="fas fa-trash mr-1"></i>
-        {"Delete"}
-      </button>
-    </>
+  const actionsFor = (
+    account: Asset,
+    className?: string,
+  ): React.ReactElement => (
+    <AssetRowActions
+      asset={account}
+      onEdit={onEdit}
+      onDelete={onDelete}
+      categoryActions={{ onSetPrice, onSetBalances, onSetBalance }}
+      className={className}
+    />
   )
 
   return (
@@ -102,9 +72,7 @@ const AssetTable: React.FC<AssetTableProps> = ({
                 {getAssetCurrency(account) || "-"}
               </span>
             </div>
-            <div className="flex gap-3 text-sm font-medium">
-              {renderActions(account)}
-            </div>
+            {actionsFor(account, "flex gap-3 text-sm font-medium")}
           </div>
         ))}
       </div>
@@ -148,9 +116,7 @@ const AssetTable: React.FC<AssetTableProps> = ({
                     {getAssetCurrency(account) || "-"}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                    <div className="flex justify-end gap-4">
-                      {renderActions(account)}
-                    </div>
+                    {actionsFor(account)}
                   </td>
                 </tr>
               ))}

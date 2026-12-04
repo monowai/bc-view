@@ -1,16 +1,19 @@
 import React, { useState } from "react"
 import { Asset } from "types/beancounter"
 import Dialog from "@components/ui/Dialog"
-import Spinner from "@components/ui/Spinner"
+import ConfirmDialog from "@components/ui/ConfirmDialog"
 import MathInput from "@components/ui/MathInput"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
+import {
+  LoadingBlock,
+  ShowZeroToggle,
+} from "@components/features/accounts/BulkEditParts"
 import { formatCurrency } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
+import { saveThenRefresh } from "@hooks/useBulkSave"
 import {
-  BalanceEdit,
-  balanceChanges,
   saveBalanceChanges,
-  shownBalanceRows,
+  useBalanceEdits,
   useBalanceRows,
 } from "@lib/assets/balanceChanges"
 
@@ -31,14 +34,19 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
   onComplete,
 }) => {
   const { loaded, error: loadError, refresh } = useBalanceRows(accounts)
-  const rows = loaded?.rows
-  const [edits, setEdits] = useState<Record<string, BalanceEdit>>({})
-  const [showZero, setShowZero] = useState(false)
+  const rows = loaded?.rows ?? []
+  const {
+    edits,
+    edit,
+    showZero,
+    setShowZero,
+    shown,
+    zeroCount,
+    changes,
+    changeByKey,
+  } = useBalanceEdits(rows)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [appliedCount, setAppliedCount] = useState(0)
-  // A row typed into stays shown, so no entered change is ever hidden.
-  const shown = shownBalanceRows(rows ?? [], edits, showZero)
-  const zeroCount = (rows ?? []).filter((row) => row.balance === 0).length
   const { isSubmitting, submitError, submitSuccess, handleSubmit } =
     useDialogSubmit({
       onSuccess: onComplete,
@@ -46,32 +54,17 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
       fallbackError: "Failed to update balances",
     })
 
-  const changes = balanceChanges(rows ?? [], edits)
-  const changeByKey = new Map(changes.map((c) => [c.row.key, c]))
-
   // Every way out (Cancel, the X, Escape, the backdrop) asks before losing edits.
   const requestClose = (): void => {
     if (changes.length > 0 && !submitSuccess) setConfirmDiscard(true)
     else onClose()
   }
 
-  const edit = (key: string, patch: Partial<BalanceEdit>): void =>
-    setEdits((prev) => ({
-      ...prev,
-      [key]: { ...(prev[key] ?? { target: "", chosenType: null }), ...patch },
-    }))
-
   const handleApply = async (): Promise<void> => {
     setAppliedCount(changes.length)
-    await handleSubmit(async () => {
-      try {
-        await saveBalanceChanges(changes)
-      } finally {
-        // Reread either way: a portfolio that saved then matches its new balance,
-        // so it is no longer a change and a retry cannot post it twice.
-        await refresh().catch(() => undefined)
-      }
-    })
+    await handleSubmit(() =>
+      saveThenRefresh(() => saveBalanceChanges(changes), refresh),
+    )
   }
 
   return (
@@ -81,42 +74,23 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
       maxWidth="4xl"
       scrollable={true}
       footer={
-        confirmDiscard ? (
-          <>
-            <span role="alert" className="mr-auto text-sm text-gray-700">
-              {`Discard ${changes.length} unsaved change(s)?`}
-            </span>
-            <Dialog.CancelButton
-              onClick={() => setConfirmDiscard(false)}
-              label={"Keep editing"}
+        <>
+          <Dialog.CancelButton onClick={requestClose} label={"Cancel"} />
+          {!submitSuccess && (
+            <Dialog.SubmitButton
+              onClick={handleApply}
+              label={
+                changes.length === 0
+                  ? "No changes"
+                  : `Apply (${changes.length})`
+              }
+              loadingLabel={"Applying changes..."}
+              isSubmitting={isSubmitting}
+              disabled={changes.length === 0}
+              variant="blue"
             />
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded text-white bg-red-600 hover:bg-red-700"
-            >
-              {"Discard"}
-            </button>
-          </>
-        ) : (
-          <>
-            <Dialog.CancelButton onClick={requestClose} label={"Cancel"} />
-            {!submitSuccess && (
-              <Dialog.SubmitButton
-                onClick={handleApply}
-                label={
-                  changes.length === 0
-                    ? "No changes"
-                    : `Apply (${changes.length})`
-                }
-                loadingLabel={"Applying changes..."}
-                isSubmitting={isSubmitting}
-                disabled={changes.length === 0}
-                variant="blue"
-              />
-            )}
-          </>
-        )
+          )}
+        </>
       }
     >
       <p className="text-sm text-gray-600">
@@ -126,29 +100,19 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
       </p>
 
       {zeroCount > 0 && (
-        <div className="flex items-center gap-2 text-sm text-gray-600">
-          <input
-            id="show-zero-balances"
-            type="checkbox"
-            checked={showZero}
-            onChange={(e) => setShowZero(e.target.checked)}
-          />
-          <label htmlFor="show-zero-balances">
-            {`Show zero balances (${zeroCount})`}
-          </label>
-        </div>
+        <ShowZeroToggle
+          count={zeroCount}
+          checked={showZero}
+          onChange={setShowZero}
+        />
       )}
 
       <Dialog.ErrorAlert
         message={submitError ?? (loadError ? loadError.message : null)}
       />
 
-      {!rows ? (
-        !loadError && (
-          <div className="flex items-center justify-center py-8">
-            <Spinner size="2xl" className="text-blue-600" label="Loading..." />
-          </div>
-        )
+      {!loaded ? (
+        !loadError && <LoadingBlock />
       ) : (
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200 text-sm">
@@ -222,6 +186,19 @@ const UpdateBalancesDialog: React.FC<UpdateBalancesDialogProps> = ({
             {`Updated ${appliedCount} balance(s)`}
           </p>
         </div>
+      )}
+
+      {confirmDiscard && (
+        <ConfirmDialog
+          title={"Unsaved changes"}
+          message={`Discard ${changes.length} unsaved change(s)?`}
+          confirmLabel={"Discard"}
+          cancelLabel={"Keep editing"}
+          variant="red"
+          onConfirm={onClose}
+          onCancel={() => setConfirmDiscard(false)}
+          zClass="z-[60]"
+        />
       )}
     </Dialog>
   )
