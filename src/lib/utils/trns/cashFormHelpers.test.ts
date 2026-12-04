@@ -11,6 +11,8 @@ import {
   groupAssetOptions,
   cashTypeOf,
   CASH_TYPES,
+  balanceAdjustmentTypes,
+  cashTrnUnits,
 } from "./cashFormHelpers"
 import { Asset, Currency } from "types/beancounter"
 
@@ -432,6 +434,38 @@ describe("cashTypeOf", () => {
   it("falls back to a deposit for an unknown type", () => {
     expect(cashTypeOf("NOPE").value).toBe("DEPOSIT")
   })
+})
+
+describe("balanceAdjustmentTypes", () => {
+  it.each([
+    ["in", ["DEPOSIT", "INCOME"]],
+    ["out", ["WITHDRAWAL", "DEDUCTION"]],
+  ] as const)("offers the %s types without FX", (flow, expected) => {
+    const { options } = balanceAdjustmentTypes(flow, null)
+    expect(options.map((t) => t.value)).toEqual(expected)
+  })
+
+  it("keeps a choice that moves cash the needed way", () => {
+    expect(balanceAdjustmentTypes("out", "DEDUCTION").type).toBe("DEDUCTION")
+  })
+
+  it("falls back to the first type when the choice moves cash the other way", () => {
+    expect(balanceAdjustmentTypes("out", "INCOME").type).toBe("WITHDRAWAL")
+    expect(balanceAdjustmentTypes("in", null).type).toBe("DEPOSIT")
+  })
+})
+
+describe("cashTrnUnits", () => {
+  it("prices income as one unit at the amount", () => {
+    expect(cashTrnUnits("INCOME", 250)).toEqual({ quantity: 1, price: 250 })
+  })
+
+  it.each(["DEPOSIT", "WITHDRAWAL", "DEDUCTION"] as const)(
+    "carries a %s amount as the quantity",
+    (trnType) => {
+      expect(cashTrnUnits(trnType, 250)).toEqual({ quantity: 250 })
+    },
+  )
 })
 
 describe("fxBuyChoice", () => {

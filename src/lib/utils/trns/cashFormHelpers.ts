@@ -222,3 +222,13 @@ export const balanceAdjustmentTypes = (
   const type = (options.find((t) => t.value === chosen) ?? options[0]).value
   return { options, type }
 }
+
+/**
+ * How a cash amount is carried on the trn. INCOME is one unit priced at the amount, as
+ * every income trn is; the other cash types carry the amount as the quantity.
+ */
+export const cashTrnUnits = (
+  trnType: CashType["value"],
+  amount: number,
+): { quantity: number; price?: number } =>
+  trnType === "INCOME" ? { quantity: 1, price: amount } : { quantity: amount }

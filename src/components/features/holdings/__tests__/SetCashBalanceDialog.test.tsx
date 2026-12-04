@@ -99,11 +99,19 @@ describe("SetCashBalanceDialog", () => {
   })
 
   it.each([
-    ["an increase as interest", "1500", "Income", "INCOME", 1000],
-    ["a decrease as a bank fee", "200", "Deduction", "DEDUCTION", 300],
+    ["an increase as interest", "1500", "Income", "INCOME", 1000, 1, 1000],
+    [
+      "a decrease as a bank fee",
+      "200",
+      "Deduction",
+      "DEDUCTION",
+      300,
+      300,
+      undefined,
+    ],
   ])(
     "records %s when the user picks that type",
-    async (_case, target, label, trnType, amount) => {
+    async (_case, target, label, trnType, amount, quantity, price) => {
       fetchMock.mockResponse(JSON.stringify({ data: { trns: [] } }))
       renderOpen()
 
@@ -111,14 +119,16 @@ describe("SetCashBalanceDialog", () => {
       await userEvent.click(screen.getByRole("radio", { name: label }))
       await userEvent.click(screen.getByRole("button", { name: /Proceed/i }))
 
-      expect(await postedTrn()).toMatchObject({
+      const trn = await postedTrn()
+      expect(trn).toMatchObject({
         assetId: "eur-cash-id",
         cashAssetId: "eur-cash-id",
         trnType,
-        quantity: amount,
+        quantity,
         tradeAmount: amount,
         cashAmount: amount,
       })
+      expect(trn.price).toBe(price)
     },
   )
 

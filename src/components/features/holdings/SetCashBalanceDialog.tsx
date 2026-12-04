@@ -4,7 +4,11 @@ import {
   calculateCashAdjustment,
   CashBalanceAdjustment,
 } from "@lib/trns/tradeUtils"
-import { balanceAdjustmentTypes, CashType } from "@lib/trns/cashFormHelpers"
+import {
+  balanceAdjustmentTypes,
+  CashType,
+  cashTrnUnits,
+} from "@lib/trns/cashFormHelpers"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import MathInput from "@components/ui/MathInput"
 import Dialog from "@components/ui/Dialog"
@@ -89,7 +93,7 @@ const SetCashBalanceDialog: React.FC<SetCashBalanceDialogProps> = ({
             assetId,
             cashAssetId: assetId,
             trnType,
-            quantity: calculation.amount,
+            ...cashTrnUnits(trnType, calculation.amount),
             // INCOME accrues its trade amount as income on the position.
             tradeAmount: calculation.amount,
             // The import path set both; cashAmount is what the cash ladder reads,
