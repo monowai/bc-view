@@ -42,10 +42,11 @@ export default function ScenarioCard({
     >
       <div className="flex justify-between items-start mb-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-lg font-semibold text-gray-900">
-              {scenario.name}
-            </h3>
+          <h3 className="text-lg font-semibold text-gray-900">
+            {scenario.name}
+          </h3>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <span className="text-sm text-gray-500">{currency}</span>
             {usedByPlan && (
               <span className="inline-flex items-center whitespace-nowrap rounded-full bg-independence-100 px-2 py-0.5 text-xs font-medium text-independence-700">
                 <i
@@ -62,7 +63,6 @@ export default function ScenarioCard({
               </span>
             )}
           </div>
-          <p className="text-sm text-gray-500">{currency}</p>
         </div>
         <div className="flex items-center space-x-1">
           <button

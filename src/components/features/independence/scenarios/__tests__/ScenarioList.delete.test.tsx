@@ -175,3 +175,34 @@ describe("ScenarioList delete + restore", () => {
     expect(screen.queryByText(/recently deleted/i)).not.toBeInTheDocument()
   })
 })
+
+describe("ScenarioList — adding a scenario", () => {
+  beforeEach(() => {
+    deletedScenarios = []
+  })
+
+  it("follows the cards with an add tile once a scenario exists", () => {
+    swrData = { data: [makeScenario()] }
+    render(<ScenarioList />)
+
+    const add = screen.getByRole("button", { name: "Add scenario" })
+    const card = screen.getByText("Day Job")
+    expect(
+      card.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.queryByText("No work scenarios yet")).not.toBeInTheDocument()
+  })
+
+  it("leads with the add action when there is none", () => {
+    swrData = { data: [] }
+    render(<ScenarioList />)
+
+    expect(screen.getByText("No work scenarios yet")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Add scenario" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: /Create Your First Scenario/ }),
+    ).toBeInTheDocument()
+  })
+})

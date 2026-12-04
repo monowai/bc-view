@@ -182,16 +182,6 @@ export default function ScenarioList({
 
   return (
     <div>
-      <div className="mb-4 flex justify-end">
-        <button
-          onClick={handleCreate}
-          className="bg-independence-700 text-white px-4 py-2 rounded-lg hover:bg-independence-800 font-medium flex items-center text-sm"
-        >
-          <i className="fas fa-plus mr-2"></i>
-          Add Scenario
-        </button>
-      </div>
-
       {actionError && <Alert>{actionError}</Alert>}
 
       {scenarios.length === 0 ? (
@@ -219,8 +209,7 @@ export default function ScenarioList({
                 // A journey can name a scenario that has since been deleted.
                 // svc-retire degrades that to the current one, so the list has
                 // to as well — matching on the dead id would mark nothing and
-                // disagree with the numbers the plan is showing. The two cases
-                // are labelled differently on the card.
+                // disagree with the numbers the plan is showing.
                 usesNamedScenario
                   ? scenario.id === usedScenarioId
                   : scenario.isCurrent
@@ -231,6 +220,14 @@ export default function ScenarioList({
               onSetCurrent={handleSetCurrent}
             />
           ))}
+          <button
+            type="button"
+            onClick={handleCreate}
+            className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 text-sm font-medium text-gray-500 transition-colors hover:border-independence-500 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
+          >
+            <i className="fas fa-plus" aria-hidden="true"></i>
+            Add scenario
+          </button>
         </div>
       )}
 
