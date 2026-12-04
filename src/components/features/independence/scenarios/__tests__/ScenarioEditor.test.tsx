@@ -107,9 +107,7 @@ describe("ScenarioEditor", () => {
     fireEvent.click(screen.getByText("categorise"))
 
     expect(expenses).toHaveAttribute("readonly")
-    expect(
-      screen.getByText("Total of your categories below"),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/Total of your categories/)).toBeInTheDocument()
   })
 
   it("re-reads the server's total after a category changes", async () => {
@@ -134,11 +132,45 @@ describe("ScenarioEditor", () => {
     )
   })
 
+  it("keeps Expenses and Pensions on their own tabs", () => {
+    render(
+      <ScenarioEditor scenario={scenario} onSave={noop} onClose={() => {}} />,
+    )
+    expect(screen.getByRole("tab", { name: "Details" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    expect(screen.getByRole("tabpanel")).toHaveAttribute(
+      "id",
+      "scenario-panel-details",
+    )
+
+    fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
+
+    expect(screen.getByRole("tabpanel")).toHaveAttribute(
+      "id",
+      "scenario-panel-expenses",
+    )
+    expect(screen.queryByLabelText("Monthly Expenses")).not.toBeVisible()
+  })
+
+  it("opens the Expenses tab from Set by category", () => {
+    render(
+      <ScenarioEditor scenario={scenario} onSave={noop} onClose={() => {}} />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Set by category" }))
+    expect(screen.getByRole("tab", { name: "Expenses" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+  })
+
   it("asks a new work plan to be saved before it takes categories", () => {
     render(<ScenarioEditor scenario={null} onSave={noop} onClose={() => {}} />)
     expect(
       screen.getByText("Save first to set it by category"),
     ).toBeInTheDocument()
     expect(screen.queryByText("categorise")).not.toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "Expenses" })).toBeDisabled()
   })
 })

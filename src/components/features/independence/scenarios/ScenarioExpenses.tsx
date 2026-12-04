@@ -23,6 +23,8 @@ interface ScenarioExpensesProps {
   onCategorisedChange: (categorised: boolean) => void
   /** Called after each change, so the editor can re-read the server's total. */
   onChanged: () => void
+  /** The work plan's Monthly Expenses, as svc-retire totalled them. */
+  total: number
 }
 
 interface Row {
@@ -37,6 +39,7 @@ export default function ScenarioExpenses({
   currency,
   onCategorisedChange,
   onChanged,
+  total,
 }: ScenarioExpensesProps): React.ReactElement | null {
   const expensesKey = workScenarioExpensesKey(scenarioId)
   const { data: categoriesResp } = useSWR<CategoryLabelsResponse>(
@@ -150,16 +153,30 @@ export default function ScenarioExpenses({
           {error}
         </div>
       )}
-      <ul className="divide-y divide-gray-200">
+      <div className="flex items-center gap-3 text-xs text-gray-500">
+        <span className="flex-1">Category</span>
+        <span className="w-32 pr-2 text-right">{currency} per month</span>
+        <span className="w-12" aria-hidden="true" />
+      </div>
+      <ul className="divide-y divide-gray-100">
         {rows.map((row) => (
           <li
             key={row.categoryLabelId}
-            className="py-2 flex items-center gap-3"
+            className="py-1 flex items-center gap-3"
           >
-            <span className="flex-1 text-sm text-gray-700">
+            <label
+              htmlFor={`expense-${row.categoryLabelId}`}
+              className="flex-1 text-sm text-gray-700"
+            >
               {row.categoryName}
-            </span>
+              {row.expense && row.expense.currency !== currency && (
+                <span className="ml-2 text-xs text-gray-500">
+                  {row.expense.currency}
+                </span>
+              )}
+            </label>
             <input
+              id={`expense-${row.categoryLabelId}`}
               type="number"
               min={0}
               step="any"
@@ -174,22 +191,20 @@ export default function ScenarioExpenses({
               }
               onBlur={() => save(row, parseFloat(valueOf(row)) || 0)}
               disabled={saving === row.categoryLabelId}
-              className="w-32 border border-gray-300 rounded px-2 py-1 text-sm focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+              className="w-32 border border-gray-300 rounded-md px-2 py-1 text-right text-sm font-mono tabular-nums focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
             />
-            <span className="text-xs text-gray-500 w-20">
-              {row.expense?.currency ?? currency} /mo
-            </span>
+            <span className="w-12" aria-hidden="true" />
           </li>
         ))}
       </ul>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3 pt-1">
         <input
           type="text"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           placeholder="Another category"
           aria-label="New category name"
-          className="flex-1 border border-gray-300 rounded px-2 py-1 text-sm"
+          className="flex-1 border border-gray-300 rounded-md px-2 py-1 text-sm focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
         />
         <input
           type="number"
@@ -199,17 +214,26 @@ export default function ScenarioExpenses({
           onChange={(e) => setNewAmount(e.target.value)}
           placeholder="0"
           aria-label="New category monthly amount"
-          className="w-32 border border-gray-300 rounded px-2 py-1 text-sm"
+          className="w-32 border border-gray-300 rounded-md px-2 py-1 text-right text-sm font-mono tabular-nums focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
         />
         <button
           type="button"
           onClick={addCustom}
           disabled={!newName.trim() || !(parseFloat(newAmount) > 0)}
-          className="text-sm text-independence-700 hover:text-independence-800 disabled:text-gray-300"
+          className="w-12 text-sm font-medium text-independence-700 hover:text-independence-800 disabled:cursor-not-allowed disabled:text-gray-300"
         >
           Add
         </button>
       </div>
+      {categorised && (
+        <div className="flex items-center gap-3 mt-1 border-t border-gray-300 pt-2 text-sm font-semibold text-gray-900">
+          <span className="flex-1">Monthly Expenses</span>
+          <span className="w-32 pr-2 text-right font-mono tabular-nums">
+            {total.toLocaleString()}
+          </span>
+          <span className="w-12" aria-hidden="true" />
+        </div>
+      )}
       <p className="text-xs text-gray-500">
         Saved when you leave the field. Clear a figure to remove its category.
         These are your spend budget while you work.

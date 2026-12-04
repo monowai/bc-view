@@ -44,6 +44,7 @@ const renderExpenses = (
       currency="SGD"
       onCategorisedChange={onCategorisedChange}
       onChanged={onChanged}
+      total={500}
     />,
   )
 }
@@ -165,6 +166,20 @@ describe("ScenarioExpenses", () => {
     renderExpenses(jest.fn(), onCategorisedChange)
 
     expect(onCategorisedChange).toHaveBeenLastCalledWith(true)
+  })
+
+  it("shows the server's total under the categories", () => {
+    scenarioExpenses = [food]
+    renderExpenses()
+
+    expect(screen.getByText("Monthly Expenses")).toBeInTheDocument()
+    expect(screen.getByText("500")).toBeInTheDocument()
+  })
+
+  it("shows no total before any category has a figure", () => {
+    renderExpenses()
+
+    expect(screen.queryByText("Monthly Expenses")).not.toBeInTheDocument()
   })
 
   it("shows the error when a save fails", async () => {
