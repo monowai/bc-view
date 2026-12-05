@@ -13,11 +13,12 @@ import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
 import PayslipModal from "@components/features/independence/PayslipModal"
 import PayslipTemplateDialog from "@components/features/independence/PayslipTemplateDialog"
+import BudgetDialog from "@components/features/independence/BudgetDialog"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
 
 // Sentinel `action` values for nav items that open a modal instead of
 // navigating. The href is kept (as a hash) so existing rendering still works.
-type NavAction = "payslip" | "payslipSetup" | "spend"
+type NavAction = "payslip" | "payslipSetup" | "spend" | "budget"
 
 interface NavItem {
   href: string
@@ -89,6 +90,12 @@ const navSections: NavSection[] = [
         icon: "fa-sliders",
         action: "payslipSetup",
         dividerBefore: true,
+      },
+      {
+        href: "#budget",
+        label: "Budget",
+        icon: "fa-wallet",
+        action: "budget",
       },
     ],
   },
@@ -436,6 +443,7 @@ function HeaderBrand(): React.ReactElement {
   const [payslipOpen, setPayslipOpen] = useState(false)
   const [payslipSetupOpen, setPayslipSetupOpen] = useState(false)
   const [spendOpen, setSpendOpen] = useState(false)
+  const [budgetOpen, setBudgetOpen] = useState(false)
   const isAuthed = !!user
 
   const openAction = useCallback(
@@ -443,8 +451,9 @@ function HeaderBrand(): React.ReactElement {
       if (action === "payslip") setPayslipOpen(true)
       if (action === "payslipSetup") setPayslipSetupOpen(true)
       if (action === "spend") setSpendOpen(true)
+      if (action === "budget") setBudgetOpen(true)
     },
-    [setPayslipOpen, setPayslipSetupOpen, setSpendOpen],
+    [setPayslipOpen, setPayslipSetupOpen, setSpendOpen, setBudgetOpen],
   )
 
   const closeMobileMenu = useCallback((): void => {
@@ -621,7 +630,7 @@ function HeaderBrand(): React.ReactElement {
         </nav>
       )}
 
-      {/* Plan → Enter Payslip, Set Up Payslip and Enter Spend, rendered once for the whole header. */}
+      {/* Plan → Enter Payslip, Set Up Payslip, Enter Spend and Budget, rendered once for the whole header. */}
       {isAuthed && (
         <PayslipModal
           modalOpen={payslipOpen}
@@ -633,6 +642,9 @@ function HeaderBrand(): React.ReactElement {
       )}
       {isAuthed && spendOpen && (
         <SpendLogDialog onClose={() => setSpendOpen(false)} />
+      )}
+      {isAuthed && budgetOpen && (
+        <BudgetDialog onClose={() => setBudgetOpen(false)} />
       )}
     </div>
   )
