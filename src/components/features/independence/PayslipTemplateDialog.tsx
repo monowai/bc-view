@@ -121,7 +121,7 @@ async function saveRepeat(
       (await readServerMessage(response)) ||
         (repeat ? "Failed to repeat the payslip" : "Failed to stop the repeat"),
     )
-  await mutate(recurringPayslipKey)
+  void mutate(recurringPayslipKey)
 }
 
 /**
@@ -144,7 +144,7 @@ export default function PayslipTemplateDialog({
   const [edit, setEdit] = useState<Partial<PayslipTemplateRequest>>({})
   // The scheduled repeat, if any (one per user): posts this payslip monthly.
   const { data: recurringData } = useSWR<RecurringPayslipResponse>(
-    scenario ? recurringPayslipKey : null,
+    recurringPayslipKey,
     simpleFetcher(recurringPayslipKey),
   )
   const recurring = recurringData?.data ?? null
@@ -167,7 +167,7 @@ export default function PayslipTemplateDialog({
     if (!scenario || !template) return
     void handleSubmit(async () => {
       await putPayslipTemplate(scenario.id, template)
-      await mutate(workScenariosKey)
+      void mutate(workScenariosKey)
       await saveRepeat(template, repeat, recurring)
     })
   }
