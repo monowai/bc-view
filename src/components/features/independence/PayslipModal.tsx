@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
 import Dialog from "@components/ui/Dialog"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
+import PayslipTemplateDialog from "@components/features/independence/PayslipTemplateDialog"
 import MathInput from "@components/ui/MathInput"
 import { Payslip, PayslipRequest } from "types/beancounter"
 import { PlansResponse, WorkScenariosResponse } from "types/independence"
@@ -21,7 +22,6 @@ import { usePayslipCpf } from "@components/features/independence/usePayslipCpf"
 import CpfSourceNote from "@components/features/independence/CpfSourceNote"
 import { parseAmount } from "@lib/independence/payslipCpf"
 import { buildPayslipRequest } from "@utils/trns/payslipRequest"
-import { nextPayDate, payDay } from "@utils/trns/payDates"
 import { showPortfolioPicker, solePortfolioId } from "@lib/user/zenMode"
 import {
   formatCurrency,
@@ -44,8 +44,6 @@ import {
   payslipsKey,
   recurringPayslipKey,
   RecurringPayslipResponse,
-  saveRecurringPayslip,
-  stopRecurringPayslip,
   updatePayslip,
 } from "@utils/api/client/payslips"
 
@@ -57,29 +55,6 @@ interface PayslipModalProps {
    * payslip" removes them, and the recurring payslip is left alone.
    */
   payslip?: Payslip
-}
-
-const ordinalRules = new Intl.PluralRules("en", { type: "ordinal" })
-const ordinalSuffix: Record<string, string> = {
-  one: "st",
-  two: "nd",
-  few: "rd",
-  other: "th",
-}
-const ordinal = (n: number): string =>
-  `${n}${ordinalSuffix[ordinalRules.select(n)] ?? "th"}`
-
-// Every month has at least this many days; a later pay day moves to the
-// month's last day in shorter months.
-const SHORTEST_MONTH_DAYS = 28
-
-/** "Repeat monthly on the 31st, or the last day of shorter months". */
-const repeatLabel = (payDate: string): string => {
-  const day = payDay(payDate)
-  if (!day) return "Repeat monthly"
-  const late =
-    day > SHORTEST_MONTH_DAYS ? ", or the last day of shorter months" : ""
-  return `Repeat monthly on the ${ordinal(day)}${late}`
 }
 
 const failure = async (res: Response, fallback: string): Promise<Error> =>
@@ -158,12 +133,9 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     setEdits((prev) => ({ ...prev, ...patch }))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
-  // Repeat this payslip monthly from the Pay date.
-  const [repeat, setRepeat] = useState(false)
-  // Editing the scheduled repeat: the form holds its values and Save only
-  // reschedules, posting no payslip.
-  const [editingRepeat, setEditingRepeat] = useState(false)
-  const [isStopping, setIsStopping] = useState(false)
+  // Plan → Payslip, opened over this dialog to change the template it starts
+  // from and whether it repeats.
+  const [templateOpen, setTemplateOpen] = useState(false)
   const {
     isSubmitting,
     submitError,
@@ -184,8 +156,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     if (modalOpen) {
       setEdits({})
       setConfirmDelete(false)
-      setRepeat(false)
-      setEditingRepeat(false)
+      setTemplateOpen(false)
       reset()
     }
   }
@@ -290,64 +261,6 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     !!effectiveCashAssetId &&
     !!payDate
 
-  // Editing: the Pay date is the next pay date. Left unchanged it keeps the
-  // stored pay day (a 31st shown as 30 Nov stays the 31st); a new date sets
-  // the pay day. Otherwise the payslip being posted is paid now and the
-  // repeat starts a month later.
-  const repeatSchedule = (): { dayOfMonth: number; nextPayDate: string } => {
-    if (editingRepeat && recurring) {
-      const unchanged = payDate === recurring.nextPayDate
-      return {
-        dayOfMonth: unchanged ? recurring.dayOfMonth : payDay(payDate),
-        nextPayDate: payDate,
-      }
-    }
-    const day = payDay(payDate)
-    return { dayOfMonth: day, nextPayDate: nextPayDate(payDate, day) }
-  }
-
-  const scheduleRepeat = async (): Promise<void> => {
-    const response = await saveRecurringPayslip({
-      portfolioId: effectivePortfolioId,
-      cashAssetId: effectiveCashAssetId,
-      grossSalary: grossNum,
-      tax: parseAmount(tax),
-      ...repeatSchedule(),
-    })
-    if (!response.ok) throw await failure(response, "Failed to repeat payslip")
-    globalMutate(recurringPayslipKey)
-  }
-
-  const handleEditRepeat = (): void => {
-    if (!recurring) return
-    // A stored id the user no longer holds would post to a dead target, and
-    // a hidden portfolio picker gives no way to correct it: "" keeps the
-    // form's default instead, which the visible selectors show.
-    setEdits({
-      grossSalary: String(recurring.grossSalary),
-      tax: amountText(recurring.tax),
-      payDate: recurring.nextPayDate,
-      portfolioId: heldOr(recurring.portfolioId, portfolioIds),
-      cashAssetId: heldOr(recurring.cashAssetId, cashIds),
-    })
-    setEditingRepeat(true)
-    reset()
-  }
-
-  const handleStopRepeat = async (): Promise<void> => {
-    setIsStopping(true)
-    setError(null)
-    try {
-      const response = await stopRecurringPayslip()
-      if (!response.ok) throw await failure(response, "Failed to stop repeat")
-      globalMutate(recurringPayslipKey)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to stop repeat")
-    } finally {
-      setIsStopping(false)
-    }
-  }
-
   // A payslip moves cash, CPF and every total built on them. An amend can
   // move it between portfolios, so both are refreshed.
   const refreshTotals = (portfolioIds: string[]): void => {
@@ -378,11 +291,6 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
         refreshTotals([payslip.portfolioId, effectivePortfolioId])
         return
       }
-
-      // Schedule first: if that fails nothing is posted, so a retry cannot
-      // record the payslip twice. The schedule itself is an upsert.
-      if (editingRepeat || repeat) await scheduleRepeat()
-      if (editingRepeat) return
 
       const response = await createPayslip(buildRequest())
       if (!response.ok) throw await failure(response, "Failed to save payslip")
@@ -424,301 +332,279 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
   if (!modalOpen) return null
 
   return (
-    <Dialog
-      title={editing ? "Edit Payslip" : "Enter Payslip"}
-      onClose={onClose}
-      maxWidth={"lg"}
-      scrollable
-      footer={
-        <>
-          {editing && (
-            <Dialog.SubmitButton
-              onClick={() => setConfirmDelete(true)}
-              label={"Delete payslip"}
-              loadingLabel={"Deleting..."}
-              isSubmitting={isDeleting}
-              disabled={isSubmitting}
-              variant="red"
-            />
-          )}
-          <Dialog.CancelButton onClick={onClose} label={"Cancel"} />
-          {submitSuccess ? (
-            <button
-              type="button"
-              className="px-4 py-2 rounded text-white bg-green-600"
-              disabled
-            >
-              <span className="flex items-center">
-                <i className="fas fa-check mr-2"></i>
-                {"Saved"}
-              </span>
-            </button>
-          ) : (
-            <Dialog.SubmitButton
-              onClick={handleSave}
-              label={editingRepeat ? "Save repeat" : "Save"}
-              loadingLabel={"Saving..."}
-              isSubmitting={isSubmitting}
-              disabled={!canSubmit || isDeleting}
-            />
-          )}
-        </>
-      }
-    >
-      <p className="text-sm text-gray-500">
-        {
-          "Record your pay: salary in, deductions out, and your pension contribution credited."
-        }
-      </p>
-
-      {recurring && !editingRepeat && !editing && (
-        <div
-          className="rounded-lg border border-gray-200 bg-gray-50 p-3 flex items-center justify-between gap-3"
-          data-testid="recurring-payslip"
-        >
-          <p className="text-sm text-gray-700">
-            <span className="font-semibold">{"Repeats monthly"}</span>
-            {`: next payslip ${formatDate(recurring.nextPayDate)}, gross ${formatCurrency(recurring.grossSalary)}.`}
-          </p>
-          <div className="flex gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleEditRepeat}
-              className="px-3 py-1 text-sm rounded border border-gray-300 bg-white hover:bg-gray-100"
-            >
-              {"Edit"}
-            </button>
-            <button
-              type="button"
-              onClick={handleStopRepeat}
-              disabled={isStopping}
-              className="px-3 py-1 text-sm rounded border border-gray-300 bg-white hover:bg-gray-100 disabled:opacity-50"
-            >
-              {"Stop"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Gross salary */}
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          {"Gross salary"}
-        </label>
-        <MathInput
-          value={parseAmountOrBlank(grossSalary)}
-          onChange={(value) => {
-            edit({ grossSalary: amountOrBlank(value) })
-            cpf.onCpfInputChanged()
-          }}
-          placeholder={"0.00"}
-          aria-label={"Gross salary"}
-          className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border"
-        />
-      </div>
-
-      {/* Pay date */}
-      <div>
-        <label
-          htmlFor="payslip-pay-date"
-          className="block text-sm font-medium text-gray-700 mb-1"
-        >
-          {"Pay date"}
-        </label>
-        <input
-          id="payslip-pay-date"
-          type="date"
-          value={payDate}
-          onChange={(e) => {
-            edit({ payDate: e.target.value })
-            cpf.onCpfInputChanged()
-          }}
-          className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
-        />
-        {editing ? null : editingRepeat ? (
-          <p className="mt-1 text-xs text-gray-500">
-            {cpfApplies
-              ? "Next payslip date. CPF is recalculated from the gross each month."
-              : "Next payslip date."}
-          </p>
-        ) : (
-          <label className="mt-2 flex items-start gap-2 text-sm text-gray-700">
-            <input
-              type="checkbox"
-              checked={repeat}
-              onChange={(e) => setRepeat(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              {repeatLabel(payDate)}
-              {repeat && cpfApplies && (
-                <span className="block text-xs text-gray-500">
-                  {"CPF is recalculated from the gross each month."}
-                </span>
-              )}
-            </span>
-          </label>
-        )}
-      </div>
-
-      {/* Pension section — sits directly under Gross salary since CPF is
-          derived from gross and the user reviews it before allocating pay.
-          Shown whenever the user has a CPF plan (not gated on the live
-          recompute landing) so it never blinks out mid-edit; the per-bucket
-          and total figures fill in once `dc` resolves. Hidden while editing
-          the repeat: each month's CPF is recalculated from the gross, so
-          bucket overrides would not apply. */}
-      {cpf.showPension && !editingRepeat && (
-        <div
-          className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-3"
-          data-testid="pension-section"
-        >
-          <div className="font-semibold text-gray-800">
-            {"Pension (CPF) contribution"}
-            {cpf.recordedSource && (
-              <CpfSourceNote source={cpf.recordedSource} />
+    <>
+      <Dialog
+        title={editing ? "Edit Payslip" : "Enter Payslip"}
+        onClose={onClose}
+        maxWidth={"lg"}
+        scrollable
+        footer={
+          <>
+            {editing && (
+              <Dialog.SubmitButton
+                onClick={() => setConfirmDelete(true)}
+                label={"Delete payslip"}
+                loadingLabel={"Deleting..."}
+                isSubmitting={isDeleting}
+                disabled={isSubmitting}
+                variant="red"
+              />
             )}
-          </div>
-          <p className="text-xs text-gray-600">
-            {
-              "Split across your accounts. You can adjust each amount to match your payslip."
-            }
-          </p>
-
-          {cpf.buckets.map((b) => (
-            <div
-              key={b.code}
-              className="flex items-center justify-between gap-3"
-            >
-              <label
-                htmlFor={`payslip-bucket-${b.code}`}
-                className="text-sm font-medium text-gray-700 w-12"
+            <Dialog.CancelButton onClick={onClose} label={"Cancel"} />
+            {submitSuccess ? (
+              <button
+                type="button"
+                className="px-4 py-2 rounded text-white bg-green-600"
+                disabled
               >
-                {b.code}
-              </label>
-              <MathInput
-                value={b.amount}
-                onChange={(value) => cpf.setBucket(b.code, value)}
-                aria-label={`CPF ${b.code}`}
-                className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border text-right"
-              />
-            </div>
-          ))}
-
-          {editing && (
-            <div className="flex items-center justify-between gap-3 pt-2 border-t border-amber-200">
-              <label
-                htmlFor="payslip-employee-contribution"
-                className="text-sm font-medium text-gray-700"
-              >
-                {"Your contribution"}
-              </label>
-              <MathInput
-                id="payslip-employee-contribution"
-                value={cpf.employeeContribution ?? ""}
-                onChange={(value) => cpf.setEmployeeContribution(value)}
-                aria-label={"Your contribution"}
-                className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border text-right"
-              />
-            </div>
-          )}
-
-          {dc && !editing && (
-            <div className="pt-2 border-t border-amber-200 text-xs text-gray-600 space-y-1">
-              <div className="flex justify-between">
-                <span>{"Your contribution"}</span>
-                <span>{formatCurrency(dc.employeeContribution)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>{"Employer contribution"}</span>
-                <span>{formatCurrency(dc.employerContribution)}</span>
-              </div>
-              <div
-                className="flex justify-between pt-1 border-t border-amber-200 font-semibold text-gray-800"
-                data-testid="pension-total"
-              >
-                <span>{"Total contribution"}</span>
-                <span>
-                  {formatCurrency(
-                    dc.employeeContribution + dc.employerContribution,
-                  )}
+                <span className="flex items-center">
+                  <i className="fas fa-check mr-2"></i>
+                  {"Saved"}
                 </span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+              </button>
+            ) : (
+              <Dialog.SubmitButton
+                onClick={handleSave}
+                label={"Save"}
+                loadingLabel={"Saving..."}
+                isSubmitting={isSubmitting}
+                disabled={!canSubmit || isDeleting}
+              />
+            )}
+          </>
+        }
+      >
+        <p className="text-sm text-gray-500">
+          {
+            "Record your pay: salary in, deductions out, and your pension contribution credited."
+          }
+        </p>
 
-      {/* Portfolio — hidden in zen mode (single portfolio auto-selected). */}
-      {showPicker && (
+        {!editing && (
+          <div
+            className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700"
+            data-testid={recurring ? "recurring-payslip" : undefined}
+          >
+            <p>
+              {recurring ? (
+                <>
+                  <span className="font-semibold">{"Repeats monthly"}</span>
+                  {`: next payslip ${formatDate(recurring.nextPayDate)}, gross ${formatCurrency(recurring.grossSalary)}.`}
+                </>
+              ) : (
+                "Starts from your payslip template."
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => setTemplateOpen(true)}
+              className="shrink-0 font-medium text-blue-600 underline underline-offset-2 hover:text-blue-700"
+            >
+              {"Edit template"}
+            </button>
+          </div>
+        )}
+
+        {/* Gross salary */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            {"Gross salary"}
+          </label>
+          <MathInput
+            value={parseAmountOrBlank(grossSalary)}
+            onChange={(value) => {
+              edit({ grossSalary: amountOrBlank(value) })
+              cpf.onCpfInputChanged()
+            }}
+            placeholder={"0.00"}
+            aria-label={"Gross salary"}
+            className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border"
+          />
+        </div>
+
+        {/* Pay date */}
         <div>
           <label
-            htmlFor="payslip-portfolio"
+            htmlFor="payslip-pay-date"
             className="block text-sm font-medium text-gray-700 mb-1"
           >
-            {"Portfolio"}
+            {"Pay date"}
           </label>
-          <PayslipPortfolioSelect
-            id="payslip-portfolio"
-            value={effectivePortfolioId}
-            onChange={(portfolioId) => edit({ portfolioId })}
-            portfolios={portfolios}
+          <input
+            id="payslip-pay-date"
+            type="date"
+            value={payDate}
+            onChange={(e) => {
+              edit({ payDate: e.target.value })
+              cpf.onCpfInputChanged()
+            }}
             className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
           />
         </div>
-      )}
 
-      {/* Cash asset */}
-      <div>
-        <label
-          htmlFor="payslip-cash-asset"
-          className="block text-sm font-medium text-gray-700 mb-1"
-        >
-          {"Pay into"}
-        </label>
-        <PayslipPayIntoSelect
-          id="payslip-cash-asset"
-          value={effectiveCashAssetId}
-          onChange={(cashAssetId) => {
-            edit({ cashAssetId })
-            cpf.onCpfInputChanged()
-          }}
-          accountOptions={accountOptions}
-          cashOptions={cashOptions}
-          className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
-        />
-      </div>
+        {/* Pension section — sits directly under Gross salary since CPF is
+          derived from gross and the user reviews it before allocating pay.
+          Shown whenever the user has a CPF plan (not gated on the live
+          recompute landing) so it never blinks out mid-edit; the per-bucket
+          and total figures fill in once `dc` resolves. */}
+        {cpf.showPension && (
+          <div
+            className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-3"
+            data-testid="pension-section"
+          >
+            <div className="font-semibold text-gray-800">
+              {"Pension (CPF) contribution"}
+              {cpf.recordedSource && (
+                <CpfSourceNote source={cpf.recordedSource} />
+              )}
+            </div>
+            <p className="text-xs text-gray-600">
+              {
+                "Split across your accounts. You can adjust each amount to match your payslip."
+              }
+            </p>
 
-      {/* Tax */}
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          {"Tax deducted (optional)"}
-        </label>
-        <MathInput
-          value={parseAmountOrBlank(tax)}
-          onChange={(value) => edit({ tax: amountOrBlank(value) })}
-          placeholder={"0.00"}
-          aria-label={"Tax deducted"}
-          className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border"
-        />
-      </div>
+            {cpf.buckets.map((b) => (
+              <div
+                key={b.code}
+                className="flex items-center justify-between gap-3"
+              >
+                <label
+                  htmlFor={`payslip-bucket-${b.code}`}
+                  className="text-sm font-medium text-gray-700 w-12"
+                >
+                  {b.code}
+                </label>
+                <MathInput
+                  value={b.amount}
+                  onChange={(value) => cpf.setBucket(b.code, value)}
+                  aria-label={`CPF ${b.code}`}
+                  className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border text-right"
+                />
+              </div>
+            ))}
 
-      <Dialog.ErrorAlert message={submitError} />
+            {editing && (
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-amber-200">
+                <label
+                  htmlFor="payslip-employee-contribution"
+                  className="text-sm font-medium text-gray-700"
+                >
+                  {"Your contribution"}
+                </label>
+                <MathInput
+                  id="payslip-employee-contribution"
+                  value={cpf.employeeContribution ?? ""}
+                  onChange={(value) => cpf.setEmployeeContribution(value)}
+                  aria-label={"Your contribution"}
+                  className="flex-1 border-gray-300 rounded-md shadow-sm px-3 py-2 border text-right"
+                />
+              </div>
+            )}
 
-      {confirmDelete && (
-        <ConfirmDialog
-          title={"Delete payslip"}
-          message={
-            "Delete this payslip? Its salary, deductions and CPF contribution are removed."
-          }
-          confirmLabel={"Delete"}
-          variant="red"
+            {dc && !editing && (
+              <div className="pt-2 border-t border-amber-200 text-xs text-gray-600 space-y-1">
+                <div className="flex justify-between">
+                  <span>{"Your contribution"}</span>
+                  <span>{formatCurrency(dc.employeeContribution)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>{"Employer contribution"}</span>
+                  <span>{formatCurrency(dc.employerContribution)}</span>
+                </div>
+                <div
+                  className="flex justify-between pt-1 border-t border-amber-200 font-semibold text-gray-800"
+                  data-testid="pension-total"
+                >
+                  <span>{"Total contribution"}</span>
+                  <span>
+                    {formatCurrency(
+                      dc.employeeContribution + dc.employerContribution,
+                    )}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Portfolio — hidden in zen mode (single portfolio auto-selected). */}
+        {showPicker && (
+          <div>
+            <label
+              htmlFor="payslip-portfolio"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              {"Portfolio"}
+            </label>
+            <PayslipPortfolioSelect
+              id="payslip-portfolio"
+              value={effectivePortfolioId}
+              onChange={(portfolioId) => edit({ portfolioId })}
+              portfolios={portfolios}
+              className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
+            />
+          </div>
+        )}
+
+        {/* Cash asset */}
+        <div>
+          <label
+            htmlFor="payslip-cash-asset"
+            className="block text-sm font-medium text-gray-700 mb-1"
+          >
+            {"Pay into"}
+          </label>
+          <PayslipPayIntoSelect
+            id="payslip-cash-asset"
+            value={effectiveCashAssetId}
+            onChange={(cashAssetId) => {
+              edit({ cashAssetId })
+              cpf.onCpfInputChanged()
+            }}
+            accountOptions={accountOptions}
+            cashOptions={cashOptions}
+            className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border bg-white"
+          />
+        </div>
+
+        {/* Tax */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            {"Tax deducted (optional)"}
+          </label>
+          <MathInput
+            value={parseAmountOrBlank(tax)}
+            onChange={(value) => edit({ tax: amountOrBlank(value) })}
+            placeholder={"0.00"}
+            aria-label={"Tax deducted"}
+            className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border"
+          />
+        </div>
+
+        <Dialog.ErrorAlert message={submitError} />
+
+        {confirmDelete && (
+          <ConfirmDialog
+            title={"Delete payslip"}
+            message={
+              "Delete this payslip? Its salary, deductions and CPF contribution are removed."
+            }
+            confirmLabel={"Delete"}
+            variant="red"
+            zClass="z-[60]"
+            onConfirm={handleDelete}
+            onCancel={() => setConfirmDelete(false)}
+          />
+        )}
+      </Dialog>
+      {templateOpen && (
+        <PayslipTemplateDialog
+          onClose={() => setTemplateOpen(false)}
           zClass="z-[60]"
-          onConfirm={handleDelete}
-          onCancel={() => setConfirmDelete(false)}
         />
       )}
-    </Dialog>
+    </>
   )
 }
 

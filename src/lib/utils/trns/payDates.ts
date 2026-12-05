@@ -18,3 +18,16 @@ export function nextPayDate(isoDate: string, day: number): string {
   const next = new Date(Date.UTC(year, month, Math.min(day, lastDay)))
   return next.toISOString().slice(0, "yyyy-MM-dd".length)
 }
+
+/**
+ * The first pay date after `isoDate` on `day`, clamped to its month. A pay day
+ * of `isoDate` itself goes to next month: that payslip may be entered by hand.
+ */
+export function firstPayDateAfter(isoDate: string, day: number): string {
+  const [year, month, today] = isoDate.split("-").map(Number)
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const thisMonth = Math.min(day, lastDay)
+  if (thisMonth > today)
+    return `${isoDate.slice(0, "yyyy-MM-".length)}${String(thisMonth).padStart(2, "0")}`
+  return nextPayDate(isoDate, day)
+}

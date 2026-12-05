@@ -12,6 +12,16 @@ import PayslipTemplateFields, {
 } from "@components/features/independence/PayslipTemplateFields"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { workScenariosKey } from "@utils/api/client/independence"
+import {
+  RecurringPayslip,
+  RecurringPayslipResponse,
+  recurringPayslipKey,
+  saveRecurringPayslip,
+  stopRecurringPayslip,
+} from "@utils/api/client/payslips"
+import { readServerMessage } from "@utils/api/client/request"
+import { firstPayDateAfter } from "@utils/trns/payDates"
+import { formatDate, todayIso } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { solePortfolioId } from "@lib/user/zenMode"
@@ -77,13 +87,53 @@ function useNewPayslipDestination(
 }
 
 /**
- * Plan → Set Up Payslip: the current work plan's payslip template, which
+ * The next payslip a repeat posts: the scheduled one while the pay day is
+ * unchanged, else the first pay day after today.
+ */
+const nextRepeatDate = (
+  payDay: number,
+  recurring: RecurringPayslip | null,
+): string =>
+  recurring && recurring.dayOfMonth === payDay
+    ? recurring.nextPayDate
+    : firstPayDateAfter(todayIso(), payDay)
+
+/** Schedules `template` monthly, or stops the repeat the user unticked. */
+async function saveRepeat(
+  template: PayslipTemplateRequest,
+  repeat: boolean,
+  recurring: RecurringPayslip | null,
+): Promise<void> {
+  if (!repeat && !recurring) return
+  const response = repeat
+    ? await saveRecurringPayslip({
+        portfolioId: template.portfolioId,
+        cashAssetId: template.cashAssetId,
+        grossSalary: template.grossSalary,
+        tax: template.tax,
+        dayOfMonth: template.payDay,
+        nextPayDate: nextRepeatDate(template.payDay, recurring),
+      })
+    : await stopRecurringPayslip()
+  if (!response.ok)
+    throw new Error(
+      (await readServerMessage(response)) ||
+        (repeat ? "Failed to repeat the payslip" : "Failed to stop the repeat"),
+    )
+  await mutate(recurringPayslipKey)
+}
+
+/**
+ * Plan → Payslip: the current work plan's payslip template, which
  * Enter Payslip starts from, set without first saving a payslip.
  */
 export default function PayslipTemplateDialog({
   onClose,
+  zClass,
 }: {
   onClose: () => void
+  /** Raise above another open dialog, as Enter Payslip opens this one. */
+  zClass?: string
 }): React.ReactElement {
   const { data } = useSWR<WorkScenariosResponse>(
     workScenariosKey,
@@ -91,6 +141,14 @@ export default function PayslipTemplateDialog({
   )
   const scenario = data?.data?.find((s) => s.isCurrent)
   const [edit, setEdit] = useState<Partial<PayslipTemplateRequest>>({})
+  // The scheduled repeat, if any (one per user): posts this payslip monthly.
+  const { data: recurringData } = useSWR<RecurringPayslipResponse>(
+    scenario ? recurringPayslipKey : null,
+    simpleFetcher(recurringPayslipKey),
+  )
+  const recurring = recurringData?.data ?? null
+  const [repeatEdit, setRepeatEdit] = useState<boolean>()
+  const repeat = repeatEdit ?? !!recurring
   const destination = useNewPayslipDestination(
     !!scenario && !scenario.payslipTemplate,
     edit.cashAssetId,
@@ -109,6 +167,7 @@ export default function PayslipTemplateDialog({
     void handleSubmit(async () => {
       await putPayslipTemplate(scenario.id, template)
       await mutate(workScenariosKey)
+      await saveRepeat(template, repeat, recurring)
     })
   }
 
@@ -116,6 +175,7 @@ export default function PayslipTemplateDialog({
     <Dialog
       title="Set Up Payslip"
       onClose={onClose}
+      zClass={zClass}
       maxWidth="2xl"
       footer={
         <>
@@ -142,6 +202,22 @@ export default function PayslipTemplateDialog({
             template={template}
             onChange={(patch) => setEdit((prev) => ({ ...prev, ...patch }))}
           />
+          <label className="flex items-start gap-3 border-t border-gray-200 pt-4 text-sm text-gray-900">
+            <input
+              type="checkbox"
+              checked={repeat}
+              onChange={(e) => setRepeatEdit(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="font-medium">Repeat each month</span>
+              <span className="block text-xs text-gray-500">
+                {repeat
+                  ? `Next payslip ${formatDate(nextRepeatDate(template.payDay, recurring))}`
+                  : "Posts this payslip for you on each pay day"}
+              </span>
+            </span>
+          </label>
         </div>
       ) : (
         data && (

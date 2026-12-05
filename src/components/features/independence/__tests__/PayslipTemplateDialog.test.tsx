@@ -9,6 +9,7 @@ import {
 import { makeAsset, SGD } from "@test-fixtures/asset"
 import { makePortfolio } from "@test-fixtures/portfolio"
 import type { WorkScenario } from "types/independence"
+import { formatDate } from "@lib/formatters"
 
 let mockScenarios: WorkScenario[] | undefined = []
 // Everything else SWR serves, by key: portfolios, accounts, where-held.
@@ -225,6 +226,126 @@ describe("PayslipTemplateDialog", () => {
         portfolioId: "pf-2",
         cashAssetId: "acc-dbs",
       })
+    })
+  })
+
+  describe("repeat each month", () => {
+    const recurringKey = "/api/payslips/recurring"
+    const callTo = (method: string): unknown[] | undefined =>
+      (global.fetch as jest.Mock).mock.calls.find(
+        (c) =>
+          c[0] === recurringKey &&
+          (c[1] as RequestInit | undefined)?.method === method,
+      )
+    const repeatBox = (): HTMLElement =>
+      screen.getByRole("checkbox", { name: /Repeat each month/ })
+    const scheduled = {
+      id: "rp-1",
+      portfolioId: "pf-1",
+      cashAssetId: "cash-sgd",
+      grossSalary: 6000,
+      tax: 500,
+      dayOfMonth: 25,
+      nextPayDate: "2027-01-25",
+    }
+
+    beforeEach(() => {
+      jest.useFakeTimers({
+        now: new Date(2026, 11, 5, 10),
+        doNotFake: [
+          "nextTick",
+          "setImmediate",
+          "setTimeout",
+          "setInterval",
+          "queueMicrotask",
+        ],
+      })
+      mockScenarios = [
+        makeWorkScenario({
+          id: "ws1",
+          payslipTemplate: makePayslipTemplate({
+            payDay: 25,
+            grossSalary: 6000,
+            tax: 500,
+            portfolioId: "pf-1",
+            cashAssetId: "cash-sgd",
+          }),
+        }),
+      ]
+    })
+
+    afterEach(() => jest.useRealTimers())
+
+    it("schedules the payslip from the next pay day when ticked", async () => {
+      mockSwrData = { [recurringKey]: { data: null } }
+      const onClose = jest.fn()
+      render(<PayslipTemplateDialog onClose={onClose} />)
+      expect(repeatBox()).not.toBeChecked()
+      fireEvent.click(repeatBox())
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      const put = callTo("PUT") as [string, RequestInit]
+      expect(JSON.parse(String(put[1].body))).toEqual({
+        portfolioId: "pf-1",
+        cashAssetId: "cash-sgd",
+        grossSalary: 6000,
+        tax: 500,
+        dayOfMonth: 25,
+        nextPayDate: "2026-12-25",
+      })
+      expect(mutate).toHaveBeenCalledWith(recurringKey)
+    })
+
+    it("schedules nothing when left unticked", async () => {
+      mockSwrData = { [recurringKey]: { data: null } }
+      const onClose = jest.fn()
+      render(<PayslipTemplateDialog onClose={onClose} />)
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      expect(callTo("PUT")).toBeUndefined()
+      expect(callTo("DELETE")).toBeUndefined()
+    })
+
+    it("shows a scheduled repeat ticked, with its next payslip", () => {
+      mockSwrData = { [recurringKey]: { data: scheduled } }
+      render(<PayslipTemplateDialog onClose={() => {}} />)
+      expect(repeatBox()).toBeChecked()
+      expect(
+        screen.getByText(`Next payslip ${formatDate("2027-01-25")}`),
+      ).toBeInTheDocument()
+    })
+
+    it("keeps the scheduled date while the pay day is unchanged", async () => {
+      mockSwrData = { [recurringKey]: { data: scheduled } }
+      const onClose = jest.fn()
+      render(<PayslipTemplateDialog onClose={onClose} />)
+      fireEvent.change(screen.getByLabelText("Payslip gross"), {
+        target: { value: "6500" },
+      })
+      fireEvent.blur(screen.getByLabelText("Payslip gross"))
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      const put = callTo("PUT") as [string, RequestInit]
+      expect(JSON.parse(String(put[1].body))).toMatchObject({
+        grossSalary: 6500,
+        dayOfMonth: 25,
+        nextPayDate: "2027-01-25",
+      })
+    })
+
+    it("stops the repeat when unticked", async () => {
+      mockSwrData = { [recurringKey]: { data: scheduled } }
+      const onClose = jest.fn()
+      render(<PayslipTemplateDialog onClose={onClose} />)
+      fireEvent.click(repeatBox())
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      expect(callTo("DELETE")).toBeDefined()
+      expect(callTo("PUT")).toBeUndefined()
     })
   })
 
