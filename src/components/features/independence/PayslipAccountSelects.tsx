@@ -9,6 +9,7 @@ import {
   tradeAccountsKey,
 } from "@utils/api/fetchHelper"
 import { portfoliosKey } from "@utils/api/client/portfolios"
+import { assetPositionsKey } from "@utils/api/client/assets"
 import {
   SettlementAccountOption,
   toCashAssetOptions,
@@ -64,6 +65,42 @@ export function usePayslipAccounts(enabled: boolean): PayslipAccounts {
     [bankAccountsData, tradeAccountsData],
   )
   return { portfolios, accountOptions, cashOptions }
+}
+
+/** `id` when `ids` holds it, else "": a stored id the user no longer holds. */
+export const heldOr = (id: string | null | undefined, ids: string[]): string =>
+  id && ids.includes(id) ? id : ""
+
+/**
+ * The account a payslip pays into when none is chosen: one in the reporting
+ * currency, private accounts (bank, then brokerage) before a currency balance,
+ * else the first. Never a hardcoded currency, so a wholly-SGD user gets SGD.
+ */
+export function preferredCashAssetId(
+  options: SettlementAccountOption[],
+  reportingCurrency: string | undefined,
+): string {
+  const match = reportingCurrency
+    ? options.find((o) => o.currency === reportingCurrency)
+    : undefined
+  return (match ?? options[0])?.value ?? ""
+}
+
+/**
+ * The portfolio holding `assetId`, from its where-held lookup (one targeted
+ * request, not a scan of every portfolio), or "" until known or when none.
+ */
+export function useHoldingPortfolioId(assetId: string | undefined): string {
+  const { data } = useSWR(
+    assetId ? assetPositionsKey(assetId) : null,
+    async (url: string): Promise<string> => {
+      const res = await fetch(url)
+      if (!res.ok) return ""
+      const json = await res.json().catch(() => null)
+      return json?.data?.[0]?.portfolio?.id ?? ""
+    },
+  )
+  return data ?? ""
 }
 
 interface SelectProps {

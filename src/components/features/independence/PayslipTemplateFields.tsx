@@ -2,6 +2,8 @@ import React from "react"
 import { PayslipTemplateRequest } from "types/independence"
 import MathInput from "@components/ui/MathInput"
 import { formatCurrency } from "@utils/formatters"
+import { useUserPreferences } from "@contexts/UserPreferencesContext"
+import { showPortfolioPicker } from "@lib/user/zenMode"
 import {
   PayslipPayIntoSelect,
   PayslipPortfolioSelect,
@@ -98,11 +100,14 @@ export default function PayslipTemplateFields({
   onChange: (patch: Partial<PayslipTemplateRequest>) => void
 }): React.ReactElement {
   const { portfolios, accountOptions, cashOptions } = usePayslipAccounts(true)
+  const { preferences } = useUserPreferences()
+  // Zen mode: one portfolio, nothing to choose; the payslip goes to it.
+  const showPortfolio = showPortfolioPicker(portfolios, preferences)
   const net = template.grossSalary - template.tax
   return (
     <div className="grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-2">
-      <section aria-label="Pay">
-        <GroupHeading>Pay</GroupHeading>
+      <section aria-label="Monthly Pay">
+        <GroupHeading>Monthly Pay</GroupHeading>
         <div className="space-y-3">
           <LedgerRow
             id="scenario-payslip-day"
@@ -120,7 +125,11 @@ export default function PayslipTemplateFields({
               className={`${fieldClass} w-16 shrink-0 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
             />
           </LedgerRow>
-          <LedgerRow id="scenario-payslip-gross" label="Gross">
+          <LedgerRow
+            id="scenario-payslip-gross"
+            label="Salary"
+            hint="What your employer pays you"
+          >
             <MathInput
               id="scenario-payslip-gross"
               aria-label="Payslip gross"
@@ -132,8 +141,8 @@ export default function PayslipTemplateFields({
           </LedgerRow>
           <LedgerRow
             id="scenario-payslip-tax"
-            label="Tax deducted"
-            hint="Blank if paid outside the payslip"
+            label="Tax taken off"
+            hint="Leave blank if you pay your own tax"
           >
             <MathInput
               id="scenario-payslip-tax"
@@ -146,7 +155,9 @@ export default function PayslipTemplateFields({
             />
           </LedgerRow>
           <div className="flex items-baseline justify-between border-t border-gray-200 pt-3">
-            <span className="text-sm font-medium text-gray-900">Net pay</span>
+            <span className="text-sm font-medium text-gray-900">
+              Paid into your account
+            </span>
             <span
               data-testid="payslip-net"
               className="w-36 px-2 text-right font-mono text-sm font-semibold tabular-nums text-gray-900"
@@ -156,25 +167,27 @@ export default function PayslipTemplateFields({
           </div>
         </div>
       </section>
-      <section aria-label="Paid into">
-        <GroupHeading>Paid into</GroupHeading>
+      <section aria-label="Where it goes">
+        <GroupHeading>Where it goes</GroupHeading>
         <div className="space-y-3">
-          <div>
-            <label
-              htmlFor="scenario-payslip-portfolio"
-              className="mb-1 block text-sm text-gray-700"
-            >
-              Portfolio
-            </label>
-            <PayslipPortfolioSelect
-              id="scenario-payslip-portfolio"
-              aria-label="Payslip portfolio"
-              value={template.portfolioId}
-              onChange={(portfolioId) => onChange({ portfolioId })}
-              portfolios={portfolios}
-              className={selectClass}
-            />
-          </div>
+          {showPortfolio && (
+            <div>
+              <label
+                htmlFor="scenario-payslip-portfolio"
+                className="mb-1 block text-sm text-gray-700"
+              >
+                Portfolio
+              </label>
+              <PayslipPortfolioSelect
+                id="scenario-payslip-portfolio"
+                aria-label="Payslip portfolio"
+                value={template.portfolioId}
+                onChange={(portfolioId) => onChange({ portfolioId })}
+                portfolios={portfolios}
+                className={selectClass}
+              />
+            </div>
+          )}
           <div>
             <label
               htmlFor="scenario-payslip-pay-into"

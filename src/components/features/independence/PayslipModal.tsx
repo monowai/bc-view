@@ -8,8 +8,11 @@ import { PlansResponse, WorkScenariosResponse } from "types/independence"
 import { holdingKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { portfoliosKey } from "@utils/api/client/portfolios"
 import {
+  heldOr,
   PayslipPayIntoSelect,
   PayslipPortfolioSelect,
+  preferredCashAssetId,
+  useHoldingPortfolioId,
   usePayslipAccounts,
 } from "@components/features/independence/PayslipAccountSelects"
 import { usePrivateAssetConfigs } from "@lib/assets/usePrivateAssetConfigs"
@@ -28,7 +31,6 @@ import {
   parseAmountOrBlank,
 } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
-import { assetPositionsKey } from "@utils/api/client/assets"
 import { plansKey, workScenariosKey } from "@utils/api/client/independence"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
@@ -85,10 +87,6 @@ const failure = async (res: Response, fallback: string): Promise<Error> =>
 
 /** A money field's text: blank for zero, so the placeholder shows. */
 const amountText = (n: number): string => (n ? String(n) : "")
-
-/** `id` when `ids` holds it, else "": a stored id the user no longer holds. */
-const heldOr = (id: string | null | undefined, ids: string[]): string =>
-  id && ids.includes(id) ? id : ""
 
 /** The form's fields. Text fields hold what the inputs show. */
 interface PayslipForm {
@@ -149,14 +147,8 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
   // contribution lands in the right place. Uses the asset "where held" endpoint
   // (one targeted lookup) rather than scanning every portfolio's holdings.
   const cpfAssetId = cpfConfig?.assetId
-  const { data: cpfPortfolioId } = useSWR(
-    modalOpen && cpfAssetId ? assetPositionsKey(cpfAssetId) : null,
-    async (url: string): Promise<string> => {
-      const res = await fetch(url)
-      if (!res.ok) return ""
-      const json = await res.json().catch(() => null)
-      return json?.data?.[0]?.portfolio?.id ?? ""
-    },
+  const cpfPortfolioId = useHoldingPortfolioId(
+    modalOpen ? cpfAssetId : undefined,
   )
 
   // What the user changed. Every other field shows its default, so a work plan
@@ -209,12 +201,10 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
   )
   const cashIds = allCashOptions.map((o) => o.value)
   const portfolioIds = portfolios.map((p) => p.id)
-  const preferredCashAssetId = useMemo(() => {
-    const match = reportingCurrency
-      ? allCashOptions.find((o) => o.currency === reportingCurrency)
-      : undefined
-    return (match ?? allCashOptions[0])?.value ?? ""
-  }, [allCashOptions, reportingCurrency])
+  const preferredCashId = preferredCashAssetId(
+    allCashOptions,
+    reportingCurrency,
+  )
 
   // Zen mode: a single portfolio means nothing to choose — hide the selector
   // and auto-target that portfolio. Master mode shows the picker. Both the
@@ -253,7 +243,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
         cashAssetId:
           heldOr(template?.cashAssetId, cashIds) ||
           heldOr(preferences?.defaultPayslipCashAssetId, cashIds) ||
-          preferredCashAssetId,
+          preferredCashId,
       }
   const grossSalary = edits.grossSalary ?? defaults.grossSalary
   const tax = edits.tax ?? defaults.tax

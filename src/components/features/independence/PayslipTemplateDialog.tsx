@@ -13,23 +13,67 @@ import PayslipTemplateFields, {
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { workScenariosKey } from "@utils/api/client/independence"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
+import { useUserPreferences } from "@contexts/UserPreferencesContext"
+import { solePortfolioId } from "@lib/user/zenMode"
+import {
+  heldOr,
+  preferredCashAssetId,
+  useHoldingPortfolioId,
+  usePayslipAccounts,
+} from "@components/features/independence/PayslipAccountSelects"
 
 /**
  * The payslip a work plan has stored, or one started from its monthly income,
- * paid today's day of the month, with no account chosen yet. No tax is
+ * paid today's day of the month, into `destination`. No tax is
  * deducted until the user says so: the work plan's taxes may be paid outside
  * the payslip, as Singapore's terminal tax is.
  */
-function seedTemplate(scenario: WorkScenario): PayslipTemplateRequest {
+function seedTemplate(
+  scenario: WorkScenario,
+  destination: Pick<PayslipTemplateRequest, "portfolioId" | "cashAssetId">,
+): PayslipTemplateRequest {
   return (
     scenario.payslipTemplate ?? {
       payDay: new Date().getDate(),
       grossSalary: scenario.workingIncomeMonthly,
       tax: 0,
-      portfolioId: "",
-      cashAssetId: "",
+      ...destination,
     }
   )
+}
+
+/**
+ * Where a new payslip goes until the user says otherwise. The account: the
+ * last payslip's, else one in the reporting currency. The portfolio: the only
+ * one (zen mode, where none is asked for), else the one holding that account,
+ * else the last payslip's.
+ */
+function useNewPayslipDestination(
+  enabled: boolean,
+  chosenCashAssetId: string | undefined,
+): Pick<PayslipTemplateRequest, "portfolioId" | "cashAssetId"> {
+  const { portfolios, accountOptions, cashOptions } =
+    usePayslipAccounts(enabled)
+  const { preferences } = useUserPreferences()
+  const options = [...accountOptions, ...cashOptions]
+  const portfolioIds = portfolios.map((p) => p.id)
+  const cashAssetId =
+    chosenCashAssetId ||
+    heldOr(
+      preferences?.defaultPayslipCashAssetId,
+      options.map((o) => o.value),
+    ) ||
+    preferredCashAssetId(options, preferences?.reportingCurrencyCode)
+  const holdingId = useHoldingPortfolioId(
+    enabled && cashAssetId ? cashAssetId : undefined,
+  )
+  return {
+    cashAssetId,
+    portfolioId:
+      solePortfolioId(portfolios) ||
+      heldOr(holdingId, portfolioIds) ||
+      heldOr(preferences?.defaultPayslipPortfolioId, portfolioIds),
+  }
 }
 
 /**
@@ -47,7 +91,14 @@ export default function PayslipTemplateDialog({
   )
   const scenario = data?.data?.find((s) => s.isCurrent)
   const [edit, setEdit] = useState<Partial<PayslipTemplateRequest>>({})
-  const template = scenario && { ...seedTemplate(scenario), ...edit }
+  const destination = useNewPayslipDestination(
+    !!scenario && !scenario.payslipTemplate,
+    edit.cashAssetId,
+  )
+  const template = scenario && {
+    ...seedTemplate(scenario, destination),
+    ...edit,
+  }
   const { isSubmitting, submitError, handleSubmit } = useDialogSubmit({
     onSuccess: onClose,
     autoCloseDelay: 0,

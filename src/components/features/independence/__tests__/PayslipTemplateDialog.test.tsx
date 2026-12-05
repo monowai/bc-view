@@ -6,9 +6,16 @@ import {
   makePayslipTemplate,
   makeWorkScenario,
 } from "@test-fixtures/independence"
+import { makeAsset, SGD } from "@test-fixtures/asset"
+import { makePortfolio } from "@test-fixtures/portfolio"
 import type { WorkScenario } from "types/independence"
 
 let mockScenarios: WorkScenario[] | undefined = []
+// Everything else SWR serves, by key: portfolios, accounts, where-held.
+let mockSwrData: Record<string, unknown> = {}
+let mockPreferences: { preferences: Record<string, unknown> | null } = {
+  preferences: null,
+}
 
 jest.mock("swr", () => ({
   __esModule: true,
@@ -16,11 +23,25 @@ jest.mock("swr", () => ({
     data:
       key === "/api/independence/work-scenarios"
         ? mockScenarios && { data: mockScenarios }
-        : undefined,
+        : key
+          ? mockSwrData[key]
+          : undefined,
     error: undefined,
   }),
   mutate: jest.fn(),
 }))
+
+jest.mock("@contexts/UserPreferencesContext", () => ({
+  useUserPreferences: () => mockPreferences,
+}))
+
+const dbsSgd = makeAsset({
+  id: "acc-dbs",
+  code: "DBS",
+  name: "DBS Savings",
+  priceSymbol: "SGD",
+  market: { code: "PRIVATE", name: "Private", currency: SGD },
+})
 
 const putCalls = (): unknown[][] =>
   (global.fetch as jest.Mock).mock.calls.filter(
@@ -30,6 +51,8 @@ const putCalls = (): unknown[][] =>
 describe("PayslipTemplateDialog", () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockSwrData = {}
+    mockPreferences = { preferences: null }
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({}),
@@ -87,7 +110,7 @@ describe("PayslipTemplateDialog", () => {
     expect(mutate).toHaveBeenCalledWith("/api/independence/work-scenarios")
   })
 
-  it("shows the net pay of gross less tax deducted", () => {
+  it("shows what is paid into the account: salary less tax taken off", () => {
     mockScenarios = [
       makeWorkScenario({
         id: "ws1",
@@ -117,7 +140,7 @@ describe("PayslipTemplateDialog", () => {
     // The work plan's taxes may be paid outside the payslip, as Singapore's
     // terminal tax is; only what the payslip deducts belongs here.
     expect(screen.getByLabelText("Payslip tax")).toHaveValue("")
-    expect(screen.getByText("Tax deducted")).toBeInTheDocument()
+    expect(screen.getByText("Tax taken off")).toBeInTheDocument()
   })
 
   it("asks for the portfolio and pay-into account before saving a new payslip", async () => {
@@ -151,6 +174,58 @@ describe("PayslipTemplateDialog", () => {
       await screen.findByText(/Pay day must be 1 to 31/),
     ).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  describe("where a new payslip goes", () => {
+    const savedBody = async (onClose: jest.Mock): Promise<unknown> => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(onClose).toHaveBeenCalled())
+      return JSON.parse(
+        String((putCalls()[0] as [string, RequestInit])[1].body),
+      )
+    }
+
+    beforeEach(() => {
+      mockScenarios = [makeWorkScenario({ id: "ws1", payslipTemplate: null })]
+    })
+
+    it("asks no portfolio of a single-portfolio user and pays into it", async () => {
+      mockSwrData = {
+        "/api/portfolios?inactive=true": {
+          data: [makePortfolio({ id: "pf-only" })],
+        },
+        "/api/assets?category=ACCOUNT": { data: [dbsSgd] },
+      }
+      const onClose = jest.fn()
+      render(<PayslipTemplateDialog onClose={onClose} />)
+
+      expect(
+        screen.queryByLabelText("Payslip portfolio"),
+      ).not.toBeInTheDocument()
+      expect(await savedBody(onClose)).toMatchObject({
+        portfolioId: "pf-only",
+        cashAssetId: "acc-dbs",
+      })
+    })
+
+    it("starts from the portfolio holding the private cash account", async () => {
+      mockPreferences = { preferences: { reportingCurrencyCode: "SGD" } }
+      mockSwrData = {
+        "/api/portfolios?inactive=true": {
+          data: [makePortfolio({ id: "pf-1" }), makePortfolio({ id: "pf-2" })],
+        },
+        "/api/assets?category=ACCOUNT": { data: [dbsSgd] },
+        "/api/assets/acc-dbs/positions?date=today": "pf-2",
+      }
+      const onClose = jest.fn()
+      render(<PayslipTemplateDialog onClose={onClose} />)
+
+      expect(screen.getByLabelText("Payslip portfolio")).toHaveValue("pf-2")
+      expect(await savedBody(onClose)).toMatchObject({
+        portfolioId: "pf-2",
+        cashAssetId: "acc-dbs",
+      })
+    })
   })
 
   it("points to Independence when there is no current work plan", () => {
