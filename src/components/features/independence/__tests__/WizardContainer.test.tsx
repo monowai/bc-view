@@ -30,8 +30,9 @@ const mockCategories = {
 
 jest.mock("swr", () => ({
   __esModule: true,
-  default: () => ({
-    data: mockCategories,
+  // A null key is a fetch SWR holds back; it returns no data.
+  default: (key: string | null) => ({
+    data: key === null ? undefined : mockCategories,
     error: null,
     isLoading: false,
   }),
@@ -594,5 +595,4 @@ describe("stageExpenseRequests", () => {
 
     expect(request.dueDay).toBeNull()
   })
-
 })
