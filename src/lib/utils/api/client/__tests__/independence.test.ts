@@ -20,15 +20,18 @@ import {
   planDetailsKey,
   planExpenseUrl,
   planExpensesKey,
+  planPhaseExpensesKey,
   planKey,
   planPropertiesKey,
   plansKey,
   projectionKey,
   setPrimaryPlan,
+  spendBudgetKey,
   spendKey,
   spendSheetKey,
   spendSheetsKey,
   updateIndependenceSettings,
+  updatePlanExpense,
   workScenarioContributionsKey,
   workScenarioKey,
   workScenariosKey,
@@ -100,6 +103,10 @@ describe("spend keys", () => {
     )
   })
 
+  it("builds the budget spend is measured against", () => {
+    expect(spendBudgetKey).toBe("/api/independence/spend/budget")
+  })
+
   it("matches every view of the spend log, and nothing else", () => {
     expect(isSpendKey(spendSheetKey("2026-11"))).toBe(true)
     expect(isSpendKey(spendSheetsKey("2025-01", "2026-12"))).toBe(true)
@@ -119,6 +126,30 @@ describe("independence api requests", () => {
       headers: { "Content-Type": "application/json" },
       body: '{"name":"Copy"}',
     })
+  })
+
+  it("reads one phase of a plan's expenses", () => {
+    expect(planPhaseExpensesKey("p1", "RETIREMENT")).toBe(
+      "/api/independence/plans/p1/expenses?phase=RETIREMENT",
+    )
+  })
+
+  it("updates a plan expense with a PATCH", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true })
+    global.fetch = fetchMock as unknown as typeof fetch
+    await updatePlanExpense("p1", "e1", {
+      categoryLabelId: "food",
+      monthlyAmount: 5,
+      expensePhase: "RETIREMENT",
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/independence/plans/p1/expenses/e1",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: '{"categoryLabelId":"food","monthlyAmount":5,"expensePhase":"RETIREMENT"}',
+      },
+    )
   })
 
   it("marks a plan primary with a bare POST", async () => {
