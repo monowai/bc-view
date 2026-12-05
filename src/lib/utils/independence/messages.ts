@@ -127,15 +127,6 @@ export const wizardMessages = {
       skipHint:
         "You can configure income sources later — click Next to continue.",
     },
-    workingExpenses: {
-      name: "Working Expenses",
-      title: "Monthly Expenses While Working",
-      description:
-        "Define your current monthly expenses during your working years. These may differ from your expenses after independence.",
-      totalLabel: "Total Working Expenses",
-      skipHint:
-        "You can add expenses later — click Next to continue with defaults.",
-    },
     employment: {
       name: "Employment",
       title: "Employment Income",

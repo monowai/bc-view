@@ -9,7 +9,9 @@ import {
   defaultWizardValues,
 } from "@lib/independence/schema"
 import { WizardFormData } from "types/independence"
+import { PlanExpense, WorkScenariosResponse } from "types/independence"
 import { makeLifestyleCatalog } from "../__fixtures__/lifestyleCatalog"
+import { makeWorkScenario } from "@test-fixtures/independence"
 
 // Mock SWR for categories + lifestyle catalog, keyed by request key
 const mockCategories = {
@@ -73,6 +75,50 @@ let currenciesSwrReturn = {
   isLoading: true,
 }
 
+// The owner's work plans, and the current one's expenses: the source of
+// "Copy from working expenses".
+let workPlansSwrReturn = {
+  data: { data: [] } as WorkScenariosResponse,
+  error: null,
+  isLoading: false,
+}
+let workingExpensesSwrReturn = {
+  data: [] as PlanExpense[],
+  error: null,
+  isLoading: false,
+}
+
+const workingExpense = (
+  categoryLabelId: string,
+  monthlyAmount: number,
+  extra: Partial<PlanExpense> = {},
+): PlanExpense => ({
+  id: `w-${categoryLabelId}`,
+  planId: "",
+  categoryLabelId,
+  categoryName: categoryLabelId,
+  monthlyAmount,
+  currency: "NZD",
+  sortOrder: 0,
+  expensePhase: "WORKING",
+  ...extra,
+})
+
+/** The owner's current work plan "wp-1" holds `expenses`. */
+const atWork = (expenses: PlanExpense[]): void => {
+  workPlansSwrReturn = {
+    data: {
+      data: [
+        makeWorkScenario({ id: "wp-old", isCurrent: false }),
+        makeWorkScenario({ id: "wp-1", isCurrent: true }),
+      ],
+    },
+    error: null,
+    isLoading: false,
+  }
+  workingExpensesSwrReturn = { data: expenses, error: null, isLoading: false }
+}
+
 const swrKeySpy = jest.fn()
 
 // /api/fx is a POST, so it goes through fetch rather than SWR.
@@ -81,8 +127,13 @@ global.fetch = mockFetch
 
 jest.mock("swr", () => ({
   __esModule: true,
-  default: (key: string) => {
+  default: (key: string | null) => {
     swrKeySpy(key)
+    if (key === null) return { data: undefined, error: null, isLoading: false }
+    if (key === "/api/independence/work-scenarios/wp-1/expenses") {
+      return workingExpensesSwrReturn
+    }
+    if (key.includes("/work-scenarios")) return workPlansSwrReturn
     if (typeof key === "string" && key.includes("lifestyle-catalog")) {
       return catalogSwrReturn
     }
@@ -95,13 +146,11 @@ jest.mock("swr", () => ({
 
 interface TestWrapperProps {
   children: React.ReactNode
-  workingExpenses?: WizardFormData["workingExpenses"]
   expenses?: WizardFormData["expenses"]
   expensesCurrency?: string
 }
 
 const TestWrapper: React.FC<TestWrapperProps> = ({
-  workingExpenses = [],
   expenses = [],
   expensesCurrency = "NZD",
 }) => {
@@ -110,7 +159,6 @@ const TestWrapper: React.FC<TestWrapperProps> = ({
     defaultValues: {
       ...defaultWizardValues,
       expenses,
-      workingExpenses,
       expensesCurrency,
     },
     mode: "onBlur",
@@ -152,6 +200,7 @@ describe("ExpensesStep", () => {
     categoriesSwrReturn = { data: null, error: null, isLoading: true }
     catalogSwrReturn = { data: null, error: null, isLoading: true }
     currenciesSwrReturn = { data: null, error: null, isLoading: true }
+    atWork([])
     swrKeySpy.mockClear()
   })
 
@@ -341,31 +390,69 @@ describe("ExpensesStep", () => {
     })
 
     describe("Copy from working expenses", () => {
-      const workingExpenses = [
-        {
-          categoryLabelId: "cat-1",
-          categoryName: "Housing",
-          monthlyAmount: 2500,
-        },
-        { categoryLabelId: "cat-2", categoryName: "Food", monthlyAmount: 800 },
-        {
-          categoryLabelId: "cat-3",
-          categoryName: "Transport",
-          monthlyAmount: 500,
-        },
-      ]
-
       beforeEach(() => {
         categoriesSwrReturn = {
           data: mockCategories,
           error: null,
           isLoading: false,
         }
+        atWork([
+          workingExpense("cat-1", 2500, { dueDay: 15 }),
+          workingExpense("cat-2", 800),
+          workingExpense("cat-3", 500),
+        ])
+      })
+
+      it("copies the day each working expense is paid on", async () => {
+        render(
+          <TestWrapper>
+            <div />
+          </TestWrapper>,
+        )
+        goToDetailedTab()
+
+        await waitFor(() => {
+          expect(screen.getByText("Housing")).toBeInTheDocument()
+        })
+
+        fireEvent.click(screen.getByRole("button", { name: /^apply$/i }))
+
+        await waitFor(() => {
+          expect(screen.getByLabelText("Housing paid on")).toHaveValue("15")
+        })
+        expect(formExpenses().slice(0, 2)).toMatchObject([
+          { categoryLabelId: "cat-1", monthlyAmount: 2000, dueDay: 15 },
+          { categoryLabelId: "cat-2", monthlyAmount: 640, dueDay: null },
+        ])
+      })
+
+      it("leaves out a working expense held in another currency", async () => {
+        atWork([
+          workingExpense("cat-1", 2500, { currency: "SGD" }),
+          workingExpense("cat-2", 800),
+        ])
+        render(
+          <TestWrapper>
+            <div />
+          </TestWrapper>,
+        )
+        goToDetailedTab()
+
+        await waitFor(() => {
+          expect(screen.getByText("Housing")).toBeInTheDocument()
+        })
+
+        fireEvent.click(screen.getByRole("button", { name: /^apply$/i }))
+
+        await waitFor(() => {
+          expect(formExpenses()[1]).toMatchObject({ monthlyAmount: 640 })
+        })
+        expect(formExpenses()[0]).toMatchObject({ monthlyAmount: 0 })
       })
 
       it("copies working expenses at default 80%", async () => {
         render(
-          <TestWrapper workingExpenses={workingExpenses}>
+          <TestWrapper>
             <div />
           </TestWrapper>,
         )
@@ -391,7 +478,7 @@ describe("ExpensesStep", () => {
 
       it("copies working expenses at custom percentage", async () => {
         render(
-          <TestWrapper workingExpenses={workingExpenses}>
+          <TestWrapper>
             <div />
           </TestWrapper>,
         )
@@ -413,6 +500,7 @@ describe("ExpensesStep", () => {
       })
 
       it("hides banner when no working expenses exist", async () => {
+        atWork([])
         render(
           <TestWrapper>
             <div />
@@ -431,7 +519,7 @@ describe("ExpensesStep", () => {
 
       it("shows re-apply button after initial apply and re-applies at same percent", async () => {
         render(
-          <TestWrapper workingExpenses={workingExpenses}>
+          <TestWrapper>
             <div />
           </TestWrapper>,
         )
@@ -462,6 +550,7 @@ describe("ExpensesStep", () => {
       })
 
       it("hides re-apply button when no working expenses", async () => {
+        atWork([])
         render(
           <TestWrapper>
             <div />

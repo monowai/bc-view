@@ -15,7 +15,9 @@ import {
   CategoryLabelsResponse,
   ExpenseFormEntry,
   LifestyleCatalogResponse,
+  PlanExpense,
   TierSelectionChange,
+  WorkScenariosResponse,
 } from "types/independence"
 import { Currency } from "types/beancounter"
 import { wizardMessages } from "@lib/independence/messages"
@@ -26,8 +28,14 @@ import Spinner from "@components/ui/Spinner"
 import LifestyleMoodBoard from "./LifestyleMoodBoard"
 import DueDaySelect from "../DueDaySelect"
 import {
+  applyWorkingExpenses,
+  copyableWorkingExpenses,
+} from "@lib/independence/copyWorkingExpenses"
+import {
   expenseCategoriesKey,
   lifestyleCatalogKey,
+  workScenarioExpensesKey,
+  workScenariosKey,
 } from "@utils/api/client/independence"
 
 const msg = wizardMessages.steps.expenses
@@ -137,10 +145,24 @@ export default function ExpensesStep({
   )
   const expenses = useWatch({ control, name: "expenses" }) || []
 
-  const workingExpenses = getValues("workingExpenses") || []
-  const hasWorkingExpenses = workingExpenses.some(
-    (e) => (e?.monthlyAmount || 0) > 0,
+  // "Copy from working expenses" reads the current work plan's categories.
+  const { data: workPlans } = useSwr<WorkScenariosResponse>(
+    workScenariosKey,
+    simpleFetcher(workScenariosKey),
   )
+  const currentWorkPlanId = workPlans?.data?.find((s) => s.isCurrent)?.id
+  const workingExpensesKey = currentWorkPlanId
+    ? workScenarioExpensesKey(currentWorkPlanId)
+    : null
+  const { data: workPlanExpenses } = useSwr<PlanExpense[]>(
+    workingExpensesKey,
+    workingExpensesKey ? simpleFetcher(workingExpensesKey) : null,
+  )
+  const workingExpenses = copyableWorkingExpenses(
+    workPlanExpenses || [],
+    expensesCurrency,
+  )
+  const hasWorkingExpenses = workingExpenses.length > 0
   const allRetirementExpensesZero = expenses.every(
     (e) => (e?.monthlyAmount || 0) === 0,
   )
@@ -178,21 +200,14 @@ export default function ExpensesStep({
   )
 
   const applyCopyFromWorking = (percent: number): void => {
-    const working = getValues("workingExpenses") || []
-    const workingMap = new Map(
-      working
-        .filter((e) => (e?.monthlyAmount || 0) > 0)
-        .map((e) => [e.categoryLabelId, e.monthlyAmount]),
+    setValue(
+      "expenses",
+      applyWorkingExpenses(
+        getValues("expenses") || [],
+        workingExpenses,
+        percent,
+      ),
     )
-
-    const currentExpenses = getValues("expenses") || []
-    const updated = currentExpenses.map((expense) => ({
-      ...expense,
-      monthlyAmount: workingMap.has(expense.categoryLabelId)
-        ? Math.round((workingMap.get(expense.categoryLabelId)! * percent) / 100)
-        : expense.monthlyAmount,
-    }))
-    setValue("expenses", updated)
     setCopyApplied(true)
     setTimeout(() => setCopyApplied(false), 3000)
   }

@@ -56,10 +56,6 @@ export const expenseSchema = yup.object({
     .min(0, "Must be positive"),
 })
 
-const workingExpensesStepSchema = yup.object({
-  workingExpenses: yup.array().of(expenseSchema),
-})
-
 export const expensesStepSchema = yup.object({
   expenses: yup.array().of(expenseSchema),
 })
@@ -139,7 +135,6 @@ export const goalsSchema = yup.object({
 
 export const wizardSchema = yup.object({
   ...personalInfoSchema.fields,
-  ...workingExpensesStepSchema.fields,
   ...preRetirementSchema.fields,
   ...contributionsStepSchema.fields,
   ...incomeSourcesSchema.fields,
@@ -165,10 +160,9 @@ export const defaultWizardValues = {
   targetRetirementAge: 65, // Kept for form type compatibility
   lifeExpectancy: 90, // Kept for form type compatibility
   // Working expenses (categorized)
-  workingExpenses: [],
   // Pre-retirement (working years)
   workingIncomeMonthly: 0,
-  workingExpensesMonthly: 0, // Computed from workingExpenses sum
+  workingExpensesMonthly: 0,
   taxesMonthly: 0,
   bonusMonthly: 0,
   investmentAllocationPercent: 80, // 80% of surplus invested
