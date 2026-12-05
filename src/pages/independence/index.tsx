@@ -1,9 +1,10 @@
-import React, { useMemo, useRef, useState } from "react"
+import React, { useEffect, useMemo, useRef, useState } from "react"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import Head from "next/head"
 import Link from "next/link"
 import AddTile, { CARD_GRID_CLS } from "@components/ui/AddTile"
 import { useRouter } from "next/router"
+import { getSessionValue, setSessionValue } from "@utils/storage/sessionState"
 import { editPhaseHref } from "@lib/independence/editPhase"
 import useSwr from "swr"
 import {
@@ -138,6 +139,13 @@ function resolvePageView(view: unknown): PageView {
   if (view === "shared") return "shared"
   return "plan"
 }
+
+// The tab and the Set up section last opened this browser session: entering
+// Independence again reopens the tab, and Set up reopens the section.
+const LAST_VIEW_KEY = "independence:view"
+const LAST_SECTION_KEY = "independence:setupSection"
+// Where Independence opens when nothing was opened this session.
+const DEFAULT_SECTION: SetupSectionId = "profile"
 
 const SETUP_SECTIONS: SetupSection[] = [
   {
@@ -443,7 +451,11 @@ function RetirementPlanning(): React.ReactElement {
   // navigation. Deriving it also makes a destination shareable and the back
   // button work.
   const requestedView = router.query.view
-  const setupSection = setupSectionFor(requestedView) ?? "stages"
+  const requestedSection = setupSectionFor(requestedView)
+  const setupSection =
+    requestedSection ??
+    setupSectionFor(getSessionValue(LAST_SECTION_KEY, null)) ??
+    DEFAULT_SECTION
   const activeView = resolvePageView(requestedView)
 
   const goTo = (view: PageView | SetupSectionId): void => {
@@ -456,6 +468,25 @@ function RetirementPlanning(): React.ReactElement {
   const setActiveView = (view: PageView): void =>
     goTo(view === "setup" ? setupSection : view)
   const setSetupSection = goTo
+
+  // Entered with no tab named (the Plan menu's link): reopen the one last
+  // opened this session, else Set up › You. Every named tab is remembered.
+  useEffect(() => {
+    if (requestedView === undefined) {
+      const last = getSessionValue<string | null>(LAST_VIEW_KEY, null)
+      void router.replace(
+        {
+          pathname: router.pathname,
+          query: { ...router.query, view: last ?? DEFAULT_SECTION },
+        },
+        undefined,
+        { shallow: true },
+      )
+      return
+    }
+    setSessionValue(LAST_VIEW_KEY, requestedView)
+    if (requestedSection) setSessionValue(LAST_SECTION_KEY, requestedSection)
+  }, [requestedView, requestedSection, router])
   const [isImporting, setIsImporting] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const [showShareDialog, setShowShareDialog] = useState(false)
