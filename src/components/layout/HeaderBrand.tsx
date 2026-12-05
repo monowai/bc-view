@@ -12,11 +12,12 @@ import {
 import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
 import PayslipModal from "@components/features/independence/PayslipModal"
+import PayslipTemplateDialog from "@components/features/independence/PayslipTemplateDialog"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
 
 // Sentinel `action` values for nav items that open a modal instead of
 // navigating. The href is kept (as a hash) so existing rendering still works.
-type NavAction = "payslip" | "spend"
+type NavAction = "payslip" | "payslipSetup" | "spend"
 
 interface NavItem {
   href: string
@@ -68,6 +69,12 @@ const navSections: NavSection[] = [
         label: "Enter Payslip",
         icon: "fa-money-check-dollar",
         action: "payslip",
+      },
+      {
+        href: "#set-up-payslip",
+        label: "Set Up Payslip",
+        icon: "fa-sliders",
+        action: "payslipSetup",
       },
       {
         href: "#enter-spend",
@@ -415,15 +422,17 @@ function HeaderBrand(): React.ReactElement {
   )
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [payslipOpen, setPayslipOpen] = useState(false)
+  const [payslipSetupOpen, setPayslipSetupOpen] = useState(false)
   const [spendOpen, setSpendOpen] = useState(false)
   const isAuthed = !!user
 
   const openAction = useCallback(
     (action: NavAction): void => {
       if (action === "payslip") setPayslipOpen(true)
+      if (action === "payslipSetup") setPayslipSetupOpen(true)
       if (action === "spend") setSpendOpen(true)
     },
-    [setPayslipOpen, setSpendOpen],
+    [setPayslipOpen, setPayslipSetupOpen, setSpendOpen],
   )
 
   const closeMobileMenu = useCallback((): void => {
@@ -600,12 +609,15 @@ function HeaderBrand(): React.ReactElement {
         </nav>
       )}
 
-      {/* Plan → Enter Payslip and Enter Spend, rendered once for the whole header. */}
+      {/* Plan → Enter Payslip, Set Up Payslip and Enter Spend, rendered once for the whole header. */}
       {isAuthed && (
         <PayslipModal
           modalOpen={payslipOpen}
           onClose={() => setPayslipOpen(false)}
         />
+      )}
+      {isAuthed && payslipSetupOpen && (
+        <PayslipTemplateDialog onClose={() => setPayslipSetupOpen(false)} />
       )}
       {isAuthed && spendOpen && (
         <SpendLogDialog onClose={() => setSpendOpen(false)} />

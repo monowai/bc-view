@@ -35,6 +35,11 @@ jest.mock("@components/features/wealth/SpendLogDialog", () => ({
   default: () => <div role="dialog" aria-label="Monthly Spend" />,
 }))
 
+jest.mock("@components/features/independence/PayslipTemplateDialog", () => ({
+  __esModule: true,
+  default: () => <div role="dialog" aria-label="Set Up Payslip" />,
+}))
+
 describe("HeaderBrand", () => {
   beforeEach(() => {
     jest.clearAllMocks()
@@ -180,6 +185,15 @@ describe("HeaderBrand", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Plan/i }))
     expect(
       screen.getByRole("button", { name: /^Enter Payslip$/i }),
+    ).toBeInTheDocument()
+  })
+
+  it("Plan dropdown opens Set Up Payslip on the work plan's payslip", () => {
+    render(<HeaderBrand />)
+    fireEvent.click(screen.getByRole("button", { name: /^Plan/i }))
+    fireEvent.click(screen.getByRole("button", { name: /^Set Up Payslip$/i }))
+    expect(
+      screen.getByRole("dialog", { name: "Set Up Payslip" }),
     ).toBeInTheDocument()
   })
 
