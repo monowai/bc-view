@@ -1,6 +1,7 @@
 import React from "react"
 import { PayslipTemplateRequest } from "types/independence"
 import MathInput from "@components/ui/MathInput"
+import { formatCurrency } from "@utils/formatters"
 import {
   PayslipPayIntoSelect,
   PayslipPortfolioSelect,
@@ -13,25 +14,41 @@ import { readServerMessage } from "@utils/api/client/request"
 export const fieldClass =
   "rounded-md border border-gray-300 px-2 py-1.5 font-mono tabular-nums focus:border-independence-500 focus:ring-2 focus:ring-independence-500"
 
-const payslipSelectClass = "w-48 rounded-md border border-gray-300 px-2 py-1.5"
+const selectClass =
+  "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-independence-500 focus:ring-2 focus:ring-independence-500"
 
-/** One payslip line: the label on the left, its field on the right. */
-function Row({
+// A figure's column: every amount right-aligns on one edge (Tabular Numerals).
+const figureClass = `${fieldClass} w-36 text-right`
+
+/** One ledger line: the label on the left, its figure on the right. */
+function LedgerRow({
   id,
   label,
+  hint,
   children,
 }: {
   id: string
   label: string
+  hint?: string
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <label htmlFor={id} className="text-sm text-gray-700">
-        {label}
-      </label>
+    <div className="flex items-center justify-between gap-4">
+      <div className="min-w-0">
+        <label htmlFor={id} className="text-sm text-gray-700">
+          {label}
+        </label>
+        {hint && <p className="text-xs text-gray-500">{hint}</p>}
+      </div>
       {children}
     </div>
+  )
+}
+
+/** A group's name, set above its fields. */
+function GroupHeading({ children }: { children: string }): React.ReactElement {
+  return (
+    <h3 className="mb-3 text-sm font-semibold text-gray-900">{children}</h3>
   )
 }
 
@@ -59,7 +76,7 @@ export async function putPayslipTemplate(
   template: PayslipTemplateRequest,
 ): Promise<void> {
   if (!(template.portfolioId && template.cashAssetId)) {
-    throw new Error("Choose the payslip's portfolio and pay-into account")
+    throw new Error("Choose the portfolio and account the payslip is paid into")
   }
   const res = await savePayslipTemplate(scenarioId, toTemplateRequest(template))
   if (!res.ok) {
@@ -81,60 +98,102 @@ export default function PayslipTemplateFields({
   onChange: (patch: Partial<PayslipTemplateRequest>) => void
 }): React.ReactElement {
   const { portfolios, accountOptions, cashOptions } = usePayslipAccounts(true)
+  const net = template.grossSalary - template.tax
   return (
-    <div className="grid grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-2">
-      <Row id="scenario-payslip-day" label="Pay day">
-        <input
-          id="scenario-payslip-day"
-          type="number"
-          min={1}
-          max={31}
-          value={template.payDay}
-          onChange={(e) => onChange({ payDay: Number(e.target.value) })}
-          className={`${fieldClass} w-20 text-right`}
-        />
-      </Row>
-      <Row id="scenario-payslip-gross" label="Gross">
-        <MathInput
-          id="scenario-payslip-gross"
-          aria-label="Payslip gross"
-          value={template.grossSalary}
-          emptyAs={0}
-          onChange={(grossSalary) => onChange({ grossSalary })}
-          className={`${fieldClass} w-32 text-right`}
-        />
-      </Row>
-      <Row id="scenario-payslip-tax" label="Tax deducted">
-        <MathInput
-          id="scenario-payslip-tax"
-          aria-label="Payslip tax"
-          value={template.tax}
-          emptyAs={0}
-          onChange={(tax) => onChange({ tax })}
-          className={`${fieldClass} w-32 text-right`}
-        />
-      </Row>
-      <Row id="scenario-payslip-portfolio" label="Portfolio">
-        <PayslipPortfolioSelect
-          id="scenario-payslip-portfolio"
-          aria-label="Payslip portfolio"
-          value={template.portfolioId}
-          onChange={(portfolioId) => onChange({ portfolioId })}
-          portfolios={portfolios}
-          className={payslipSelectClass}
-        />
-      </Row>
-      <Row id="scenario-payslip-pay-into" label="Pay into">
-        <PayslipPayIntoSelect
-          id="scenario-payslip-pay-into"
-          aria-label="Payslip pay into"
-          value={template.cashAssetId}
-          onChange={(cashAssetId) => onChange({ cashAssetId })}
-          accountOptions={accountOptions}
-          cashOptions={cashOptions}
-          className={payslipSelectClass}
-        />
-      </Row>
+    <div className="grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-2">
+      <section aria-label="Pay">
+        <GroupHeading>Pay</GroupHeading>
+        <div className="space-y-3">
+          <LedgerRow
+            id="scenario-payslip-day"
+            label="Pay day"
+            hint="Short months pay on their last day"
+          >
+            <input
+              id="scenario-payslip-day"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={31}
+              value={template.payDay}
+              onChange={(e) => onChange({ payDay: Number(e.target.value) })}
+              className={`${fieldClass} w-16 shrink-0 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+            />
+          </LedgerRow>
+          <LedgerRow id="scenario-payslip-gross" label="Gross">
+            <MathInput
+              id="scenario-payslip-gross"
+              aria-label="Payslip gross"
+              value={template.grossSalary}
+              emptyAs={0}
+              onChange={(grossSalary) => onChange({ grossSalary })}
+              className={figureClass}
+            />
+          </LedgerRow>
+          <LedgerRow
+            id="scenario-payslip-tax"
+            label="Tax deducted"
+            hint="Blank if paid outside the payslip"
+          >
+            <MathInput
+              id="scenario-payslip-tax"
+              aria-label="Payslip tax"
+              value={template.tax}
+              emptyAs={0}
+              placeholder="0.00"
+              onChange={(tax) => onChange({ tax })}
+              className={figureClass}
+            />
+          </LedgerRow>
+          <div className="flex items-baseline justify-between border-t border-gray-200 pt-3">
+            <span className="text-sm font-medium text-gray-900">Net pay</span>
+            <span
+              data-testid="payslip-net"
+              className="w-36 px-2 text-right font-mono text-sm font-semibold tabular-nums text-gray-900"
+            >
+              {formatCurrency(net)}
+            </span>
+          </div>
+        </div>
+      </section>
+      <section aria-label="Paid into">
+        <GroupHeading>Paid into</GroupHeading>
+        <div className="space-y-3">
+          <div>
+            <label
+              htmlFor="scenario-payslip-portfolio"
+              className="mb-1 block text-sm text-gray-700"
+            >
+              Portfolio
+            </label>
+            <PayslipPortfolioSelect
+              id="scenario-payslip-portfolio"
+              aria-label="Payslip portfolio"
+              value={template.portfolioId}
+              onChange={(portfolioId) => onChange({ portfolioId })}
+              portfolios={portfolios}
+              className={selectClass}
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="scenario-payslip-pay-into"
+              className="mb-1 block text-sm text-gray-700"
+            >
+              Account
+            </label>
+            <PayslipPayIntoSelect
+              id="scenario-payslip-pay-into"
+              aria-label="Payslip pay into"
+              value={template.cashAssetId}
+              onChange={(cashAssetId) => onChange({ cashAssetId })}
+              accountOptions={accountOptions}
+              cashOptions={cashOptions}
+              className={selectClass}
+            />
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

@@ -87,6 +87,22 @@ describe("PayslipTemplateDialog", () => {
     expect(mutate).toHaveBeenCalledWith("/api/independence/work-scenarios")
   })
 
+  it("shows the net pay of gross less tax deducted", () => {
+    mockScenarios = [
+      makeWorkScenario({
+        id: "ws1",
+        payslipTemplate: makePayslipTemplate({ grossSalary: 6000, tax: 500 }),
+      }),
+    ]
+    render(<PayslipTemplateDialog onClose={() => {}} />)
+    expect(screen.getByTestId("payslip-net")).toHaveTextContent("5,500.00")
+    fireEvent.change(screen.getByLabelText("Payslip tax"), {
+      target: { value: "800" },
+    })
+    fireEvent.blur(screen.getByLabelText("Payslip tax"))
+    expect(screen.getByTestId("payslip-net")).toHaveTextContent("5,200.00")
+  })
+
   it("starts a new payslip from the work plan's income, with no tax deducted", () => {
     mockScenarios = [
       makeWorkScenario({
@@ -111,7 +127,7 @@ describe("PayslipTemplateDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
     expect(
-      await screen.findByText(/payslip's portfolio and pay-into account/),
+      await screen.findByText(/portfolio and account the payslip is paid into/),
     ).toBeInTheDocument()
     expect(putCalls()).toHaveLength(0)
     expect(onClose).not.toHaveBeenCalled()
@@ -143,7 +159,7 @@ describe("PayslipTemplateDialog", () => {
     expect(screen.getByText(/needs a current work plan/)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /Independence/ })).toHaveAttribute(
       "href",
-      "/independence",
+      "/independence?view=work",
     )
     expect(screen.queryByRole("button", { name: "Save" })).toBeDisabled()
   })

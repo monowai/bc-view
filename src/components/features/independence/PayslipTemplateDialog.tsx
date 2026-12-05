@@ -81,10 +81,11 @@ export default function PayslipTemplateDialog({
       }
     >
       {template ? (
-        <div className="space-y-3">
+        <div className="space-y-5">
           <p className="text-sm text-gray-600">
-            Enter Payslip starts from this payslip on your work plan,{" "}
-            {scenario?.name}.
+            Enter Payslip starts each payslip from these figures, kept on your
+            work plan{" "}
+            <span className="font-medium text-gray-900">{scenario?.name}</span>.
           </p>
           <PayslipTemplateFields
             template={template}
@@ -93,20 +94,28 @@ export default function PayslipTemplateDialog({
         </div>
       ) : (
         data && (
-          <p className="text-sm text-gray-600">
-            Your payslip needs a current work plan. Add one in{" "}
-            <Link href="/independence" className="text-blue-600 underline">
-              Independence
-            </Link>
-            .
-          </p>
+          <div className="flex items-start gap-3 py-2">
+            <i
+              className="fas fa-briefcase mt-0.5 text-gray-400"
+              aria-hidden="true"
+            />
+            <p className="text-sm text-gray-600">
+              Your payslip needs a current work plan, which says what you earn
+              before you stop working. Add one in{" "}
+              <Link
+                href="/independence?view=work"
+                className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-700"
+              >
+                Independence
+              </Link>
+              .
+            </p>
+          </div>
         )
       )}
-      {submitError && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
-          {submitError}
-        </p>
-      )}
+      <div className="mt-4">
+        <Dialog.ErrorAlert message={submitError} />
+      </div>
     </Dialog>
   )
 }
