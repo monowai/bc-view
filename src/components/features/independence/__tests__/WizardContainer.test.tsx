@@ -10,7 +10,10 @@ import {
 } from "@lib/independence/schema"
 import { WizardFormData, RetirementPlan } from "types/independence"
 import { TOTAL_STEPS } from "@lib/independence/stepConfig"
-import WizardContainer, { buildWizardPlanRequest } from "../WizardContainer"
+import WizardContainer, {
+  buildWizardPlanRequest,
+  stageExpenseRequests,
+} from "../WizardContainer"
 
 // Mock SWR
 const mockCategories = {
@@ -539,4 +542,57 @@ describe("WizardContainer — a stage that cannot be phased", () => {
     )
     expect(screen.queryByText(/could not be phased/i)).not.toBeInTheDocument()
   })
+})
+
+describe("stageExpenseRequests", () => {
+  it("keeps each stage expense's paid-on day", () => {
+    const requests = stageExpenseRequests({
+      expensesCurrency: "SGD",
+      expenses: [
+        {
+          categoryLabelId: "housing",
+          categoryName: "Housing",
+          monthlyAmount: 2000,
+          dueDay: 5,
+        },
+        { categoryLabelId: "food", categoryName: "Food", monthlyAmount: 600 },
+      ],
+    } as WizardFormData)
+
+    expect(requests).toEqual([
+      {
+        categoryLabelId: "housing",
+        categoryName: "Housing",
+        monthlyAmount: 2000,
+        currency: "SGD",
+        expensePhase: "RETIREMENT",
+        dueDay: 5,
+      },
+      {
+        categoryLabelId: "food",
+        categoryName: "Food",
+        monthlyAmount: 600,
+        currency: "SGD",
+        expensePhase: "RETIREMENT",
+        dueDay: null,
+      },
+    ])
+  })
+
+  it("drops the paid-on day of an expense with no amount", () => {
+    const [request] = stageExpenseRequests({
+      expensesCurrency: "SGD",
+      expenses: [
+        {
+          categoryLabelId: "housing",
+          categoryName: "Housing",
+          monthlyAmount: 0,
+          dueDay: 5,
+        },
+      ],
+    } as WizardFormData)
+
+    expect(request.dueDay).toBeNull()
+  })
+
 })

@@ -126,7 +126,12 @@ describe("edit plan wizard page", () => {
       data: {
         plan: { ...plan, housingReturnRate: undefined, country: "SG" },
         expenses: [
-          { categoryLabelId: "c1", categoryName: "Food", monthlyAmount: 500 },
+          {
+            categoryLabelId: "c1",
+            categoryName: "Food",
+            monthlyAmount: 500,
+            dueDay: 3,
+          },
         ],
       },
     }
@@ -145,7 +150,12 @@ describe("edit plan wizard page", () => {
       equityAllocation: 80,
       assumptionsInherited: false,
       expenses: [
-        { categoryLabelId: "c1", categoryName: "Food", monthlyAmount: 500 },
+        {
+          categoryLabelId: "c1",
+          categoryName: "Food",
+          monthlyAmount: 500,
+          dueDay: 3,
+        },
       ],
     })
     expect(d.manualAssets).toEqual({

@@ -24,6 +24,7 @@ import { useIndependencePlanCurrency } from "@components/features/independence/u
 import MathInput from "@components/ui/MathInput"
 import Spinner from "@components/ui/Spinner"
 import LifestyleMoodBoard from "./LifestyleMoodBoard"
+import DueDaySelect from "../DueDaySelect"
 import {
   expenseCategoriesKey,
   lifestyleCatalogKey,
@@ -161,6 +162,7 @@ export default function ExpensesStep({
       categoryLabelId: cat.id,
       categoryName: cat.name,
       monthlyAmount: existingByCategory.get(cat.id)?.monthlyAmount ?? 0,
+      dueDay: existingByCategory.get(cat.id)?.dueDay ?? null,
     }))
 
     const customExpenses = currentExpenses.filter((e) =>
@@ -533,6 +535,22 @@ export default function ExpensesStep({
                         />
                       </div>
                     </div>
+
+                    <Controller
+                      name={`expenses.${index}.dueDay`}
+                      control={control}
+                      render={({ field: dayField }) => (
+                        <DueDaySelect
+                          categoryName={
+                            expenses[index]?.categoryName || field.categoryName
+                          }
+                          value={dayField.value ?? null}
+                          onChange={dayField.onChange}
+                          enabled={amount > 0}
+                          className="shrink-0 w-32 px-2 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+                        />
+                      )}
+                    />
                   </div>
                 )
               })

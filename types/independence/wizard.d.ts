@@ -13,6 +13,8 @@ export interface ExpenseFormEntry {
   categoryLabelId: string
   categoryName: string
   monthlyAmount: number
+  /** Day of the month (1-31) it is paid on; null or absent pays it with the rest. */
+  dueDay?: number | null
 }
 
 export interface ContributionFormEntry {

@@ -6,12 +6,13 @@ import { INPUT_CLS_COMPACT } from "@utils/ui/formClasses"
 import { formatCurrencySymbol } from "@lib/formatters"
 import { useExpenseCategories } from "./useExpenseCategories"
 import type { BudgetSource } from "./budgetSources"
+import DueDaySelect from "./DueDaySelect"
 
 /**
  * A monthly budget by category: the system categories in order, then the
  * owner's own, each saved to [source] when its field is left. A work plan's
  * and a stage plan's budgets share this table; the source decides where the
- * rows live, their phase and whether they keep a day of the month.
+ * rows live and their phase.
  */
 interface BudgetCategoriesProps {
   source: BudgetSource
@@ -23,11 +24,6 @@ interface BudgetCategoriesProps {
   /** The owner's Monthly Expenses, as svc-retire totalled them; omit to show none. */
   total?: number
 }
-
-/** Every day a month can have; a shorter month uses its last day. */
-const DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
-
-const WITH_THE_REST = "With the rest"
 
 interface Row {
   categoryLabelId: string
@@ -102,7 +98,7 @@ export default function BudgetCategories({
       return true
     if (!existing && amount === 0) return true
     const request: PlanExpenseRequest = {
-      ...(source.dueDays && { dueDay }),
+      dueDay,
       categoryLabelId: row.categoryLabelId,
       categoryName: row.categoryName,
       monthlyAmount: amount,
@@ -172,7 +168,7 @@ export default function BudgetCategories({
           >
             <span className="flex-1">Category</span>
             <span className="w-24 pr-2 text-right">{currency} / month</span>
-            {source.dueDays && <span className="w-32 pl-2">Paid on</span>}
+            <span className="w-32 pl-2">Paid on</span>
           </div>
         ))}
       </div>
@@ -212,34 +208,16 @@ export default function BudgetCategories({
               disabled={saving === row.categoryLabelId}
               className={`${INPUT_CLS_COMPACT} w-24 text-right font-mono tabular-nums`}
             />
-            {source.dueDays && (
-              <select
-                aria-label={`${row.categoryName} paid on`}
-                title={
-                  row.expense
-                    ? "The day it leaves your account each month"
-                    : "Give it an amount first"
-                }
-                disabled={!row.expense || saving === row.categoryLabelId}
-                value={row.expense?.dueDay ?? ""}
-                onChange={(e) =>
-                  row.expense &&
-                  save(
-                    row,
-                    row.expense.monthlyAmount,
-                    e.target.value ? Number(e.target.value) : null,
-                  )
-                }
-                className={`${INPUT_CLS_COMPACT} w-32 disabled:bg-gray-50 disabled:text-gray-300`}
-              >
-                <option value="">{WITH_THE_REST}</option>
-                {DAYS.map((d) => (
-                  <option key={d} value={d}>
-                    Day {d}
-                  </option>
-                ))}
-              </select>
-            )}
+            <DueDaySelect
+              categoryName={row.categoryName}
+              value={row.expense?.dueDay ?? null}
+              enabled={Boolean(row.expense)}
+              disabled={saving === row.categoryLabelId}
+              onChange={(dueDay) =>
+                row.expense && save(row, row.expense.monthlyAmount, dueDay)
+              }
+              className={`${INPUT_CLS_COMPACT} w-32`}
+            />
           </li>
         ))}
       </ul>

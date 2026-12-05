@@ -177,12 +177,22 @@ describe("BudgetDialog", () => {
     )
   })
 
-  it("asks no paid-on day for a stage, which keeps none", async () => {
+  it("sets the day a stage expense is paid on", async () => {
     serve(stage)
     renderDialog()
 
-    await screen.findByLabelText("Monthly Food")
-    expect(screen.queryByLabelText("Food paid on")).not.toBeInTheDocument()
+    fireEvent.change(await screen.findByLabelText("Food paid on"), {
+      target: { value: "15" },
+    })
+
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    const [[url, init]] = writes()
+    expect(url).toBe("/api/independence/plans/p1/expenses/e1")
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      dueDay: 15,
+      monthlyAmount: 500,
+      expensePhase: "RETIREMENT",
+    })
   })
 
   it("re-reads what Enter Spend measures after a save", async () => {

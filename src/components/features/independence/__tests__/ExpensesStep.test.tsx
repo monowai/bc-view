@@ -1,7 +1,7 @@
 import React from "react"
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom"
-import { useForm, FormProvider } from "react-hook-form"
+import { useForm, useWatch, FormProvider } from "react-hook-form"
 import { yupResolver } from "@hookform/resolvers/yup"
 import ExpensesStep from "../steps/ExpensesStep"
 import {
@@ -125,10 +125,23 @@ const TestWrapper: React.FC<TestWrapperProps> = ({
           setValue={methods.setValue}
           getValues={methods.getValues}
         />
+        <ExpensesProbe control={methods.control} />
       </form>
     </FormProvider>
   )
 }
+
+/** The form's expenses as the wizard would save them. */
+const ExpensesProbe: React.FC<{
+  control: ReturnType<typeof useForm<WizardFormData>>["control"]
+}> = ({ control }) => (
+  <output data-testid="expenses">
+    {JSON.stringify(useWatch({ control, name: "expenses" }))}
+  </output>
+)
+
+const formExpenses = (): WizardFormData["expenses"] =>
+  JSON.parse(screen.getByTestId("expenses").textContent || "[]")
 
 const goToDetailedTab = (): void => {
   fireEvent.click(screen.getByRole("button", { name: /detailed/i }))
@@ -228,6 +241,57 @@ describe("ExpensesStep", () => {
       expect(screen.getByRole("button", { name: /detailed/i })).toHaveClass(
         "bg-white",
       )
+    })
+  })
+
+  describe("Paid-on day", () => {
+    const renderWithRent = (): void => {
+      categoriesSwrReturn = {
+        data: mockCategories,
+        error: null,
+        isLoading: false,
+      }
+      render(
+        <TestWrapper
+          expenses={[
+            {
+              categoryLabelId: "cat-1",
+              categoryName: "Housing",
+              monthlyAmount: 2000,
+              dueDay: 5,
+            },
+          ]}
+        >
+          <div />
+        </TestWrapper>,
+      )
+    }
+
+    it("shows the day an expense is paid on, kept from the stage", () => {
+      renderWithRent()
+
+      expect(screen.getByLabelText("Housing paid on")).toHaveValue("5")
+      expect(formExpenses()[0]).toMatchObject({ dueDay: 5 })
+    })
+
+    it("asks for an amount before a day", () => {
+      renderWithRent()
+
+      expect(screen.getByLabelText("Food paid on")).toBeDisabled()
+    })
+
+    it("sets the day an expense is paid on, or pays it with the rest", () => {
+      renderWithRent()
+
+      fireEvent.change(screen.getByLabelText("Housing paid on"), {
+        target: { value: "28" },
+      })
+      expect(formExpenses()[0]).toMatchObject({ dueDay: 28 })
+
+      fireEvent.change(screen.getByLabelText("Housing paid on"), {
+        target: { value: "" },
+      })
+      expect(formExpenses()[0]).toMatchObject({ dueDay: null })
     })
   })
 
