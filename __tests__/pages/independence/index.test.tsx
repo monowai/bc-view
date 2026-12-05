@@ -11,13 +11,14 @@ jest.mock("swr", () => ({ __esModule: true, default: jest.fn() }))
 // ── Router: the page reads `?view=` on mount ────────────────────────────────
 
 let mockQuery: Record<string, string> = {}
+const mockReplace = jest.fn()
 
 jest.mock("next/router", () => ({
   useRouter: () => ({
     query: mockQuery,
     pathname: "/independence",
     push: jest.fn(),
-    replace: jest.fn(),
+    replace: mockReplace,
     events: { on: jest.fn(), off: jest.fn() },
   }),
 }))
@@ -334,6 +335,56 @@ describe("/independence — the Plan tab follows the active plan's phases", () =
       ).toHaveAttribute("aria-current", "page")
     },
   )
+
+  describe("remembers the last tab opened this session", () => {
+    const viewSentTo = (): unknown =>
+      (mockReplace.mock.calls.at(-1)?.[0] as { query: { view: string } }).query
+        .view
+
+    beforeEach(() => {
+      sessionStorage.clear()
+      mockActiveJourney = makeJourney({
+        id: "jrn-owning",
+        phases: JSON.stringify([{ planId: "plan-owning", fromAge: 60 }]),
+      })
+      mockSwr([ownedPhase])
+    })
+
+    it("opens on Set up › You when entered with no tab this session", () => {
+      mockQuery = {}
+      render(<Page />)
+      expect(viewSentTo()).toBe("profile")
+    })
+
+    it("reopens the tab last opened when entered again", () => {
+      mockQuery = { view: "plan" }
+      const { unmount } = render(<Page />)
+      unmount()
+      mockReplace.mockClear()
+
+      mockQuery = {}
+      render(<Page />)
+      expect(viewSentTo()).toBe("plan")
+    })
+
+    it("returns from Your plan to the Set up section last opened", () => {
+      mockQuery = { view: "wealth" }
+      const { unmount } = render(<Page />)
+      unmount()
+
+      mockQuery = { view: "plan" }
+      render(<Page />)
+      fireEvent.click(screen.getByRole("button", { name: /Set up/ }))
+      expect(viewSentTo()).toBe("wealth")
+    })
+
+    it("goes from Your plan to Set up › You when no section was opened", () => {
+      mockQuery = { view: "plan" }
+      render(<Page />)
+      fireEvent.click(screen.getByRole("button", { name: /Set up/ }))
+      expect(viewSentTo()).toBe("profile")
+    })
+  })
 
   it("shows the composite for a phased plan holding a single phase row", () => {
     mockActiveJourney = makeJourney({
