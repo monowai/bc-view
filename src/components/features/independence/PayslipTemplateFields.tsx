@@ -104,7 +104,7 @@ export default function PayslipTemplateFields({
           className={`${fieldClass} w-32 text-right`}
         />
       </Row>
-      <Row id="scenario-payslip-tax" label="Tax">
+      <Row id="scenario-payslip-tax" label="Tax deducted">
         <MathInput
           id="scenario-payslip-tax"
           aria-label="Payslip tax"

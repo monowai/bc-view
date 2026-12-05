@@ -15,15 +15,17 @@ import { workScenariosKey } from "@utils/api/client/independence"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 
 /**
- * The payslip a work plan has stored, or one started from its monthly income
- * and tax, paid today's day of the month, with no account chosen yet.
+ * The payslip a work plan has stored, or one started from its monthly income,
+ * paid today's day of the month, with no account chosen yet. No tax is
+ * deducted until the user says so: the work plan's taxes may be paid outside
+ * the payslip, as Singapore's terminal tax is.
  */
 function seedTemplate(scenario: WorkScenario): PayslipTemplateRequest {
   return (
     scenario.payslipTemplate ?? {
       payDay: new Date().getDate(),
       grossSalary: scenario.workingIncomeMonthly,
-      tax: scenario.taxesMonthly,
+      tax: 0,
       portfolioId: "",
       cashAssetId: "",
     }

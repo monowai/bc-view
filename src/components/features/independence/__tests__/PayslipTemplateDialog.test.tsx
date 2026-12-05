@@ -87,7 +87,7 @@ describe("PayslipTemplateDialog", () => {
     expect(mutate).toHaveBeenCalledWith("/api/independence/work-scenarios")
   })
 
-  it("starts a new payslip from the work plan's income and tax", () => {
+  it("starts a new payslip from the work plan's income, with no tax deducted", () => {
     mockScenarios = [
       makeWorkScenario({
         id: "ws1",
@@ -98,7 +98,10 @@ describe("PayslipTemplateDialog", () => {
     ]
     render(<PayslipTemplateDialog onClose={() => {}} />)
     expect(screen.getByLabelText("Payslip gross")).toHaveValue("7500")
-    expect(screen.getByLabelText("Payslip tax")).toHaveValue("700")
+    // The work plan's taxes may be paid outside the payslip, as Singapore's
+    // terminal tax is; only what the payslip deducts belongs here.
+    expect(screen.getByLabelText("Payslip tax")).toHaveValue("")
+    expect(screen.getByText("Tax deducted")).toBeInTheDocument()
   })
 
   it("asks for the portfolio and pay-into account before saving a new payslip", async () => {
