@@ -4,5 +4,5 @@ import { getRetireUrl } from "@utils/api/bcConfig"
 export default createApiHandler({
   url: (req) =>
     getRetireUrl(`/plans/${req.query.id}/expenses/${req.query.expenseId}`),
-  methods: ["DELETE"],
+  methods: ["PATCH", "DELETE"],
 })

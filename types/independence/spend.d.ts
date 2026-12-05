@@ -114,3 +114,22 @@ export interface SpendSheetsResponse {
   currency: string | null
   data: SpendMonthSummary[]
 }
+
+/**
+ * The budget spend is measured against, as svc-retire decides it
+ * (`GET /spend/budget`): the work plan's WORKING expenses while the user
+ * works, else the current stage plan's RETIREMENT expenses.
+ */
+export interface CurrentBudget {
+  kind: "WORK_PLAN" | "PLAN"
+  /** The work plan's id for WORK_PLAN, the stage plan's for PLAN. */
+  id: string
+  name: string
+  currency: string
+  expensePhase: "WORKING" | "RETIREMENT"
+}
+
+/** [data] is null when the user has no work plan or plan to budget from. */
+export interface CurrentBudgetResponse {
+  data: CurrentBudget | null
+}

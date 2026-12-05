@@ -10,6 +10,7 @@
 import { jsonInit } from "@utils/api/client/request"
 import type {
   PayslipTemplateRequest,
+  PlanExpense,
   PlanExpenseRequest,
 } from "types/independence"
 
@@ -24,6 +25,11 @@ export const planExpensesKey = (planId: string): string =>
   `${planKey(planId)}/expenses`
 export const planExpenseUrl = (planId: string, expenseId: string): string =>
   `${planExpensesKey(planId)}/${expenseId}`
+/** One phase of a plan's expenses; svc-retire filters them. */
+export const planPhaseExpensesKey = (
+  planId: string,
+  phase: NonNullable<PlanExpense["expensePhase"]>,
+): string => `${planExpensesKey(planId)}?phase=${phase}`
 export const planPropertiesKey = (planId: string): string =>
   `${planKey(planId)}/properties`
 /** The user's monthly spend log, months `from`..`to` inclusive (`YYYY-MM`). */
@@ -38,6 +44,8 @@ export const spendSheetKey = (month: string): string =>
  */
 export const spendSheetsKey = (from: string, to?: string): string =>
   `${base}/spend/sheets?from=${from}${to ? `&to=${to}` : ""}`
+/** The budget spend is measured against: a work plan or a stage plan, or none. */
+export const spendBudgetKey = `${base}/spend/budget`
 /** Every view of the spend log: refresh them all after a save. */
 export const isSpendKey = (key: unknown): boolean =>
   typeof key === "string" &&
@@ -160,6 +168,14 @@ export function createPlanExpense(
   expense: unknown,
 ): Promise<Response> {
   return fetch(planExpensesKey(planId), jsonInit("POST", expense))
+}
+
+export function updatePlanExpense(
+  planId: string,
+  expenseId: string,
+  request: PlanExpenseRequest,
+): Promise<Response> {
+  return fetch(planExpenseUrl(planId, expenseId), jsonInit("PATCH", request))
 }
 
 export function deletePlanExpense(
