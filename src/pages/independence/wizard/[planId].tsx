@@ -145,6 +145,7 @@ function EditPlanWizard(): React.ReactElement {
       categoryLabelId: e.categoryLabelId,
       categoryName: e.categoryName,
       monthlyAmount: e.monthlyAmount,
+      dueDay: e.dueDay,
     })),
     targetBalance: plan.targetBalance,
     // An existing stage shows what it is actually doing. Defaulting a legacy

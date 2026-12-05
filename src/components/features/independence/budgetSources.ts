@@ -30,25 +30,31 @@ export interface BudgetSource {
   update: (expenseId: string, request: PlanExpenseRequest) => Promise<Response>
   remove: (expenseId: string) => Promise<Response>
   expensePhase: NonNullable<PlanExpense["expensePhase"]>
-  /** Whether a row keeps the day of the month it leaves the account. */
-  dueDays: boolean
   /** Other reads a change makes stale, such as the owner's total. */
   staleKeys: string[]
   /** How the categories are used, for the curious. */
   howItWorks: readonly string[]
 }
 
-const WORK_PLAN_HOW_IT_WORKS = [
-  "Each category is your monthly spend budget while you work. Together they set the work plan's Monthly Expenses.",
-  "A figure is saved when you leave its field. Clear it to remove the category.",
+const SAVED_ON_LEAVE =
+  "A figure is saved when you leave its field. Clear it to remove the category."
+
+const PAID_ON = [
   "Choose a day for an expense that leaves your account on a set date, such as rent. Each new month's spend sheet dates it on that day, or on the month's last day when the month is shorter, and it is withdrawn on its own.",
   "With the rest: paid together with the month's other spend.",
   "A day can be chosen once the category has an amount.",
 ] as const
 
+const WORK_PLAN_HOW_IT_WORKS = [
+  "Each category is your monthly spend budget while you work. Together they set the work plan's Monthly Expenses.",
+  SAVED_ON_LEAVE,
+  ...PAID_ON,
+] as const
+
 const STAGE_HOW_IT_WORKS = [
   "Each category is your monthly spend budget in this stage of your plan.",
-  "A figure is saved when you leave its field. Clear it to remove the category.",
+  SAVED_ON_LEAVE,
+  ...PAID_ON,
 ] as const
 
 type ExpensePhase = BudgetSource["expensePhase"]
@@ -67,7 +73,6 @@ export function workPlanBudget(
       updateWorkScenarioExpense(scenarioId, expenseId, request),
     remove: (expenseId) => deleteWorkScenarioExpense(scenarioId, expenseId),
     expensePhase,
-    dueDays: true,
     staleKeys: [workScenariosKey],
     howItWorks: WORK_PLAN_HOW_IT_WORKS,
   }
@@ -88,7 +93,6 @@ export function stageBudget(
       updatePlanExpense(planId, expenseId, request),
     remove: (expenseId) => deletePlanExpense(planId, expenseId),
     expensePhase,
-    dueDays: false,
     staleKeys: [planExpensesKey(planId), planKey(planId)],
     howItWorks: STAGE_HOW_IT_WORKS,
   }

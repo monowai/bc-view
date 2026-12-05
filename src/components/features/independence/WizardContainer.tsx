@@ -28,7 +28,11 @@ import {
   toPlanRequestPayload,
 } from "@lib/independence/planHelpers"
 import { portfoliosForJourney } from "@lib/independence/journeyPhases"
-import { WizardFormData, RetirementPlan } from "types/independence"
+import {
+  WizardFormData,
+  RetirementPlan,
+  PlanExpenseRequest,
+} from "types/independence"
 import { Portfolio } from "types/beancounter"
 import { portfoliosKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { resolveReturnTo } from "@lib/independence/editPhase"
@@ -75,6 +79,20 @@ interface WizardContainerProps {
    * fall back to 1.
    */
   initialStep?: number
+}
+
+/** The stage's RETIREMENT expenses as the wizard saves them, each with the day it is paid on. */
+export function stageExpenseRequests(
+  formData: WizardFormData,
+): PlanExpenseRequest[] {
+  return formData.expenses.map((expense) => ({
+    categoryLabelId: expense.categoryLabelId,
+    categoryName: expense.categoryName,
+    monthlyAmount: expense.monthlyAmount,
+    currency: formData.expensesCurrency,
+    expensePhase: "RETIREMENT",
+    dueDay: expense.dueDay ?? null,
+  }))
 }
 
 /**
@@ -429,17 +447,8 @@ export default function WizardContainer({
         }
       }
 
-      // Add retirement expenses with expensePhase: "RETIREMENT" (default)
-      if (formData.expenses.length > 0) {
-        for (const expense of formData.expenses) {
-          await createPlanExpense(savedPlanId, {
-            categoryLabelId: expense.categoryLabelId,
-            categoryName: expense.categoryName,
-            monthlyAmount: expense.monthlyAmount,
-            currency: formData.expensesCurrency,
-            expensePhase: "RETIREMENT",
-          })
-        }
+      for (const request of stageExpenseRequests(formData)) {
+        await createPlanExpense(savedPlanId, request)
       }
 
       // Mark cached data as stale so other pages refetch on next access
