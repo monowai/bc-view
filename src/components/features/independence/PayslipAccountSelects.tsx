@@ -91,16 +91,9 @@ export function preferredCashAssetId(
  * request, not a scan of every portfolio), or "" until known or when none.
  */
 export function useHoldingPortfolioId(assetId: string | undefined): string {
-  const { data } = useSWR(
-    assetId ? assetPositionsKey(assetId) : null,
-    async (url: string): Promise<string> => {
-      const res = await fetch(url)
-      if (!res.ok) return ""
-      const json = await res.json().catch(() => null)
-      return json?.data?.[0]?.portfolio?.id ?? ""
-    },
-  )
-  return data ?? ""
+  const key = assetId ? assetPositionsKey(assetId) : null
+  const { data } = useSWR(key, simpleFetcher(key ?? ""))
+  return data?.data?.[0]?.portfolio?.id ?? ""
 }
 
 interface SelectProps {

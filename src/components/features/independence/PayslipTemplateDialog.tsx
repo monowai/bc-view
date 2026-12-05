@@ -155,10 +155,11 @@ export default function PayslipTemplateDialog({
   const scenario = data?.data?.find((s) => s.isCurrent)
   const [edit, setEdit] = useState<Partial<PayslipTemplateRequest>>({})
   // The scheduled repeat, if any (one per user): posts this payslip monthly.
-  const { data: recurringData } = useSWR<RecurringPayslipResponse>(
-    recurringPayslipKey,
-    simpleFetcher(recurringPayslipKey),
-  )
+  const { data: recurringData, isLoading: recurringLoading } =
+    useSWR<RecurringPayslipResponse>(
+      recurringPayslipKey,
+      simpleFetcher(recurringPayslipKey),
+    )
   const recurring = recurringData?.data ?? null
   const [repeatEdit, setRepeatEdit] = useState<boolean>()
   const repeat = repeatEdit ?? !!recurring
@@ -207,7 +208,8 @@ export default function PayslipTemplateDialog({
             label="Save"
             loadingLabel="Saving..."
             isSubmitting={isSubmitting}
-            disabled={!template}
+            // Until the repeat loads, a save would re-date a scheduled one.
+            disabled={!template || recurringLoading}
             variant="blue"
           />
         </>

@@ -83,7 +83,11 @@ jest.mock("swr", () => ({
     if (key.includes("payslips/recurring"))
       return { data: mockRecurring, error: undefined, isLoading: false }
     if (key.includes("/positions"))
-      return { data: "pf-1", error: undefined, isLoading: false }
+      return {
+        data: { data: [{ portfolio: { id: "pf-1" } }] },
+        error: undefined,
+        isLoading: false,
+      }
     if (key.includes("work-scenarios"))
       return { data: mockScenarios, error: undefined, isLoading: false }
     if (key.includes("independence/plans"))

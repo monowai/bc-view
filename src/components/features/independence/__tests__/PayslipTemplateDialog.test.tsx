@@ -20,6 +20,8 @@ import { formatDate } from "@lib/formatters"
 let mockScenarios: WorkScenario[] | undefined = []
 // Everything else SWR serves, by key: portfolios, accounts, where-held.
 let mockSwrData: Record<string, unknown> = {}
+// Keys whose first fetch has not settled.
+let mockLoadingKeys: string[] = []
 let mockPreferences: { preferences: Record<string, unknown> | null } = {
   preferences: null,
 }
@@ -34,6 +36,7 @@ jest.mock("swr", () => ({
           ? mockSwrData[key]
           : undefined,
     error: undefined,
+    isLoading: !!key && mockLoadingKeys.includes(key),
   }),
   mutate: jest.fn(),
 }))
@@ -59,6 +62,7 @@ describe("PayslipTemplateDialog", () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockSwrData = {}
+    mockLoadingKeys = []
     mockPreferences = { preferences: null }
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
@@ -216,7 +220,9 @@ describe("PayslipTemplateDialog", () => {
         data: [makePortfolio({ id: "pf-1" }), makePortfolio({ id: "pf-2" })],
       },
       "/api/assets?category=ACCOUNT": { data: [dbsSgd] },
-      "/api/assets/acc-dbs/positions?date=today": "pf-2",
+      "/api/assets/acc-dbs/positions?date=today": {
+        data: [{ portfolio: makePortfolio({ id: "pf-2" }) }],
+      },
     }
     const onClose = jest.fn()
     render(<PayslipTemplateDialog onClose={onClose} />)
@@ -274,7 +280,9 @@ describe("PayslipTemplateDialog", () => {
           data: [makePortfolio({ id: "pf-1" }), makePortfolio({ id: "pf-2" })],
         },
         "/api/assets?category=ACCOUNT": { data: [dbsSgd] },
-        "/api/assets/acc-dbs/positions?date=today": "pf-2",
+        "/api/assets/acc-dbs/positions?date=today": {
+          data: [{ portfolio: makePortfolio({ id: "pf-2" }) }],
+        },
       }
       const onClose = jest.fn()
       render(<PayslipTemplateDialog onClose={onClose} />)
@@ -353,6 +361,12 @@ describe("PayslipTemplateDialog", () => {
         nextPayDate: "2026-12-25",
       })
       expect(mutate).toHaveBeenCalledWith(recurringKey)
+    })
+
+    it("waits for a scheduled repeat to load before it can save", () => {
+      mockLoadingKeys = [recurringKey]
+      render(<PayslipTemplateDialog onClose={() => {}} />)
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
     })
 
     it("sits with the pay day in Monthly Pay", () => {
