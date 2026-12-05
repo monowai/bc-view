@@ -12,11 +12,12 @@ import {
 import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
 import PayslipModal from "@components/features/independence/PayslipModal"
+import PayslipTemplateDialog from "@components/features/independence/PayslipTemplateDialog"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
 
 // Sentinel `action` values for nav items that open a modal instead of
 // navigating. The href is kept (as a hash) so existing rendering still works.
-type NavAction = "payslip" | "spend"
+type NavAction = "payslip" | "payslipSetup" | "spend"
 
 interface NavItem {
   href: string
@@ -28,6 +29,8 @@ interface NavItem {
   // Hidden in zen mode (single portfolio) — there's no list to browse.
   zenHidden?: boolean
   action?: NavAction
+  // Set apart from the entries above it by a divider.
+  dividerBefore?: boolean
 }
 
 interface NavSection {
@@ -79,6 +82,13 @@ const navSections: NavSection[] = [
         href: "/records",
         label: "Payslips & Expenses",
         icon: "fa-folder-open",
+      },
+      {
+        href: "#set-up-payslip",
+        label: "Payslip",
+        icon: "fa-sliders",
+        action: "payslipSetup",
+        dividerBefore: true,
       },
     ],
   },
@@ -249,27 +259,36 @@ function NavItemRow({
       className={`fas ${item.icon} menu-icon ${active ? colors.text : ""}`}
     ></i>
   )
+  const divider = item.dividerBefore && (
+    <div role="separator" className="menu-sep" />
+  )
   if (item.action) {
     const action = item.action
     return (
-      <button
-        type="button"
-        onClick={() => {
-          onNavigate()
-          onAction(action)
-        }}
-        className={rowClass}
-      >
-        {icon}
-        {item.label}
-      </button>
+      <>
+        {divider}
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate()
+            onAction(action)
+          }}
+          className={rowClass}
+        >
+          {icon}
+          {item.label}
+        </button>
+      </>
     )
   }
   return (
-    <Link href={item.href} onClick={onNavigate} className={rowClass}>
-      {icon}
-      {item.label}
-    </Link>
+    <>
+      {divider}
+      <Link href={item.href} onClick={onNavigate} className={rowClass}>
+        {icon}
+        {item.label}
+      </Link>
+    </>
   )
 }
 
@@ -415,15 +434,17 @@ function HeaderBrand(): React.ReactElement {
   )
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [payslipOpen, setPayslipOpen] = useState(false)
+  const [payslipSetupOpen, setPayslipSetupOpen] = useState(false)
   const [spendOpen, setSpendOpen] = useState(false)
   const isAuthed = !!user
 
   const openAction = useCallback(
     (action: NavAction): void => {
       if (action === "payslip") setPayslipOpen(true)
+      if (action === "payslipSetup") setPayslipSetupOpen(true)
       if (action === "spend") setSpendOpen(true)
     },
-    [setPayslipOpen, setSpendOpen],
+    [setPayslipOpen, setPayslipSetupOpen, setSpendOpen],
   )
 
   const closeMobileMenu = useCallback((): void => {
@@ -600,12 +621,15 @@ function HeaderBrand(): React.ReactElement {
         </nav>
       )}
 
-      {/* Plan → Enter Payslip and Enter Spend, rendered once for the whole header. */}
+      {/* Plan → Enter Payslip, Set Up Payslip and Enter Spend, rendered once for the whole header. */}
       {isAuthed && (
         <PayslipModal
           modalOpen={payslipOpen}
           onClose={() => setPayslipOpen(false)}
         />
+      )}
+      {isAuthed && payslipSetupOpen && (
+        <PayslipTemplateDialog onClose={() => setPayslipSetupOpen(false)} />
       )}
       {isAuthed && spendOpen && (
         <SpendLogDialog onClose={() => setSpendOpen(false)} />

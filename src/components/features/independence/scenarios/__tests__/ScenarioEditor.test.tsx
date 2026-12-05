@@ -319,7 +319,9 @@ describe("ScenarioEditor", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
       expect(
-        await screen.findByText(/payslip's portfolio and pay-into account/),
+        await screen.findByText(
+          /portfolio and account the payslip is paid into/,
+        ),
       ).toBeInTheDocument()
       expect(putCalls()).toEqual([])
       expect(onSave).not.toHaveBeenCalled()

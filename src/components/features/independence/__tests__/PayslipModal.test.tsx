@@ -70,6 +70,11 @@ const mockMutate = jest.fn()
 let mockRecurring: { data: Record<string, unknown> | null } = { data: null }
 
 // Synchronous SWR: route by key substring.
+jest.mock("@components/features/independence/PayslipTemplateDialog", () => ({
+  __esModule: true,
+  default: () => <div role="dialog" aria-label="Set Up Payslip" />,
+}))
+
 jest.mock("swr", () => ({
   __esModule: true,
   default: (key: string | null) => {
@@ -78,7 +83,11 @@ jest.mock("swr", () => ({
     if (key.includes("payslips/recurring"))
       return { data: mockRecurring, error: undefined, isLoading: false }
     if (key.includes("/positions"))
-      return { data: "pf-1", error: undefined, isLoading: false }
+      return {
+        data: { data: [{ portfolio: { id: "pf-1" } }] },
+        error: undefined,
+        isLoading: false,
+      }
     if (key.includes("work-scenarios"))
       return { data: mockScenarios, error: undefined, isLoading: false }
     if (key.includes("independence/plans"))
@@ -626,13 +635,10 @@ describe("PayslipModal", () => {
     expect(body).not.toHaveProperty("buckets")
   })
   describe("recurring payslip", () => {
-    const fetchCalls = (): unknown[][] => (global.fetch as jest.Mock).mock.calls
-    const callTo = (url: string, method?: string): unknown[] | undefined =>
-      fetchCalls().find(
+    const callTo = (url: string, method: string): unknown[] | undefined =>
+      (global.fetch as jest.Mock).mock.calls.find(
         (c) =>
-          c[0] === url &&
-          (method === undefined ||
-            (c[1] as RequestInit | undefined)?.method === method),
+          c[0] === url && (c[1] as RequestInit | undefined)?.method === method,
       )
     const activeRecurring = {
       id: "rp-1",
@@ -644,60 +650,14 @@ describe("PayslipModal", () => {
       nextPayDate: "2026-12-25",
     }
 
-    it("offers Repeat monthly on the Pay date's day", () => {
+    it("leaves repeating to the payslip template", () => {
       render(<PayslipModal modalOpen onClose={jest.fn()} />)
-      fireEvent.change(screen.getByLabelText("Pay date"), {
-        target: { value: "2026-08-25" },
-      })
-      const repeat = screen.getByRole("checkbox", {
-        name: /Repeat monthly on the 25th/,
-      })
-      expect(repeat).not.toBeChecked()
-    })
-
-    it("says a late day moves to the month's last day", () => {
-      render(<PayslipModal modalOpen onClose={jest.fn()} />)
-      fireEvent.change(screen.getByLabelText("Pay date"), {
-        target: { value: "2026-08-31" },
-      })
       expect(
-        screen.getByRole("checkbox", {
-          name: /Repeat monthly on the 31st, or the last day of shorter months/,
-        }),
-      ).toBeInTheDocument()
+        screen.queryByRole("checkbox", { name: /Repeat/ }),
+      ).not.toBeInTheDocument()
     })
 
-    it("schedules the repeat before posting the payslip when ticked", async () => {
-      render(<PayslipModal modalOpen onClose={jest.fn()} />)
-      fireEvent.change(screen.getByLabelText("Gross salary"), {
-        target: { value: "4000" },
-      })
-      fireEvent.change(screen.getByLabelText("Tax deducted"), {
-        target: { value: "300" },
-      })
-      fireEvent.change(screen.getByLabelText("Pay date"), {
-        target: { value: "2026-08-25" },
-      })
-      fireEvent.click(screen.getByRole("checkbox", { name: /Repeat monthly/ }))
-      fireEvent.click(screen.getByRole("button", { name: "Save" }))
-
-      await waitFor(() => expect(callTo("/api/payslips", "POST")).toBeDefined())
-      const put = callTo("/api/payslips/recurring", "PUT")!
-      expect(JSON.parse((put[1] as RequestInit).body as string)).toEqual({
-        portfolioId: "pf-1",
-        cashAssetId: "cash-sgd",
-        grossSalary: 4000,
-        tax: 300,
-        dayOfMonth: 25,
-        nextPayDate: "2026-09-25",
-      })
-      const urls = fetchCalls().map((c) => c[0])
-      expect(urls.indexOf("/api/payslips/recurring")).toBeLessThan(
-        urls.indexOf("/api/payslips"),
-      )
-    })
-
-    it("does not schedule anything when Repeat monthly is not ticked", async () => {
+    it("posts the payslip without scheduling a repeat", async () => {
       render(<PayslipModal modalOpen onClose={jest.fn()} />)
       fireEvent.change(screen.getByLabelText("Gross salary"), {
         target: { value: "4000" },
@@ -707,22 +667,6 @@ describe("PayslipModal", () => {
       expect(callTo("/api/payslips/recurring", "PUT")).toBeUndefined()
     })
 
-    it("does not post the payslip when scheduling the repeat fails", async () => {
-      global.fetch = jest.fn().mockResolvedValue({
-        ok: false,
-        statusText: "Bad Request",
-        json: () => Promise.resolve({ message: "Portfolio not found" }),
-      }) as unknown as typeof fetch
-      render(<PayslipModal modalOpen onClose={jest.fn()} />)
-      fireEvent.change(screen.getByLabelText("Gross salary"), {
-        target: { value: "4000" },
-      })
-      fireEvent.click(screen.getByRole("checkbox", { name: /Repeat monthly/ }))
-      fireEvent.click(screen.getByRole("button", { name: "Save" }))
-      expect(await screen.findByText("Portfolio not found")).toBeInTheDocument()
-      expect(callTo("/api/payslips", "POST")).toBeUndefined()
-    })
-
     it("shows the active repeat with its next pay date and gross", () => {
       mockRecurring = { data: activeRecurring }
       render(<PayslipModal modalOpen onClose={jest.fn()} />)
@@ -730,117 +674,15 @@ describe("PayslipModal", () => {
       expect(banner).toHaveTextContent("Repeats monthly")
       expect(banner).toHaveTextContent("9,000.00")
       expect(banner).toHaveTextContent(formatDate("2026-12-25"))
+      expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
     })
 
-    it("stops the repeat", async () => {
-      mockRecurring = { data: activeRecurring }
+    it("opens the payslip template to change what it starts from", () => {
       render(<PayslipModal modalOpen onClose={jest.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: "Stop" }))
-      await waitFor(() =>
-        expect(callTo("/api/payslips/recurring", "DELETE")).toBeDefined(),
-      )
-      await waitFor(() =>
-        expect(mockMutate).toHaveBeenCalledWith("/api/payslips/recurring"),
-      )
-    })
-
-    it("edits the repeat without posting a payslip", async () => {
-      mockRecurring = { data: activeRecurring }
-      render(<PayslipModal modalOpen onClose={jest.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: "Edit" }))
-
+      fireEvent.click(screen.getByRole("button", { name: "Edit template" }))
       expect(
-        (screen.getByLabelText("Gross salary") as HTMLInputElement).value,
-      ).toBe("9000")
-      expect(
-        (screen.getByLabelText("Pay date") as HTMLInputElement).value,
-      ).toBe("2026-12-25")
-      expect(
-        (screen.getByLabelText("Portfolio") as HTMLSelectElement).value,
-      ).toBe("pf-2")
-      expect(
-        (screen.getByLabelText("Pay into") as HTMLSelectElement).value,
-      ).toBe("dbs-sgd")
-      fireEvent.change(screen.getByLabelText("Gross salary"), {
-        target: { value: "9500" },
-      })
-      fireEvent.click(screen.getByRole("button", { name: "Save repeat" }))
-
-      await waitFor(() =>
-        expect(callTo("/api/payslips/recurring", "PUT")).toBeDefined(),
-      )
-      const put = callTo("/api/payslips/recurring", "PUT")!
-      expect(JSON.parse((put[1] as RequestInit).body as string)).toEqual({
-        portfolioId: "pf-2",
-        cashAssetId: "dbs-sgd",
-        grossSalary: 9500,
-        tax: 250,
-        dayOfMonth: 25,
-        nextPayDate: "2026-12-25",
-      })
-      expect(callTo("/api/payslips", "POST")).toBeUndefined()
-    })
-
-    it("targets the defaults when the repeat's portfolio and account are gone", async () => {
-      mockRecurring = {
-        data: {
-          ...activeRecurring,
-          portfolioId: "pf-gone",
-          cashAssetId: "cash-gone",
-        },
-      }
-      render(<PayslipModal modalOpen onClose={jest.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: "Edit" }))
-      fireEvent.click(screen.getByRole("button", { name: "Save repeat" }))
-
-      await waitFor(() =>
-        expect(callTo("/api/payslips/recurring", "PUT")).toBeDefined(),
-      )
-      const body = JSON.parse(
-        (callTo("/api/payslips/recurring", "PUT")![1] as RequestInit)
-          .body as string,
-      )
-      expect(body.portfolioId).toBe("pf-1")
-      expect(body.cashAssetId).toBe("cash-sgd")
-    })
-
-    it("keeps a 31st pay day when editing a repeat clamped to a shorter month", async () => {
-      mockRecurring = {
-        data: { ...activeRecurring, dayOfMonth: 31, nextPayDate: "2026-11-30" },
-      }
-      render(<PayslipModal modalOpen onClose={jest.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: "Edit" }))
-      fireEvent.click(screen.getByRole("button", { name: "Save repeat" }))
-
-      await waitFor(() =>
-        expect(callTo("/api/payslips/recurring", "PUT")).toBeDefined(),
-      )
-      const body = JSON.parse(
-        (callTo("/api/payslips/recurring", "PUT")![1] as RequestInit)
-          .body as string,
-      )
-      expect(body.dayOfMonth).toBe(31)
-      expect(body.nextPayDate).toBe("2026-11-30")
-    })
-
-    it("moves the pay day when the edited next pay date changes", async () => {
-      mockRecurring = { data: activeRecurring }
-      render(<PayslipModal modalOpen onClose={jest.fn()} />)
-      fireEvent.click(screen.getByRole("button", { name: "Edit" }))
-      fireEvent.change(screen.getByLabelText("Pay date"), {
-        target: { value: "2026-12-10" },
-      })
-      fireEvent.click(screen.getByRole("button", { name: "Save repeat" }))
-
-      await waitFor(() =>
-        expect(callTo("/api/payslips/recurring", "PUT")).toBeDefined(),
-      )
-      const body = JSON.parse(
-        (callTo("/api/payslips/recurring", "PUT")![1] as RequestInit)
-          .body as string,
-      )
-      expect(body.dayOfMonth).toBe(10)
-      expect(body.nextPayDate).toBe("2026-12-10")
+        screen.getByRole("dialog", { name: "Set Up Payslip" }),
+      ).toBeInTheDocument()
     })
   })
 

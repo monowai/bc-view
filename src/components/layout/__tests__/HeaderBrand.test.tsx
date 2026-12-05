@@ -35,6 +35,11 @@ jest.mock("@components/features/wealth/SpendLogDialog", () => ({
   default: () => <div role="dialog" aria-label="Monthly Spend" />,
 }))
 
+jest.mock("@components/features/independence/PayslipTemplateDialog", () => ({
+  __esModule: true,
+  default: () => <div role="dialog" aria-label="Set Up Payslip" />,
+}))
+
 describe("HeaderBrand", () => {
   beforeEach(() => {
     jest.clearAllMocks()
@@ -180,6 +185,20 @@ describe("HeaderBrand", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Plan/i }))
     expect(
       screen.getByRole("button", { name: /^Enter Payslip$/i }),
+    ).toBeInTheDocument()
+  })
+
+  it("Plan dropdown ends with Payslip, after a divider, opening Set Up Payslip", () => {
+    render(<HeaderBrand />)
+    fireEvent.click(screen.getByRole("button", { name: /^Plan/i }))
+    const payslip = screen.getByRole("button", { name: /^Payslip$/i })
+    const panel = payslip.parentElement as HTMLElement
+    expect(panel.lastElementChild).toBe(payslip)
+    expect(payslip.previousElementSibling).toHaveAttribute("role", "separator")
+
+    fireEvent.click(payslip)
+    expect(
+      screen.getByRole("dialog", { name: "Set Up Payslip" }),
     ).toBeInTheDocument()
   })
 
