@@ -183,6 +183,58 @@ describe("PayslipTemplateDialog", () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it("refuses a pay day outside 1 to 31 without saving", async () => {
+    mockScenarios = [
+      makeWorkScenario({ id: "ws1", payslipTemplate: makePayslipTemplate() }),
+    ]
+    const onClose = jest.fn()
+    render(<PayslipTemplateDialog onClose={onClose} />)
+    fireEvent.change(screen.getByLabelText("Pay day"), {
+      target: { value: "0" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    expect(
+      await screen.findByText(/Pay day must be 1 to 31/),
+    ).toBeInTheDocument()
+    expect(putCalls()).toHaveLength(0)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it("moves a stored or picked portfolio to the one holding a newly chosen account", async () => {
+    mockScenarios = [
+      makeWorkScenario({
+        id: "ws1",
+        payslipTemplate: makePayslipTemplate({
+          portfolioId: "pf-1",
+          cashAssetId: "cash-sgd",
+        }),
+      }),
+    ]
+    mockSwrData = {
+      "/api/portfolios?inactive=true": {
+        data: [makePortfolio({ id: "pf-1" }), makePortfolio({ id: "pf-2" })],
+      },
+      "/api/assets?category=ACCOUNT": { data: [dbsSgd] },
+      "/api/assets/acc-dbs/positions?date=today": "pf-2",
+    }
+    const onClose = jest.fn()
+    render(<PayslipTemplateDialog onClose={onClose} />)
+    fireEvent.change(screen.getByLabelText("Payslip portfolio"), {
+      target: { value: "pf-1" },
+    })
+    fireEvent.change(screen.getByLabelText("Payslip pay into"), {
+      target: { value: "acc-dbs" },
+    })
+
+    expect(screen.getByLabelText("Payslip portfolio")).toHaveValue("pf-2")
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(
+      JSON.parse(String((putCalls()[0] as [string, RequestInit])[1].body)),
+    ).toMatchObject({ portfolioId: "pf-2", cashAssetId: "acc-dbs" })
+  })
+
   describe("where a new payslip goes", () => {
     const savedBody = async (onClose: jest.Mock): Promise<unknown> => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }))
@@ -349,6 +401,31 @@ describe("PayslipTemplateDialog", () => {
         dayOfMonth: 25,
         nextPayDate: "2027-01-25",
       })
+    })
+
+    it("says the payslip was saved when only the repeat fails", async () => {
+      mockSwrData = { [recurringKey]: { data: null } }
+      global.fetch = jest.fn((url: string) =>
+        Promise.resolve(
+          url === recurringKey
+            ? {
+                ok: false,
+                status: 500,
+                json: () => Promise.resolve({}),
+                text: () => Promise.resolve(""),
+              }
+            : { ok: true, json: () => Promise.resolve({}) },
+        ),
+      ) as unknown as typeof fetch
+      const onClose = jest.fn()
+      render(<PayslipTemplateDialog onClose={onClose} />)
+      fireEvent.click(repeatBox())
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+      expect(
+        await screen.findByText("Payslip saved. Failed to repeat the payslip"),
+      ).toBeInTheDocument()
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it("stops the repeat when unticked", async () => {

@@ -65,6 +65,10 @@ function GroupHeading({ children }: { children: string }): React.ReactElement {
   )
 }
 
+// A pay day is a day of the month; short months pay on their last day.
+const FIRST_PAY_DAY = 1
+const LAST_PAY_DAY = 31
+
 /** The template as PUT sends it: svc-retire resolves its pay date. */
 const toTemplateRequest = ({
   payDay,
@@ -82,12 +86,20 @@ const toTemplateRequest = ({
 
 /**
  * Store [template] on the work plan, throwing the message to show when it
- * cannot be saved. svc-retire refuses blank ids, so those are named first.
+ * cannot be saved. svc-retire refuses blank ids and a pay day outside 1 to 31,
+ * so those are named first.
  */
 export async function putPayslipTemplate(
   scenarioId: string,
   template: PayslipTemplateRequest,
 ): Promise<void> {
+  if (
+    !Number.isInteger(template.payDay) ||
+    template.payDay < FIRST_PAY_DAY ||
+    template.payDay > LAST_PAY_DAY
+  ) {
+    throw new Error(`Pay day must be ${FIRST_PAY_DAY} to ${LAST_PAY_DAY}`)
+  }
   if (!(template.portfolioId && template.cashAssetId)) {
     throw new Error("Choose the portfolio and account the payslip is paid into")
   }
@@ -132,8 +144,8 @@ export default function PayslipTemplateFields({
               id="scenario-payslip-day"
               type="number"
               inputMode="numeric"
-              min={1}
-              max={31}
+              min={FIRST_PAY_DAY}
+              max={LAST_PAY_DAY}
               value={template.payDay}
               onChange={(e) => onChange({ payDay: Number(e.target.value) })}
               className={`${fieldClass} w-16 shrink-0 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}

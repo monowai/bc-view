@@ -124,6 +124,18 @@ async function saveRepeat(
   void mutate(recurringPayslipKey)
 }
 
+/** Applies `patch`; a new account drops the portfolio chosen for the old one. */
+function followAccount(
+  prev: Partial<PayslipTemplateRequest>,
+  patch: Partial<PayslipTemplateRequest>,
+): Partial<PayslipTemplateRequest> {
+  const next = { ...prev, ...patch }
+  if (patch.cashAssetId !== undefined && patch.portfolioId === undefined) {
+    delete next.portfolioId
+  }
+  return next
+}
+
 /**
  * Plan → Payslip: the current work plan's payslip template, which
  * Enter Payslip starts from, set without first saving a payslip.
@@ -150,14 +162,21 @@ export default function PayslipTemplateDialog({
   const recurring = recurringData?.data ?? null
   const [repeatEdit, setRepeatEdit] = useState<boolean>()
   const repeat = repeatEdit ?? !!recurring
+  // A newly chosen account takes its holding portfolio, unless the user then
+  // picks one: a stored payslip never pairs an account with a stale portfolio.
   const destination = useNewPayslipDestination(
-    !!scenario && !scenario.payslipTemplate,
+    !!scenario && (!scenario.payslipTemplate || !!edit.cashAssetId),
     edit.cashAssetId,
   )
-  const template = scenario && {
-    ...seedTemplate(scenario, destination),
-    ...edit,
-  }
+  const template = scenario
+    ? {
+        ...seedTemplate(scenario, destination),
+        ...(edit.cashAssetId && destination.portfolioId
+          ? { portfolioId: destination.portfolioId }
+          : {}),
+        ...edit,
+      }
+    : undefined
   const { isSubmitting, submitError, handleSubmit } = useDialogSubmit({
     onSuccess: onClose,
     autoCloseDelay: 0,
@@ -168,7 +187,9 @@ export default function PayslipTemplateDialog({
     void handleSubmit(async () => {
       await putPayslipTemplate(scenario.id, template)
       void mutate(workScenariosKey)
-      await saveRepeat(template, repeat, recurring)
+      await saveRepeat(template, repeat, recurring).catch((e: Error) => {
+        throw new Error(`Payslip saved. ${e.message}`)
+      })
     })
   }
 
@@ -201,7 +222,7 @@ export default function PayslipTemplateDialog({
           </p>
           <PayslipTemplateFields
             template={template}
-            onChange={(patch) => setEdit((prev) => ({ ...prev, ...patch }))}
+            onChange={(patch) => setEdit((prev) => followAccount(prev, patch))}
             afterPayDay={
               <div className="flex items-center justify-between gap-4">
                 <ExplainedLabel hint="Posts this payslip for you on each pay day">
