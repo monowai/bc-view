@@ -352,10 +352,11 @@ body {
     color: #b91c1c;
   }
 
+  /* gray-300: a gray-100 rule matched the row hover and disappeared. */
   .menu-sep {
     height: 1px;
     margin: 0.25rem -0.25rem;
-    background-color: #f3f4f6;
+    background-color: #d1d5db;
   }
 
   .dark .menu-panel {
@@ -386,7 +387,7 @@ body {
   }
 
   .dark .menu-sep {
-    background-color: #1f2937;
+    background-color: #374151; /* gray-700 */
   }
 
   /* Last, so a disabled row shows no hover in either theme. */
