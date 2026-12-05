@@ -51,8 +51,13 @@ const STAGE_HOW_IT_WORKS = [
   "A figure is saved when you leave its field. Clear it to remove the category.",
 ] as const
 
-/** A work plan's WORKING expenses: the budget while its owner works. */
-export function workPlanBudget(scenarioId: string): BudgetSource {
+type ExpensePhase = BudgetSource["expensePhase"]
+
+/** A work plan's expenses in `expensePhase`: its WORKING ones while its owner works. */
+export function workPlanBudget(
+  scenarioId: string,
+  expensePhase: ExpensePhase = "WORKING",
+): BudgetSource {
   const readKey = workScenarioExpensesKey(scenarioId)
   return {
     readKey,
@@ -61,16 +66,19 @@ export function workPlanBudget(scenarioId: string): BudgetSource {
     update: (expenseId, request) =>
       updateWorkScenarioExpense(scenarioId, expenseId, request),
     remove: (expenseId) => deleteWorkScenarioExpense(scenarioId, expenseId),
-    expensePhase: "WORKING",
+    expensePhase,
     dueDays: true,
     staleKeys: [workScenariosKey],
     howItWorks: WORK_PLAN_HOW_IT_WORKS,
   }
 }
 
-/** A stage plan's RETIREMENT expenses: the budget once its owner has retired. */
-export function stageBudget(planId: string): BudgetSource {
-  const readKey = planPhaseExpensesKey(planId, "RETIREMENT")
+/** A stage plan's expenses in `expensePhase`, as svc-retire names it: RETIREMENT once retired. */
+export function stageBudget(
+  planId: string,
+  expensePhase: ExpensePhase,
+): BudgetSource {
+  const readKey = planPhaseExpensesKey(planId, expensePhase)
   const fetchRows = simpleFetcher(readKey)
   return {
     readKey,
@@ -79,7 +87,7 @@ export function stageBudget(planId: string): BudgetSource {
     update: (expenseId, request) =>
       updatePlanExpense(planId, expenseId, request),
     remove: (expenseId) => deletePlanExpense(planId, expenseId),
-    expensePhase: "RETIREMENT",
+    expensePhase,
     dueDays: false,
     staleKeys: [planExpensesKey(planId), planKey(planId)],
     howItWorks: STAGE_HOW_IT_WORKS,

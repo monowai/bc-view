@@ -9,11 +9,11 @@ import { isSpendKey, spendBudgetKey } from "@utils/api/client/independence"
 import BudgetCategories from "./BudgetCategories"
 import { BudgetSource, stageBudget, workPlanBudget } from "./budgetSources"
 
-/** Where svc-retire says the budget lives: the work plan, else the stage plan. */
+/** Where, and in which expense phase, svc-retire says the budget lives. */
 function sourceOf(budget: CurrentBudget): BudgetSource {
   return budget.kind === "WORK_PLAN"
-    ? workPlanBudget(budget.id)
-    : stageBudget(budget.id)
+    ? workPlanBudget(budget.id, budget.expensePhase)
+    : stageBudget(budget.id, budget.expensePhase)
 }
 
 function Budget({ budget }: { budget: CurrentBudget }): React.ReactElement {
