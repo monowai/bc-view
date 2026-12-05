@@ -81,7 +81,11 @@ interface WizardContainerProps {
   initialStep?: number
 }
 
-/** The stage's RETIREMENT expenses as the wizard saves them, each with the day it is paid on. */
+/**
+ * The stage's RETIREMENT expenses as the wizard saves them, each with the day
+ * it is paid on. An expense with no amount has no paid-on day: the select is
+ * disabled at 0, so a day chosen before the amount was cleared is dropped.
+ */
 export function stageExpenseRequests(
   formData: WizardFormData,
 ): PlanExpenseRequest[] {
@@ -91,7 +95,7 @@ export function stageExpenseRequests(
     monthlyAmount: expense.monthlyAmount,
     currency: formData.expensesCurrency,
     expensePhase: "RETIREMENT",
-    dueDay: expense.dueDay ?? null,
+    dueDay: expense.monthlyAmount > 0 ? (expense.dueDay ?? null) : null,
   }))
 }
 

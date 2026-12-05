@@ -578,4 +578,21 @@ describe("stageExpenseRequests", () => {
       },
     ])
   })
+
+  it("drops the paid-on day of an expense with no amount", () => {
+    const [request] = stageExpenseRequests({
+      expensesCurrency: "SGD",
+      expenses: [
+        {
+          categoryLabelId: "housing",
+          categoryName: "Housing",
+          monthlyAmount: 0,
+          dueDay: 5,
+        },
+      ],
+    } as WizardFormData)
+
+    expect(request.dueDay).toBeNull()
+  })
+
 })
