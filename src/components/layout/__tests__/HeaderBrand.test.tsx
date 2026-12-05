@@ -188,10 +188,15 @@ describe("HeaderBrand", () => {
     ).toBeInTheDocument()
   })
 
-  it("Plan dropdown opens Set Up Payslip on the work plan's payslip", () => {
+  it("Plan dropdown ends with Payslip, after a divider, opening Set Up Payslip", () => {
     render(<HeaderBrand />)
     fireEvent.click(screen.getByRole("button", { name: /^Plan/i }))
-    fireEvent.click(screen.getByRole("button", { name: /^Set Up Payslip$/i }))
+    const payslip = screen.getByRole("button", { name: /^Payslip$/i })
+    const panel = payslip.parentElement as HTMLElement
+    expect(panel.lastElementChild).toBe(payslip)
+    expect(payslip.previousElementSibling).toHaveAttribute("role", "separator")
+
+    fireEvent.click(payslip)
     expect(
       screen.getByRole("dialog", { name: "Set Up Payslip" }),
     ).toBeInTheDocument()

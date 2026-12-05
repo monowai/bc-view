@@ -29,6 +29,8 @@ interface NavItem {
   // Hidden in zen mode (single portfolio) — there's no list to browse.
   zenHidden?: boolean
   action?: NavAction
+  // Set apart from the entries above it by a divider.
+  dividerBefore?: boolean
 }
 
 interface NavSection {
@@ -71,12 +73,6 @@ const navSections: NavSection[] = [
         action: "payslip",
       },
       {
-        href: "#set-up-payslip",
-        label: "Set Up Payslip",
-        icon: "fa-sliders",
-        action: "payslipSetup",
-      },
-      {
         href: "#enter-spend",
         label: "Enter Spend",
         icon: "fa-basket-shopping",
@@ -86,6 +82,13 @@ const navSections: NavSection[] = [
         href: "/records",
         label: "Payslips & Expenses",
         icon: "fa-folder-open",
+      },
+      {
+        href: "#set-up-payslip",
+        label: "Payslip",
+        icon: "fa-sliders",
+        action: "payslipSetup",
+        dividerBefore: true,
       },
     ],
   },
@@ -256,27 +259,36 @@ function NavItemRow({
       className={`fas ${item.icon} menu-icon ${active ? colors.text : ""}`}
     ></i>
   )
+  const divider = item.dividerBefore && (
+    <div role="separator" className="menu-sep" />
+  )
   if (item.action) {
     const action = item.action
     return (
-      <button
-        type="button"
-        onClick={() => {
-          onNavigate()
-          onAction(action)
-        }}
-        className={rowClass}
-      >
-        {icon}
-        {item.label}
-      </button>
+      <>
+        {divider}
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate()
+            onAction(action)
+          }}
+          className={rowClass}
+        >
+          {icon}
+          {item.label}
+        </button>
+      </>
     )
   }
   return (
-    <Link href={item.href} onClick={onNavigate} className={rowClass}>
-      {icon}
-      {item.label}
-    </Link>
+    <>
+      {divider}
+      <Link href={item.href} onClick={onNavigate} className={rowClass}>
+        {icon}
+        {item.label}
+      </Link>
+    </>
   )
 }
 
