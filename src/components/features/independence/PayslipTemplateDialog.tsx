@@ -8,6 +8,7 @@ import {
 } from "types/independence"
 import Dialog from "@components/ui/Dialog"
 import PayslipTemplateFields, {
+  ExplainedLabel,
   putPayslipTemplate,
 } from "@components/features/independence/PayslipTemplateFields"
 import { simpleFetcher } from "@utils/api/fetchHelper"
@@ -201,23 +202,26 @@ export default function PayslipTemplateDialog({
           <PayslipTemplateFields
             template={template}
             onChange={(patch) => setEdit((prev) => ({ ...prev, ...patch }))}
+            afterPayDay={
+              <div className="flex items-center justify-between gap-4">
+                <ExplainedLabel hint="Posts this payslip for you on each pay day">
+                  <label className="flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={repeat}
+                      onChange={(e) => setRepeatEdit(e.target.checked)}
+                    />
+                    Repeat each month
+                  </label>
+                </ExplainedLabel>
+                {repeat && (
+                  <span className="text-xs text-gray-500">
+                    {`Next payslip ${formatDate(nextRepeatDate(template.payDay, recurring))}`}
+                  </span>
+                )}
+              </div>
+            }
           />
-          <label className="flex items-start gap-3 border-t border-gray-200 pt-4 text-sm text-gray-900">
-            <input
-              type="checkbox"
-              checked={repeat}
-              onChange={(e) => setRepeatEdit(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              <span className="font-medium">Repeat each month</span>
-              <span className="block text-xs text-gray-500">
-                {repeat
-                  ? `Next payslip ${formatDate(nextRepeatDate(template.payDay, recurring))}`
-                  : "Posts this payslip for you on each pay day"}
-              </span>
-            </span>
-          </label>
         </div>
       ) : (
         data && (

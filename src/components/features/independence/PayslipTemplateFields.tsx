@@ -1,4 +1,5 @@
 import React from "react"
+import Tooltip from "@components/ui/Tooltip"
 import { PayslipTemplateRequest } from "types/independence"
 import MathInput from "@components/ui/MathInput"
 import { formatCurrency } from "@utils/formatters"
@@ -22,6 +23,17 @@ const selectClass =
 // A figure's column: every amount right-aligns on one edge (Tabular Numerals).
 const figureClass = `${fieldClass} w-36 text-right`
 
+/** A label with its explainer in a tooltip, kept out of the way until hovered. */
+export function ExplainedLabel({
+  hint,
+  children,
+}: {
+  hint?: string
+  children: React.ReactElement
+}): React.ReactElement {
+  return hint ? <Tooltip text={hint}>{children}</Tooltip> : children
+}
+
 /** One ledger line: the label on the left, its figure on the right. */
 function LedgerRow({
   id,
@@ -36,12 +48,11 @@ function LedgerRow({
 }): React.ReactElement {
   return (
     <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
+      <ExplainedLabel hint={hint}>
         <label htmlFor={id} className="text-sm text-gray-700">
           {label}
         </label>
-        {hint && <p className="text-xs text-gray-500">{hint}</p>}
-      </div>
+      </ExplainedLabel>
       {children}
     </div>
   )
@@ -95,9 +106,12 @@ export async function putPayslipTemplate(
 export default function PayslipTemplateFields({
   template,
   onChange,
+  afterPayDay,
 }: {
   template: PayslipTemplateRequest
   onChange: (patch: Partial<PayslipTemplateRequest>) => void
+  /** Shown under the pay day, as Set Up Payslip's monthly repeat is. */
+  afterPayDay?: React.ReactNode
 }): React.ReactElement {
   const { portfolios, accountOptions, cashOptions } = usePayslipAccounts(true)
   const { preferences } = useUserPreferences()
@@ -125,6 +139,7 @@ export default function PayslipTemplateFields({
               className={`${fieldClass} w-16 shrink-0 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
             />
           </LedgerRow>
+          {afterPayDay}
           <LedgerRow
             id="scenario-payslip-gross"
             label="Salary"

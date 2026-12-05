@@ -1,5 +1,11 @@
 import React from "react"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { mutate } from "swr"
 import PayslipTemplateDialog from "../PayslipTemplateDialog"
 import {
@@ -297,6 +303,15 @@ describe("PayslipTemplateDialog", () => {
       expect(mutate).toHaveBeenCalledWith(recurringKey)
     })
 
+    it("sits with the pay day in Monthly Pay", () => {
+      mockSwrData = { [recurringKey]: { data: null } }
+      render(<PayslipTemplateDialog onClose={() => {}} />)
+      const pay = screen.getByRole("region", { name: "Monthly Pay" })
+      expect(
+        within(pay).getByRole("checkbox", { name: /Repeat each month/ }),
+      ).toBeInTheDocument()
+    })
+
     it("schedules nothing when left unticked", async () => {
       mockSwrData = { [recurringKey]: { data: null } }
       const onClose = jest.fn()
@@ -347,6 +362,20 @@ describe("PayslipTemplateDialog", () => {
       expect(callTo("DELETE")).toBeDefined()
       expect(callTo("PUT")).toBeUndefined()
     })
+  })
+
+  it("keeps its explainers in tooltips until hovered", () => {
+    mockScenarios = [
+      makeWorkScenario({ id: "ws1", payslipTemplate: makePayslipTemplate() }),
+    ]
+    render(<PayslipTemplateDialog onClose={() => {}} />)
+    expect(
+      screen.queryByText("Short months pay on their last day"),
+    ).not.toBeInTheDocument()
+    fireEvent.mouseEnter(screen.getByText("Pay day"))
+    expect(
+      screen.getByText("Short months pay on their last day"),
+    ).toBeInTheDocument()
   })
 
   it("points to Independence when there is no current work plan", () => {
