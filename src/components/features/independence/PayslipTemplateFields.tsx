@@ -182,9 +182,11 @@ export default function PayslipTemplateFields({
             />
           </LedgerRow>
           <div className="flex items-baseline justify-between border-t border-gray-200 pt-3">
-            <span className="text-sm font-medium text-gray-900">
-              Paid into your account
-            </span>
+            <ExplainedLabel hint="Before any other deductions">
+              <span className="text-sm font-medium text-gray-900">
+                After tax
+              </span>
+            </ExplainedLabel>
             <span
               data-testid="payslip-net"
               className="w-36 px-2 text-right font-mono text-sm font-semibold tabular-nums text-gray-900"
