@@ -258,7 +258,7 @@ export const getTradeRow = (data: TradeFormData): string => {
   // TradeAmount from quantity, price, fees and this tax.
   const costDate =
     hasCostDate(data.type.value) && data.costDate ? data.costDate : ""
-  return `${row},,${costDate},${data.tax}`
+  return `${row},,${costDate},${data.tax || 0}`
 }
 
 // Updated getCashRow to use TradeImport object

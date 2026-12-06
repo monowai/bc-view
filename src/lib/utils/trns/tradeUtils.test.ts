@@ -284,6 +284,12 @@ describe("TradeUtils", () => {
       expect(columns).toHaveLength(23)
       expect(columns[22]).toBe("7.5")
     })
+
+    test("an unset tax is sent as zero", () => {
+      const unset = { ...trade(), tax: undefined } as unknown as TradeFormData
+
+      expect(getTradeRow(unset).split(",")[22]).toBe("0")
+    })
   })
 
   test("getCashRow", () => {
