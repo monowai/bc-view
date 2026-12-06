@@ -80,3 +80,24 @@ describe("DetailedTransactionsTable price chart button", () => {
     ).not.toBeInTheDocument()
   })
 })
+
+describe("DetailedTransactionsTable amount", () => {
+  it("shows a dividend net of its withholding tax", () => {
+    render(
+      <DetailedTransactionsTable
+        {...noopProps}
+        transactions={[
+          makeProposedTrn({
+            trnType: "DIVI",
+            quantity: 100,
+            price: 0.5,
+            editedPrice: 0.5,
+            tax: 7.5,
+          }),
+        ]}
+      />,
+    )
+
+    expect(screen.getByText("42.50")).toBeInTheDocument()
+  })
+})
