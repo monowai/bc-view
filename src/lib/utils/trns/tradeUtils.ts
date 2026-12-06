@@ -96,6 +96,8 @@ export interface TradeImport {
   brokerId: string // Broker ID for the trade
 }
 
+const PROCEEDS_TYPES = ["SELL", "DIVI"]
+
 export const calculateTradeAmount = (
   quantity: number,
   price: number,
@@ -107,7 +109,10 @@ export const calculateTradeAmount = (
   const prc = Number(price)
   const tx = Number(tax)
   const fee = Number(fees)
-  return type === "SELL" ? qty * prc - tx - fee : qty * prc + fee + tx
+  // Proceeds (a sale, a dividend) are net of tax and fees; a purchase costs both on top.
+  return PROCEEDS_TYPES.includes(type)
+    ? qty * prc - tx - fee
+    : qty * prc + fee + tx
 }
 
 /**

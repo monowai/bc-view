@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import TradeInputForm from "../TradeInputForm"
 import { makePortfolio, makeTrn, USD } from "@test-fixtures/beancounter"
-import { QUANTITY_REQUIRED } from "@lib/trns/tradeFormConfig"
+import { PRICE_REQUIRED, QUANTITY_REQUIRED } from "@lib/trns/tradeFormConfig"
 
 // A number typed and then deleted must not be saved as the last digit the
 // field reported while it was being cleared.
@@ -107,15 +107,14 @@ describe("TradeInputForm — a cleared amount", () => {
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
-  test("a cleared price is sent as blank (0), not its first digit", async () => {
+  test("a cleared price blocks the save instead of sending 0", async () => {
     editBuy()
 
     typeThenClear(inputLabelled("Price"), "72")
     save()
 
-    const body = await sentBody()
-    expect(body.price).toBe(0)
-    expect(body.quantity).toBe(10)
+    expect(await screen.findByText(PRICE_REQUIRED)).toBeVisible()
+    expect(mockFetch).not.toHaveBeenCalled()
   })
 
   test("cleared fees are sent as 0, not their first digit", async () => {

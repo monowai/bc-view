@@ -45,6 +45,10 @@ describe("TradeUtils", () => {
     expect(result).toBe(993)
   })
 
+  test("a dividend's amount is net of its withholding tax", () => {
+    expect(calculateTradeAmount(10, 100, 5, 2, "DIVI")).toBe(993)
+  })
+
   test("calculateTradeAmount with zero values", () => {
     const quantity = 0
     const price = 0

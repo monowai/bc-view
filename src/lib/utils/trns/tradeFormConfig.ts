@@ -1,12 +1,26 @@
 import * as yup from "yup"
 import { Transaction } from "types/beancounter"
 import { todayIso } from "@lib/formatters"
-import { hasCostDate } from "./tradeUtils"
+import { hasCostDate, isSimpleAmountType } from "./tradeUtils"
 
 export const QUANTITY_REQUIRED = "Quantity must be more than 0"
+export const PRICE_REQUIRED = "Price must be more than 0"
+export const SPLIT_RATIO_REQUIRED = "Split ratio must be more than 0"
+export const DIVIDEND_AMOUNT_REQUIRED = "Dividend amount must be more than 0"
+export const AMOUNT_REQUIRED = "Amount must be more than 0"
 
 /** Types that move shares, so a zero quantity is no trade at all. */
 const SHARE_TYPES = ["BUY", "SELL", "ADD", "REDUCE"]
+
+/** Types priced at the market. Transfers, dividends and splits may carry no price. */
+const PRICED_TYPES = ["BUY", "SELL"]
+
+/** A blank field casts to its 0 default, so "more than 0" also catches a cleared field. */
+const positiveFor = (
+  types: string[],
+  value: number | undefined,
+  type?: string,
+): boolean => !types.includes(type ?? "") || (value ?? 0) > 0
 
 export const COST_DATE_AFTER_TRADE_DATE =
   "Cost date cannot be after the trade date"
@@ -78,9 +92,18 @@ export const schema = yup.object().shape({
     .default(0)
     .required()
     .test("positive-quantity", QUANTITY_REQUIRED, function (value) {
-      return !SHARE_TYPES.includes(this.parent.type?.value) || (value ?? 0) > 0
+      return positiveFor(SHARE_TYPES, value, this.parent.type?.value)
+    })
+    .test("positive-split-ratio", SPLIT_RATIO_REQUIRED, function (value) {
+      return positiveFor(["SPLIT"], value, this.parent.type?.value)
     }),
-  price: yup.number().required().default(0),
+  price: yup
+    .number()
+    .default(0)
+    .required()
+    .test("positive-price", PRICE_REQUIRED, function (value) {
+      return positiveFor(PRICED_TYPES, value, this.parent.type?.value)
+    }),
   tradeCurrency: yup
     .object()
     .shape({
@@ -88,7 +111,15 @@ export const schema = yup.object().shape({
       label: yup.string().required(),
     })
     .required(),
-  tradeAmount: yup.number(),
+  tradeAmount: yup
+    .number()
+    .default(0)
+    .test("positive-dividend", DIVIDEND_AMOUNT_REQUIRED, function (value) {
+      return positiveFor(["DIVI"], value, this.parent.type?.value)
+    })
+    .test("positive-amount", AMOUNT_REQUIRED, function (value) {
+      return !isSimpleAmountType(this.parent.type?.value) || (value ?? 0) > 0
+    }),
   settlementAccount: yup
     .object()
     .shape({

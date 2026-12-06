@@ -36,6 +36,9 @@ export default function LifeEventsStep({
   })
 
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
+  // The row whose age field is blank right now. Its stored age is kept, and
+  // comes back when the field loses focus.
+  const [blankAgeRow, setBlankAgeRow] = useState<number | null>(null)
   const [newEvent, setNewEvent] = useState<Partial<LifeEvent>>({
     age: 70,
     amount: 0,
@@ -44,12 +47,14 @@ export default function LifeEventsStep({
     assetType: "liquid",
   })
 
+  const canAdd = !!(newEvent.age && newEvent.amount && newEvent.description)
+
   const addLifeEvent = (): void => {
-    if (!newEvent.amount || !newEvent.description) return
+    if (!newEvent.age || !newEvent.amount || !newEvent.description) return
 
     const event: LifeEvent = {
       id: Date.now().toString(),
-      age: newEvent.age || 70,
+      age: newEvent.age,
       amount: newEvent.amount,
       description: newEvent.description,
       eventType: newEvent.eventType || "income",
@@ -98,7 +103,7 @@ export default function LifeEventsStep({
               Age
             </label>
             <MathInput
-              value={newEvent.age || 0}
+              value={newEvent.age}
               onChange={(v) =>
                 setNewEvent({ ...newEvent, age: roundOrUndefined(v) })
               }
@@ -107,6 +112,7 @@ export default function LifeEventsStep({
               placeholder="70"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
             />
+            {!newEvent.age && <AgeRequired />}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -199,7 +205,7 @@ export default function LifeEventsStep({
           <button
             type="button"
             onClick={addLifeEvent}
-            disabled={!newEvent.amount || !newEvent.description}
+            disabled={!canAdd}
             className="ml-auto px-4 py-2 bg-independence-500 text-white rounded-lg text-sm font-medium hover:bg-independence-600 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Add Event
@@ -235,19 +241,23 @@ export default function LifeEventsStep({
                           <label className="block text-xs text-gray-500 mb-1">
                             Age
                           </label>
-                          <MathInput
-                            value={event.age}
-                            onChange={(v) => {
-                              if (v !== undefined)
-                                setValue(
-                                  `lifeEvents.${index}.age`,
-                                  Math.round(v),
-                                )
-                            }}
-                            min={18}
-                            max={120}
-                            className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-independence-500"
-                          />
+                          <div onBlur={() => setBlankAgeRow(null)}>
+                            <MathInput
+                              value={event.age}
+                              onChange={(v) => {
+                                setBlankAgeRow(v === undefined ? index : null)
+                                if (v !== undefined)
+                                  setValue(
+                                    `lifeEvents.${index}.age`,
+                                    Math.round(v),
+                                  )
+                              }}
+                              min={18}
+                              max={120}
+                              className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-independence-500"
+                            />
+                          </div>
+                          {blankAgeRow === index && <AgeRequired />}
                         </div>
                         <div>
                           <label className="block text-xs text-gray-500 mb-1">
@@ -434,4 +444,8 @@ export default function LifeEventsStep({
       )}
     </div>
   )
+}
+
+function AgeRequired(): React.ReactElement {
+  return <p className="text-xs text-red-600 mt-1">Age is required</p>
 }
