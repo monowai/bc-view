@@ -242,7 +242,7 @@ describe("TradeUtils", () => {
   })
 
   describe("trailing columns", () => {
-    const add = (costDate?: string, tax = 0): TradeFormData => ({
+    const trade = (edits: Partial<TradeFormData> = {}): TradeFormData => ({
       type: { value: "ADD", label: "ADD" },
       asset: "Asset1",
       market: "Market1",
@@ -251,14 +251,15 @@ describe("TradeUtils", () => {
       price: 100,
       tradeCurrency: { value: "USD", label: "USD" },
       fees: 0,
-      tax,
+      tax: 0,
       comments: "",
-      costDate,
+      ...edits,
     })
+    const buy = { value: "BUY", label: "BUY" }
 
     // Broker (19), SubAccounts (20), CostDate (21), Tax (22)
     test("an add's cost date goes after sub-accounts", () => {
-      const columns = getTradeRow(add("2016-11-18")).split(",")
+      const columns = getTradeRow(trade({ costDate: "2016-11-18" })).split(",")
 
       expect(columns).toHaveLength(23)
       expect(columns[20]).toBe("")
@@ -266,22 +267,19 @@ describe("TradeUtils", () => {
     })
 
     test("an add without a cost date leaves its column empty", () => {
-      expect(getTradeRow(add()).split(",")[21]).toBe("")
+      expect(getTradeRow(trade()).split(",")[21]).toBe("")
     })
 
     test("another type never carries a cost date", () => {
-      const buy = { ...add("2016-11-18"), type: { value: "BUY", label: "BUY" } }
+      const row = getTradeRow(trade({ type: buy, costDate: "2016-11-18" }))
 
-      expect(getTradeRow(buy).split(",")[21]).toBe("")
+      expect(row.split(",")[21]).toBe("")
     })
 
     test("the tax goes in the last column", () => {
-      const divi = {
-        ...add(undefined, 7.5),
-        type: { value: "DIVI", label: "DIVI" },
-      }
-
-      const columns = getTradeRow(divi).split(",")
+      const columns = getTradeRow(
+        trade({ type: { value: "DIVI", label: "DIVI" }, tax: 7.5 }),
+      ).split(",")
 
       expect(columns).toHaveLength(23)
       expect(columns[22]).toBe("7.5")
