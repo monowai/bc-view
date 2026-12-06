@@ -352,7 +352,7 @@ describe("PayslipTemplateDialog", () => {
 
     afterEach(() => jest.useRealTimers())
 
-    it("schedules the payslip from the next pay day when ticked", async () => {
+    it("schedules the payslip on its pay day, leaving the date to the server", async () => {
       mockSwrData = { [recurringKey]: { data: null } }
       const onClose = jest.fn()
       render(<PayslipTemplateDialog onClose={onClose} />)
@@ -368,7 +368,6 @@ describe("PayslipTemplateDialog", () => {
         grossSalary: 6000,
         tax: 500,
         dayOfMonth: 25,
-        nextPayDate: "2026-12-25",
       })
       expect(mutate).toHaveBeenCalledWith(recurringKey)
     })
@@ -408,23 +407,25 @@ describe("PayslipTemplateDialog", () => {
       ).toBeInTheDocument()
     })
 
-    it("keeps the scheduled date while the pay day is unchanged", async () => {
+    it("shows the first pay day from today for a changed pay day", () => {
       mockSwrData = { [recurringKey]: { data: scheduled } }
-      const onClose = jest.fn()
-      render(<PayslipTemplateDialog onClose={onClose} />)
-      fireEvent.change(screen.getByLabelText("Payslip gross"), {
-        target: { value: "6500" },
-      })
-      fireEvent.blur(screen.getByLabelText("Payslip gross"))
-      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      render(<PayslipTemplateDialog onClose={() => {}} />)
+      const payDay = screen.getByLabelText("Pay day")
 
-      await waitFor(() => expect(onClose).toHaveBeenCalled())
-      const put = callTo("PUT") as [string, RequestInit]
-      expect(JSON.parse(String(put[1].body))).toMatchObject({
-        grossSalary: 6500,
-        dayOfMonth: 25,
-        nextPayDate: "2027-01-25",
-      })
+      fireEvent.change(payDay, { target: { value: "10" } })
+      expect(
+        screen.getByText(`Next payslip ${formatDate("2026-12-10")}`),
+      ).toBeInTheDocument()
+
+      fireEvent.change(payDay, { target: { value: "5" } })
+      expect(
+        screen.getByText(`Next payslip ${formatDate("2026-12-05")}`),
+      ).toBeInTheDocument()
+
+      fireEvent.change(payDay, { target: { value: "3" } })
+      expect(
+        screen.getByText(`Next payslip ${formatDate("2027-01-03")}`),
+      ).toBeInTheDocument()
     })
 
     it("says the payslip was saved when only the repeat fails", async () => {

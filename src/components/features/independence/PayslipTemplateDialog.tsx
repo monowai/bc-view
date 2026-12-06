@@ -21,7 +21,7 @@ import {
   stopRecurringPayslip,
 } from "@utils/api/client/payslips"
 import { readServerMessage } from "@utils/api/client/request"
-import { firstPayDateAfter } from "@utils/trns/payDates"
+import { payDateOnOrAfter } from "@utils/trns/payDates"
 import { formatDate, todayIso } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
@@ -88,8 +88,9 @@ function useNewPayslipDestination(
 }
 
 /**
- * The next payslip a repeat posts: the scheduled one while the pay day is
- * unchanged, else the first pay day after today.
+ * The next payslip a repeat posts: the date svc-data scheduled while the pay
+ * day is unchanged. For a new pay day, its first from today; on save svc-data
+ * moves it on a month when a payslip is already recorded for that date.
  */
 const nextRepeatDate = (
   payDay: number,
@@ -97,7 +98,7 @@ const nextRepeatDate = (
 ): string =>
   recurring && recurring.dayOfMonth === payDay
     ? recurring.nextPayDate
-    : firstPayDateAfter(todayIso(), payDay)
+    : payDateOnOrAfter(todayIso(), payDay)
 
 /** Schedules `template` monthly, or stops the repeat the user unticked. */
 async function saveRepeat(
@@ -113,7 +114,6 @@ async function saveRepeat(
         grossSalary: template.grossSalary,
         tax: template.tax,
         dayOfMonth: template.payDay,
-        nextPayDate: nextRepeatDate(template.payDay, recurring),
       })
     : await stopRecurringPayslip()
   if (!response.ok)
