@@ -397,18 +397,24 @@ describe("PayslipTemplateDialog", () => {
       ).toBeInTheDocument()
     })
 
-    it("shows no date for a changed pay day: the server works it out on save", () => {
+    it("shows the first pay day from today for a changed pay day", () => {
       mockSwrData = { [recurringKey]: { data: scheduled } }
       render(<PayslipTemplateDialog onClose={() => {}} />)
-      fireEvent.change(screen.getByLabelText("Pay day"), {
-        target: { value: "10" },
-      })
+      const payDay = screen.getByLabelText("Pay day")
 
+      fireEvent.change(payDay, { target: { value: "10" } })
       expect(
-        screen.queryByText(`Next payslip ${formatDate("2027-01-25")}`),
-      ).not.toBeInTheDocument()
+        screen.getByText(`Next payslip ${formatDate("2026-12-10")}`),
+      ).toBeInTheDocument()
+
+      fireEvent.change(payDay, { target: { value: "5" } })
       expect(
-        screen.getByText("Next payslip on the first day 10 without one"),
+        screen.getByText(`Next payslip ${formatDate("2026-12-05")}`),
+      ).toBeInTheDocument()
+
+      fireEvent.change(payDay, { target: { value: "3" } })
+      expect(
+        screen.getByText(`Next payslip ${formatDate("2027-01-03")}`),
       ).toBeInTheDocument()
     })
 

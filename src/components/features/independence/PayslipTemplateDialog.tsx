@@ -21,7 +21,8 @@ import {
   stopRecurringPayslip,
 } from "@utils/api/client/payslips"
 import { readServerMessage } from "@utils/api/client/request"
-import { formatDate } from "@lib/formatters"
+import { payDateOnOrAfter } from "@utils/trns/payDates"
+import { formatDate, todayIso } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { solePortfolioId } from "@lib/user/zenMode"
@@ -87,17 +88,17 @@ function useNewPayslipDestination(
 }
 
 /**
- * The next payslip a repeat posts. svc-data works the date out: the first pay
- * day from today without a payslip. Until a changed pay day is saved, only
- * the rule can be shown.
+ * The next payslip a repeat posts: the date svc-data scheduled while the pay
+ * day is unchanged. For a new pay day, its first from today; on save svc-data
+ * moves it on a month when a payslip is already recorded for that date.
  */
-const nextRepeat = (
+const nextRepeatDate = (
   payDay: number,
   recurring: RecurringPayslip | null,
 ): string =>
   recurring && recurring.dayOfMonth === payDay
-    ? `Next payslip ${formatDate(recurring.nextPayDate)}`
-    : `Next payslip on the first day ${payDay} without one`
+    ? recurring.nextPayDate
+    : payDateOnOrAfter(todayIso(), payDay)
 
 /** Schedules `template` monthly, or stops the repeat the user unticked. */
 async function saveRepeat(
@@ -238,7 +239,7 @@ export default function PayslipTemplateDialog({
                 </ExplainedLabel>
                 {repeat && (
                   <span className="text-xs text-gray-500">
-                    {nextRepeat(template.payDay, recurring)}
+                    {`Next payslip ${formatDate(nextRepeatDate(template.payDay, recurring))}`}
                   </span>
                 )}
               </div>
