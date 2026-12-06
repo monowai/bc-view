@@ -2,6 +2,7 @@ import React from "react"
 import { TrnStatus } from "types/beancounter"
 import { AggregatedTransaction } from "types/proposed"
 import { todayIso } from "@lib/formatters"
+import { weightWithinCurrency } from "@lib/trns/proposedAmount"
 import DecimalInput from "@components/ui/DecimalInput"
 
 interface AggregatedTransactionsTableProps {
@@ -126,15 +127,9 @@ export default function AggregatedTransactionsTable({
         </thead>
         <tbody className="bg-white divide-y divide-gray-200">
           {(() => {
-            const grandTotal = aggregatedTransactions.reduce(
-              (sum, a) => sum + Math.abs(a.totalAmount),
-              0,
-            )
+            const weights = weightWithinCurrency(aggregatedTransactions)
             return aggregatedTransactions.map((agg) => {
-              const weight =
-                grandTotal > 0
-                  ? (Math.abs(agg.totalAmount) / grandTotal) * 100
-                  : 0
+              const weight = weights.get(agg.aggregateKey) ?? 0
               return (
                 <tr
                   key={agg.aggregateKey}
