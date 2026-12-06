@@ -199,7 +199,7 @@ await broker.send(csvData)
 | `/portfolios`                                | List user portfolios                   |
 | `/holdings/[code]`                           | View portfolio holdings with valuation |
 | `/portfolios/trades/[portfolioId]/[assetId]` | Trade history                          |
-| `/trns/trade`                                | Enter new trade                        |
+| `/trns/trade`                                | Redirects to the portfolio list        |
 | `/trns/cash`                                 | Enter cash transaction                 |
 | `/trns/events/[portfolioId]/[assetId]`       | Corporate event transactions           |
 
