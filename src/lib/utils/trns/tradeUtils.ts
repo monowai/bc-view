@@ -250,14 +250,15 @@ export const convertToTradeImport = (data: TradeFormData): TradeImport => {
 }
 
 // Updated getTradeRow to use TradeImport object
-// CSV columns: Batch,CallerId,Type,Market,Code,Name,CashAccount,CashCurrency,Date,Quantity,BaseRate,TradeCurrency,Price,Fees,PortfolioRate,TradeAmount,CashAmount,Comments,Status,Broker[,SubAccounts,CostDate]
+// CSV columns: Batch,CallerId,Type,Market,Code,Name,CashAccount,CashCurrency,Date,Quantity,BaseRate,TradeCurrency,Price,Fees,PortfolioRate,TradeAmount,CashAmount,Comments,Status,Broker,SubAccounts,CostDate,Tax
 export const getTradeRow = (data: TradeFormData): string => {
   const tradeImport = convertToTradeImport(data)
   const row = `${tradeImport.batchId},,${tradeImport.type},${tradeImport.market},${tradeImport.asset},,${tradeImport.cashAccount},${tradeImport.cashCurrency},${tradeImport.tradeDate},${tradeImport.quantity},,${tradeImport.tradeCurrency},${tradeImport.price},${tradeImport.fees},,,${tradeImport.cashAmount},${tradeImport.comments},${tradeImport.status},${tradeImport.brokerId}`
-  // The cost date is the optional column after SubAccounts.
-  return hasCostDate(data.type.value) && data.costDate
-    ? `${row},,${data.costDate}`
-    : row
+  // SubAccounts (empty here), then CostDate and Tax. svc-data works out a blank
+  // TradeAmount from quantity, price, fees and this tax.
+  const costDate =
+    hasCostDate(data.type.value) && data.costDate ? data.costDate : ""
+  return `${row},,${costDate},${data.tax || 0}`
 }
 
 // Updated getCashRow to use TradeImport object

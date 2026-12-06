@@ -241,8 +241,8 @@ describe("TradeUtils", () => {
     )
   })
 
-  describe("cost date", () => {
-    const add = (costDate?: string): TradeFormData => ({
+  describe("trailing columns", () => {
+    const trade = (edits: Partial<TradeFormData> = {}): TradeFormData => ({
       type: { value: "ADD", label: "ADD" },
       asset: "Asset1",
       market: "Market1",
@@ -253,26 +253,42 @@ describe("TradeUtils", () => {
       fees: 0,
       tax: 0,
       comments: "",
-      costDate,
+      ...edits,
     })
+    const buy = { value: "BUY", label: "BUY" }
 
-    test("an add's cost date goes in the last column, after sub-accounts", () => {
-      const columns = getTradeRow(add("2016-11-18")).split(",")
+    // Broker (19), SubAccounts (20), CostDate (21), Tax (22)
+    test("an add's cost date goes after sub-accounts", () => {
+      const columns = getTradeRow(trade({ costDate: "2016-11-18" })).split(",")
 
-      // Broker (19), SubAccounts (20), CostDate (21)
-      expect(columns).toHaveLength(22)
+      expect(columns).toHaveLength(23)
       expect(columns[20]).toBe("")
       expect(columns[21]).toBe("2016-11-18")
     })
 
-    test("an add without a cost date keeps the row as it was", () => {
-      expect(getTradeRow(add()).split(",")).toHaveLength(20)
+    test("an add without a cost date leaves its column empty", () => {
+      expect(getTradeRow(trade()).split(",")[21]).toBe("")
     })
 
     test("another type never carries a cost date", () => {
-      const buy = { ...add("2016-11-18"), type: { value: "BUY", label: "BUY" } }
+      const row = getTradeRow(trade({ type: buy, costDate: "2016-11-18" }))
 
-      expect(getTradeRow(buy).split(",")).toHaveLength(20)
+      expect(row.split(",")[21]).toBe("")
+    })
+
+    test("the tax goes in the last column", () => {
+      const columns = getTradeRow(
+        trade({ type: { value: "DIVI", label: "DIVI" }, tax: 7.5 }),
+      ).split(",")
+
+      expect(columns).toHaveLength(23)
+      expect(columns[22]).toBe("7.5")
+    })
+
+    test("an unset tax is sent as zero", () => {
+      const unset = { ...trade(), tax: undefined } as unknown as TradeFormData
+
+      expect(getTradeRow(unset).split(",")[22]).toBe("0")
     })
   })
 
