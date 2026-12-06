@@ -61,7 +61,6 @@ const navSections: NavSection[] = [
       { href: PROPOSED_PATH, label: "To Review", icon: "fa-inbox" },
       { href: "/watchlist", label: "Watchlist", icon: "fa-eye" },
       { href: IMAGE_IMPORT_PATH, label: "Import", icon: "fa-file-import" },
-      { href: "/accounts", label: "Assets", icon: "fa-gem" },
       { href: "/allocation", label: "Allocation", icon: "fa-chart-bar" },
     ],
   },
@@ -109,6 +108,7 @@ const navSections: NavSection[] = [
     title: "Invest",
     items: [
       { href: "/rebalance/models", label: "Models", icon: "fa-balance-scale" },
+      { href: "/accounts", label: "Assets", icon: "fa-gem" },
       { href: "/assets/lookup", label: "Asset Lookup", icon: "fa-search" },
       { href: "/news", label: "News", icon: "fa-newspaper" },
     ],

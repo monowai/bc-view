@@ -229,4 +229,12 @@ describe("Proposed Transactions broker filter", () => {
       screen.getByText(/corporate actions, rebalancing and planned trades/),
     ).toBeInTheDocument()
   })
+
+  it("explains the date window in a tooltip on the Date range label", () => {
+    render(<ProposedTransactions />)
+    const hint = /Proposed due on\/before end · settled within range/
+    expect(screen.queryByText(hint)).not.toBeInTheDocument()
+    fireEvent.mouseEnter(screen.getByText("Date range"))
+    expect(screen.getByText(hint)).toBeInTheDocument()
+  })
 })

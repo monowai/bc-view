@@ -20,6 +20,7 @@ import { solePortfolio as soleActivePortfolio } from "@lib/user/zenMode"
 import DateInput from "@components/ui/DateInput"
 import Alert from "@components/ui/Alert"
 import EmptyState from "@components/ui/EmptyState"
+import Tooltip from "@components/ui/Tooltip"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import DetailedTransactionsTable from "@components/features/transactions/DetailedTransactionsTable"
 import AggregatedTransactionsTable from "@components/features/transactions/AggregatedTransactionsTable"
@@ -933,7 +934,11 @@ function ProposedTransactions(): React.JSX.Element {
 
               {/* Date range — one window for everything on the page */}
               <div className="flex flex-col gap-1">
-                <span className={filterLabel}>Date range</span>
+                <span className={filterLabel}>
+                  <Tooltip text="Proposed due on/before end · settled within range">
+                    Date range
+                  </Tooltip>
+                </span>
                 <div className="flex items-center gap-2 text-sm">
                   <DateInput
                     value={fromDate}
@@ -967,9 +972,6 @@ function ProposedTransactions(): React.JSX.Element {
                     Reset
                   </button>
                 </div>
-                <span className="text-xs text-gray-500">
-                  Proposed due on/before end · settled within range
-                </span>
               </div>
 
               {/* Settled */}

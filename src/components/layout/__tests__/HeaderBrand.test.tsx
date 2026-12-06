@@ -67,6 +67,20 @@ describe("HeaderBrand", () => {
     )
   })
 
+  it("Invest dropdown links to Assets; Wealth no longer does", () => {
+    render(<HeaderBrand />)
+    fireEvent.click(screen.getByRole("button", { name: /^Invest/i }))
+    expect(screen.getByRole("link", { name: "Assets" })).toHaveAttribute(
+      "href",
+      "/accounts",
+    )
+    fireEvent.click(screen.getByRole("button", { name: /^Invest/i }))
+    fireEvent.click(screen.getByRole("button", { name: /^Wealth/i }))
+    expect(
+      screen.queryByRole("link", { name: "Assets" }),
+    ).not.toBeInTheDocument()
+  })
+
   it("Invest dropdown no longer carries the proposed transactions entry", () => {
     render(<HeaderBrand />)
     fireEvent.click(screen.getByRole("button", { name: /^Invest/i }))
