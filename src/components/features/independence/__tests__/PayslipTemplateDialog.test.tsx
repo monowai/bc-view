@@ -121,7 +121,7 @@ describe("PayslipTemplateDialog", () => {
     expect(mutate).toHaveBeenCalledWith("/api/independence/work-scenarios")
   })
 
-  it("shows what is paid into the account: salary less tax taken off", () => {
+  it("shows the pay after tax: salary less tax taken off", () => {
     mockScenarios = [
       makeWorkScenario({
         id: "ws1",
@@ -135,6 +135,20 @@ describe("PayslipTemplateDialog", () => {
     })
     fireEvent.blur(screen.getByLabelText("Payslip tax"))
     expect(screen.getByTestId("payslip-net")).toHaveTextContent("5,200.00")
+  })
+
+  it("names the net as after tax, not what reaches the account", () => {
+    mockScenarios = [
+      makeWorkScenario({ id: "ws1", payslipTemplate: makePayslipTemplate() }),
+    ]
+    render(<PayslipTemplateDialog onClose={() => {}} />)
+    expect(screen.queryByText("Paid into your account")).not.toBeInTheDocument()
+    fireEvent.mouseEnter(screen.getByText("After tax"))
+    expect(
+      screen.getByText(
+        "Before CPF, KiwiSaver or other deductions, taken off when you enter each payslip",
+      ),
+    ).toBeInTheDocument()
   })
 
   it("starts a new payslip from the work plan's income, with no tax deducted", () => {
