@@ -6,8 +6,8 @@ const PRICE_SYMBOL_CURRENCY_MARKETS = ["CASH", "PRIVATE"]
 
 /**
  * Canonical way to get an asset's currency code: the accounting type's
- * currency (V11+), then the legacy priceSymbol of a cash or private account,
- * then a currency cash asset's own code, then the market's currency. A listed
+ * currency (V11+), then a currency cash asset's own code, then the legacy
+ * priceSymbol of a cash or private account, then the market's currency. A listed
  * asset's priceSymbol is its provider ticker, never a currency.
  */
 export function getAssetCurrency(asset: {
@@ -23,8 +23,8 @@ export function getAssetCurrency(asset: {
   const cashCode = marketCode === "CASH" ? asset.code : undefined
   return (
     asset.accountingType?.currency?.code ||
-    legacyCurrency ||
     cashCode ||
+    legacyCurrency ||
     asset.market?.currency?.code ||
     ""
   )

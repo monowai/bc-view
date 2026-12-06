@@ -209,6 +209,16 @@ describe("getAssetCurrency", () => {
     ).toBe("SGD")
   })
 
+  it("prefers a cash asset's code over its priceSymbol", () => {
+    expect(
+      getAssetCurrency({
+        code: "SGD",
+        priceSymbol: "XYZ",
+        market: { code: "CASH", currency: { code: "USD" } },
+      }),
+    ).toBe("SGD")
+  })
+
   it("falls back to the market currency", () => {
     expect(
       getAssetCurrency({
