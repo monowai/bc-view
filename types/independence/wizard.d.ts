@@ -45,12 +45,9 @@ export interface WizardFormData {
   targetRetirementAge: number
   lifeExpectancy: number
 
-  // Step 2: Working Expenses (categorized expenses during working years)
-  workingExpenses: ExpenseFormEntry[]
-
   // Step 3: Pre-Retirement (working years)
   workingIncomeMonthly: number
-  workingExpensesMonthly: number // Computed from workingExpenses sum
+  workingExpensesMonthly: number
   taxesMonthly: number
   bonusMonthly: number
   investmentAllocationPercent: number // Stored as percentage (e.g., 80 for 80%)
