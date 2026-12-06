@@ -1,7 +1,7 @@
 import * as yup from "yup"
 import { Transaction } from "types/beancounter"
 import { todayIso } from "@lib/formatters"
-import { hasCostDate } from "./tradeUtils"
+import { hasCostDate, isSimpleAmountType } from "./tradeUtils"
 
 export const QUANTITY_REQUIRED = "Quantity must be more than 0"
 export const PRICE_REQUIRED = "Price must be more than 0"
@@ -14,9 +14,6 @@ const SHARE_TYPES = ["BUY", "SELL", "ADD", "REDUCE"]
 
 /** Types priced at the market. Transfers, dividends and splits may carry no price. */
 const PRICED_TYPES = ["BUY", "SELL"]
-
-/** Types whose amount is the trade, so a zero amount records nothing. */
-const AMOUNT_TYPES = ["DIVI", "INCOME", "EXPENSE"]
 
 /** A blank field casts to its 0 default, so "more than 0" also catches a cleared field. */
 const positiveFor = (
@@ -117,12 +114,11 @@ export const schema = yup.object().shape({
   tradeAmount: yup
     .number()
     .default(0)
-    .test("positive-amount", function (value) {
-      const type = this.parent.type?.value
-      if (positiveFor(AMOUNT_TYPES, value, type)) return true
-      return this.createError({
-        message: type === "DIVI" ? DIVIDEND_AMOUNT_REQUIRED : AMOUNT_REQUIRED,
-      })
+    .test("positive-dividend", DIVIDEND_AMOUNT_REQUIRED, function (value) {
+      return positiveFor(["DIVI"], value, this.parent.type?.value)
+    })
+    .test("positive-amount", AMOUNT_REQUIRED, function (value) {
+      return !isSimpleAmountType(this.parent.type?.value) || (value ?? 0) > 0
     }),
   settlementAccount: yup
     .object()

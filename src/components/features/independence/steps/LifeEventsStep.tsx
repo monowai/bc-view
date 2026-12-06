@@ -47,6 +47,8 @@ export default function LifeEventsStep({
     assetType: "liquid",
   })
 
+  const canAdd = !!(newEvent.age && newEvent.amount && newEvent.description)
+
   const addLifeEvent = (): void => {
     if (!newEvent.age || !newEvent.amount || !newEvent.description) return
 
@@ -203,9 +205,7 @@ export default function LifeEventsStep({
           <button
             type="button"
             onClick={addLifeEvent}
-            disabled={
-              !newEvent.age || !newEvent.amount || !newEvent.description
-            }
+            disabled={!canAdd}
             className="ml-auto px-4 py-2 bg-independence-500 text-white rounded-lg text-sm font-medium hover:bg-independence-600 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Add Event
