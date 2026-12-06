@@ -144,11 +144,7 @@ describe("PayslipTemplateDialog", () => {
     render(<PayslipTemplateDialog onClose={() => {}} />)
     expect(screen.queryByText("Paid into your account")).not.toBeInTheDocument()
     fireEvent.mouseEnter(screen.getByText("After tax"))
-    expect(
-      screen.getByText(
-        "Before CPF, KiwiSaver or other deductions, taken off when you enter each payslip",
-      ),
-    ).toBeInTheDocument()
+    expect(screen.getByText("Before any other deductions")).toBeInTheDocument()
   })
 
   it("starts a new payslip from the work plan's income, with no tax deducted", () => {

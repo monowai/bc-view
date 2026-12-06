@@ -182,7 +182,7 @@ export default function PayslipTemplateFields({
             />
           </LedgerRow>
           <div className="flex items-baseline justify-between border-t border-gray-200 pt-3">
-            <ExplainedLabel hint="Before CPF, KiwiSaver or other deductions, taken off when you enter each payslip">
+            <ExplainedLabel hint="Before any other deductions">
               <span className="text-sm font-medium text-gray-900">
                 After tax
               </span>
