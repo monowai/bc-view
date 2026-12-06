@@ -60,6 +60,13 @@ const SESSION_KEY_FILTERS_OPEN = "proposed-filters-open"
 // The filter panel is heavy on a phone, so default it collapsed on mobile
 // (< sm) and expanded on larger screens. A manual toggle is persisted and
 // overrides this default thereafter.
+const filterLabel = "text-xs font-medium uppercase tracking-wide text-gray-500"
+const filterInput =
+  "h-[30px] px-2 text-sm border border-gray-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+// Outline action beside the page's one btn-primary.
+const secondaryButton =
+  "px-4 py-1.5 rounded-md border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+
 const defaultFiltersOpen = (): boolean =>
   typeof window === "undefined"
     ? true
@@ -821,13 +828,6 @@ function ProposedTransactions(): React.JSX.Element {
   }
 
   const anyChanges = transactions.some(hasChanges)
-
-  const filterLabel =
-    "text-xs font-medium uppercase tracking-wide text-gray-500"
-  const filterInput =
-    "h-[30px] px-2 text-sm border border-gray-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
-  const secondaryButton =
-    "px-4 py-1.5 rounded-md border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
 
   if (userLoading) {
     return rootLoader("Loading...")

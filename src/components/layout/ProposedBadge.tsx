@@ -2,7 +2,7 @@ import React from "react"
 import Link from "next/link"
 import { useProposedCount } from "@hooks/useProposedCount"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
-import { badgeCount } from "@lib/ui/badgeCount"
+import CountBadge from "@components/ui/CountBadge"
 
 /**
  * Header notification badge showing the count of proposed transactions
@@ -19,9 +19,7 @@ export default function ProposedBadge(): React.ReactElement | null {
       title={`${count} proposed transaction${count === 1 ? "" : "s"} to review`}
     >
       <i className="fas fa-bell text-lg"></i>
-      <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-xs font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">
-        {badgeCount(count)}
-      </span>
+      <CountBadge count={count} className="absolute -top-0.5 -right-0.5" />
     </Link>
   )
 }

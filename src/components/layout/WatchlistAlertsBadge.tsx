@@ -3,7 +3,7 @@ import Link from "next/link"
 import { useRegistration } from "@contexts/RegistrationContext"
 import { useWatchlistAlerts } from "@hooks/useWatchlistAlerts"
 import { WATCHLIST_ALERTS_ANCHOR } from "@components/features/watchlists/WatchlistAlertsPanel"
-import { badgeCount } from "@lib/ui/badgeCount"
+import CountBadge from "@components/ui/CountBadge"
 
 /**
  * Header notification badge counting watchlist target alerts awaiting
@@ -29,9 +29,7 @@ export default function WatchlistAlertsBadge(): React.ReactElement | null {
       className="relative p-2 text-gray-300 hover:text-white transition-colors"
     >
       <i aria-hidden="true" className="fas fa-bullseye text-lg"></i>
-      <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-xs font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">
-        {badgeCount(count)}
-      </span>
+      <CountBadge count={count} className="absolute -top-0.5 -right-0.5" />
     </Link>
   )
 }

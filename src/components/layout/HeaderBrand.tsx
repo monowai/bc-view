@@ -17,7 +17,10 @@ import PayslipModal from "@components/features/independence/PayslipModal"
 import PayslipTemplateDialog from "@components/features/independence/PayslipTemplateDialog"
 import BudgetDialog from "@components/features/independence/BudgetDialog"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
-import { badgeCount } from "@lib/ui/badgeCount"
+import CountBadge from "@components/ui/CountBadge"
+
+// Nav entries that show a count of items waiting on the user.
+type NavBadge = "proposed"
 
 // Sentinel `action` values for nav items that open a modal instead of
 // navigating. The href is kept (as a hash) so existing rendering still works.
@@ -35,6 +38,7 @@ interface NavItem {
   action?: NavAction
   // Set apart from the entries above it by a divider.
   dividerBefore?: boolean
+  badge?: NavBadge
 }
 
 interface NavSection {
@@ -58,7 +62,12 @@ const navSections: NavSection[] = [
       },
       // Proposals (corporate actions, rebalance trades, planned spends) change
       // holdings once settled, so their review sits beside the portfolios.
-      { href: PROPOSED_PATH, label: "To Review", icon: "fa-inbox" },
+      {
+        href: PROPOSED_PATH,
+        label: "To Review",
+        icon: "fa-inbox",
+        badge: "proposed",
+      },
       { href: "/watchlist", label: "Watchlist", icon: "fa-eye" },
       { href: IMAGE_IMPORT_PATH, label: "Import", icon: "fa-file-import" },
       { href: "/allocation", label: "Allocation", icon: "fa-chart-bar" },
@@ -257,13 +266,6 @@ function NavItemRow({
   onNavigate: () => void
   onAction: (action: NavAction) => void
 }): React.ReactElement {
-  // Items waiting on the user: a count at the row's trailing edge, set in the
-  // data face so it reads as a figure, not a decoration.
-  const count = pending > 0 && (
-    <span className="ml-auto min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center font-mono text-xs font-semibold leading-5 tabular-nums text-white">
-      {badgeCount(pending)}
-    </span>
-  )
   // Shared .menu-row vocabulary (globals.css). The drawer only adds a taller
   // tap target; the active state is the section's tint, which as a utility
   // outranks the row's hover.
@@ -304,7 +306,7 @@ function NavItemRow({
       <Link href={item.href} onClick={onNavigate} className={rowClass}>
         {icon}
         {item.label}
-        {count}
+        {pending > 0 && <CountBadge count={pending} className="ml-auto" />}
       </Link>
     </>
   )
@@ -317,7 +319,7 @@ function DesktopDropdown({
   canRunAi,
   zenMode,
   router,
-  pendingFor,
+  countOf,
   onAction,
 }: {
   section: NavSection
@@ -325,7 +327,7 @@ function DesktopDropdown({
   canRunAi: boolean
   zenMode: boolean
   router: ReturnType<typeof useRouter>
-  pendingFor: (href: string) => number
+  countOf: (item: NavItem) => number
   onAction: (action: NavAction) => void
 }): React.ReactElement | null {
   const [isOpen, setIsOpen] = useState(false)
@@ -373,10 +375,7 @@ function DesktopDropdown({
     isActiveRoute(router.pathname, item.href),
   )
 
-  const pending = filteredItems.reduce(
-    (sum, item) => sum + pendingFor(item.href),
-    0,
-  )
+  const pending = filteredItems.reduce((sum, item) => sum + countOf(item), 0)
 
   // Hide a section with nothing visible (e.g. the Admin section for
   // non-admins) so we don't render an empty dropdown button.
@@ -443,7 +442,7 @@ function DesktopDropdown({
                 active={isActiveRoute(router.pathname, item.href)}
                 colors={sectionColors[section.title] || defaultSectionColor}
                 dense
-                pending={pendingFor(item.href)}
+                pending={countOf(item)}
                 onNavigate={() => setIsOpen(false)}
                 onAction={onAction}
               />
@@ -468,8 +467,9 @@ function HeaderBrand(): React.ReactElement {
     zenSolePortfolio(portfolios, preferences)?.code ?? null,
   )
   const proposedCount = useProposedCount()
-  const pendingFor = (href: string): number =>
-    href === PROPOSED_PATH ? proposedCount : 0
+  const badgeCounts: Record<NavBadge, number> = { proposed: proposedCount }
+  const countOf = (item: NavItem): number =>
+    item.badge ? badgeCounts[item.badge] : 0
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [payslipOpen, setPayslipOpen] = useState(false)
   const [payslipSetupOpen, setPayslipSetupOpen] = useState(false)
@@ -609,7 +609,7 @@ function HeaderBrand(): React.ReactElement {
                           colors={
                             sectionColors[section.title] || defaultSectionColor
                           }
-                          pending={pendingFor(item.href)}
+                          pending={countOf(item)}
                           onNavigate={closeMobileMenu}
                           onAction={openAction}
                         />
@@ -656,7 +656,7 @@ function HeaderBrand(): React.ReactElement {
               canRunAi={canRunAi}
               zenMode={zenMode}
               router={router}
-              pendingFor={pendingFor}
+              countOf={countOf}
               onAction={openAction}
             />
           ))}
