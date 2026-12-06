@@ -13,7 +13,11 @@ import {
 import { ProposedTransaction, AggregatedTransaction } from "types/proposed"
 import Head from "next/head"
 import { useUser, withPageAuthRequired } from "@auth0/nextjs-auth0/client"
-import { calculateTradeAmount } from "@utils/trns/tradeUtils"
+import { DIVIDEND_AMOUNT_REQUIRED } from "@lib/trns/tradeFormConfig"
+import {
+  editedTradeAmount,
+  isWorthlessDividend,
+} from "@lib/trns/proposedAmount"
 import { downloadCsv } from "@lib/csvExport"
 import { buildIbkrBasketCsv, ibkrBasketFilename } from "@lib/ibkrBasket"
 import { solePortfolio as soleActivePortfolio } from "@lib/user/zenMode"
@@ -380,18 +384,7 @@ function ProposedTransactions(): React.JSX.Element {
         (sum, t) => sum + (t.editedFees ?? t.fees ?? 0),
         0,
       )
-      const totalAmount = trns.reduce(
-        (sum, t) =>
-          sum +
-          calculateTradeAmount(
-            t.quantity,
-            t.editedPrice ?? t.price,
-            0,
-            t.editedFees ?? t.fees ?? 0,
-            t.trnType,
-          ),
-        0,
-      )
+      const totalAmount = trns.reduce((sum, t) => sum + editedTradeAmount(t), 0)
       // Weighted average price
       const avgPrice =
         totalQuantity > 0
@@ -788,13 +781,8 @@ function ProposedTransactions(): React.JSX.Element {
         fees: trn.editedFees,
         status: trn.editedStatus,
         tradeDate: trn.editedTradeDate,
-        tradeAmount: calculateTradeAmount(
-          trn.quantity,
-          trn.editedPrice || trn.price,
-          0,
-          trn.editedFees || 0,
-          trn.trnType,
-        ),
+        tax: trn.tax,
+        tradeAmount: editedTradeAmount(trn),
         brokerId: trn.editedBrokerId,
       })
 
@@ -814,6 +802,11 @@ function ProposedTransactions(): React.JSX.Element {
     setError(null)
 
     const editedTransactions = transactions.filter(hasChanges)
+    if (editedTransactions.some(isWorthlessDividend)) {
+      setError(DIVIDEND_AMOUNT_REQUIRED)
+      setIsSaving(false)
+      return
+    }
     const results = await Promise.all(editedTransactions.map(saveTransaction))
 
     if (results.every((r) => r)) {
@@ -1189,13 +1182,7 @@ function ProposedTransactions(): React.JSX.Element {
               {(() => {
                 const totals = visibleTransactions.reduce(
                   (acc, t) => {
-                    const amt = calculateTradeAmount(
-                      t.quantity,
-                      t.editedPrice || t.price,
-                      0,
-                      t.editedFees || 0,
-                      t.trnType,
-                    )
+                    const amt = editedTradeAmount(t)
                     if (t.trnType === "SELL") acc.sales += amt
                     else if (t.trnType === "BUY") acc.purchases += amt
                     acc.fees += t.editedFees || 0

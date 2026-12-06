@@ -1,7 +1,8 @@
 import React from "react"
 import { Broker, TrnStatus } from "types/beancounter"
 import { ProposedTransaction } from "types/proposed"
-import { acceptsBroker, calculateTradeAmount } from "@utils/trns/tradeUtils"
+import { acceptsBroker } from "@utils/trns/tradeUtils"
+import { editedTradeAmount } from "@utils/trns/proposedAmount"
 import DecimalInput from "@components/ui/DecimalInput"
 import { theadBase, tbodyBase } from "@utils/tableStyles"
 
@@ -189,13 +190,7 @@ export default function DetailedTransactionsTable({
                 />
               </td>
               <td className="px-2 py-1.5 whitespace-nowrap text-right font-mono text-gray-600">
-                {calculateTradeAmount(
-                  trn.quantity,
-                  trn.editedPrice || trn.price,
-                  0,
-                  trn.editedFees || 0,
-                  trn.trnType,
-                ).toFixed(2)}
+                {editedTradeAmount(trn).toFixed(2)}
               </td>
               <td className="px-2 py-1.5 whitespace-nowrap text-center">
                 <input
