@@ -1,10 +1,13 @@
 import type { GetServerSidePropsResult } from "next"
 
-export { default } from "@components/features/transactions/TradeInputForm"
-
-// Prevent static prerendering — this page requires runtime props
+// A trade needs a portfolio, and is entered from that portfolio's holdings.
+// The bare route has none, so it sends the user to pick one.
 export const getServerSideProps = (): GetServerSidePropsResult<
   Record<string, never>
 > => ({
-  props: {},
+  redirect: { destination: "/portfolios", permanent: false },
 })
+
+export default function TradeRedirect(): null {
+  return null
+}
