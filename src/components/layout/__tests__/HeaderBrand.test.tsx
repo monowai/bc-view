@@ -30,6 +30,12 @@ jest.mock("@hooks/usePortfolios", () => ({
   usePortfolios: () => ({ portfolios: mockPortfolios }),
 }))
 
+// Pending proposed-transaction count drives the To Review pill and menu dot.
+let mockProposedCount = 0
+jest.mock("@hooks/useProposedCount", () => ({
+  useProposedCount: () => mockProposedCount,
+}))
+
 jest.mock("@components/features/wealth/SpendLogDialog", () => ({
   __esModule: true,
   default: () => <div role="dialog" aria-label="Monthly Spend" />,
@@ -49,6 +55,45 @@ describe("HeaderBrand", () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockPortfolios = [{ id: "pf-1" }, { id: "pf-2" }] // master mode by default
+    mockProposedCount = 0
+  })
+
+  it("Wealth dropdown links To Review to the proposed transactions page", () => {
+    render(<HeaderBrand />)
+    fireEvent.click(screen.getByRole("button", { name: /^Wealth/i }))
+    expect(screen.getByRole("link", { name: /To Review/ })).toHaveAttribute(
+      "href",
+      "/trns/proposed",
+    )
+  })
+
+  it("Invest dropdown no longer carries the proposed transactions entry", () => {
+    render(<HeaderBrand />)
+    fireEvent.click(screen.getByRole("button", { name: /^Invest/i }))
+    expect(
+      screen.queryByRole("link", { name: /Transactions/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("flags Wealth and counts To Review when proposals are pending", () => {
+    mockProposedCount = 3
+    render(<HeaderBrand />)
+    const wealth = screen.getByRole("button", { name: /^Wealth/i })
+    expect(wealth).toHaveAccessibleName(/3 to review/)
+    fireEvent.click(wealth)
+    expect(screen.getByRole("link", { name: /To Review/ })).toHaveTextContent(
+      "3",
+    )
+  })
+
+  it("shows no count or flag when nothing is pending", () => {
+    render(<HeaderBrand />)
+    const wealth = screen.getByRole("button", { name: /^Wealth/i })
+    expect(wealth).toHaveAccessibleName("Wealth")
+    fireEvent.click(wealth)
+    expect(screen.getByRole("link", { name: /To Review/ })).toHaveTextContent(
+      /^To Review$/,
+    )
   })
 
   it("shows an in-development badge linking to the repo, even when unauthenticated", () => {

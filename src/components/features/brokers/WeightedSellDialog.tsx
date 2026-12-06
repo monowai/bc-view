@@ -7,6 +7,7 @@ import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { BrokerHoldingPosition, BrokerProposalRequest } from "types/beancounter"
 import { proposeBrokerSells } from "@utils/api/client/trns"
 import { marketPriceUrl } from "@utils/api/client/prices"
+import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 
 interface WeightedSellDialogProps {
   open: boolean
@@ -205,7 +206,7 @@ const WeightedSellDialog: React.FC<WeightedSellDialogProps> = ({
             }`}
           </p>
           <Link
-            href="/trns/proposed"
+            href={PROPOSED_PATH}
             className="text-sm text-blue-600 hover:text-blue-800 underline"
           >
             {"Review proposed transactions"}

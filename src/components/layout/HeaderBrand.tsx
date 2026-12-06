@@ -11,10 +11,13 @@ import {
 } from "@lib/user/zenMode"
 import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
+import { PROPOSED_PATH } from "@lib/trns/proposedPath"
+import { useProposedCount } from "@hooks/useProposedCount"
 import PayslipModal from "@components/features/independence/PayslipModal"
 import PayslipTemplateDialog from "@components/features/independence/PayslipTemplateDialog"
 import BudgetDialog from "@components/features/independence/BudgetDialog"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
+import { badgeCount } from "@lib/ui/badgeCount"
 
 // Sentinel `action` values for nav items that open a modal instead of
 // navigating. The href is kept (as a hash) so existing rendering still works.
@@ -53,6 +56,9 @@ const navSections: NavSection[] = [
         icon: "fa-chart-pie",
         zenHidden: true,
       },
+      // Proposals (corporate actions, rebalance trades, planned spends) change
+      // holdings once settled, so their review sits beside the portfolios.
+      { href: PROPOSED_PATH, label: "To Review", icon: "fa-inbox" },
       { href: "/watchlist", label: "Watchlist", icon: "fa-eye" },
       { href: IMAGE_IMPORT_PATH, label: "Import", icon: "fa-file-import" },
       { href: "/accounts", label: "Assets", icon: "fa-gem" },
@@ -103,11 +109,6 @@ const navSections: NavSection[] = [
     title: "Invest",
     items: [
       { href: "/rebalance/models", label: "Models", icon: "fa-balance-scale" },
-      {
-        href: "/trns/proposed",
-        label: "Transactions",
-        icon: "fa-exchange-alt",
-      },
       { href: "/assets/lookup", label: "Asset Lookup", icon: "fa-search" },
       { href: "/news", label: "News", icon: "fa-newspaper" },
     ],
@@ -244,16 +245,25 @@ function NavItemRow({
   active,
   colors,
   dense = false,
+  pending = 0,
   onNavigate,
   onAction,
 }: {
   item: NavItem
   active: boolean
+  pending?: number
   colors: { bg: string; text: string }
   dense?: boolean
   onNavigate: () => void
   onAction: (action: NavAction) => void
 }): React.ReactElement {
+  // Items waiting on the user: a count at the row's trailing edge, set in the
+  // data face so it reads as a figure, not a decoration.
+  const count = pending > 0 && (
+    <span className="ml-auto min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center font-mono text-xs font-semibold leading-5 tabular-nums text-white">
+      {badgeCount(pending)}
+    </span>
+  )
   // Shared .menu-row vocabulary (globals.css). The drawer only adds a taller
   // tap target; the active state is the section's tint, which as a utility
   // outranks the row's hover.
@@ -294,6 +304,7 @@ function NavItemRow({
       <Link href={item.href} onClick={onNavigate} className={rowClass}>
         {icon}
         {item.label}
+        {count}
       </Link>
     </>
   )
@@ -306,6 +317,7 @@ function DesktopDropdown({
   canRunAi,
   zenMode,
   router,
+  pendingFor,
   onAction,
 }: {
   section: NavSection
@@ -313,6 +325,7 @@ function DesktopDropdown({
   canRunAi: boolean
   zenMode: boolean
   router: ReturnType<typeof useRouter>
+  pendingFor: (href: string) => number
   onAction: (action: NavAction) => void
 }): React.ReactElement | null {
   const [isOpen, setIsOpen] = useState(false)
@@ -360,6 +373,11 @@ function DesktopDropdown({
     isActiveRoute(router.pathname, item.href),
   )
 
+  const pending = filteredItems.reduce(
+    (sum, item) => sum + pendingFor(item.href),
+    0,
+  )
+
   // Hide a section with nothing visible (e.g. the Admin section for
   // non-admins) so we don't render an empty dropdown button.
   if (filteredItems.length === 0) return null
@@ -398,6 +416,15 @@ function DesktopDropdown({
         }`}
       >
         {section.title}
+        {pending > 0 && (
+          <>
+            <span className="sr-only">{`, ${pending} to review`}</span>
+            <span
+              aria-hidden="true"
+              className="absolute right-1.5 top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-gray-800"
+            />
+          </>
+        )}
         <i
           aria-hidden="true"
           className={`fas fa-chevron-down text-[9px] opacity-60 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
@@ -416,6 +443,7 @@ function DesktopDropdown({
                 active={isActiveRoute(router.pathname, item.href)}
                 colors={sectionColors[section.title] || defaultSectionColor}
                 dense
+                pending={pendingFor(item.href)}
                 onNavigate={() => setIsOpen(false)}
                 onAction={onAction}
               />
@@ -439,6 +467,9 @@ function HeaderBrand(): React.ReactElement {
   const sections = sectionsFor(
     zenSolePortfolio(portfolios, preferences)?.code ?? null,
   )
+  const proposedCount = useProposedCount()
+  const pendingFor = (href: string): number =>
+    href === PROPOSED_PATH ? proposedCount : 0
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [payslipOpen, setPayslipOpen] = useState(false)
   const [payslipSetupOpen, setPayslipSetupOpen] = useState(false)
@@ -578,6 +609,7 @@ function HeaderBrand(): React.ReactElement {
                           colors={
                             sectionColors[section.title] || defaultSectionColor
                           }
+                          pending={pendingFor(item.href)}
                           onNavigate={closeMobileMenu}
                           onAction={openAction}
                         />
@@ -624,6 +656,7 @@ function HeaderBrand(): React.ReactElement {
               canRunAi={canRunAi}
               zenMode={zenMode}
               router={router}
+              pendingFor={pendingFor}
               onAction={openAction}
             />
           ))}

@@ -8,6 +8,7 @@ import {
   PendingResourceSharesResponse,
 } from "types/beancounter"
 import { sharesPendingKey } from "@utils/api/client/shares"
+import { badgeCount } from "@lib/ui/badgeCount"
 
 /**
  * Header notification badge showing the count of pending share actions
@@ -74,7 +75,7 @@ export default function SharesBadge(): React.ReactElement | null {
     >
       <i className="fas fa-handshake text-lg"></i>
       <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-xs font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">
-        {count > 99 ? "99+" : count}
+        {badgeCount(count)}
       </span>
     </Link>
   )
