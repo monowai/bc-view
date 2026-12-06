@@ -477,6 +477,13 @@ export const CashActionsMenu: React.FC<CashActionsMenuProps> = ({
   const menu = useDropdownMenu()
   const { handle } = menu
   const assetCode = asset.displayCode
+  const isAccountAsset = isAccount(asset)
+  // A currency cash asset's code is its currency. A bank account takes the
+  // holding's trade currency from svc-position, then its own; never its code,
+  // and never the PRIVATE market's currency standing in for an unknown one.
+  const currency = isAccountAsset
+    ? tradeCurrency?.code || getAssetCurrency(asset)
+    : asset.code
 
   return (
     <MenuFrame assetCode={assetCode} menu={menu}>
@@ -485,11 +492,8 @@ export const CashActionsMenu: React.FC<CashActionsMenuProps> = ({
           iconClass="fas fa-balance-scale"
           label="Set Balance"
           onClick={handle(() => {
-            const isAccountAsset = isAccount(asset)
             onSetCashBalance({
-              currency: isAccountAsset
-                ? getAssetCurrency(asset) || asset.code
-                : asset.code,
+              currency,
               currentBalance: marketValue,
               market: isAccountAsset ? "PRIVATE" : "CASH",
               assetCode: isAccountAsset ? asset.code : undefined,
@@ -504,16 +508,13 @@ export const CashActionsMenu: React.FC<CashActionsMenuProps> = ({
           iconClass="fas fa-exchange-alt"
           label="Transfer Cash"
           onClick={handle(() => {
-            const isAccountAsset = isAccount(asset)
             onCashTransfer({
               portfolioId: portfolio.id,
               portfolioCode: portfolio.code,
               assetId: asset.id,
               assetCode: asset.code,
               assetName: asset.name || asset.code,
-              currency: isAccountAsset
-                ? getAssetCurrency(asset) || asset.code
-                : asset.code,
+              currency,
               currentBalance: marketValue,
             })
           })}
@@ -541,8 +542,7 @@ export const CashActionsMenu: React.FC<CashActionsMenuProps> = ({
             onRecordIncome({
               asset: assetCode,
               assetId: asset.id,
-              currency:
-                (tradeCurrency?.code ?? getAssetCurrency(asset)) || asset.code,
+              currency,
               market: asset.market.code,
               quantity: 0,
               price: 0,
@@ -559,8 +559,7 @@ export const CashActionsMenu: React.FC<CashActionsMenuProps> = ({
             onRecordExpense({
               asset: assetCode,
               assetId: asset.id,
-              currency:
-                (tradeCurrency?.code ?? getAssetCurrency(asset)) || asset.code,
+              currency,
               market: asset.market.code,
               quantity: 0,
               price: 0,

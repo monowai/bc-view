@@ -1,3 +1,4 @@
+import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 /**
  * Maps routes to contextual information for the chat agent.
  * This enables context-aware help - the agent knows what page
@@ -84,7 +85,7 @@ const routeContextMap: Record<string, PageContext> = {
       "What percentage is in equities?",
     ],
   },
-  "/trns/proposed": {
+  [PROPOSED_PATH]: {
     page: "Proposed Transactions",
     description:
       "The user is viewing proposed (pending) transactions like dividends",

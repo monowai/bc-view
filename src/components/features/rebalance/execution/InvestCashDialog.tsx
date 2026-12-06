@@ -32,6 +32,7 @@ import {
   updateExecution,
 } from "@utils/api/client/rebalance"
 import { brokersWithAccountsKey } from "@utils/api/client/brokers"
+import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 
 interface InvestCashDialogProps {
   modalOpen: boolean
@@ -311,7 +312,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
       // strand the user on the current page.
       handleClose()
       if (transactionStatus === "PROPOSED") {
-        router.push("/trns/proposed")
+        router.push(PROPOSED_PATH)
       } else {
         onSuccess()
       }

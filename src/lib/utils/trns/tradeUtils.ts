@@ -411,28 +411,6 @@ export const getQtyPriceTint = (tradeType: string): string => {
   return ""
 }
 
-/**
- * Extract the currency code from an asset object.
- * CASH market assets use their code as the currency.
- * Other assets check accountingType, then priceSymbol, then market.currency.code.
- */
-export const getAssetCurrency = (assetData: {
-  code: string
-  accountingType?: { currency?: { code?: string } }
-  priceSymbol?: string
-  market: { code: string; currency?: { code: string } }
-}): string => {
-  if (assetData.market?.code === "CASH") {
-    return assetData.code
-  }
-  return (
-    assetData.accountingType?.currency?.code ||
-    assetData.priceSymbol ||
-    assetData.market?.currency?.code ||
-    ""
-  )
-}
-
 // Markets that hold no listed securities: never a default for a new trade.
 const NON_EXCHANGE_MARKETS = new Set(["PRIVATE", "CASH"])
 

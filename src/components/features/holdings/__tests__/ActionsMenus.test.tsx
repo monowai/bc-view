@@ -2,7 +2,11 @@ import React from "react"
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import { ActionsMenu, CashActionsMenu } from "../ActionsMenus"
-import { makeAsset, makeWatchlistItem } from "@test-fixtures/beancounter"
+import {
+  makeAsset,
+  makeCashAsset,
+  makeWatchlistItem,
+} from "@test-fixtures/beancounter"
 import { useWatchlist } from "@hooks/useWatchlist"
 import { removeWatchlistItem } from "@utils/api/client/watchlist"
 
@@ -65,6 +69,27 @@ describe("ActionsMenu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Trade" }))
     expect(onTrade).toHaveBeenCalledWith(
       expect.objectContaining({ asset: "AAPL", assetId: "asset-aapl" }),
+    )
+  })
+
+  it("trades a listed share in its market currency, not its ticker", () => {
+    const onTrade = jest.fn()
+    // svc-data's real shape: priceSymbol is the provider ticker, no accounting type.
+    const share = makeAsset({
+      id: "asset-xyz",
+      code: "XYZ",
+      priceSymbol: "XYZ",
+      market: {
+        code: "US",
+        name: "US",
+        currency: { code: "USD", symbol: "$", name: "Dollar" },
+      },
+    })
+    render(<ActionsMenu {...baseProps} asset={share} onTrade={onTrade} />)
+    fireEvent.click(screen.getByRole("button", { name: /Actions XYZ/i }))
+    fireEvent.click(screen.getByRole("button", { name: "Trade" }))
+    expect(onTrade).toHaveBeenCalledWith(
+      expect.objectContaining({ currency: "USD" }),
     )
   })
 
@@ -369,5 +394,58 @@ describe("CashActionsMenu", () => {
     openCashMenu()
     fireEvent.click(screen.getByRole("button", { name: "Cash Transaction" }))
     expect(onCashTransaction).toHaveBeenCalledWith("DBS")
+  })
+
+  // A bank account with no accounting-type currency: its PRIVATE market reads
+  // as USD, but svc-position knows the holding trades in SGD.
+  const sgdAccount = makeAsset({
+    id: "asset-dbs",
+    code: "DBS",
+    assetCategory: { id: "ACCOUNT", name: "Account" },
+    market: {
+      code: "PRIVATE",
+      name: "Private",
+      currency: { code: "USD", symbol: "$", name: "Dollar" },
+    },
+  })
+
+  it.each([
+    ["Set Balance", "onSetCashBalance"],
+    ["Transfer Cash", "onCashTransfer"],
+    ["Record Income", "onRecordIncome"],
+    ["Record Expense", "onRecordExpense"],
+  ])(
+    "%s on a bank account uses the holding's trade currency",
+    (label, handler) => {
+      const onAction = jest.fn()
+      render(
+        <CashActionsMenu
+          {...cashProps}
+          asset={sgdAccount}
+          {...{ [handler]: onAction }}
+        />,
+      )
+      openCashMenu()
+      fireEvent.click(screen.getByRole("button", { name: label }))
+      expect(onAction).toHaveBeenCalledWith(
+        expect.objectContaining({ currency: "SGD" }),
+      )
+    },
+  )
+
+  it("Set Balance on a currency cash holding uses its own code", () => {
+    const onSetCashBalance = jest.fn()
+    render(
+      <CashActionsMenu
+        {...cashProps}
+        asset={makeCashAsset({ code: "NZD", symbol: "$", name: "NZ Dollar" })}
+        onSetCashBalance={onSetCashBalance}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Actions NZD/i }))
+    fireEvent.click(screen.getByRole("button", { name: "Set Balance" }))
+    expect(onSetCashBalance).toHaveBeenCalledWith(
+      expect.objectContaining({ currency: "NZD" }),
+    )
   })
 })

@@ -6,6 +6,7 @@ import {
   loadCorporateEventsInBackground,
 } from "@utils/api/client/corporateEvents"
 import { readErrorMessage } from "@utils/api/readErrorMessage"
+import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 
 /** A started (or already running) background load, or why it could not start. */
 export type BackgroundLoadOutcome =
@@ -38,7 +39,7 @@ export async function startBackgroundLoad(
 /** Where dividends wait for the owner to settle as income or delete as reinvested. */
 export function ProposedTransactionsLink(): React.ReactElement {
   return (
-    <Link href="/trns/proposed" className="font-medium underline">
+    <Link href={PROPOSED_PATH} className="font-medium underline">
       Proposed Transactions
     </Link>
   )

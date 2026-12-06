@@ -16,7 +16,6 @@ import {
   isPositionAdjustment,
   getTradeColorScheme,
   getQtyPriceTint,
-  getAssetCurrency,
   resolveDefaultMarket,
   computeTradeGroupTotals,
   buildTradeGroups,
@@ -740,56 +739,6 @@ describe("TradeUtils", () => {
 
     test("returns false for SELL", () => {
       expect(isExpenseType("SELL")).toBe(false)
-    })
-  })
-
-  describe("getAssetCurrency", () => {
-    test("returns code for CASH market assets", () => {
-      expect(
-        getAssetCurrency({
-          code: "USD",
-          market: { code: "CASH" },
-        }),
-      ).toBe("USD")
-    })
-
-    test("returns priceSymbol when available for non-CASH assets", () => {
-      expect(
-        getAssetCurrency({
-          code: "AAPL",
-          priceSymbol: "USD",
-          market: { code: "NASDAQ", currency: { code: "USD" } },
-        }),
-      ).toBe("USD")
-    })
-
-    test("falls back to market currency when priceSymbol is absent", () => {
-      expect(
-        getAssetCurrency({
-          code: "AAPL",
-          market: { code: "NASDAQ", currency: { code: "USD" } },
-        }),
-      ).toBe("USD")
-    })
-
-    test("returns accountingType currency when available", () => {
-      expect(
-        getAssetCurrency({
-          code: "148_OBRVTziEJUdnLKsSlA.SCB-USD",
-          accountingType: { currency: { code: "USD" } },
-          priceSymbol: "SGD",
-          market: { code: "PRIVATE", currency: { code: "SGD" } },
-        }),
-      ).toBe("USD")
-    })
-
-    test("returns empty string when no currency info available", () => {
-      expect(
-        getAssetCurrency({
-          code: "UNKNOWN",
-          market: { code: "OTHER" },
-        }),
-      ).toBe("")
     })
   })
 
