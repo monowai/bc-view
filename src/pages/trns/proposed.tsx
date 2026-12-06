@@ -16,6 +16,7 @@ import { useUser, withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import { DIVIDEND_AMOUNT_REQUIRED } from "@lib/trns/tradeFormConfig"
 import {
   editedTradeAmount,
+  totalsByCurrency,
   isWorthlessDividend,
 } from "@lib/trns/proposedAmount"
 import { downloadCsv } from "@lib/csvExport"
@@ -27,6 +28,7 @@ import EmptyState from "@components/ui/EmptyState"
 import Tooltip from "@components/ui/Tooltip"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import DetailedTransactionsTable from "@components/features/transactions/DetailedTransactionsTable"
+import ProposedSummary from "@components/features/transactions/ProposedSummary"
 import AggregatedTransactionsTable from "@components/features/transactions/AggregatedTransactionsTable"
 import { getSessionValue, setSessionValue } from "@lib/storage/sessionState"
 import { getDateOffset } from "@lib/dateUtils"
@@ -1177,83 +1179,20 @@ function ProposedTransactions(): React.JSX.Element {
               </div>
             )}
 
-            {/* Summary */}
-            <div className="mt-4 bg-gray-50 p-3 sm:p-4 rounded-lg">
-              {(() => {
-                const totals = visibleTransactions.reduce(
-                  (acc, t) => {
-                    const amt = editedTradeAmount(t)
-                    if (t.trnType === "SELL") acc.sales += amt
-                    else if (t.trnType === "BUY") acc.purchases += amt
-                    acc.fees += t.editedFees || 0
-                    return acc
-                  },
-                  { sales: 0, purchases: 0, fees: 0 },
-                )
-                const balance = totals.sales - totals.purchases
-                return (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-3 text-sm">
-                    <div>
-                      <div className="text-gray-500">
-                        {aggregateView
-                          ? "Aggregated Groups"
-                          : "Total Transactions"}
-                      </div>
-                      <div className="font-semibold">
-                        {aggregateView
-                          ? aggregatedTransactions.length
-                          : visibleTransactions.length}
-                      </div>
-                      {aggregateView && (
-                        <div className="text-xs text-gray-500">
-                          ({visibleTransactions.length} underlying)
-                        </div>
-                      )}
-                    </div>
-                    <div>
-                      <div className="text-gray-500">Total Fees</div>
-                      <div className="font-semibold font-mono tabular-nums">
-                        {totals.fees.toFixed(2)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-gray-500">Sales</div>
-                      <div className="font-semibold font-mono tabular-nums text-emerald-700">
-                        {totals.sales.toFixed(2)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-gray-500">Purchases</div>
-                      <div className="font-semibold font-mono tabular-nums text-red-700">
-                        {totals.purchases.toFixed(2)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-gray-500">Balance</div>
-                      <div
-                        className={`font-semibold font-mono tabular-nums ${
-                          balance >= 0 ? "text-emerald-700" : "text-red-700"
-                        }`}
-                      >
-                        {balance.toFixed(2)}
-                      </div>
-                    </div>
-                    {aggregateView && (
-                      <div>
-                        <div className="text-gray-500">Unique Assets</div>
-                        <div className="font-semibold">
-                          {
-                            new Set(
-                              aggregatedTransactions.map((a) => a.assetId),
-                            ).size
-                          }
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )
-              })()}
-            </div>
+            <ProposedSummary
+              transactionCount={visibleTransactions.length}
+              aggregated={
+                aggregateView
+                  ? {
+                      groups: aggregatedTransactions.length,
+                      uniqueAssets: new Set(
+                        aggregatedTransactions.map((a) => a.assetId),
+                      ).size,
+                    }
+                  : undefined
+              }
+              totals={totalsByCurrency(visibleTransactions)}
+            />
           </>
         )}
       </div>
