@@ -206,4 +206,35 @@ describe("Proposed Transactions broker filter", () => {
     expect(screen.getByDisplayValue("2020-01-01")).toBeInTheDocument()
     expect(screen.getByDisplayValue("2020-01-03")).toBeInTheDocument()
   })
+
+  it("titles the page To Review, matching the nav entry", () => {
+    render(<ProposedTransactions />)
+    expect(
+      screen.getByRole("heading", { level: 1, name: "To Review" }),
+    ).toBeInTheDocument()
+  })
+
+  it("explains where proposals come from when nothing is pending", () => {
+    // Stable reference: the page syncs editable rows from the fetched data.
+    const empty = { data: [] }
+    ;(useSWR as jest.Mock).mockImplementation((key: string | null) => {
+      if (typeof key === "string" && key.startsWith("/api/trns/proposed")) {
+        return { data: empty, error: undefined, mutate: jest.fn() }
+      }
+      return { data: undefined, error: undefined, mutate: jest.fn() }
+    })
+    render(<ProposedTransactions />)
+    expect(screen.getByText("Nothing to review")).toBeInTheDocument()
+    expect(
+      screen.getByText(/corporate actions, rebalancing and planned trades/),
+    ).toBeInTheDocument()
+  })
+
+  it("explains the date window in a tooltip on the Date range label", () => {
+    render(<ProposedTransactions />)
+    const hint = /Proposed due on\/before end · settled within range/
+    expect(screen.queryByText(hint)).not.toBeInTheDocument()
+    fireEvent.mouseEnter(screen.getByText("Date range"))
+    expect(screen.getByText(hint)).toBeInTheDocument()
+  })
 })

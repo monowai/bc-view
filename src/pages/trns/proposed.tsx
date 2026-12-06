@@ -19,6 +19,8 @@ import { buildIbkrBasketCsv, ibkrBasketFilename } from "@lib/ibkrBasket"
 import { solePortfolio as soleActivePortfolio } from "@lib/user/zenMode"
 import DateInput from "@components/ui/DateInput"
 import Alert from "@components/ui/Alert"
+import EmptyState from "@components/ui/EmptyState"
+import Tooltip from "@components/ui/Tooltip"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import DetailedTransactionsTable from "@components/features/transactions/DetailedTransactionsTable"
 import AggregatedTransactionsTable from "@components/features/transactions/AggregatedTransactionsTable"
@@ -58,6 +60,13 @@ const SESSION_KEY_FILTERS_OPEN = "proposed-filters-open"
 // The filter panel is heavy on a phone, so default it collapsed on mobile
 // (< sm) and expanded on larger screens. A manual toggle is persisted and
 // overrides this default thereafter.
+const filterLabel = "text-xs font-medium uppercase tracking-wide text-gray-500"
+const filterInput =
+  "h-[30px] px-2 text-sm border border-gray-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+// Outline action beside the page's one btn-primary.
+const secondaryButton =
+  "px-4 py-1.5 rounded-md border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+
 const defaultFiltersOpen = (): boolean =>
   typeof window === "undefined"
     ? true
@@ -827,31 +836,38 @@ function ProposedTransactions(): React.JSX.Element {
   return (
     <>
       <Head>
-        <title>Review Proposed Transactions</title>
+        <title>To Review</title>
       </Head>
 
       <div className="container mx-auto px-4 py-6 max-w-7xl">
-        <h1 className="text-2xl font-bold mb-6">
-          Review Proposed Transactions
-        </h1>
-
-        <p className="text-gray-600 mb-4">
-          These transactions are pending review. Change status to SETTLED to
-          include them in your holdings calculations.
-        </p>
+        <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">To Review</h1>
+            <p className="mt-1 max-w-[70ch] text-sm text-gray-600">
+              Proposed transactions from corporate actions, rebalancing and
+              planned trades. Settle one to count it in your holdings.
+            </p>
+          </div>
+          {proposedTransactions.length > 0 && (
+            <p className="text-sm text-gray-600">
+              <span className="font-mono font-semibold tabular-nums text-gray-900">
+                {proposedTransactions.length}
+              </span>{" "}
+              pending
+            </p>
+          )}
+        </header>
 
         {/* Collapsible filter toolbar — collapsed by default on mobile to cut
             scrolling; a one-line summary keeps the active filters visible while
             collapsed. Sections are labelled so each control's purpose is clear. */}
-        <div className="mb-6">
+        <div className="mb-5 rounded-lg border border-gray-200 bg-white">
           <button
             type="button"
             onClick={() => setFiltersOpen((o) => !o)}
             aria-expanded={filtersOpen}
             aria-controls="trn-filters"
-            className={`flex w-full items-center justify-between gap-3 border border-gray-200 bg-gray-50 px-3 py-2 text-left sm:px-4 ${
-              filtersOpen ? "rounded-t-lg" : "rounded-lg"
-            }`}
+            className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-gray-50 sm:px-4"
           >
             <span className="flex items-center gap-2 text-sm font-medium text-gray-700">
               <i
@@ -889,24 +905,22 @@ function ProposedTransactions(): React.JSX.Element {
           {filtersOpen && (
             <div
               id="trn-filters"
-              className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end gap-x-6 bg-gray-50 p-3 sm:p-4 rounded-b-lg border border-t-0 border-gray-200"
+              className="flex flex-col gap-4 border-t border-gray-200 px-3 pb-3 pt-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-8 sm:px-4"
             >
               {/* Scope */}
               <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium uppercase tracking-wide text-gray-500">
-                  Scope
-                </span>
+                <span className={filterLabel}>Scope</span>
                 <div
                   role="group"
                   aria-label="Scope"
-                  className="inline-flex rounded-md border border-gray-300 overflow-hidden text-sm self-start"
+                  className="inline-flex h-[30px] rounded border border-gray-300 overflow-hidden text-sm self-start"
                 >
                   {(["ALL", "OWNED", "MANAGED"] as ProposedScope[]).map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => setScope(s)}
-                      className={`px-3 py-1 ${
+                      className={`px-3 ${
                         scope === s
                           ? "bg-invest-600 text-white"
                           : "bg-white text-gray-700 hover:bg-gray-100"
@@ -920,8 +934,10 @@ function ProposedTransactions(): React.JSX.Element {
 
               {/* Date range — one window for everything on the page */}
               <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium uppercase tracking-wide text-gray-500">
-                  Date range
+                <span className={filterLabel}>
+                  <Tooltip text="Proposed due on/before end · settled within range">
+                    Date range
+                  </Tooltip>
                 </span>
                 <div className="flex items-center gap-2 text-sm">
                   <DateInput
@@ -931,7 +947,7 @@ function ProposedTransactions(): React.JSX.Element {
                       setFromDate(v)
                     }}
                     max={toDate}
-                    className="px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className={filterInput}
                   />
                   <span className="text-gray-500">→</span>
                   <DateInput
@@ -941,7 +957,7 @@ function ProposedTransactions(): React.JSX.Element {
                       setToDate(v)
                     }}
                     min={fromDate}
-                    className="px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className={filterInput}
                   />
                   <button
                     type="button"
@@ -956,16 +972,11 @@ function ProposedTransactions(): React.JSX.Element {
                     Reset
                   </button>
                 </div>
-                <span className="text-xs text-gray-500">
-                  Proposed due on/before end · settled within range
-                </span>
               </div>
 
               {/* Settled */}
               <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium uppercase tracking-wide text-gray-500">
-                  Settled
-                </span>
+                <span className={filterLabel}>Settled</span>
                 <label className="flex h-[30px] items-center gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -986,15 +997,13 @@ function ProposedTransactions(): React.JSX.Element {
 
               {/* Type */}
               <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium uppercase tracking-wide text-gray-500">
-                  Type
-                </span>
+                <span className={filterLabel}>Type</span>
                 <select
                   value={typeFilter}
                   onChange={(e) => setTypeFilter(e.target.value)}
-                  className="h-[30px] px-2 py-1 text-sm border border-gray-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className={filterInput}
                 >
-                  <option value="ALL">ALL</option>
+                  <option value="ALL">All</option>
                   <option value="DIVI">DIVI</option>
                   <option value="SPLIT">SPLIT</option>
                   <option value="BUY">BUY</option>
@@ -1006,9 +1015,7 @@ function ProposedTransactions(): React.JSX.Element {
 
               {/* View */}
               <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium uppercase tracking-wide text-gray-500">
-                  View
-                </span>
+                <span className={filterLabel}>View</span>
                 <label className="flex h-[30px] items-center gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -1017,7 +1024,7 @@ function ProposedTransactions(): React.JSX.Element {
                     className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                   />
                   <span className="text-gray-700">
-                    Aggregate by brokerage account + asset
+                    Aggregate by account + asset
                   </span>
                 </label>
               </div>
@@ -1044,31 +1051,32 @@ function ProposedTransactions(): React.JSX.Element {
         )}
 
         {!fetchError && transactions.length === 0 && (
-          <div className="bg-gray-50 border border-gray-200 text-gray-600 px-4 py-8 rounded text-center">
-            {solePortfolio ? (
-              <div className="space-y-3">
-                <p>{"No proposed transactions — you're all caught up."}</p>
+          <EmptyState
+            icon="fas fa-inbox"
+            title="Nothing to review"
+            description="New proposals land here, and the Wealth menu shows a count while any wait."
+            className="rounded-lg border border-gray-200 bg-white"
+            action={
+              solePortfolio && (
                 <button
                   onClick={() => router.push(`/holdings/${solePortfolio.code}`)}
                   className="btn-primary btn-primary--sm"
                 >
                   {`View ${solePortfolio.name} holdings`}
                 </button>
-              </div>
-            ) : (
-              "No proposed transactions found. All caught up!"
-            )}
-          </div>
+              )
+            }
+          />
         )}
 
         {transactions.length > 0 && (
           <>
             {/* Action Bar */}
-            <div className="flex flex-wrap items-center gap-3 mb-4 bg-gray-50 p-3 sm:p-4 rounded-lg">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
               <button
                 onClick={handleSettleSelected}
                 disabled={selectedProposed.length === 0 || isSettling}
-                className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+                className="btn-primary btn-primary--sm"
               >
                 {isSettling
                   ? "Settling..."
@@ -1078,7 +1086,7 @@ function ProposedTransactions(): React.JSX.Element {
                 <button
                   onClick={handleUnsettleSelected}
                   disabled={isUnsettling}
-                  className="px-4 py-2 bg-amber-500 text-white rounded-md hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+                  className={secondaryButton}
                 >
                   {isUnsettling
                     ? "Unsettling..."
@@ -1088,7 +1096,7 @@ function ProposedTransactions(): React.JSX.Element {
               <button
                 onClick={handleSave}
                 disabled={!anyChanges || isSaving}
-                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+                className={secondaryButton}
               >
                 {isSaving ? "Saving..." : "Save"}
               </button>
@@ -1096,7 +1104,7 @@ function ProposedTransactions(): React.JSX.Element {
                 onClick={handleExportIbkrBasket}
                 disabled={exportableTrnCount === 0}
                 title="Download the visible BUY/SELL rows as a TWS BasketTrader CSV"
-                className="px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+                className={secondaryButton}
               >
                 {`Export IBKR Basket (${exportableTrnCount})`}
               </button>
@@ -1113,7 +1121,7 @@ function ProposedTransactions(): React.JSX.Element {
                     aria-label="Brokerage account filter"
                     value={brokerFilter}
                     onChange={(e) => setBrokerFilter(e.target.value)}
-                    className="h-[34px] px-2 py-1 border border-gray-300 rounded text-sm bg-white text-gray-900"
+                    className={`${filterInput} text-gray-900`}
                   >
                     <option value="ALL">ALL</option>
                     {brokers.map((b) => (
@@ -1130,9 +1138,12 @@ function ProposedTransactions(): React.JSX.Element {
             {/* Broker filter can hide every row — keep the toolbar so it can
                 be changed back, and say why the table is empty. */}
             {visibleTransactions.length === 0 && (
-              <div className="bg-gray-50 border border-gray-200 text-gray-600 px-4 py-8 rounded text-center">
-                No transactions for the selected brokerage account.
-              </div>
+              <EmptyState
+                icon="fas fa-filter"
+                title="No transactions for this brokerage account"
+                description="Choose another account, or All, to see the rest."
+                className="rounded-lg border border-gray-200 bg-white"
+              />
             )}
 
             {/* Transactions Table - Detailed View */}

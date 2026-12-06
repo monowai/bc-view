@@ -28,6 +28,7 @@ import { Asset } from "types/beancounter"
 import { ExecutionDto } from "types/rebalance"
 import dynamic from "next/dynamic"
 import { ChartModalPlaceholder } from "@components/ui/ChartPlaceholder"
+import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 
 const PriceChartPopup = dynamic(
   () => import("@components/features/assets/PriceChartPopup"),
@@ -571,7 +572,7 @@ function ExecuteRebalancePage(): React.ReactElement {
     // Only land on /trns/proposed when the orders are actually unsettled.
     // Settled commits go straight to the portfolio holdings.
     if (result.transactionStatus === "PROPOSED") {
-      router.push("/trns/proposed")
+      router.push(PROPOSED_PATH)
     } else {
       router.push(`/trns?portfolioId=${result.portfolioId}`)
     }
