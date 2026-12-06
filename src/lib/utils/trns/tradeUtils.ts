@@ -1,5 +1,8 @@
 import { TradeFormData, Transaction, TrnTradeSummary } from "types/beancounter"
-import { stripOwnerPrefix } from "@lib/assets/assetUtils"
+import {
+  getAssetCurrency as assetCurrency,
+  stripOwnerPrefix,
+} from "@lib/assets/assetUtils"
 import { todayIso } from "@lib/formatters"
 import { TRN_STATUS } from "types/constants"
 
@@ -408,8 +411,8 @@ export const getQtyPriceTint = (tradeType: string): string => {
 
 /**
  * Extract the currency code from an asset object.
- * CASH market assets use their code as the currency.
- * Other assets check accountingType, then priceSymbol, then market.currency.code.
+ * CASH market assets use their code as the currency; others follow
+ * the canonical rule in assetUtils.getAssetCurrency.
  */
 export const getAssetCurrency = (assetData: {
   code: string
@@ -420,12 +423,7 @@ export const getAssetCurrency = (assetData: {
   if (assetData.market?.code === "CASH") {
     return assetData.code
   }
-  return (
-    assetData.accountingType?.currency?.code ||
-    assetData.priceSymbol ||
-    assetData.market?.currency?.code ||
-    ""
-  )
+  return assetCurrency(assetData)
 }
 
 // Markets that hold no listed securities: never a default for a new trade.

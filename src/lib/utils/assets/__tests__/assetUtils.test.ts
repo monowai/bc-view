@@ -7,6 +7,7 @@ import {
   buildTradesHref,
   buildAggregatedTradesHref,
   buildNewsAsset,
+  getAssetCurrency,
 } from "../assetUtils"
 import { makeAsset, makeCashAsset } from "@test-fixtures/beancounter"
 
@@ -177,5 +178,35 @@ describe("buildNewsAsset", () => {
       market: "NASDAQ",
       assetName: "Berkshire Hathaway B",
     })
+  })
+})
+
+describe("getAssetCurrency", () => {
+  it("ignores a listed asset's priceSymbol, which is its ticker", () => {
+    expect(
+      getAssetCurrency({
+        priceSymbol: "XYZ",
+        market: { code: "US", currency: { code: "USD" } },
+      }),
+    ).toBe("USD")
+  })
+
+  it("reads a private account's legacy priceSymbol as its currency", () => {
+    expect(
+      getAssetCurrency({
+        priceSymbol: "NZD",
+        market: { code: "PRIVATE", currency: { code: "USD" } },
+      }),
+    ).toBe("NZD")
+  })
+
+  it("prefers the accounting type's currency", () => {
+    expect(
+      getAssetCurrency({
+        accountingType: { currency: { code: "SGD" } },
+        priceSymbol: "XYZ",
+        market: { code: "US", currency: { code: "USD" } },
+      }),
+    ).toBe("SGD")
   })
 })

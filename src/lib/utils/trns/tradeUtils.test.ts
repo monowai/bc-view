@@ -749,14 +749,25 @@ describe("TradeUtils", () => {
       ).toBe("USD")
     })
 
-    test("returns priceSymbol when available for non-CASH assets", () => {
+    // svc-data sets a listed asset's priceSymbol to the provider's ticker.
+    test("ignores a listed asset's priceSymbol, which is its ticker", () => {
       expect(
         getAssetCurrency({
-          code: "AAPL",
-          priceSymbol: "USD",
-          market: { code: "NASDAQ", currency: { code: "USD" } },
+          code: "XYZ",
+          priceSymbol: "XYZ",
+          market: { code: "US", currency: { code: "USD" } },
         }),
       ).toBe("USD")
+    })
+
+    test("reads a private account's legacy priceSymbol as its currency", () => {
+      expect(
+        getAssetCurrency({
+          code: "SCB-NZD",
+          priceSymbol: "NZD",
+          market: { code: "PRIVATE", currency: { code: "USD" } },
+        }),
+      ).toBe("NZD")
     })
 
     test("falls back to market currency when priceSymbol is absent", () => {

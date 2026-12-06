@@ -68,6 +68,27 @@ describe("ActionsMenu", () => {
     )
   })
 
+  it("trades a listed share in its market currency, not its ticker", () => {
+    const onTrade = jest.fn()
+    // svc-data's real shape: priceSymbol is the provider ticker, no accounting type.
+    const share = makeAsset({
+      id: "asset-xyz",
+      code: "XYZ",
+      priceSymbol: "XYZ",
+      market: {
+        code: "US",
+        name: "US",
+        currency: { code: "USD", symbol: "$", name: "Dollar" },
+      },
+    })
+    render(<ActionsMenu {...baseProps} asset={share} onTrade={onTrade} />)
+    fireEvent.click(screen.getByRole("button", { name: /Actions XYZ/i }))
+    fireEvent.click(screen.getByRole("button", { name: "Trade" }))
+    expect(onTrade).toHaveBeenCalledWith(
+      expect.objectContaining({ currency: "USD" }),
+    )
+  })
+
   it("trades a private asset in its accounting currency, not USD", () => {
     const onTrade = jest.fn()
     const privateFund = makeAsset({
