@@ -1,18 +1,30 @@
 import { Asset } from "types/beancounter"
 import { resolveCashAssetId } from "@utils/api/client/assets"
 
+/** Markets whose assets carry their currency in the legacy priceSymbol. */
+const PRICE_SYMBOL_CURRENCY_MARKETS = ["CASH", "PRIVATE"]
+
 /**
- * Canonical way to get an asset's currency code.
- * Checks accountingType (V11+), then priceSymbol (legacy), then market currency.
+ * Canonical way to get an asset's currency code: the accounting type's
+ * currency (V11+), then a currency cash asset's own code, then the legacy
+ * priceSymbol of a cash or private account, then the market's currency. A listed
+ * asset's priceSymbol is its provider ticker, never a currency.
  */
 export function getAssetCurrency(asset: {
+  code?: string
   accountingType?: { currency?: { code?: string } }
   priceSymbol?: string
-  market?: { currency?: { code?: string } }
+  market?: { code?: string; currency?: { code?: string } }
 }): string {
+  const marketCode = asset.market?.code ?? ""
+  const legacyCurrency = PRICE_SYMBOL_CURRENCY_MARKETS.includes(marketCode)
+    ? asset.priceSymbol
+    : undefined
+  const cashCode = marketCode === "CASH" ? asset.code : undefined
   return (
     asset.accountingType?.currency?.code ||
-    asset.priceSymbol ||
+    cashCode ||
+    legacyCurrency ||
     asset.market?.currency?.code ||
     ""
   )
