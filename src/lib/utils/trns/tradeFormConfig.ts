@@ -4,9 +4,26 @@ import { todayIso } from "@lib/formatters"
 import { hasCostDate } from "./tradeUtils"
 
 export const QUANTITY_REQUIRED = "Quantity must be more than 0"
+export const PRICE_REQUIRED = "Price must be more than 0"
+export const SPLIT_RATIO_REQUIRED = "Split ratio must be more than 0"
+export const DIVIDEND_AMOUNT_REQUIRED = "Dividend amount must be more than 0"
+export const AMOUNT_REQUIRED = "Amount must be more than 0"
 
 /** Types that move shares, so a zero quantity is no trade at all. */
 const SHARE_TYPES = ["BUY", "SELL", "ADD", "REDUCE"]
+
+/** Types priced at the market. Transfers, dividends and splits may carry no price. */
+const PRICED_TYPES = ["BUY", "SELL"]
+
+/** Types whose amount is the trade, so a zero amount records nothing. */
+const AMOUNT_TYPES = ["DIVI", "INCOME", "EXPENSE"]
+
+/** A blank field casts to its 0 default, so "more than 0" also catches a cleared field. */
+const positiveFor = (
+  types: string[],
+  value: number | undefined,
+  type?: string,
+): boolean => !types.includes(type ?? "") || (value ?? 0) > 0
 
 export const COST_DATE_AFTER_TRADE_DATE =
   "Cost date cannot be after the trade date"
@@ -78,9 +95,18 @@ export const schema = yup.object().shape({
     .default(0)
     .required()
     .test("positive-quantity", QUANTITY_REQUIRED, function (value) {
-      return !SHARE_TYPES.includes(this.parent.type?.value) || (value ?? 0) > 0
+      return positiveFor(SHARE_TYPES, value, this.parent.type?.value)
+    })
+    .test("positive-split-ratio", SPLIT_RATIO_REQUIRED, function (value) {
+      return positiveFor(["SPLIT"], value, this.parent.type?.value)
     }),
-  price: yup.number().required().default(0),
+  price: yup
+    .number()
+    .default(0)
+    .required()
+    .test("positive-price", PRICE_REQUIRED, function (value) {
+      return positiveFor(PRICED_TYPES, value, this.parent.type?.value)
+    }),
   tradeCurrency: yup
     .object()
     .shape({
@@ -88,7 +114,16 @@ export const schema = yup.object().shape({
       label: yup.string().required(),
     })
     .required(),
-  tradeAmount: yup.number(),
+  tradeAmount: yup
+    .number()
+    .default(0)
+    .test("positive-amount", function (value) {
+      const type = this.parent.type?.value
+      if (positiveFor(AMOUNT_TYPES, value, type)) return true
+      return this.createError({
+        message: type === "DIVI" ? DIVIDEND_AMOUNT_REQUIRED : AMOUNT_REQUIRED,
+      })
+    }),
   settlementAccount: yup
     .object()
     .shape({
