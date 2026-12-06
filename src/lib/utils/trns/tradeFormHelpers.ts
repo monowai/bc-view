@@ -8,10 +8,13 @@ import {
   calculateTradeAmount,
   calculateTradeWeight,
   calculateNewPositionWeight,
-  getAssetCurrency,
   isSellSide,
 } from "./tradeUtils"
-import { getDisplayCode, stripOwnerPrefix } from "@lib/assets/assetUtils"
+import {
+  getAssetCurrency,
+  getDisplayCode,
+  stripOwnerPrefix,
+} from "@lib/assets/assetUtils"
 import { defaultStatusFor } from "./tradeFormConfig"
 import { deriveBrokerCode } from "@lib/openBrokerage/brokerCode"
 import { roundMoney } from "@lib/money"
