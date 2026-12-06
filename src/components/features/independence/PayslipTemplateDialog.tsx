@@ -21,8 +21,7 @@ import {
   stopRecurringPayslip,
 } from "@utils/api/client/payslips"
 import { readServerMessage } from "@utils/api/client/request"
-import { firstPayDateAfter } from "@utils/trns/payDates"
-import { formatDate, todayIso } from "@lib/formatters"
+import { formatDate } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { solePortfolioId } from "@lib/user/zenMode"
@@ -88,16 +87,17 @@ function useNewPayslipDestination(
 }
 
 /**
- * The next payslip a repeat posts: the scheduled one while the pay day is
- * unchanged, else the first pay day after today.
+ * The next payslip a repeat posts. svc-data works the date out: the first pay
+ * day from today without a payslip. Until a changed pay day is saved, only
+ * the rule can be shown.
  */
-const nextRepeatDate = (
+const nextRepeat = (
   payDay: number,
   recurring: RecurringPayslip | null,
 ): string =>
   recurring && recurring.dayOfMonth === payDay
-    ? recurring.nextPayDate
-    : firstPayDateAfter(todayIso(), payDay)
+    ? `Next payslip ${formatDate(recurring.nextPayDate)}`
+    : `Next payslip on the first day ${payDay} without one`
 
 /** Schedules `template` monthly, or stops the repeat the user unticked. */
 async function saveRepeat(
@@ -113,7 +113,6 @@ async function saveRepeat(
         grossSalary: template.grossSalary,
         tax: template.tax,
         dayOfMonth: template.payDay,
-        nextPayDate: nextRepeatDate(template.payDay, recurring),
       })
     : await stopRecurringPayslip()
   if (!response.ok)
@@ -239,7 +238,7 @@ export default function PayslipTemplateDialog({
                 </ExplainedLabel>
                 {repeat && (
                   <span className="text-xs text-gray-500">
-                    {`Next payslip ${formatDate(nextRepeatDate(template.payDay, recurring))}`}
+                    {nextRepeat(template.payDay, recurring)}
                   </span>
                 )}
               </div>

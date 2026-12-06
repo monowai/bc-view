@@ -65,8 +65,9 @@ export interface RecurringPayslipResponse {
 }
 
 /**
- * Schedules the next payslip on `nextPayDate`, which falls on `dayOfMonth` or
- * the month's last day when the month is shorter.
+ * Repeats the payslip on `dayOfMonth`, or the month's last day when the month
+ * is shorter. svc-data sets its next pay date: the first from today without a
+ * payslip.
  */
 export interface RecurringPayslipRequest {
   portfolioId: string
@@ -74,7 +75,6 @@ export interface RecurringPayslipRequest {
   grossSalary: number
   tax: number
   dayOfMonth: number
-  nextPayDate: string
 }
 
 export function saveRecurringPayslip(

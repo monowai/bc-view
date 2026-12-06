@@ -342,7 +342,7 @@ describe("PayslipTemplateDialog", () => {
 
     afterEach(() => jest.useRealTimers())
 
-    it("schedules the payslip from the next pay day when ticked", async () => {
+    it("schedules the payslip on its pay day, leaving the date to the server", async () => {
       mockSwrData = { [recurringKey]: { data: null } }
       const onClose = jest.fn()
       render(<PayslipTemplateDialog onClose={onClose} />)
@@ -358,7 +358,6 @@ describe("PayslipTemplateDialog", () => {
         grossSalary: 6000,
         tax: 500,
         dayOfMonth: 25,
-        nextPayDate: "2026-12-25",
       })
       expect(mutate).toHaveBeenCalledWith(recurringKey)
     })
@@ -398,23 +397,19 @@ describe("PayslipTemplateDialog", () => {
       ).toBeInTheDocument()
     })
 
-    it("keeps the scheduled date while the pay day is unchanged", async () => {
+    it("shows no date for a changed pay day: the server works it out on save", () => {
       mockSwrData = { [recurringKey]: { data: scheduled } }
-      const onClose = jest.fn()
-      render(<PayslipTemplateDialog onClose={onClose} />)
-      fireEvent.change(screen.getByLabelText("Payslip gross"), {
-        target: { value: "6500" },
+      render(<PayslipTemplateDialog onClose={() => {}} />)
+      fireEvent.change(screen.getByLabelText("Pay day"), {
+        target: { value: "10" },
       })
-      fireEvent.blur(screen.getByLabelText("Payslip gross"))
-      fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
-      await waitFor(() => expect(onClose).toHaveBeenCalled())
-      const put = callTo("PUT") as [string, RequestInit]
-      expect(JSON.parse(String(put[1].body))).toMatchObject({
-        grossSalary: 6500,
-        dayOfMonth: 25,
-        nextPayDate: "2027-01-25",
-      })
+      expect(
+        screen.queryByText(`Next payslip ${formatDate("2027-01-25")}`),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByText("Next payslip on the first day 10 without one"),
+      ).toBeInTheDocument()
     })
 
     it("says the payslip was saved when only the repeat fails", async () => {
