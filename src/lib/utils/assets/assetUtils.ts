@@ -5,24 +5,26 @@ import { resolveCashAssetId } from "@utils/api/client/assets"
 const PRICE_SYMBOL_CURRENCY_MARKETS = ["CASH", "PRIVATE"]
 
 /**
- * Canonical way to get an asset's currency code.
- * Checks accountingType (V11+), then priceSymbol for cash and private
- * accounts (legacy), then market currency. A listed asset's priceSymbol is
- * its provider ticker, never a currency.
+ * Canonical way to get an asset's currency code: the accounting type's
+ * currency (V11+), then the legacy priceSymbol of a cash or private account,
+ * then a currency cash asset's own code, then the market's currency. A listed
+ * asset's priceSymbol is its provider ticker, never a currency.
  */
 export function getAssetCurrency(asset: {
+  code?: string
   accountingType?: { currency?: { code?: string } }
   priceSymbol?: string
   market?: { code?: string; currency?: { code?: string } }
 }): string {
-  const legacyCurrency = PRICE_SYMBOL_CURRENCY_MARKETS.includes(
-    asset.market?.code ?? "",
-  )
+  const marketCode = asset.market?.code ?? ""
+  const legacyCurrency = PRICE_SYMBOL_CURRENCY_MARKETS.includes(marketCode)
     ? asset.priceSymbol
     : undefined
+  const cashCode = marketCode === "CASH" ? asset.code : undefined
   return (
     asset.accountingType?.currency?.code ||
     legacyCurrency ||
+    cashCode ||
     asset.market?.currency?.code ||
     ""
   )

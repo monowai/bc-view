@@ -200,6 +200,30 @@ describe("getAssetCurrency", () => {
     ).toBe("NZD")
   })
 
+  it("reads a currency cash asset's code as its currency", () => {
+    expect(
+      getAssetCurrency({
+        code: "SGD",
+        market: { code: "CASH", currency: { code: "USD" } },
+      }),
+    ).toBe("SGD")
+  })
+
+  it("falls back to the market currency", () => {
+    expect(
+      getAssetCurrency({
+        code: "XYZ",
+        market: { code: "NASDAQ", currency: { code: "USD" } },
+      }),
+    ).toBe("USD")
+  })
+
+  it("is empty when nothing names a currency", () => {
+    expect(getAssetCurrency({ code: "XYZ", market: { code: "OTHER" } })).toBe(
+      "",
+    )
+  })
+
   it("prefers the accounting type's currency", () => {
     expect(
       getAssetCurrency({
