@@ -9,6 +9,7 @@
  */
 import { jsonInit } from "@utils/api/client/request"
 import type {
+  CategoryLabel,
   PayslipTemplateRequest,
   PlanExpense,
   PlanExpenseRequest,
@@ -324,15 +325,18 @@ export const statementReadUrl = "/api/agent/statement"
  */
 export function readStatement(
   file: File,
-  categories: StatementCategory[],
+  categories: CategoryLabel[],
   signal?: AbortSignal,
 ): Promise<Response> {
+  const asked: StatementCategory[] = categories.map(({ name, description }) =>
+    description ? { name, description } : { name },
+  )
   const body = new FormData()
   body.append("file", file)
   // A JSON part: svc-agent binds it to the categories list by its content type.
   body.append(
     "categories",
-    new Blob([JSON.stringify(categories)], { type: "application/json" }),
+    new Blob([JSON.stringify(asked)], { type: "application/json" }),
   )
   // No Content-Type: the browser sets it, with the multipart boundary.
   return fetch(statementReadUrl, { method: "POST", body, signal })

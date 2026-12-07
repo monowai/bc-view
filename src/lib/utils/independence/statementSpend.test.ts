@@ -162,7 +162,7 @@ describe("statementGroups", () => {
       "Ignored",
     ])
     expect(groups[2]).toMatchObject({
-      ignored: true,
+      kind: "ignored",
       category: null,
       total: 2.2,
     })

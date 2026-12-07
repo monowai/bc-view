@@ -48,13 +48,15 @@ export interface ReviewLine {
 /** The lines in one category, unplaced, or ignored. */
 export interface ReviewGroup {
   key: string
+  kind: "category" | "unplaced" | "ignored"
   label: string
   /** Null for the unplaced and ignored groups. */
   category: string | null
-  ignored: boolean
   lines: ReviewLine[]
   /** Net spend of the group's lines; the ignored group's counts in no other total. */
   total: number
+  /** The group's lines as they stand: a confirmation holds while this is unchanged. */
+  signature: string
 }
 
 export interface CategoryComparison {
@@ -128,11 +130,11 @@ export function statementMonths(
   return [...months.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, { days, read, unplaced }]) => {
-      const sorted = [...days].sort()
+      days.sort()
       return {
         month,
-        firstDay: sorted[0],
-        lastDay: sorted[sorted.length - 1],
+        firstDay: days[0],
+        lastDay: days[days.length - 1],
         read: Object.fromEntries(
           [...read.entries()].map(([category, c]) => [category, c / 100]),
         ),
@@ -143,6 +145,10 @@ export function statementMonths(
 
 const UNPLACED = "unplaced"
 const IGNORED = "ignored"
+const LABELS: Record<string, string> = {
+  [UNPLACED]: "Not placed",
+  [IGNORED]: "Ignored",
+}
 
 /**
  * The lines grouped to be checked: unplaced first, then each category in
@@ -155,59 +161,54 @@ export function statementGroups(
   review: StatementReview,
   order: string[],
 ): ReviewGroup[] {
-  const groups = new Map<string, ReviewGroup & { cents: number }>()
-  const groupOf = (
-    key: string,
-    category: string | null,
-  ): ReviewGroup & { cents: number } => {
-    const group = groups.get(key) ?? {
-      key,
-      label:
-        key === UNPLACED ? "Not placed" : key === IGNORED ? "Ignored" : key,
-      category,
-      ignored: key === IGNORED,
-      lines: [],
-      total: 0,
-      cents: 0,
-    }
-    groups.set(key, group)
-    return group
-  }
+  const groups = new Map<
+    string,
+    { category: string | null; lines: ReviewLine[]; cents: number }
+  >()
   for (const { id, line, lastFour } of entries(proposal)) {
     const ignored = review.ignored.has(id)
     const category = ignored ? null : categoryOf(line, review.choices)
-    const group = groupOf(ignored ? IGNORED : (category ?? UNPLACED), category)
+    const key = ignored ? IGNORED : (category ?? UNPLACED)
+    const group = groups.get(key) ?? { category, lines: [], cents: 0 }
+    groups.set(key, group)
+    const spend = spendCents(line)
     group.lines.push({
       id,
       date: line.date,
       name: line.merchant || line.description,
       description: line.description,
       merchantKey: line.merchantKey,
-      amount: spendCents(line) / 100,
+      amount: spend / 100,
       lastFour,
     })
-    group.cents += spendCents(line)
+    group.cents += spend
   }
+  const ranks = new Map(order.map((name, i) => [name, i]))
   const rank = (key: string): number =>
     key === UNPLACED
       ? -1
       : key === IGNORED
         ? Number.MAX_SAFE_INTEGER
-        : order.includes(key)
-          ? order.indexOf(key)
-          : order.length
-  return [...groups.values()]
-    .sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key))
-    .map(({ cents: total, lines, ...group }) => ({
-      ...group,
+        : (ranks.get(key) ?? order.length)
+  return [...groups.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .map(([key, { category, lines, cents: total }]) => {
       // Stable: equal dates keep the statement's order.
-      lines: [...lines].sort(
+      const sorted = [...lines].sort(
         (a, b) =>
           Number(a.date === null) - Number(b.date === null) ||
           (a.date ?? "").localeCompare(b.date ?? ""),
-      ),
-      total: total / 100,
-    }))
+      )
+      return {
+        key,
+        kind: key === UNPLACED || key === IGNORED ? key : "category",
+        label: LABELS[key] ?? key,
+        category,
+        lines: sorted,
+        total: total / 100,
+        signature: sorted.map((line) => line.id).join(","),
+      }
+    })
 }
 
 /**

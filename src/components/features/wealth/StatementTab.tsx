@@ -7,6 +7,8 @@ import type {
   StatementProposal,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
+import { formatCurrency, formatDate } from "@utils/formatters"
+import { IMAGE_TYPES } from "@components/features/brokers/statementImport/statementRows"
 import {
   expenseCategoriesKey,
   readStatement,
@@ -29,10 +31,7 @@ import Tooltip from "@components/ui/Tooltip"
 /** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
   "application/pdf": [".pdf"],
-  "image/png": [],
-  "image/jpeg": [],
-  "image/webp": [],
-  "image/gif": [],
+  ...Object.fromEntries(IMAGE_TYPES.split(",").map((type) => [type, []])),
 }
 
 const NOT_PLACED = ""
@@ -41,20 +40,13 @@ const NO_REVIEW: StatementReview = { choices: {}, ignored: new Set() }
 
 function money(n: number, currency: string, signed = false): string {
   const sign = n < 0 ? "-" : signed && n > 0 ? "+" : ""
-  const amount = Math.abs(n).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
-  return `${sign}${currency} ${amount}`
+  return `${sign}${currency} ${formatCurrency(Math.abs(n))}`
 }
 
 /** `2–4 Nov`: the days of a month the statement's lines cover. */
 function days(month: StatementMonth): string {
   const day = (iso: string): number => Number(iso.slice(8, 10))
-  const name = new Date(`${month.firstDay}T00:00:00Z`).toLocaleString("en-US", {
-    month: "short",
-    timeZone: "UTC",
-  })
+  const name = formatDate(month.firstDay, { month: "short" })
   const first = day(month.firstDay)
   const last = day(month.lastDay)
   return first === last ? `${first} ${name}` : `${first}–${last} ${name}`
@@ -73,8 +65,14 @@ export default function StatementTab(): React.ReactElement {
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
-  /** Each confirmed group's line ids, as they were when it was confirmed. */
+  /** Each confirmed group's signature, as it was when it was confirmed. */
   const [confirmed, setConfirmed] = useState<Record<string, string>>({})
+  /** A new file or a new read starts the review again. */
+  const startReview = (next: StatementProposal | null): void => {
+    setProposal(next)
+    setReview(NO_REVIEW)
+    setConfirmed({})
+  }
   const abort = useRef<AbortController | null>(null)
   const { data: categoryData, error: categoryError } =
     useSwr<CategoryLabelsResponse>(
@@ -93,9 +91,7 @@ export default function StatementTab(): React.ReactElement {
       setFile(accepted[0] ?? rejected[0]?.file ?? null)
       setError(null)
       // The last read belongs to the last file.
-      setProposal(null)
-      setReview(NO_REVIEW)
-      setConfirmed({})
+      startReview(null)
     },
   })
 
@@ -107,20 +103,12 @@ export default function StatementTab(): React.ReactElement {
     setReading(true)
     setError(null)
     try {
-      const res = await readStatement(
-        file,
-        categories.map(({ name, description }) =>
-          description ? { name, description } : { name },
-        ),
-        controller.signal,
-      )
+      const res = await readStatement(file, categories, controller.signal)
       if (!res.ok) {
         setError(await statementRefusal(res))
         return
       }
-      setProposal((await res.json()) as StatementProposal)
-      setReview(NO_REVIEW)
-      setConfirmed({})
+      startReview((await res.json()) as StatementProposal)
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be read. Try again.")
@@ -130,13 +118,10 @@ export default function StatementTab(): React.ReactElement {
   }
 
   const currency = proposal?.currency ?? ""
+  const categoryNames = categories.map((c) => c.name)
   const months = proposal ? statementMonths(proposal, review) : []
   const groups = proposal
-    ? statementGroups(
-        proposal,
-        review,
-        categories.map((c) => c.name),
-      )
+    ? statementGroups(proposal, review, categoryNames)
     : []
   const choose = (merchantKey: string, category: string | null): void =>
     setReview({
@@ -222,10 +207,10 @@ export default function StatementTab(): React.ReactElement {
                 key={group.key}
                 group={group}
                 currency={currency}
-                categories={categories.map((c) => c.name)}
-                confirmed={confirmed[group.key] === signature(group)}
+                categories={categoryNames}
+                confirmed={confirmed[group.key] === group.signature}
                 onConfirm={() =>
-                  setConfirmed({ ...confirmed, [group.key]: signature(group) })
+                  setConfirmed({ ...confirmed, [group.key]: group.signature })
                 }
                 onChoose={choose}
                 onIgnore={ignore}
@@ -342,18 +327,10 @@ function MonthTotal({
   )
 }
 
-/** A group's lines as they stand: a confirmation holds until one moves in or out. */
-const signature = (group: ReviewGroup): string =>
-  group.lines.map((line) => line.id).join(",")
-
 /** `2 Nov`; "No date" for a line the reader could not date. */
 function shortDate(iso: string | null): string {
   if (!iso) return "No date"
-  return new Date(`${iso}T00:00:00Z`).toLocaleString("en-US", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  })
+  return formatDate(iso, { day: "numeric", month: "short" })
 }
 
 /** One category's transactions, to be checked and confirmed; or the unplaced, or the ignored. */
@@ -374,12 +351,13 @@ function TransactionGroup({
   onChoose: (merchantKey: string, category: string | null) => void
   onIgnore: (id: string) => void
 }): React.ReactElement {
-  const confirmable = group.category !== null
+  const unplaced = group.kind === "unplaced"
+  const ignored = group.kind === "ignored"
   return (
     <details
       aria-label={group.label}
-      open={group.category === null && !group.ignored}
-      className={`rounded border ${group.category === null && !group.ignored ? "border-amber-300" : "border-gray-200"}`}
+      open={unplaced}
+      className={`rounded border ${unplaced ? "border-amber-300" : "border-gray-200"}`}
     >
       <summary className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm">
         <span className="font-medium text-gray-900">
@@ -397,7 +375,7 @@ function TransactionGroup({
             </span>
           )}
           <span
-            className={`font-mono tabular-nums ${group.ignored ? "text-gray-500" : "text-gray-900"}`}
+            className={`font-mono tabular-nums ${ignored ? "text-gray-500" : "text-gray-900"}`}
           >
             {money(group.total, currency)}
           </span>
@@ -406,7 +384,6 @@ function TransactionGroup({
       <table className="w-full text-sm">
         <tbody>
           {group.lines.map((line) => {
-            const ignored = group.ignored
             const label = `${line.description} of ${line.date ?? "no date"}`
             return (
               <tr
@@ -467,7 +444,7 @@ function TransactionGroup({
           })}
         </tbody>
       </table>
-      {confirmable && !confirmed && (
+      {group.kind === "category" && !confirmed && (
         <div className="flex justify-end px-3 py-2">
           <button
             type="button"
