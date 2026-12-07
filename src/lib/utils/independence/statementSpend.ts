@@ -1,4 +1,9 @@
-import type { SpendSheetResponse, StatementProposal } from "types/independence"
+import type {
+  CategoryLabel,
+  SpendSheetResponse,
+  StatementCategory,
+  StatementProposal,
+} from "types/independence"
 import { roundMoney } from "@utils/money"
 
 /**
@@ -74,6 +79,23 @@ export interface CategoryComparison {
   read: number
   /** [read] less [typed]: the adjustment proposed. */
   difference: number
+}
+
+/**
+ * The categories a statement is read into: every row of the month's spend form
+ * in its order, the labels and then those only the budget holds (a custom
+ * category lives on its expense rows, not as a label). A label's description
+ * goes with its name, to help the reader place a merchant.
+ */
+export function statementCategories(
+  sheet: SpendSheetResponse,
+  labels: CategoryLabel[],
+): StatementCategory[] {
+  const described = new Map(labels.map((l) => [l.name, l.description]))
+  return sheet.rows.map(({ categoryName: name }) => {
+    const description = described.get(name)
+    return description ? { name, description } : { name }
+  })
 }
 
 type Line = StatementProposal["cards"][number]["lines"][number]

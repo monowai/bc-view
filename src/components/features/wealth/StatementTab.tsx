@@ -15,13 +15,14 @@ import {
   spendSheetKey,
 } from "@utils/api/client/independence"
 import { statementRefusal } from "@lib/agent/statementRefusal"
-import { monthLabel } from "@lib/independence/spendSummary"
+import { monthLabel, monthOf } from "@lib/independence/spendSummary"
 import {
   compareMonth,
   comparisonTotal,
   type ReviewGroup,
   type StatementMonth,
   type StatementReview,
+  statementCategories,
   statementGroups,
   statementMonths,
 } from "@lib/independence/statementSpend"
@@ -74,12 +75,20 @@ export default function StatementTab(): React.ReactElement {
     setConfirmed({})
   }
   const abort = useRef<AbortController | null>(null)
-  const { data: categoryData, error: categoryError } =
-    useSwr<CategoryLabelsResponse>(
-      expenseCategoriesKey,
-      simpleFetcher(expenseCategoriesKey),
-    )
-  const categories = categoryData?.data ?? []
+  const { data: labelData, error: labelError } = useSwr<CategoryLabelsResponse>(
+    expenseCategoriesKey,
+    simpleFetcher(expenseCategoriesKey),
+  )
+  // This month's form lists every category the user spends in, the budget's own too.
+  const formKey = spendSheetKey(monthOf(new Date()))
+  const { data: form, error: formError } = useSwr<SpendSheetResponse>(
+    formKey,
+    simpleFetcher(formKey),
+  )
+  const categoryData =
+    form && labelData ? statementCategories(form, labelData.data) : undefined
+  const categoryError = labelError ?? formError
+  const categories = categoryData ?? []
   // Read only with the user's categories: without them every line comes back
   // unplaced, and each read is a paid model call.
   const categoriesReady = categories.length > 0

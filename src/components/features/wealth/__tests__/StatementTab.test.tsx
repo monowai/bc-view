@@ -9,7 +9,7 @@ import {
 import { SWRConfig } from "swr"
 import "@testing-library/jest-dom"
 import StatementTab from "../StatementTab"
-import type { StatementProposal } from "types/independence"
+import type { SpendSheetRow, StatementProposal } from "types/independence"
 import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 
 const line = (
@@ -61,14 +61,38 @@ const ok = (body: unknown): Promise<unknown> =>
 
 let read: () => Promise<unknown>
 let categoriesFail = false
-let categoryList: unknown[] = categories
 let sheetCurrency = "SGD"
+let noBudget = false
+
+/** The month's form: the labels, then Housing, a category only the budget holds. */
+const sheetRows = (month: string): SpendSheetRow[] =>
+  noBudget
+    ? []
+    : [
+        makeSpendSheetRow({
+          categoryLabelId: "food",
+          categoryName: "Food",
+          actual: month === "2026-11" ? 30 : null,
+        }),
+        makeSpendSheetRow({
+          categoryLabelId: "transport",
+          categoryName: "Transport",
+          budget: null,
+          actual: null,
+        }),
+        makeSpendSheetRow({
+          categoryLabelId: "housing",
+          categoryName: "Housing",
+          budget: 1500,
+          actual: null,
+        }),
+      ]
 
 beforeEach(() => {
   read = () => ok(proposal)
   sheetCurrency = "SGD"
   categoriesFail = false
-  categoryList = categories
+  noBudget = false
   global.fetch = jest.fn().mockImplementation((url: string) => {
     if (url === "/api/independence/categories")
       return categoriesFail
@@ -77,7 +101,7 @@ beforeEach(() => {
             status: 500,
             json: () => Promise.resolve({}),
           })
-        : ok({ data: categoryList })
+        : ok({ data: categories })
     if (url === "/api/agent/statement") return read()
     const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
     if (month)
@@ -85,19 +109,7 @@ beforeEach(() => {
         makeSpendSheet({
           month,
           currency: sheetCurrency,
-          rows: [
-            makeSpendSheetRow({
-              categoryLabelId: "food",
-              categoryName: "Food",
-              actual: month === "2026-11" ? 30 : null,
-            }),
-            makeSpendSheetRow({
-              categoryLabelId: "housing",
-              categoryName: "Housing",
-              budget: 1500,
-              actual: null,
-            }),
-          ],
+          rows: sheetRows(month),
         }),
       )
     return ok({ data: [] })
@@ -141,6 +153,7 @@ describe("StatementTab", () => {
     expect(JSON.parse(await textOf(part))).toEqual([
       { name: "Food", description: "Groceries" },
       { name: "Transport" },
+      { name: "Housing" },
     ])
   })
 
@@ -167,6 +180,19 @@ describe("StatementTab", () => {
     expect(
       within(october).getByRole("row", { name: /Food/ }),
     ).toHaveTextContent("+SGD 10.10")
+  })
+
+  it("offers a category only the budget holds", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+
+    fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
+      target: { value: "Housing" },
+    })
+
+    expect(
+      screen.getAllByRole("group").map((g) => g.getAttribute("aria-label")),
+    ).toEqual(["Food", "Housing"])
   })
 
   it("groups the transactions by category, unplaced first", async () => {
@@ -296,7 +322,7 @@ describe("StatementTab", () => {
   })
 
   it("reads nothing, and says why, while the user has no expense category", async () => {
-    categoryList = []
+    noBudget = true
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
         <StatementTab />

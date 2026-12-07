@@ -4,6 +4,7 @@ import {
   compareMonth,
   comparisonTotal,
   lineId,
+  statementCategories,
   type StatementReview,
   statementGroups,
   statementMonths,
@@ -358,5 +359,31 @@ describe("comparisonTotal", () => {
         sheet,
       ),
     ).toEqual({ budget: 1000.3, read: 37.5, difference: 12.5 })
+  })
+})
+
+describe("statementCategories", () => {
+  it("is every category of the month's form in its order, a label's description kept", () => {
+    const sheet = makeSpendSheet({
+      rows: [
+        makeSpendSheetRow({ categoryLabelId: "food", categoryName: "Food" }),
+        makeSpendSheetRow({ categoryLabelId: "gym", categoryName: "Gym" }),
+      ],
+    })
+    const labels = [
+      {
+        id: "food",
+        ownerId: "u",
+        name: "Food",
+        description: "Groceries",
+        sortOrder: 1,
+      },
+      { id: "unused", ownerId: "u", name: "Unused", sortOrder: 2 },
+    ]
+
+    expect(statementCategories(sheet, labels)).toEqual([
+      { name: "Food", description: "Groceries" },
+      { name: "Gym" },
+    ])
   })
 })
