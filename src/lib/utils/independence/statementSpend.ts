@@ -91,7 +91,7 @@ const spendCents = (line: Line): number | null =>
   line.amount === null ? null : (line.credit ? -1 : 1) * cents(line.amount)
 
 const categoryOf = (line: Line, choices: MerchantChoices): string | null =>
-  line.merchantKey in choices
+  Object.hasOwn(choices, line.merchantKey)
     ? choices[line.merchantKey]
     : (line.category ?? null)
 
@@ -181,7 +181,12 @@ export function statementGroups(
   for (const { id, line, lastFour } of entries(proposal)) {
     const ignored = review.ignored.has(id)
     const category = ignored ? null : categoryOf(line, review.choices)
-    const key = ignored ? IGNORED : (category ?? UNPLACED)
+    // A category's key is prefixed, so no name can take a reserved group's.
+    const key = ignored
+      ? IGNORED
+      : category === null
+        ? UNPLACED
+        : `category:${category}`
     const group = groups.get(key) ?? { category, lines: [], cents: 0 }
     groups.set(key, group)
     const spend = spendCents(line)
@@ -197,14 +202,17 @@ export function statementGroups(
     group.cents += spend ?? 0
   }
   const ranks = new Map(order.map((name, i) => [name, i]))
-  const rank = (key: string): number =>
+  const rank = (key: string, category: string | null): number =>
     key === UNPLACED
       ? -1
       : key === IGNORED
         ? Number.MAX_SAFE_INTEGER
-        : (ranks.get(key) ?? order.length)
+        : (ranks.get(category ?? "") ?? order.length)
   return [...groups.entries()]
-    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .sort(
+      ([a, ga], [b, gb]) =>
+        rank(a, ga.category) - rank(b, gb.category) || a.localeCompare(b),
+    )
     .map(([key, { category, lines, cents: total }]) => {
       // Stable: equal dates keep the statement's order.
       const sorted = [...lines].sort(
@@ -215,7 +223,7 @@ export function statementGroups(
       return {
         key,
         kind: key === UNPLACED || key === IGNORED ? key : "category",
-        label: LABELS[key] ?? key,
+        label: category ?? LABELS[key],
         category,
         lines: sorted,
         total: total / 100,

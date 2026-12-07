@@ -212,6 +212,37 @@ describe("statementGroups", () => {
     expect(groups[2].lines.map((l) => l.id)).toEqual([lineId(0, 1)])
   })
 
+  it("keeps a category named like a reserved group apart from the unplaced lines", () => {
+    const groups = statementGroups(proposal, review({ TRANSIT: "unplaced" }), [
+      "unplaced",
+      ...order,
+    ])
+
+    expect(groups.map((g) => [g.kind, g.label, g.category])).toEqual([
+      ["unplaced", "Not placed", null],
+      ["category", "unplaced", "unplaced"],
+      ["category", "Food", "Food"],
+    ])
+  })
+
+  it("reads only the user's own choices, never a name every object inherits", () => {
+    const inherited: StatementProposal = {
+      ...proposal,
+      cards: [
+        {
+          lastFour: "3333",
+          subTotal: 1,
+          lines: [line("2026-11-05", "constructor", 1, "Food")],
+        },
+      ],
+    }
+
+    expect(
+      statementGroups(inherited, review(), order).map((g) => g.label),
+    ).toEqual(["Food"])
+    expect(statementMonths(inherited, review())[0].read).toEqual({ Food: 1 })
+  })
+
   it("names each line by its merchant, else what was printed, and its card", () => {
     const [unplaced] = statementGroups(proposal, review(), order)
 
