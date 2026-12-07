@@ -12,6 +12,7 @@ import type {
   PayslipTemplateRequest,
   PlanExpense,
   PlanExpenseRequest,
+  StatementCategory,
 } from "types/independence"
 
 const base = "/api/independence"
@@ -311,4 +312,28 @@ export function runCompositeMonteCarlo(request: unknown): Promise<Response> {
 
 export function projectLumpSum(request: unknown): Promise<Response> {
   return fetch(lumpSumProjectionUrl, jsonInit("POST", request))
+}
+
+// ---- Card statement read ----
+
+export const statementReadUrl = "/api/agent/statement"
+
+/**
+ * Have a card statement read, and each line placed in one of [categories].
+ * Records nothing. Each call is a paid model call: never fire it speculatively.
+ */
+export function readStatement(
+  file: File,
+  categories: StatementCategory[],
+  signal?: AbortSignal,
+): Promise<Response> {
+  const body = new FormData()
+  body.append("file", file)
+  // A JSON part: svc-agent binds it to the categories list by its content type.
+  body.append(
+    "categories",
+    new Blob([JSON.stringify(categories)], { type: "application/json" }),
+  )
+  // No Content-Type: the browser sets it, with the multipart boundary.
+  return fetch(statementReadUrl, { method: "POST", body, signal })
 }

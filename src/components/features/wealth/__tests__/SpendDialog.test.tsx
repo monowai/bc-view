@@ -944,4 +944,16 @@ describe("SpendDialog", () => {
       })
     })
   })
+
+  it("reads a card statement on its own tab, with no Save and no account to debit", async () => {
+    await renderDialog()
+
+    fireEvent.click(screen.getByRole("tab", { name: "Statement" }))
+
+    expect(screen.getByLabelText("Card statement")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/^From /)).not.toBeInTheDocument()
+  })
 })
