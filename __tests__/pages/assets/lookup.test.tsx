@@ -276,15 +276,30 @@ describe("Asset Lookup Page — tabbed layout", () => {
     expect(within(closed).queryByText("GROWTH")).not.toBeInTheDocument()
   })
 
-  it("shows Previously held even when no portfolio holds the asset now", () => {
+  it("shows only Previously held when no portfolio holds the asset now", () => {
     positionsData = [positionsFixture[1]]
+    render(<AssetLookupPage />)
+
+    const closed = screen.getByRole("region", { name: "Previously held" })
+    expect(within(closed).getByText("INCOME")).toBeInTheDocument()
+    expect(
+      screen.queryByText("This asset is not held in any portfolio"),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("table", { name: "Holders" }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("says the asset is not held when no portfolio holds it or ever sold out", () => {
+    positionsData = []
     render(<AssetLookupPage />)
 
     expect(
       screen.getByText("This asset is not held in any portfolio"),
     ).toBeInTheDocument()
-    const closed = screen.getByRole("region", { name: "Previously held" })
-    expect(within(closed).getByText("INCOME")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("region", { name: "Previously held" }),
+    ).not.toBeInTheDocument()
   })
 
   it("shows a dash for the exit price when the closing sale is not among the trades", () => {
