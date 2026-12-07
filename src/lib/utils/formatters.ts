@@ -16,6 +16,15 @@ export const formatCurrency = (value: number, fractionDigits = 2): string => {
   }).format(value)
 }
 
+/** An amount in its currency, to two places: "US$1,234.50". */
+export const formatMoney = (value: number, currency: string): string =>
+  new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value)
+
 // Unit prices carry more places than money; show what was entered.
 const PRICE_DISPLAY_DECIMALS = 6
 

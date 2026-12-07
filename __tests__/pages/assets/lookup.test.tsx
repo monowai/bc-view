@@ -18,6 +18,8 @@ import {
   makePosition,
   makeWatchlistItem,
 } from "@test-fixtures/beancounter"
+import { makeTrn } from "@test-fixtures/trn"
+import { ValueIn } from "@components/features/holdings/GroupByOptions"
 
 // Mock next/router — hydrate selectedAsset straight from the query string so
 // tests don't have to drive AssetSearch's own fetch/debounce flow.
@@ -155,16 +157,56 @@ const positionsFixture = [
     balance: 100,
   },
   {
-    // Fully sold out — must be hidden from the Portfolios tab.
+    // Fully sold out — listed under Previously held, not with the holders.
     portfolio: incomePortfolio,
     position: makePosition({
       asset: makeAsset({ id: "asset-1", code: "AAPL" }),
-      quantityValues: { total: 0, purchased: 100 },
+      quantityValues: { total: 0, purchased: 100, sold: 100 },
+      moneyValues: { realisedGain: 2500 },
+      buckets: [ValueIn.TRADE, ValueIn.PORTFOLIO],
       price: 150,
+      overrides: {
+        dateValues: {
+          firstTransaction: "2024-06-03",
+          opened: "2024-06-03",
+          last: "2025-03-10",
+          closed: "2025-03-10",
+          lastDividend: null,
+        },
+      },
     }),
     balance: 0,
   },
 ]
+
+const closedTradesKey = "/api/trns/trades/asset-1?portfolios=pf-2"
+// The sale on the closed date is the exit; an earlier partial sale is not.
+const closedTradesFixture = {
+  data: [
+    makeTrn({
+      id: "t-buy",
+      trnType: "BUY",
+      portfolio: incomePortfolio,
+      tradeDate: "2024-06-03",
+      price: 150,
+    }),
+    makeTrn({
+      id: "t-partial",
+      trnType: "SELL",
+      portfolio: incomePortfolio,
+      tradeDate: "2025-01-20",
+      price: 160.5,
+    }),
+    makeTrn({
+      id: "t-exit",
+      trnType: "SELL",
+      portfolio: incomePortfolio,
+      tradeDate: "2025-03-10",
+      price: 175.25,
+    }),
+  ],
+}
+let positionsData: unknown[] = positionsFixture
 
 const modelsFixture = [
   {
@@ -183,7 +225,10 @@ function mockSwrData(): void {
       return { data: { data: [] }, isLoading: false }
     }
     if (key === positionsKey) {
-      return { data: { data: positionsFixture }, isLoading: false }
+      return { data: { data: positionsData }, isLoading: false }
+    }
+    if (key === closedTradesKey) {
+      return { data: closedTradesFixture, isLoading: false }
     }
     if (key === modelsKeyUrl) {
       return { data: { data: modelsFixture }, isLoading: false }
@@ -206,14 +251,69 @@ describe("Asset Lookup Page — tabbed layout", () => {
     mockQuery = defaultQuery
     capturedTradeProps = null
     capturedBrokersTabProps = null
+    positionsData = positionsFixture
     mockSwrData()
   })
 
-  it("defaults to the Portfolios tab and hides zero-balance rows", () => {
+  it("defaults to the Portfolios tab and keeps zero-balance rows out of the holders", () => {
     render(<AssetLookupPage />)
 
-    expect(screen.getByText("GROWTH")).toBeInTheDocument()
-    expect(screen.queryByText("INCOME")).not.toBeInTheDocument()
+    const holders = screen.getByRole("table", { name: "Holders" })
+    expect(within(holders).getByText("GROWTH")).toBeInTheDocument()
+    expect(within(holders).queryByText("INCOME")).not.toBeInTheDocument()
+  })
+
+  it("lists a sold-out portfolio under Previously held with its close date, exit price and realised gain", () => {
+    render(<AssetLookupPage />)
+
+    const closed = screen.getByRole("region", { name: "Previously held" })
+    const row = within(closed).getByText("INCOME").closest("tr") as HTMLElement
+    expect(row).toHaveTextContent(formatDate("2025-03-10"))
+    expect(row).toHaveTextContent("175.25")
+    expect(row).not.toHaveTextContent("160.5")
+    expect(row).toHaveTextContent("USD")
+    expect(row).toHaveTextContent("2,500.00")
+    expect(within(closed).queryByText("GROWTH")).not.toBeInTheDocument()
+  })
+
+  it("shows Previously held even when no portfolio holds the asset now", () => {
+    positionsData = [positionsFixture[1]]
+    render(<AssetLookupPage />)
+
+    expect(
+      screen.getByText("This asset is not held in any portfolio"),
+    ).toBeInTheDocument()
+    const closed = screen.getByRole("region", { name: "Previously held" })
+    expect(within(closed).getByText("INCOME")).toBeInTheDocument()
+  })
+
+  it("shows a dash for the exit price when the closing sale is not among the trades", () => {
+    ;(useSWR as unknown as jest.Mock).mockImplementation((key: unknown) =>
+      key === positionsKey
+        ? { data: { data: positionsFixture }, isLoading: false }
+        : key === closedTradesKey
+          ? { data: { data: [] }, isLoading: false }
+          : { data: undefined, isLoading: false },
+    )
+    render(<AssetLookupPage />)
+
+    const closed = screen.getByRole("region", { name: "Previously held" })
+    const row = within(closed).getByText("INCOME").closest("tr") as HTMLElement
+    expect(within(row).getByTestId("exit-price")).toHaveTextContent("-")
+  })
+
+  it("asks for no trades when no portfolio has sold out", () => {
+    positionsData = [positionsFixture[0]]
+    ;(useSWR as unknown as jest.Mock).mockClear()
+    render(<AssetLookupPage />)
+
+    expect(
+      screen.queryByRole("region", { name: "Previously held" }),
+    ).not.toBeInTheDocument()
+    const keys = (useSWR as unknown as jest.Mock).mock.calls.map((c) => c[0])
+    expect(keys.some((k) => String(k).startsWith("/api/trns/trades"))).toBe(
+      false,
+    )
   })
 
   it("switches to the Brokers tab and renders AssetBrokersTab with the asset id", () => {

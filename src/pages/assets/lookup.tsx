@@ -33,11 +33,15 @@ import { createAsset } from "@lib/assets/createAsset"
 import {
   formatCurrency,
   formatDate,
+  formatMoney,
   formatPercent,
   formatQuantity,
 } from "@lib/formatters"
 import Alert from "@components/ui/Alert"
 import EmptyState from "@components/ui/EmptyState"
+import PreviouslyHeld, {
+  ClosedHolding,
+} from "@components/features/assets/PreviouslyHeld"
 import ActionMenu, { ActionMenuItem } from "@components/ui/ActionMenu"
 import AssetAdminDialog from "@components/features/assets/AssetAdminDialog"
 import TradeAssetAction from "@components/features/transactions/TradeAssetAction"
@@ -233,6 +237,12 @@ function AssetLookupPage(): React.ReactElement {
   // Zero-balance rows (fully sold out / roundtripped) add no value to "who
   // holds this asset" — hide them. Keep negative/short balances visible.
   const visiblePositions = positions.filter((ap) => ap.balance !== 0)
+  // Sold out: svc-position stamps the date the last sale closed it.
+  const closedHoldings: ClosedHolding[] = positions.flatMap((ap) =>
+    ap.balance === 0 && ap.portfolio && ap.position?.dateValues?.closed
+      ? [{ portfolio: ap.portfolio, position: ap.position }]
+      : [],
+  )
 
   // Models live in svc-rebalance — only ask when the Models tab is open.
   const { data: modelsData, isLoading: loadingModels } =
@@ -392,16 +402,6 @@ function AssetLookupPage(): React.ReactElement {
     } finally {
       setDeleting(false)
     }
-  }
-
-  // Format currency value
-  const formatValue = (value: number, currency?: string): string => {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency: currency || "USD",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(value)
   }
 
   const assetFacts = selectedAsset
@@ -716,7 +716,10 @@ function AssetLookupPage(): React.ReactElement {
               <p>{"This asset is not held in any portfolio"}</p>
             </div>
           ) : (
-            <table className="min-w-full divide-y divide-gray-200">
+            <table
+              aria-label="Holders"
+              className="min-w-full divide-y divide-gray-200"
+            >
               <thead className="bg-gray-50">
                 <tr>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -776,7 +779,7 @@ function AssetLookupPage(): React.ReactElement {
                         </td>
                         <td className="px-4 py-3 text-right text-gray-900 font-medium tabular-nums">
                           {currencyCode
-                            ? formatValue(ap.balance, currencyCode)
+                            ? formatMoney(ap.balance, currencyCode)
                             : formatQuantity(ap.balance)}
                         </td>
                         <td className="px-4 py-3 text-right text-gray-500 hidden md:table-cell">
@@ -826,7 +829,7 @@ function AssetLookupPage(): React.ReactElement {
                       </td>
                       <td className="px-4 py-3 text-right text-gray-700 hidden sm:table-cell tabular-nums">
                         {moneyValues
-                          ? formatValue(
+                          ? formatMoney(
                               moneyValues.costValue || 0,
                               portfolio.currency.code,
                             )
@@ -834,7 +837,7 @@ function AssetLookupPage(): React.ReactElement {
                       </td>
                       <td className="px-4 py-3 text-right text-gray-900 font-medium tabular-nums">
                         {moneyValues
-                          ? formatValue(
+                          ? formatMoney(
                               moneyValues.marketValue || 0,
                               portfolio.currency.code,
                             )
@@ -849,7 +852,7 @@ function AssetLookupPage(): React.ReactElement {
                           >
                             <div>
                               {gain > 0 ? "+" : ""}
-                              {formatValue(gain, portfolio.currency.code)}
+                              {formatMoney(gain, portfolio.currency.code)}
                             </div>
                             <div className="text-xs">
                               ({gainPercent >= 0 ? "+" : ""}
@@ -892,6 +895,15 @@ function AssetLookupPage(): React.ReactElement {
           )}
         </div>
       )}
+      {selectedAsset?.assetId &&
+        activeTab === "portfolios" &&
+        !loadingPositions &&
+        closedHoldings.length > 0 && (
+          <PreviouslyHeld
+            assetId={selectedAsset.assetId}
+            closed={closedHoldings}
+          />
+        )}
 
       {/* Brokers Tab */}
       {selectedAsset && activeTab === "brokers" && (
