@@ -53,7 +53,7 @@ export interface ReviewGroup {
   category: string | null
   ignored: boolean
   lines: ReviewLine[]
-  /** Net spend; zero for the ignored group, which counts nowhere. */
+  /** Net spend of the group's lines; the ignored group's counts in no other total. */
   total: number
 }
 
@@ -186,7 +186,7 @@ export function statementGroups(
       amount: spendCents(line) / 100,
       lastFour,
     })
-    if (!ignored) group.cents += spendCents(line)
+    group.cents += spendCents(line)
   }
   const rank = (key: string): number =>
     key === UNPLACED
@@ -233,4 +233,17 @@ export function compareMonth(
       difference: (cents(amount) - cents(typed)) / 100,
     }
   })
+}
+
+/** A month's comparisons added up; a category with no budget adds nothing to the budget. */
+export function comparisonTotal(
+  comparisons: CategoryComparison[],
+): Pick<CategoryComparison, "read" | "difference"> & { budget: number } {
+  const sum = (pick: (c: CategoryComparison) => number): number =>
+    comparisons.reduce((total, c) => total + cents(pick(c)), 0) / 100
+  return {
+    budget: sum((c) => c.budget ?? 0),
+    read: sum((c) => c.read),
+    difference: sum((c) => c.difference),
+  }
 }

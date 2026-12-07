@@ -16,6 +16,7 @@ import { statementRefusal } from "@lib/agent/statementRefusal"
 import { monthLabel } from "@lib/independence/spendSummary"
 import {
   compareMonth,
+  comparisonTotal,
   type ReviewGroup,
   type StatementMonth,
   type StatementReview,
@@ -291,7 +292,7 @@ function MonthComparison({
                 </td>
                 <td className="py-1 text-right">{money(c.read, currency)}</td>
                 <td
-                  className={`py-1 text-right ${c.difference > 0 ? "text-loss" : c.difference < 0 ? "text-gain" : "text-gray-500"}`}
+                  className={`py-1 text-right ${differenceColour(c.difference)}`}
                 >
                   <Tooltip text={`Typed ${money(c.typed, currency)}`}>
                     <span>{money(c.difference, currency, true)}</span>
@@ -300,6 +301,7 @@ function MonthComparison({
               </tr>
             ))}
           </tbody>
+          <MonthTotal total={comparisonTotal(compared)} currency={currency} />
         </table>
       )}
       {month.unplaced !== 0 && (
@@ -308,6 +310,32 @@ function MonthComparison({
         </p>
       )}
     </section>
+  )
+}
+
+/** Spending more than typed is a loss to the plan; less, a gain. */
+const differenceColour = (difference: number): string =>
+  difference > 0 ? "text-loss" : difference < 0 ? "text-gain" : "text-gray-500"
+
+/** The month's budget, spend read and difference, added up over its categories. */
+function MonthTotal({
+  total,
+  currency,
+}: {
+  total: ReturnType<typeof comparisonTotal>
+  currency: string
+}): React.ReactElement {
+  return (
+    <tfoot className="font-mono font-semibold tabular-nums">
+      <tr className="border-t border-gray-300">
+        <td className="py-1 font-sans text-gray-900">Total</td>
+        <td className="py-1 text-right">{money(total.budget, currency)}</td>
+        <td className="py-1 text-right">{money(total.read, currency)}</td>
+        <td className={`py-1 text-right ${differenceColour(total.difference)}`}>
+          {money(total.difference, currency, true)}
+        </td>
+      </tr>
+    </tfoot>
   )
 }
 
@@ -365,11 +393,11 @@ function TransactionGroup({
               Confirmed
             </span>
           )}
-          {!group.ignored && (
-            <span className="font-mono tabular-nums text-gray-900">
-              {money(group.total, currency)}
-            </span>
-          )}
+          <span
+            className={`font-mono tabular-nums ${group.ignored ? "text-gray-500" : "text-gray-900"}`}
+          >
+            {money(group.total, currency)}
+          </span>
         </span>
       </summary>
       <table className="w-full text-sm">

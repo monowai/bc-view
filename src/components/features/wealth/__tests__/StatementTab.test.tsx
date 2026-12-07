@@ -149,6 +149,10 @@ describe("StatementTab", () => {
     expect(food).not.toHaveTextContent("SGD 30.00")
     fireEvent.mouseEnter(within(food).getByText("+SGD 10.00"))
     expect(food).toHaveTextContent("Typed SGD 30.00")
+    const total = within(november).getByRole("row", { name: /Total/ })
+    expect(total).toHaveTextContent("SGD 2,000.00")
+    expect(total).toHaveTextContent("SGD 40.00")
+    expect(total).toHaveTextContent("+SGD 10.00")
     expect(november).toHaveTextContent("Lines dated 2–4 Nov")
     expect(november).toHaveTextContent("Not placed: SGD 15.00")
     const october = screen.getByRole("region", { name: "October 2026" })
@@ -195,9 +199,9 @@ describe("StatementTab", () => {
 
     const november = screen.getByRole("region", { name: "November 2026" })
     expect(within(november).queryByRole("row", { name: /Food/ })).toBeNull()
-    expect(screen.getByRole("group", { name: "Ignored" })).toHaveTextContent(
-      "CAFE 0001",
-    )
+    const ignored = screen.getByRole("group", { name: "Ignored" })
+    expect(ignored).toHaveTextContent("CAFE 0001")
+    expect(ignored).toHaveTextContent("SGD 40.00")
 
     fireEvent.click(screen.getByLabelText("Ignore CAFE 0001 of 2026-11-02"))
 

@@ -2,6 +2,7 @@ import type { SpendSheetRow, StatementProposal } from "types/independence"
 import { makeSpendSheet } from "@test-fixtures/independence"
 import {
   compareMonth,
+  comparisonTotal,
   lineId,
   type StatementReview,
   statementGroups,
@@ -152,7 +153,7 @@ describe("statementGroups", () => {
     expect(groups[1].lines.map((l) => l.merchantKey)).toEqual(["MYSTERY"])
   })
 
-  it("puts an ignored line last, in a group of its own that counts in no total", () => {
+  it("puts an ignored line last, in a group of its own, summed but counted in no other total", () => {
     const groups = statementGroups(proposal, review({}, [lineId(0, 1)]), order)
 
     expect(groups.map((g) => g.label)).toEqual([
@@ -160,7 +161,12 @@ describe("statementGroups", () => {
       "Food",
       "Ignored",
     ])
-    expect(groups[2]).toMatchObject({ ignored: true, category: null })
+    expect(groups[2]).toMatchObject({
+      ignored: true,
+      category: null,
+      total: 2.2,
+    })
+    expect(groups[0].total).toBe(13)
     expect(groups[2].lines.map((l) => l.id)).toEqual([lineId(0, 1)])
   })
 
@@ -238,5 +244,35 @@ describe("compareMonth", () => {
     expect(compareMonth({ Travel: 50 }, sheetOf([]), "SGD")).toEqual([
       { category: "Travel", budget: null, typed: 0, read: 50, difference: 50 },
     ])
+  })
+})
+
+describe("comparisonTotal", () => {
+  it("adds the month's budgets, reads and differences, a missing budget as nothing", () => {
+    expect(
+      comparisonTotal([
+        {
+          category: "Food",
+          budget: 100.1,
+          typed: 20,
+          read: 35.2,
+          difference: 15.2,
+        },
+        {
+          category: "Travel",
+          budget: null,
+          typed: 0,
+          read: 0.1,
+          difference: 0.1,
+        },
+        {
+          category: "Transport",
+          budget: 0.2,
+          typed: 5,
+          read: 2.2,
+          difference: -2.8,
+        },
+      ]),
+    ).toEqual({ budget: 100.3, read: 37.5, difference: 12.5 })
   })
 })
