@@ -80,8 +80,9 @@ export default function StatementTab(): React.ReactElement {
       simpleFetcher(expenseCategoriesKey),
     )
   const categories = categoryData?.data ?? []
-  // Read only with the user's categories: without them every line comes back unplaced.
-  const categoriesReady = categoryData !== undefined
+  // Read only with the user's categories: without them every line comes back
+  // unplaced, and each read is a paid model call.
+  const categoriesReady = categories.length > 0
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: ACCEPTED,
     multiple: false,
@@ -124,15 +125,17 @@ export default function StatementTab(): React.ReactElement {
     ? statementGroups(proposal, review, categoryNames)
     : []
   const choose = (merchantKey: string, category: string | null): void =>
-    setReview({
-      ...review,
-      choices: { ...review.choices, [merchantKey]: category },
+    setReview((prev) => ({
+      ...prev,
+      choices: { ...prev.choices, [merchantKey]: category },
+    }))
+  const ignore = (id: string): void =>
+    setReview((prev) => {
+      const ignored = new Set(prev.ignored)
+      if (ignored.has(id)) ignored.delete(id)
+      else ignored.add(id)
+      return { ...prev, ignored }
     })
-  const ignore = (id: string): void => {
-    const ignored = new Set(review.ignored)
-    if (!ignored.delete(id)) ignored.add(id)
-    setReview({ ...review, ignored })
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -163,10 +166,16 @@ export default function StatementTab(): React.ReactElement {
         </button>
         {reading && <Spinner label="Reading…" />}
       </div>
-      {categoryError !== undefined && !categoriesReady && (
+      {categoryError !== undefined && categoryData === undefined && (
         <p role="alert" className="text-sm text-loss">
           Could not load your categories, so a statement cannot be read yet. Try
           again later.
+        </p>
+      )}
+      {categoryData !== undefined && !categoriesReady && (
+        <p className="text-sm text-gray-600">
+          Add an expense category first: a statement&apos;s lines are placed in
+          your categories.
         </p>
       )}
       {error && (
@@ -210,7 +219,10 @@ export default function StatementTab(): React.ReactElement {
                 categories={categoryNames}
                 confirmed={confirmed[group.key] === group.signature}
                 onConfirm={() =>
-                  setConfirmed({ ...confirmed, [group.key]: group.signature })
+                  setConfirmed((prev) => ({
+                    ...prev,
+                    [group.key]: group.signature,
+                  }))
                 }
                 onChoose={choose}
                 onIgnore={ignore}
@@ -236,7 +248,6 @@ function MonthComparison({
     key,
     simpleFetcher(key),
   )
-  const compared = sheet ? compareMonth(month.read, sheet, currency) : null
   const title = monthLabel(month.month)
   const headingId = `statement-${month.month}`
   return (
@@ -245,59 +256,85 @@ function MonthComparison({
         {title}
       </h3>
       <p className="text-xs text-gray-600">Lines dated {days(month)}</p>
-      {!sheet ? (
-        error === undefined ? (
-          <Spinner label="Loading…" />
-        ) : (
-          <p className="text-sm text-loss">
-            Could not load this month&apos;s spend.
-          </p>
-        )
-      ) : compared === null ? (
-        <p className="text-sm text-gray-600">
-          The statement is in {currency}, and this month&apos;s spend in{" "}
-          {sheet.currency ?? "no currency yet"}: not compared.
-        </p>
-      ) : (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-xs text-gray-500">
-              <th className="text-left font-normal">Category</th>
-              <th className="text-right font-normal">Budget</th>
-              <th className="text-right font-normal">Read</th>
-              <th className="text-right font-normal">Difference</th>
-            </tr>
-          </thead>
-          <tbody className="font-mono tabular-nums">
-            {compared.map((c) => (
-              <tr key={c.category} className="border-t border-gray-100">
-                <td className="py-1 font-sans text-gray-900">{c.category}</td>
-                <td className="py-1 text-right">
-                  {c.budget === null ? "—" : money(c.budget, currency)}
-                </td>
-                <td className="py-1 text-right">{money(c.read, currency)}</td>
-                <td
-                  className={`py-1 text-right ${differenceColour(c.difference)}`}
-                >
-                  <Tooltip text={`Typed ${money(c.typed, currency)}`}>
-                    <span>{money(c.difference, currency, true)}</span>
-                  </Tooltip>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <MonthTotal
-            total={comparisonTotal(compared, sheet)}
-            currency={currency}
-          />
-        </table>
-      )}
+      <MonthBody
+        month={month}
+        sheet={sheet}
+        failed={error !== undefined}
+        currency={currency}
+      />
       {month.unplaced !== 0 && (
         <p className="text-sm text-amber-700">
           Not placed: {money(month.unplaced, currency)}
         </p>
       )}
+      {month.unread > 0 && (
+        <p className="text-sm text-amber-700">
+          {month.unread} line{month.unread === 1 ? "" : "s"} read without an
+          amount: not counted.
+        </p>
+      )}
     </section>
+  )
+}
+
+/** The month's comparison: loading, failed, in another currency, or the table. */
+function MonthBody({
+  month,
+  sheet,
+  failed,
+  currency,
+}: {
+  month: StatementMonth
+  sheet: SpendSheetResponse | undefined
+  failed: boolean
+  currency: string
+}): React.ReactElement {
+  if (!sheet && failed)
+    return (
+      <p className="text-sm text-loss">
+        Could not load this month&apos;s spend.
+      </p>
+    )
+  if (!sheet) return <Spinner label="Loading…" />
+  const compared = compareMonth(month.read, sheet, currency)
+  if (compared === null)
+    return (
+      <p className="text-sm text-gray-600">
+        The statement is in {currency}, and this month&apos;s spend in{" "}
+        {sheet.currency ?? "no currency yet"}: not compared.
+      </p>
+    )
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="text-xs text-gray-500">
+          <th className="text-left font-normal">Category</th>
+          <th className="text-right font-normal">Budget</th>
+          <th className="text-right font-normal">Read</th>
+          <th className="text-right font-normal">Difference</th>
+        </tr>
+      </thead>
+      <tbody className="font-mono tabular-nums">
+        {compared.map((c) => (
+          <tr key={c.category} className="border-t border-gray-100">
+            <td className="py-1 font-sans text-gray-900">{c.category}</td>
+            <td className="py-1 text-right">
+              {c.budget === null ? "—" : money(c.budget, currency)}
+            </td>
+            <td className="py-1 text-right">{money(c.read, currency)}</td>
+            <td className={`py-1 text-right ${differenceColour(c.difference)}`}>
+              <Tooltip text={`Typed ${money(c.typed, currency)}`}>
+                <span>{money(c.difference, currency, true)}</span>
+              </Tooltip>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+      <MonthTotal
+        total={comparisonTotal(compared, sheet)}
+        currency={currency}
+      />
+    </table>
   )
 }
 
@@ -407,7 +444,9 @@ function TransactionGroup({
                 <td
                   className={`py-1 pr-2 text-right font-mono tabular-nums ${ignored ? "line-through" : ""}`}
                 >
-                  {money(line.amount, currency)}
+                  {line.amount === null
+                    ? "No amount"
+                    : money(line.amount, currency)}
                 </td>
                 <td className="py-1 pr-2">
                   {!ignored && (

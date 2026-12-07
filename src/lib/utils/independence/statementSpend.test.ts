@@ -17,7 +17,7 @@ const review = (
 const line = (
   date: string | null,
   merchantKey: string,
-  amount: number,
+  amount: number | null,
   category: string | null,
   credit = false,
 ): StatementProposal["cards"][number]["lines"][number] => ({
@@ -117,6 +117,48 @@ describe("statementMonths, with lines ignored", () => {
 
     expect(november.read).toEqual({ Food: -5 })
     expect(november.unplaced).toBe(0)
+  })
+})
+
+describe("statementMonths, with a line read without an amount", () => {
+  const unread: StatementProposal = {
+    ...proposal,
+    cards: [
+      {
+        lastFour: "1111",
+        subTotal: null,
+        lines: [
+          line("2026-11-02", "CAFE", 40, "Food"),
+          line("2026-11-05", "CAFE", null, "Food"),
+          line("2026-11-06", "MYSTERY", null, null),
+        ],
+      },
+    ],
+  }
+
+  it("counts the line in no total, and says how many lines have no amount", () => {
+    const [november] = statementMonths(unread, review())
+
+    expect(november).toMatchObject({
+      read: { Food: 40 },
+      unplaced: 0,
+      unread: 2,
+      lastDay: "2026-11-06",
+    })
+  })
+
+  it("does not count an ignored line without an amount", () => {
+    const [november] = statementMonths(unread, review({}, [lineId(0, 1)]))
+
+    expect(november.unread).toBe(1)
+  })
+
+  it("shows the line in its group with no amount, out of the group's total", () => {
+    const [unplaced, food] = statementGroups(unread, review(), ["Food"])
+
+    expect(food.lines.map((l) => l.amount)).toEqual([40, null])
+    expect(food.total).toBe(40)
+    expect(unplaced.total).toBe(0)
   })
 })
 

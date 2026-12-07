@@ -61,12 +61,14 @@ const ok = (body: unknown): Promise<unknown> =>
 
 let read: () => Promise<unknown>
 let categoriesFail = false
+let categoryList: unknown[] = categories
 let sheetCurrency = "SGD"
 
 beforeEach(() => {
   read = () => ok(proposal)
   sheetCurrency = "SGD"
   categoriesFail = false
+  categoryList = categories
   global.fetch = jest.fn().mockImplementation((url: string) => {
     if (url === "/api/independence/categories")
       return categoriesFail
@@ -75,7 +77,7 @@ beforeEach(() => {
             status: 500,
             json: () => Promise.resolve({}),
           })
-        : ok({ data: categories })
+        : ok({ data: categoryList })
     if (url === "/api/agent/statement") return read()
     const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
     if (month)
@@ -291,6 +293,50 @@ describe("StatementTab", () => {
     expect(
       screen.getByRole("button", { name: "Read statement" }),
     ).toBeDisabled()
+  })
+
+  it("reads nothing, and says why, while the user has no expense category", async () => {
+    categoryList = []
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab />
+      </SWRConfig>,
+    )
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: {
+        files: [new File(["%PDF-"], "s.pdf", { type: "application/pdf" })],
+      },
+    })
+
+    expect(
+      await screen.findByText(/Add an expense category/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Read statement" }),
+    ).toBeDisabled()
+  })
+
+  it("says how many of a month's lines were read without an amount", async () => {
+    read = () =>
+      ok({
+        ...proposal,
+        cards: [
+          {
+            lastFour: "1111",
+            subTotal: null,
+            lines: [
+              line("2026-11-02", "CAFE", 40, "Food"),
+              { ...line("2026-11-03", "BAKERY", 0, "Food"), amount: null },
+            ],
+          },
+        ],
+      })
+    await readStatement()
+
+    expect(
+      await screen.findByText(/1 line read without an amount/),
+    ).toBeInTheDocument()
+    expect(screen.getByText("No amount")).toBeInTheDocument()
   })
 
   it("clears the last read when another file is chosen", async () => {

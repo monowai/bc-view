@@ -31,6 +31,8 @@ export interface StatementMonth {
   read: Record<string, number>
   /** Net spend in no category. */
   unplaced: number
+  /** Lines read without an amount: dated in the month, counted in no total. */
+  unread: number
 }
 
 export interface ReviewLine {
@@ -40,8 +42,8 @@ export interface ReviewLine {
   name: string
   description: string
   merchantKey: string
-  /** Spend: a refund is negative. */
-  amount: number
+  /** Spend: a refund is negative. Null when the reader found no amount. */
+  amount: number | null
   lastFour: string | null
 }
 
@@ -55,7 +57,11 @@ export interface ReviewGroup {
   lines: ReviewLine[]
   /** Net spend of the group's lines; the ignored group's counts in no other total. */
   total: number
-  /** The group's lines as they stand: a confirmation holds while this is unchanged. */
+  /**
+   * The group's lines as they stand: a confirmation holds while this is
+   * unchanged. Line ids suffice: a line's content is fixed within a read, and a
+   * new read starts the review again.
+   */
   signature: string
 }
 
@@ -80,9 +86,9 @@ interface Entry {
 
 const cents = (n: number): number => Math.round(roundMoney(n) * 100)
 
-/** A line's spend in cents: a credit takes spend away. */
-const spendCents = (line: Line): number =>
-  (line.credit ? -1 : 1) * cents(line.amount ?? 0)
+/** A line's spend in cents: a credit takes spend away. Null when no amount was read. */
+const spendCents = (line: Line): number | null =>
+  line.amount === null ? null : (line.credit ? -1 : 1) * cents(line.amount)
 
 const categoryOf = (line: Line, choices: MerchantChoices): string | null =>
   line.merchantKey in choices
@@ -105,7 +111,12 @@ export function statementMonths(
 ): StatementMonth[] {
   const months = new Map<
     string,
-    { days: string[]; read: Map<string, number>; unplaced: number }
+    {
+      days: string[]
+      read: Map<string, number>
+      unplaced: number
+      unread: number
+    }
   >()
   for (const { id, line } of entries(proposal)) {
     if (!line.date || review.ignored.has(id)) continue
@@ -114,22 +125,23 @@ export function statementMonths(
       days: [] as string[],
       read: new Map(),
       unplaced: 0,
+      unread: 0,
     }
     months.set(key, month)
     month.days.push(line.date)
+    const spend = spendCents(line)
     const category = categoryOf(line, review.choices)
-    if (category === null) {
-      month.unplaced += spendCents(line)
+    if (spend === null) {
+      month.unread += 1
+    } else if (category === null) {
+      month.unplaced += spend
     } else {
-      month.read.set(
-        category,
-        (month.read.get(category) ?? 0) + spendCents(line),
-      )
+      month.read.set(category, (month.read.get(category) ?? 0) + spend)
     }
   }
   return [...months.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, { days, read, unplaced }]) => {
+    .map(([month, { days, read, unplaced, unread }]) => {
       days.sort()
       return {
         month,
@@ -139,6 +151,7 @@ export function statementMonths(
           [...read.entries()].map(([category, c]) => [category, c / 100]),
         ),
         unplaced: unplaced / 100,
+        unread,
       }
     })
 }
@@ -178,10 +191,10 @@ export function statementGroups(
       name: line.merchant || line.description,
       description: line.description,
       merchantKey: line.merchantKey,
-      amount: spend / 100,
+      amount: spend === null ? null : spend / 100,
       lastFour,
     })
-    group.cents += spend
+    group.cents += spend ?? 0
   }
   const ranks = new Map(order.map((name, i) => [name, i]))
   const rank = (key: string): number =>
@@ -212,7 +225,9 @@ export function statementGroups(
 }
 
 /**
- * Each category read in a month against what the user typed for it. A figure
+ * Each category read in a month against what the user typed for it, matched by
+ * name: the reader is given the user's categories by name and answers with one,
+ * so a name is all a read can carry. A figure
  * svc-retire seeded or estimated from the budget was never typed, so counts
  * nothing. Null when the month's spend is kept in another currency than the
  * statement's [currency]: never compared 1:1.
