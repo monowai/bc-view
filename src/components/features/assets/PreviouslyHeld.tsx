@@ -7,6 +7,7 @@ import { Portfolio, Position, Transaction } from "types/beancounter"
 export interface ClosedHolding {
   portfolio: Portfolio
   position: Position
+  closedOn: string
 }
 
 interface PreviouslyHeldProps {
@@ -15,10 +16,10 @@ interface PreviouslyHeldProps {
 }
 
 /** The sale that closed the position: a SELL in that portfolio on its closed date. */
-export function closingSale(
+function closingSale(
   trades: Transaction[],
   portfolioId: string,
-  closedOn: string | null,
+  closedOn: string,
 ): Transaction | undefined {
   return trades.findLast(
     (t) =>
@@ -69,11 +70,9 @@ export default function PreviouslyHeld({
           </tr>
         </thead>
         <tbody className="bg-white divide-y divide-gray-200">
-          {closed.map(({ portfolio, position }) => {
-            const closedOn = position.dateValues?.closed ?? null
+          {closed.map(({ portfolio, position, closedOn }) => {
             const exit = closingSale(trades, portfolio.id, closedOn)
             const trade = position.moneyValues?.TRADE
-            const gain = trade?.realisedGain ?? 0
             return (
               <tr key={portfolio.id}>
                 <td className="px-4 py-3">
@@ -83,7 +82,7 @@ export default function PreviouslyHeld({
                   <div className="text-xs text-gray-500">{portfolio.name}</div>
                 </td>
                 <td className="px-4 py-3 text-right text-gray-700 tabular-nums">
-                  {closedOn ? formatDate(closedOn) : "-"}
+                  {formatDate(closedOn)}
                 </td>
                 <td
                   className="px-4 py-3 text-right text-gray-900 tabular-nums"
@@ -93,14 +92,20 @@ export default function PreviouslyHeld({
                     ? `${formatPrice(exit.price)} ${exit.tradeCurrency.code}`
                     : "-"}
                 </td>
-                <td
-                  className={`px-4 py-3 text-right tabular-nums hidden md:table-cell ${
-                    gain >= 0 ? "text-emerald-700" : "text-red-600"
-                  }`}
-                >
-                  {trade
-                    ? `${gain > 0 ? "+" : ""}${formatMoney(gain, trade.currency.code)}`
-                    : "-"}
+                <td className="px-4 py-3 text-right tabular-nums hidden md:table-cell">
+                  {trade ? (
+                    <span
+                      className={
+                        trade.realisedGain >= 0
+                          ? "text-emerald-700"
+                          : "text-red-600"
+                      }
+                    >
+                      {`${trade.realisedGain > 0 ? "+" : ""}${formatMoney(trade.realisedGain, trade.currency.code)}`}
+                    </span>
+                  ) : (
+                    "-"
+                  )}
                 </td>
               </tr>
             )
