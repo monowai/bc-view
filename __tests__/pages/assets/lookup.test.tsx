@@ -302,6 +302,23 @@ describe("Asset Lookup Page — tabbed layout", () => {
     expect(within(row).getByTestId("exit-price")).toHaveTextContent("-")
   })
 
+  it("says the exit price is unavailable when the trades fail to load", () => {
+    ;(useSWR as unknown as jest.Mock).mockImplementation((key: unknown) =>
+      key === positionsKey
+        ? { data: { data: positionsFixture }, isLoading: false }
+        : key === closedTradesKey
+          ? { data: undefined, error: new Error("502"), isLoading: false }
+          : { data: undefined, isLoading: false },
+    )
+    render(<AssetLookupPage />)
+
+    const closed = screen.getByRole("region", { name: "Previously held" })
+    const row = within(closed).getByText("INCOME").closest("tr") as HTMLElement
+    expect(within(row).getByTestId("exit-price")).toHaveTextContent(
+      "Unavailable",
+    )
+  })
+
   it("asks for no trades when no portfolio has sold out", () => {
     positionsData = [positionsFixture[0]]
     ;(useSWR as unknown as jest.Mock).mockClear()

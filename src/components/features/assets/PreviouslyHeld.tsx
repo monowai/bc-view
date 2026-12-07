@@ -44,8 +44,13 @@ export default function PreviouslyHeld({
     assetId,
     closed.map((c) => c.portfolio.id),
   )
-  const { data } = useSWR<{ data: Transaction[] }>(key, simpleFetcher(key))
+  const { data, error } = useSWR<{ data: Transaction[] }>(
+    key,
+    simpleFetcher(key),
+  )
   const trades = data?.data ?? []
+  // A failed load is not a missing sale: say so rather than show a dash.
+  const noExit = error ? "Unavailable" : "-"
 
   return (
     <section
@@ -90,7 +95,7 @@ export default function PreviouslyHeld({
                 >
                   {exit
                     ? `${formatPrice(exit.price)} ${exit.tradeCurrency.code}`
-                    : "-"}
+                    : noExit}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums hidden md:table-cell">
                   {trade ? (
