@@ -11,6 +11,16 @@ import { roundMoney } from "@utils/money"
 /** The user's category for a merchant key; null takes it out of every category. */
 export type MerchantChoices = Record<string, string | null>
 
+/** What the user made of a read: a category per merchant, and the lines left out. */
+export interface StatementReview {
+  choices: MerchantChoices
+  /** [lineId]s of lines that count nowhere, such as a fraudulent charge. */
+  ignored: ReadonlySet<string>
+}
+
+/** A line's identity within one read: its card's place and its own. */
+export const lineId = (card: number, line: number): string => `${card}:${line}`
+
 export interface StatementMonth {
   /** `YYYY-MM` */
   month: string
@@ -23,20 +33,34 @@ export interface StatementMonth {
   unplaced: number
 }
 
-export interface StatementMerchant {
-  merchantKey: string
-  /** The business's name, else the first description printed for it. */
+export interface ReviewLine {
+  id: string
+  date: string | null
+  /** The business's name, else what was printed. */
   name: string
-  lines: number
-  /** Lines with no date: in no month. */
-  undated: number
-  /** Net spend: debits less refunds. */
+  description: string
+  merchantKey: string
+  /** Spend: a refund is negative. */
   amount: number
+  lastFour: string | null
+}
+
+/** The lines in one category, unplaced, or ignored. */
+export interface ReviewGroup {
+  key: string
+  label: string
+  /** Null for the unplaced and ignored groups. */
   category: string | null
+  ignored: boolean
+  lines: ReviewLine[]
+  /** Net spend; zero for the ignored group, which counts nowhere. */
+  total: number
 }
 
 export interface CategoryComparison {
   category: string
+  /** The month's budget for the category; null when there is none. */
+  budget: number | null
   /** What the user recorded; zero for a figure seeded or estimated from the budget. */
   typed: number
   read: number
@@ -45,6 +69,12 @@ export interface CategoryComparison {
 }
 
 type Line = StatementProposal["cards"][number]["lines"][number]
+
+interface Entry {
+  id: string
+  line: Line
+  lastFour: string | null
+}
 
 const cents = (n: number): number => Math.round(roundMoney(n) * 100)
 
@@ -57,20 +87,26 @@ const categoryOf = (line: Line, choices: MerchantChoices): string | null =>
     ? choices[line.merchantKey]
     : (line.category ?? null)
 
-const lines = (proposal: StatementProposal): Line[] =>
-  proposal.cards.flatMap((card) => card.lines)
+const entries = (proposal: StatementProposal): Entry[] =>
+  proposal.cards.flatMap((card, c) =>
+    card.lines.map((line, l) => ({
+      id: lineId(c, l),
+      line,
+      lastFour: card.lastFour,
+    })),
+  )
 
-/** The months the statement's dated lines fall in, oldest first. */
+/** The months the statement's dated lines fall in, oldest first; ignored lines count nowhere. */
 export function statementMonths(
   proposal: StatementProposal,
-  choices: MerchantChoices,
+  review: StatementReview,
 ): StatementMonth[] {
   const months = new Map<
     string,
     { days: string[]; read: Map<string, number>; unplaced: number }
   >()
-  for (const line of lines(proposal)) {
-    if (!line.date) continue
+  for (const { id, line } of entries(proposal)) {
+    if (!line.date || review.ignored.has(id)) continue
     const key = line.date.slice(0, 7)
     const month = months.get(key) ?? {
       days: [] as string[],
@@ -79,7 +115,7 @@ export function statementMonths(
     }
     months.set(key, month)
     month.days.push(line.date)
-    const category = categoryOf(line, choices)
+    const category = categoryOf(line, review.choices)
     if (category === null) {
       month.unplaced += spendCents(line)
     } else {
@@ -105,40 +141,73 @@ export function statementMonths(
     })
 }
 
-/** Each merchant once: unplaced first, then the largest spend. */
-export function statementMerchants(
+const UNPLACED = "unplaced"
+const IGNORED = "ignored"
+
+/**
+ * The lines grouped to be checked: unplaced first, then each category in
+ * [order] (the user's), then any other, then the ignored. A group keeps its
+ * place whatever moves in or out of it, and its lines are in date order,
+ * undated last. Empty groups are left out.
+ */
+export function statementGroups(
   proposal: StatementProposal,
-  choices: MerchantChoices,
-): StatementMerchant[] {
-  const merchants = new Map<
-    string,
-    StatementMerchant & { amountCents: number }
-  >()
-  for (const line of lines(proposal)) {
-    const merchant = merchants.get(line.merchantKey) ?? {
-      merchantKey: line.merchantKey,
-      name: line.merchant || line.description,
-      lines: 0,
-      undated: 0,
-      amount: 0,
-      amountCents: 0,
-      category: categoryOf(line, choices),
+  review: StatementReview,
+  order: string[],
+): ReviewGroup[] {
+  const groups = new Map<string, ReviewGroup & { cents: number }>()
+  const groupOf = (
+    key: string,
+    category: string | null,
+  ): ReviewGroup & { cents: number } => {
+    const group = groups.get(key) ?? {
+      key,
+      label:
+        key === UNPLACED ? "Not placed" : key === IGNORED ? "Ignored" : key,
+      category,
+      ignored: key === IGNORED,
+      lines: [],
+      total: 0,
+      cents: 0,
     }
-    merchants.set(line.merchantKey, merchant)
-    merchant.lines += 1
-    if (!line.date) merchant.undated += 1
-    merchant.amountCents += spendCents(line)
+    groups.set(key, group)
+    return group
   }
-  return [...merchants.values()]
-    .map(({ amountCents, ...merchant }) => ({
-      ...merchant,
-      amount: amountCents / 100,
+  for (const { id, line, lastFour } of entries(proposal)) {
+    const ignored = review.ignored.has(id)
+    const category = ignored ? null : categoryOf(line, review.choices)
+    const group = groupOf(ignored ? IGNORED : (category ?? UNPLACED), category)
+    group.lines.push({
+      id,
+      date: line.date,
+      name: line.merchant || line.description,
+      description: line.description,
+      merchantKey: line.merchantKey,
+      amount: spendCents(line) / 100,
+      lastFour,
+    })
+    if (!ignored) group.cents += spendCents(line)
+  }
+  const rank = (key: string): number =>
+    key === UNPLACED
+      ? -1
+      : key === IGNORED
+        ? Number.MAX_SAFE_INTEGER
+        : order.includes(key)
+          ? order.indexOf(key)
+          : order.length
+  return [...groups.values()]
+    .sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key))
+    .map(({ cents: total, lines, ...group }) => ({
+      ...group,
+      // Stable: equal dates keep the statement's order.
+      lines: [...lines].sort(
+        (a, b) =>
+          Number(a.date === null) - Number(b.date === null) ||
+          (a.date ?? "").localeCompare(b.date ?? ""),
+      ),
+      total: total / 100,
     }))
-    .sort(
-      (a, b) =>
-        Number(a.category !== null) - Number(b.category !== null) ||
-        b.amount - a.amount,
-    )
 }
 
 /**
@@ -158,6 +227,7 @@ export function compareMonth(
     const typed = row && !row.seeded && !row.estimated ? (row.actual ?? 0) : 0
     return {
       category,
+      budget: row?.budget ?? null,
       typed,
       read: amount,
       difference: (cents(amount) - cents(typed)) / 100,

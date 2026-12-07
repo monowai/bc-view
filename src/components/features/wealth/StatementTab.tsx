@@ -16,12 +16,14 @@ import { statementRefusal } from "@lib/agent/statementRefusal"
 import { monthLabel } from "@lib/independence/spendSummary"
 import {
   compareMonth,
-  type MerchantChoices,
+  type ReviewGroup,
   type StatementMonth,
-  statementMerchants,
+  type StatementReview,
+  statementGroups,
   statementMonths,
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
+import Tooltip from "@components/ui/Tooltip"
 
 /** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
@@ -33,6 +35,8 @@ const ACCEPTED: Record<string, string[]> = {
 }
 
 const NOT_PLACED = ""
+
+const NO_REVIEW: StatementReview = { choices: {}, ignored: new Set() }
 
 function money(n: number, currency: string, signed = false): string {
   const sign = n < 0 ? "-" : signed && n > 0 ? "+" : ""
@@ -58,15 +62,18 @@ function days(month: StatementMonth): string {
 /**
  * Read a card statement and set its spend against the log, month by month:
  * the spend typed for each category, the spend the statement read, and the
- * difference proposed. The user can move a merchant to another category.
- * Review only: nothing is saved until svc-retire records statements.
+ * difference proposed. The lines are grouped by category for the user to
+ * check and confirm: a merchant can be moved to another category, and a line
+ * ignored (a fraudulent charge counts nowhere). Review only: nothing is saved until svc-retire records statements.
  */
 export default function StatementTab(): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
-  const [choices, setChoices] = useState<MerchantChoices>({})
+  const [review, setReview] = useState<StatementReview>(NO_REVIEW)
+  /** Each confirmed group's line ids, as they were when it was confirmed. */
+  const [confirmed, setConfirmed] = useState<Record<string, string>>({})
   const abort = useRef<AbortController | null>(null)
   const { data: categoryData, error: categoryError } =
     useSwr<CategoryLabelsResponse>(
@@ -86,7 +93,8 @@ export default function StatementTab(): React.ReactElement {
       setError(null)
       // The last read belongs to the last file.
       setProposal(null)
-      setChoices({})
+      setReview(NO_REVIEW)
+      setConfirmed({})
     },
   })
 
@@ -110,7 +118,8 @@ export default function StatementTab(): React.ReactElement {
         return
       }
       setProposal((await res.json()) as StatementProposal)
-      setChoices({})
+      setReview(NO_REVIEW)
+      setConfirmed({})
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be read. Try again.")
@@ -120,8 +129,24 @@ export default function StatementTab(): React.ReactElement {
   }
 
   const currency = proposal?.currency ?? ""
-  const months = proposal ? statementMonths(proposal, choices) : []
-  const merchants = proposal ? statementMerchants(proposal, choices) : []
+  const months = proposal ? statementMonths(proposal, review) : []
+  const groups = proposal
+    ? statementGroups(
+        proposal,
+        review,
+        categories.map((c) => c.name),
+      )
+    : []
+  const choose = (merchantKey: string, category: string | null): void =>
+    setReview({
+      ...review,
+      choices: { ...review.choices, [merchantKey]: category },
+    })
+  const ignore = (id: string): void => {
+    const ignored = new Set(review.ignored)
+    if (!ignored.delete(id)) ignored.add(id)
+    setReview({ ...review, ignored })
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -183,59 +208,28 @@ export default function StatementTab(): React.ReactElement {
               currency={currency}
             />
           ))}
-          <section aria-label="Merchants" className="flex flex-col gap-1">
-            <h3 className="text-sm font-semibold text-gray-900">Merchants</h3>
-            <table className="w-full text-sm">
-              <tbody>
-                {merchants.map((m) => (
-                  <tr key={m.merchantKey} className="border-t border-gray-100">
-                    <td className="py-1 pr-2 text-gray-900">
-                      {m.name}
-                      {m.name !== m.merchantKey && (
-                        <span className="block text-xs text-gray-500">
-                          {m.merchantKey}
-                        </span>
-                      )}
-                      {m.lines > 1 && (
-                        <span className="text-gray-500">
-                          {" "}
-                          · {m.lines} lines
-                        </span>
-                      )}
-                      {m.undated > 0 && (
-                        <span className="text-gray-500">
-                          {" "}
-                          · {m.undated} undated
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-1 pr-2 text-right font-mono tabular-nums">
-                      {money(m.amount, currency)}
-                    </td>
-                    <td className="py-1">
-                      <select
-                        aria-label={`Category for ${m.merchantKey}`}
-                        value={m.category ?? NOT_PLACED}
-                        onChange={(e) =>
-                          setChoices({
-                            ...choices,
-                            [m.merchantKey]: e.target.value || null,
-                          })
-                        }
-                        className={`rounded border px-1 py-0.5 text-sm ${m.category ? "border-gray-300" : "border-amber-400 bg-amber-50"}`}
-                      >
-                        <option value={NOT_PLACED}>Not placed</option>
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.name}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <section aria-label="Transactions" className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold text-gray-900">
+              Transactions
+            </h3>
+            <p className="text-xs text-gray-600">
+              A category applies to every line from that merchant. Ignore a
+              line, such as a charge you did not make, to leave it out.
+            </p>
+            {groups.map((group) => (
+              <TransactionGroup
+                key={group.key}
+                group={group}
+                currency={currency}
+                categories={categories.map((c) => c.name)}
+                confirmed={confirmed[group.key] === signature(group)}
+                onConfirm={() =>
+                  setConfirmed({ ...confirmed, [group.key]: signature(group) })
+                }
+                onChoose={choose}
+                onIgnore={ignore}
+              />
+            ))}
           </section>
         </>
       )}
@@ -283,7 +277,7 @@ function MonthComparison({
           <thead>
             <tr className="text-xs text-gray-500">
               <th className="text-left font-normal">Category</th>
-              <th className="text-right font-normal">Typed</th>
+              <th className="text-right font-normal">Budget</th>
               <th className="text-right font-normal">Read</th>
               <th className="text-right font-normal">Difference</th>
             </tr>
@@ -292,12 +286,16 @@ function MonthComparison({
             {compared.map((c) => (
               <tr key={c.category} className="border-t border-gray-100">
                 <td className="py-1 font-sans text-gray-900">{c.category}</td>
-                <td className="py-1 text-right">{money(c.typed, currency)}</td>
+                <td className="py-1 text-right">
+                  {c.budget === null ? "—" : money(c.budget, currency)}
+                </td>
                 <td className="py-1 text-right">{money(c.read, currency)}</td>
                 <td
                   className={`py-1 text-right ${c.difference > 0 ? "text-loss" : c.difference < 0 ? "text-gain" : "text-gray-500"}`}
                 >
-                  {money(c.difference, currency, true)}
+                  <Tooltip text={`Typed ${money(c.typed, currency)}`}>
+                    <span>{money(c.difference, currency, true)}</span>
+                  </Tooltip>
                 </td>
               </tr>
             ))}
@@ -310,5 +308,146 @@ function MonthComparison({
         </p>
       )}
     </section>
+  )
+}
+
+/** A group's lines as they stand: a confirmation holds until one moves in or out. */
+const signature = (group: ReviewGroup): string =>
+  group.lines.map((line) => line.id).join(",")
+
+/** `2 Nov`; "No date" for a line the reader could not date. */
+function shortDate(iso: string | null): string {
+  if (!iso) return "No date"
+  return new Date(`${iso}T00:00:00Z`).toLocaleString("en-US", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  })
+}
+
+/** One category's transactions, to be checked and confirmed; or the unplaced, or the ignored. */
+function TransactionGroup({
+  group,
+  currency,
+  categories,
+  confirmed,
+  onConfirm,
+  onChoose,
+  onIgnore,
+}: {
+  group: ReviewGroup
+  currency: string
+  categories: string[]
+  confirmed: boolean
+  onConfirm: () => void
+  onChoose: (merchantKey: string, category: string | null) => void
+  onIgnore: (id: string) => void
+}): React.ReactElement {
+  const confirmable = group.category !== null
+  return (
+    <details
+      aria-label={group.label}
+      open={group.category === null && !group.ignored}
+      className={`rounded border ${group.category === null && !group.ignored ? "border-amber-300" : "border-gray-200"}`}
+    >
+      <summary className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm">
+        <span className="font-medium text-gray-900">
+          {group.label}
+          <span className="font-normal text-gray-500">
+            {" "}
+            · {group.lines.length} line{group.lines.length === 1 ? "" : "s"}
+          </span>
+        </span>
+        <span className="flex items-center gap-3">
+          {confirmed && (
+            <span className="text-xs text-gain">
+              <i className="fas fa-check mr-1" aria-hidden="true" />
+              Confirmed
+            </span>
+          )}
+          {!group.ignored && (
+            <span className="font-mono tabular-nums text-gray-900">
+              {money(group.total, currency)}
+            </span>
+          )}
+        </span>
+      </summary>
+      <table className="w-full text-sm">
+        <tbody>
+          {group.lines.map((line) => {
+            const ignored = group.ignored
+            const label = `${line.description} of ${line.date ?? "no date"}`
+            return (
+              <tr
+                key={line.id}
+                className={`border-t border-gray-100 ${ignored ? "text-gray-400" : ""}`}
+              >
+                <td className="whitespace-nowrap px-3 py-1 text-xs text-gray-500">
+                  {shortDate(line.date)}
+                </td>
+                <td className={`py-1 pr-2 ${ignored ? "line-through" : ""}`}>
+                  {line.name}
+                  <span className="block text-xs text-gray-500">
+                    {[
+                      line.name !== line.merchantKey && line.merchantKey,
+                      line.lastFour && `card ${line.lastFour}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </td>
+                <td
+                  className={`py-1 pr-2 text-right font-mono tabular-nums ${ignored ? "line-through" : ""}`}
+                >
+                  {money(line.amount, currency)}
+                </td>
+                <td className="py-1 pr-2">
+                  {!ignored && (
+                    <select
+                      aria-label={`Category for ${line.description}`}
+                      value={group.category ?? NOT_PLACED}
+                      onChange={(e) =>
+                        onChoose(line.merchantKey, e.target.value || null)
+                      }
+                      className="rounded border border-gray-300 px-1 py-0.5 text-sm"
+                    >
+                      <option value={NOT_PLACED}>Not placed</option>
+                      {categories.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </td>
+                <td className="py-1 pr-3 text-xs">
+                  <label className="flex items-center gap-1 text-gray-600">
+                    <input
+                      type="checkbox"
+                      checked={ignored}
+                      onChange={() => onIgnore(line.id)}
+                      aria-label={`Ignore ${label}`}
+                    />
+                    Ignore
+                  </label>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {confirmable && !confirmed && (
+        <div className="flex justify-end px-3 py-2">
+          <button
+            type="button"
+            onClick={onConfirm}
+            aria-label={`Confirm ${group.label}`}
+            className="rounded border border-independence-500 px-2 py-0.5 text-xs font-medium text-independence-700 hover:bg-independence-50"
+          >
+            Confirm
+          </button>
+        </div>
+      )}
+    </details>
   )
 }

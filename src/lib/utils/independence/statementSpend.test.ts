@@ -2,9 +2,16 @@ import type { SpendSheetRow, StatementProposal } from "types/independence"
 import { makeSpendSheet } from "@test-fixtures/independence"
 import {
   compareMonth,
-  statementMerchants,
+  lineId,
+  type StatementReview,
+  statementGroups,
   statementMonths,
 } from "./statementSpend"
+
+const review = (
+  choices: StatementReview["choices"] = {},
+  ignored: string[] = [],
+): StatementReview => ({ choices, ignored: new Set(ignored) })
 
 const line = (
   date: string | null,
@@ -51,7 +58,7 @@ const proposal: StatementProposal = {
 
 describe("statementMonths", () => {
   it("puts each line in the month it is dated in, by category, refunds taken off", () => {
-    const months = statementMonths(proposal, {})
+    const months = statementMonths(proposal, review())
 
     expect(months.map((m) => m.month)).toEqual(["2026-10", "2026-11"])
     expect(months[0].read).toEqual({ Food: 10.1, Transport: 2.2 })
@@ -59,7 +66,7 @@ describe("statementMonths", () => {
   })
 
   it("keeps unplaced spend out of every category, and says which days each month's lines cover", () => {
-    const [october, november] = statementMonths(proposal, {})
+    const [october, november] = statementMonths(proposal, review())
 
     expect(november.unplaced).toBe(13)
     expect(october.unplaced).toBe(0)
@@ -68,10 +75,10 @@ describe("statementMonths", () => {
   })
 
   it("moves a merchant's every line to the category the user chose, or out of all of them", () => {
-    const [october, november] = statementMonths(proposal, {
-      MYSTERY: "Transport",
-      CAFE: null,
-    })
+    const [october, november] = statementMonths(
+      proposal,
+      review({ MYSTERY: "Transport", CAFE: null }),
+    )
 
     expect(november.read).toEqual({ Transport: 13 })
     expect(november.unplaced).toBe(35)
@@ -93,34 +100,78 @@ describe("statementMonths", () => {
           },
         ],
       },
-      {},
+      review(),
     )[0].read.Food
 
     expect(sum).toBe(0.3)
   })
 })
 
-describe("statementMerchants", () => {
-  it("lists each merchant once, unplaced first, with its lines, net amount and undated count", () => {
-    const merchants = statementMerchants(proposal, {})
+describe("statementMonths, with lines ignored", () => {
+  it("counts an ignored line in no category and not as unplaced", () => {
+    const [, november] = statementMonths(
+      proposal,
+      review({}, [lineId(0, 2), lineId(1, 1)]),
+    )
 
-    expect(merchants.map((m) => m.merchantKey)).toEqual([
-      "MYSTERY",
-      "CAFE",
-      "UNDATED",
-      "TRANSIT",
+    expect(november.read).toEqual({ Food: -5 })
+    expect(november.unplaced).toBe(0)
+  })
+})
+
+describe("statementGroups", () => {
+  const order = ["Transport", "Food", "Travel"]
+
+  it("groups the lines by category: unplaced first, then the user's order, each by date", () => {
+    const groups = statementGroups(proposal, review(), order)
+
+    expect(groups.map((g) => g.label)).toEqual([
+      "Not placed",
+      "Transport",
+      "Food",
     ])
-    const cafe = merchants.find((m) => m.merchantKey === "CAFE")
-    expect(cafe).toMatchObject({ lines: 3, amount: 45.1, category: "Food" })
-    expect(merchants.find((m) => m.merchantKey === "UNDATED")?.undated).toBe(1)
+    const food = groups[2]
+    expect(food.lines.map((l) => l.date)).toEqual([
+      "2026-10-14",
+      "2026-11-02",
+      "2026-11-03",
+      null,
+    ])
+    expect(food.lines[2].amount).toBe(-5)
+    expect(food.total).toBe(52.1)
   })
 
-  it("shows the user's choice over the read's suggestion", () => {
-    const merchants = statementMerchants(proposal, { MYSTERY: "Transport" })
-
-    expect(merchants.find((m) => m.merchantKey === "MYSTERY")?.category).toBe(
-      "Transport",
+  it("moves a merchant's lines to the group the user chose, and keeps the groups in order", () => {
+    const groups = statementGroups(
+      proposal,
+      review({ MYSTERY: "Travel", TRANSIT: "Food" }),
+      order,
     )
+
+    expect(groups.map((g) => g.label)).toEqual(["Food", "Travel"])
+    expect(groups[1].lines.map((l) => l.merchantKey)).toEqual(["MYSTERY"])
+  })
+
+  it("puts an ignored line last, in a group of its own that counts in no total", () => {
+    const groups = statementGroups(proposal, review({}, [lineId(0, 1)]), order)
+
+    expect(groups.map((g) => g.label)).toEqual([
+      "Not placed",
+      "Food",
+      "Ignored",
+    ])
+    expect(groups[2]).toMatchObject({ ignored: true, category: null })
+    expect(groups[2].lines.map((l) => l.id)).toEqual([lineId(0, 1)])
+  })
+
+  it("names each line by its merchant, else what was printed, and its card", () => {
+    const [unplaced] = statementGroups(proposal, review(), order)
+
+    expect(unplaced.lines[0]).toMatchObject({
+      name: "MYSTERY 12345",
+      merchantKey: "MYSTERY",
+      lastFour: "2222",
+    })
   })
 })
 
@@ -158,8 +209,14 @@ describe("compareMonth", () => {
     )
 
     expect(compared).toEqual([
-      { category: "Food", typed: 20, read: 35, difference: 15 },
-      { category: "Transport", typed: 5, read: 2.2, difference: -2.8 },
+      { category: "Food", budget: 100, typed: 20, read: 35, difference: 15 },
+      {
+        category: "Transport",
+        budget: 100,
+        typed: 5,
+        read: 2.2,
+        difference: -2.8,
+      },
     ])
   })
 
@@ -179,7 +236,7 @@ describe("compareMonth", () => {
 
   it("compares a category the month's sheet does not list against nothing typed", () => {
     expect(compareMonth({ Travel: 50 }, sheetOf([]), "SGD")).toEqual([
-      { category: "Travel", typed: 0, read: 50, difference: 50 },
+      { category: "Travel", budget: null, typed: 0, read: 50, difference: 50 },
     ])
   })
 })

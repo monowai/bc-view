@@ -136,16 +136,19 @@ describe("StatementTab", () => {
     ])
   })
 
-  it("sets each month's spend typed against the spend read, and proposes the difference", async () => {
+  it("sets each month's budget against the spend read, and proposes the difference from what was typed", async () => {
     await readStatement()
 
     const november = await screen.findByRole("region", {
       name: "November 2026",
     })
     const food = within(november).getByRole("row", { name: /Food/ })
-    expect(food).toHaveTextContent("SGD 30.00")
+    expect(food).toHaveTextContent("SGD 2,000.00")
     expect(food).toHaveTextContent("SGD 40.00")
     expect(food).toHaveTextContent("+SGD 10.00")
+    expect(food).not.toHaveTextContent("SGD 30.00")
+    fireEvent.mouseEnter(within(food).getByText("+SGD 10.00"))
+    expect(food).toHaveTextContent("Typed SGD 30.00")
     expect(november).toHaveTextContent("Lines dated 2–4 Nov")
     expect(november).toHaveTextContent("Not placed: SGD 15.00")
     const october = screen.getByRole("region", { name: "October 2026" })
@@ -154,11 +157,23 @@ describe("StatementTab", () => {
     ).toHaveTextContent("+SGD 10.10")
   })
 
-  it("moves a merchant's spend into the category the user picks", async () => {
+  it("groups the transactions by category, unplaced first", async () => {
+    await readStatement()
+
+    const groups = await screen.findAllByRole("group")
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Not placed",
+      "Food",
+    ])
+    expect(groups[1]).toHaveTextContent("CAFE 0001")
+    expect(groups[1]).toHaveTextContent("SGD 50.10")
+  })
+
+  it("moves a merchant's spend into the category the user picks, the groups keeping their order", async () => {
     await readStatement()
     await screen.findByText("November 2026")
 
-    fireEvent.change(screen.getByLabelText("Category for MYSTERY"), {
+    fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
       target: { value: "Transport" },
     })
 
@@ -167,6 +182,46 @@ describe("StatementTab", () => {
       within(november).getByRole("row", { name: /Transport/ }),
     ).toHaveTextContent("+SGD 15.00")
     expect(november).not.toHaveTextContent("Not placed")
+    expect(
+      screen.getAllByRole("group").map((g) => g.getAttribute("aria-label")),
+    ).toEqual(["Food", "Transport"])
+  })
+
+  it("leaves an ignored transaction out of every month, in a group of its own", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+
+    fireEvent.click(screen.getByLabelText("Ignore CAFE 0001 of 2026-11-02"))
+
+    const november = screen.getByRole("region", { name: "November 2026" })
+    expect(within(november).queryByRole("row", { name: /Food/ })).toBeNull()
+    expect(screen.getByRole("group", { name: "Ignored" })).toHaveTextContent(
+      "CAFE 0001",
+    )
+
+    fireEvent.click(screen.getByLabelText("Ignore CAFE 0001 of 2026-11-02"))
+
+    expect(
+      within(november).getByRole("row", { name: /Food/ }),
+    ).toHaveTextContent("SGD 40.00")
+    expect(screen.queryByRole("group", { name: "Ignored" })).toBeNull()
+  })
+
+  it("confirms a category until a transaction moves in or out of it", async () => {
+    await readStatement()
+    const food = await screen.findByRole("group", { name: "Food" })
+
+    fireEvent.click(within(food).getByRole("button", { name: "Confirm Food" }))
+
+    expect(food).toHaveTextContent("Confirmed")
+
+    fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
+      target: { value: "Food" },
+    })
+
+    expect(screen.getByRole("group", { name: "Food" })).not.toHaveTextContent(
+      "Confirmed",
+    )
   })
 
   it("says nothing is saved yet", async () => {
@@ -244,7 +299,7 @@ describe("StatementTab", () => {
     expect(screen.queryByText(/Nothing is saved/)).not.toBeInTheDocument()
   })
 
-  it("shows each merchant's key beside its name, so two of one name can be told apart", async () => {
+  it("shows each line's merchant key beside its name, so two of one name can be told apart", async () => {
     read = () =>
       ok({
         ...proposal,
@@ -268,8 +323,10 @@ describe("StatementTab", () => {
 
     await readStatement()
 
-    const merchants = await screen.findByRole("region", { name: "Merchants" })
-    expect(merchants).toHaveTextContent("RIDE TRIP")
-    expect(merchants).toHaveTextContent("RIDE EATS")
+    const transport = await screen.findByRole("group", { name: "Transport" })
+    expect(transport).toHaveTextContent("RIDE TRIP")
+    expect(screen.getByRole("group", { name: "Food" })).toHaveTextContent(
+      "RIDE EATS",
+    )
   })
 })
