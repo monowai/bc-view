@@ -89,6 +89,12 @@ beforeEach(() => {
               categoryName: "Food",
               actual: month === "2026-11" ? 30 : null,
             }),
+            makeSpendSheetRow({
+              categoryLabelId: "housing",
+              categoryName: "Housing",
+              budget: 1500,
+              actual: null,
+            }),
           ],
         }),
       )
@@ -150,7 +156,7 @@ describe("StatementTab", () => {
     fireEvent.mouseEnter(within(food).getByText("+SGD 10.00"))
     expect(food).toHaveTextContent("Typed SGD 30.00")
     const total = within(november).getByRole("row", { name: /Total/ })
-    expect(total).toHaveTextContent("SGD 2,000.00")
+    expect(total).toHaveTextContent("SGD 3,500.00")
     expect(total).toHaveTextContent("SGD 40.00")
     expect(total).toHaveTextContent("+SGD 10.00")
     expect(november).toHaveTextContent("Lines dated 2–4 Nov")

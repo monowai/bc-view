@@ -301,7 +301,10 @@ function MonthComparison({
               </tr>
             ))}
           </tbody>
-          <MonthTotal total={comparisonTotal(compared)} currency={currency} />
+          <MonthTotal
+            total={comparisonTotal(compared, sheet)}
+            currency={currency}
+          />
         </table>
       )}
       {month.unplaced !== 0 && (
@@ -317,7 +320,7 @@ function MonthComparison({
 const differenceColour = (difference: number): string =>
   difference > 0 ? "text-loss" : difference < 0 ? "text-gain" : "text-gray-500"
 
-/** The month's budget, spend read and difference, added up over its categories. */
+/** The month's whole budget, and the spend read and difference over the categories read. */
 function MonthTotal({
   total,
   currency,

@@ -235,15 +235,19 @@ export function compareMonth(
   })
 }
 
-/** A month's comparisons added up; a category with no budget adds nothing to the budget. */
+/**
+ * A month's totals: the budget of every category in its [sheet], read or not,
+ * and the spend read and difference of the categories read.
+ */
 export function comparisonTotal(
   comparisons: CategoryComparison[],
+  sheet: SpendSheetResponse,
 ): Pick<CategoryComparison, "read" | "difference"> & { budget: number } {
-  const sum = (pick: (c: CategoryComparison) => number): number =>
-    comparisons.reduce((total, c) => total + cents(pick(c)), 0) / 100
+  const sum = <T>(items: T[], pick: (item: T) => number): number =>
+    items.reduce((total, item) => total + cents(pick(item)), 0) / 100
   return {
-    budget: sum((c) => c.budget ?? 0),
-    read: sum((c) => c.read),
-    difference: sum((c) => c.difference),
+    budget: sum(sheet.rows, (row) => row.budget ?? 0),
+    read: sum(comparisons, (c) => c.read),
+    difference: sum(comparisons, (c) => c.difference),
   }
 }

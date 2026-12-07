@@ -1,5 +1,5 @@
 import type { SpendSheetRow, StatementProposal } from "types/independence"
-import { makeSpendSheet } from "@test-fixtures/independence"
+import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 import {
   compareMonth,
   comparisonTotal,
@@ -248,31 +248,42 @@ describe("compareMonth", () => {
 })
 
 describe("comparisonTotal", () => {
-  it("adds the month's budgets, reads and differences, a missing budget as nothing", () => {
+  it("adds the whole month's budget, and the reads and differences of the categories read", () => {
+    const sheet = makeSpendSheet({
+      currency: "SGD",
+      rows: [
+        makeSpendSheetRow({ categoryName: "Food", budget: 100.1 }),
+        makeSpendSheetRow({ categoryName: "Housing", budget: 900.2 }),
+        makeSpendSheetRow({ categoryName: "Travel", budget: null }),
+      ],
+    })
     expect(
-      comparisonTotal([
-        {
-          category: "Food",
-          budget: 100.1,
-          typed: 20,
-          read: 35.2,
-          difference: 15.2,
-        },
-        {
-          category: "Travel",
-          budget: null,
-          typed: 0,
-          read: 0.1,
-          difference: 0.1,
-        },
-        {
-          category: "Transport",
-          budget: 0.2,
-          typed: 5,
-          read: 2.2,
-          difference: -2.8,
-        },
-      ]),
-    ).toEqual({ budget: 100.3, read: 37.5, difference: 12.5 })
+      comparisonTotal(
+        [
+          {
+            category: "Food",
+            budget: 100.1,
+            typed: 20,
+            read: 35.2,
+            difference: 15.2,
+          },
+          {
+            category: "Travel",
+            budget: null,
+            typed: 0,
+            read: 0.1,
+            difference: 0.1,
+          },
+          {
+            category: "Transport",
+            budget: 0.2,
+            typed: 5,
+            read: 2.2,
+            difference: -2.8,
+          },
+        ],
+        sheet,
+      ),
+    ).toEqual({ budget: 1000.3, read: 37.5, difference: 12.5 })
   })
 })
