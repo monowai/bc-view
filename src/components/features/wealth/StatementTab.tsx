@@ -18,6 +18,7 @@ import {
   spendSheetKey,
 } from "@utils/api/client/independence"
 import { statementRefusal } from "@lib/agent/statementRefusal"
+import { readErrorMessage } from "@utils/api/readErrorMessage"
 import { monthLabel, monthOf } from "@lib/independence/spendSummary"
 import {
   compareMonth,
@@ -141,11 +142,16 @@ export default function StatementTab(): React.ReactElement {
     }
   }
 
+  // A read with a currency, against this month's form for the category ids.
+  const recordable =
+    proposal?.currency && form
+      ? { proposal: { ...proposal, currency: proposal.currency }, form }
+      : null
   const record = async (): Promise<void> => {
-    const currency = proposal?.currency
-    if (!proposal || !currency || !form) return
+    if (!recordable) return
+    const { proposal, form } = recordable
     const { request, unrecordable } = statementRecord(
-      { ...proposal, currency },
+      proposal,
       review,
       form.rows,
     )
@@ -154,11 +160,8 @@ export default function StatementTab(): React.ReactElement {
     try {
       const res = await recordStatement(request)
       if (!res.ok) {
-        const body: { message?: string } | null = await res
-          .json()
-          .catch(() => null)
         setRecordError(
-          body?.message ?? "The statement could not be recorded. Try again.",
+          await readErrorMessage(res, "The statement could not be recorded"),
         )
         return
       }
@@ -259,9 +262,7 @@ export default function StatementTab(): React.ReactElement {
             <button
               type="button"
               onClick={() => void record()}
-              disabled={
-                recording || recorded !== null || !form || !proposal.currency
-              }
+              disabled={recording || recorded !== null || !recordable}
               className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
             >
               Record statement

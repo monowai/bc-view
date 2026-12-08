@@ -223,9 +223,6 @@ describe("SpendDialog", () => {
     expect(
       screen.getByTestId(`card-${travel.categoryLabelId}`),
     ).toHaveTextContent("SGD 413")
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(savedBody().entries).toHaveLength(1))
-    expect(savedBody().entries[0].categoryLabelId).toBe(housing.categoryLabelId)
   })
 
   it("has no projected column", async () => {

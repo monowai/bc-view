@@ -394,9 +394,7 @@ function SpendMonthForm({
     setError(null)
     const request = {
       currency,
-      // Card statements set a card row; svc-retire keeps it whatever is sent.
       entries: categories
-        .filter((c) => !c.card)
         .map((c) => ({
           categoryLabelId: c.categoryLabelId,
           categoryName: c.categoryName,

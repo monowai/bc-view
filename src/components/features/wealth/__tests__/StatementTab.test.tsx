@@ -452,11 +452,13 @@ describe("StatementTab", () => {
       Promise.resolve({
         ok: false,
         status: 400,
-        json: () =>
-          Promise.resolve({
-            message:
-              "Spend is recorded in NZD; a SGD statement cannot be added",
-          }),
+        text: () =>
+          Promise.resolve(
+            JSON.stringify({
+              message:
+                "Spend is recorded in NZD; a SGD statement cannot be added",
+            }),
+          ),
       })
     await readStatement()
     await screen.findByText("November 2026")
