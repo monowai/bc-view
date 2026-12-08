@@ -14,6 +14,7 @@ const statement = (
   more: Partial<RecordedStatement> = {},
 ): RecordedStatement => ({
   id: "s1",
+  kind: "CARD",
   issuer: "Example Bank",
   statementDate: "2026-11-15",
   currency: "SGD",
@@ -42,7 +43,7 @@ beforeEach(() => {
     .fn()
     .mockImplementation((url: string, init?: RequestInit) => {
       if (
-        url === "/api/independence/spend/statements/s1" &&
+        url.startsWith("/api/independence/spend/statements/s1") &&
         init?.method === "DELETE"
       ) {
         listed = []
@@ -99,7 +100,20 @@ describe("RecordedStatements", () => {
       }),
     )
 
-    expect(onContinue).toHaveBeenCalledWith("s1")
+    expect(onContinue).toHaveBeenCalledWith("s1", "CARD")
+  })
+
+  it("marks each statement as a card or a bank statement", async () => {
+    listed = [
+      statement(),
+      statement({ id: "s2", kind: "BANK", issuer: "Other Bank" }),
+    ]
+    renderList()
+
+    const [card, bank] = await screen.findAllByRole("listitem")
+    expect(within(card).getByTitle("Card statement")).toBeInTheDocument()
+    expect(within(card).queryByTitle("Bank statement")).toBeNull()
+    expect(within(bank).getByTitle("Bank statement")).toBeInTheDocument()
   })
 
   it("asks before deleting, saying manual spend and lines another statement holds stay", async () => {
@@ -115,7 +129,13 @@ describe("RecordedStatements", () => {
     )
     expect(deleteCalls()).toHaveLength(0)
 
-    fireEvent.click(within(ask).getByRole("button", { name: "Keep" }))
+    expect(
+      within(ask).getByRole("button", { name: "Remove its spend" }),
+    ).toBeInTheDocument()
+    expect(
+      within(ask).getByRole("button", { name: "Keep spend in budget" }),
+    ).toBeInTheDocument()
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }))
     expect(screen.queryByRole("group")).not.toBeInTheDocument()
     expect(deleteCalls()).toHaveLength(0)
   })
@@ -125,17 +145,40 @@ describe("RecordedStatements", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: /Delete statement/ }),
     )
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove its spend" }))
 
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Deleted: 12 lines taken out of October 2026, November 2026.",
     )
-    expect(deleteCalls()).toHaveLength(1)
+    expect(deleteCalls()).toEqual([
+      ["/api/independence/spend/statements/s1", { method: "DELETE" }],
+    ])
     await waitFor(() =>
       expect(
         screen.getByText(/No statements recorded yet/),
       ).toBeInTheDocument(),
     )
+  })
+
+  it("deletes a statement keeping its spend in the budget", async () => {
+    deleteResponse = () => ok({ lines: 0, months: [] })
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Delete statement/ }),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "Keep spend in budget" }),
+    )
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Deleted. Its spend stays in the budget.",
+    )
+    expect(deleteCalls()).toEqual([
+      [
+        "/api/independence/spend/statements/s1?keepSpend=true",
+        { method: "DELETE" },
+      ],
+    ])
   })
 
   it("says no total changed when another statement holds every line", async () => {
@@ -144,7 +187,7 @@ describe("RecordedStatements", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: /Delete statement/ }),
     )
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove its spend" }))
 
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Its lines are all held by another statement, so no total changed.",
@@ -165,7 +208,7 @@ describe("RecordedStatements", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: /Delete statement/ }),
     )
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove its spend" }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Statement not found",

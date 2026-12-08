@@ -5,6 +5,7 @@ import type {
   CategoryLabelsResponse,
   RecordedStatementLines,
   SpendSheetResponse,
+  StatementKind,
   StatementLineRecord,
   StatementProposal,
   StatementRecordResponse,
@@ -39,6 +40,7 @@ import {
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
 import RecordedStatements from "./RecordedStatements"
+import StatementKindIcon from "./StatementKindIcon"
 
 /** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
@@ -83,11 +85,16 @@ function days(month: StatementMonth): string {
  * counts nowhere). Then each month the lines fall in shows, per category, the manual
  * spend, the card total recorded, and what of the budget is left. Recording adds each
  * line to its month's card total, each line counted once; recording again applies a
- * changed category or ignore. The statements recorded are listed beneath, each to be
- * continued or deleted.
+ * changed category or ignore. Once recorded, the first screen comes back, saying what
+ * was recorded and showing the file recorded struck through. The statements recorded
+ * are listed beneath, each to be continued or deleted.
  */
 export default function StatementTab(): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
+  /** The file shown was just recorded: it is not to be read again. */
+  const [fileRecorded, setFileRecorded] = useState(false)
+  /** What the statement under review is of: a read is a card statement. */
+  const [kind, setKind] = useState<StatementKind>("CARD")
   const [reading, setReading] = useState(false)
   /** A recorded statement's lines are being fetched, to continue it. */
   const [opening, setOpening] = useState(false)
@@ -139,6 +146,8 @@ export default function StatementTab(): React.ReactElement {
     // A file of another type is passed on too: the reader says why it refuses it.
     onDrop: (accepted, rejected) => {
       setFile(accepted[0] ?? rejected[0]?.file ?? null)
+      setFileRecorded(false)
+      setRecorded(null)
       setError(null)
     },
   })
@@ -157,6 +166,7 @@ export default function StatementTab(): React.ReactElement {
         return
       }
       const next = (await res.json()) as StatementProposal
+      setKind("CARD")
       startReview(next, await reviewStartOf(next))
     } catch {
       if (!controller.signal.aborted)
@@ -167,7 +177,10 @@ export default function StatementTab(): React.ReactElement {
   }
 
   /** Continue a recorded statement: its lines, reviewed as they were recorded. No file is read. */
-  const continueStatement = async (id: string): Promise<void> => {
+  const continueStatement = async (
+    id: string,
+    statementKind: StatementKind,
+  ): Promise<void> => {
     abort.current?.abort()
     setOpening(true)
     setError(null)
@@ -181,6 +194,8 @@ export default function StatementTab(): React.ReactElement {
       }
       const next = proposalOf((await res.json()) as RecordedStatementLines)
       setFile(null)
+      setFileRecorded(false)
+      setKind(statementKind)
       startReview(next, await reviewStartOf(next))
     } catch {
       setError("The statement could not be opened. Try again.")
@@ -193,6 +208,7 @@ export default function StatementTab(): React.ReactElement {
   const back = (): void => {
     abort.current?.abort()
     setFile(null)
+    setFileRecorded(false)
     setError(null)
     startReview(null)
   }
@@ -242,18 +258,18 @@ export default function StatementTab(): React.ReactElement {
     setRecording(true)
     setRecordError(null)
     try {
-      const res = await recordStatement(request)
+      const res = await recordStatement({ ...request, kind })
       if (!res.ok) {
         setRecordError(
           await readErrorMessage(res, "The statement could not be recorded"),
         )
         return
       }
-      setRecorded({
-        ...((await res.json()) as StatementRecordResponse),
-        unrecordable,
-      })
-      setDirty(false)
+      const done = (await res.json()) as StatementRecordResponse
+      // Back to the first screen, saying what was recorded, the file kept as recorded.
+      startReview(null)
+      setRecorded({ ...done, unrecordable })
+      setFileRecorded(file !== null)
       // Each month the statement touched now holds its card spend.
       void mutate(isSpendKey)
     } catch {
@@ -301,11 +317,22 @@ export default function StatementTab(): React.ReactElement {
             } ${reading ? "cursor-not-allowed opacity-60" : ""}`}
           >
             <input {...getInputProps({ "aria-label": "Card statement" })} />
-            <span className="font-medium text-gray-900">
-              {file
-                ? file.name
-                : "Drop a card statement here, or click to choose"}
-            </span>
+            {file ? (
+              <span className="flex items-center gap-2">
+                <span
+                  className={`font-medium text-gray-900 ${fileRecorded ? "line-through" : ""}`}
+                >
+                  {file.name}
+                </span>
+                {fileRecorded && (
+                  <span className="text-xs text-gray-600">Recorded</span>
+                )}
+              </span>
+            ) : (
+              <span className="font-medium text-gray-900">
+                Drop a card statement here, or click to choose
+              </span>
+            )}
             <span className="text-gray-600">
               A PDF of up to 12 pages, or an image of a page, up to 8 MB.
             </span>
@@ -314,12 +341,17 @@ export default function StatementTab(): React.ReactElement {
             <button
               type="button"
               onClick={() => void read()}
-              disabled={!file || reading || !categoriesReady}
+              disabled={!file || fileRecorded || reading || !categoriesReady}
               className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
             >
               Read statement
             </button>
             {reading && <Spinner label="Reading…" />}
+            {recorded && (
+              <span role="status" className="text-sm text-gray-700">
+                {recordedSummary(recorded)}
+              </span>
+            )}
           </div>
         </>
       )}
@@ -345,7 +377,8 @@ export default function StatementTab(): React.ReactElement {
         <>
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-col text-sm">
-              <span className="font-medium text-gray-900">
+              <span className="flex items-center gap-1.5 font-medium text-gray-900">
+                <StatementKindIcon kind={kind} />
                 {[
                   proposal.issuer,
                   proposal.statementDate &&
@@ -409,11 +442,6 @@ export default function StatementTab(): React.ReactElement {
               Record statement
             </button>
             {recording && <Spinner label="Recording…" />}
-            {recorded && (
-              <span role="status" className="text-sm text-gray-700">
-                {recordedSummary(recorded)}
-              </span>
-            )}
           </div>
           {recordError && (
             <p role="alert" className="text-sm text-loss">
@@ -423,7 +451,11 @@ export default function StatementTab(): React.ReactElement {
         </>
       )}
       {!proposal && (
-        <RecordedStatements onContinue={(id) => void continueStatement(id)} />
+        <RecordedStatements
+          onContinue={(id, statementKind) =>
+            void continueStatement(id, statementKind)
+          }
+        />
       )}
     </div>
   )

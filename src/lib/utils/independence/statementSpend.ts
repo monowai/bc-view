@@ -377,6 +377,7 @@ export function statementRecord(
   )
   return {
     request: {
+      kind: "CARD",
       issuer: proposal.issuer,
       statementDate: proposal.statementDate,
       currency: proposal.currency,

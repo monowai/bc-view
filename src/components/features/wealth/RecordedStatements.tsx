@@ -3,6 +3,7 @@ import useSwr, { useSWRConfig } from "swr"
 import type {
   RecordedStatement,
   StatementDeleteResponse,
+  StatementKind,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { formatCurrency } from "@utils/formatters"
@@ -14,22 +15,34 @@ import {
 import { readErrorMessage } from "@utils/api/readErrorMessage"
 import { monthLabel } from "@lib/independence/spendSummary"
 import Spinner from "@components/ui/Spinner"
+import StatementKindIcon, { kindName } from "./StatementKindIcon"
 
 const months = (list: string[]): string => list.map(monthLabel).join(", ")
 
 const titleOf = (s: RecordedStatement): string =>
-  [s.issuer ?? "Card statement", s.statementDate].filter(Boolean).join(" · ")
+  [s.issuer ?? kindName(s.kind), s.statementDate].filter(Boolean).join(" · ")
+
+/** What a delete did: the lines taken out, or the spend kept in the budget. */
+type Deleted = StatementDeleteResponse & { keptSpend: boolean }
+
+function deletedSummary(deleted: Deleted): string {
+  if (deleted.keptSpend) return "Deleted. Its spend stays in the budget."
+  if (deleted.lines === 0)
+    return "Deleted. Its lines are all held by another statement, so no total changed."
+  return `Deleted: ${deleted.lines} line${deleted.lines === 1 ? "" : "s"} taken out of ${months(deleted.months)}.`
+}
 
 /**
  * The card statements the user recorded, each to be continued or deleted. Card totals
  * add up across statements, each line counted once; deleting one takes out the lines
  * no other recorded statement holds, leaving the manual spend. Continuing one opens its
- * lines for review again through [onContinue].
+ * lines for review again through [onContinue]. A statement can instead be deleted with
+ * its spend kept in the budget.
  */
 export default function RecordedStatements({
   onContinue,
 }: {
-  onContinue: (id: string) => void
+  onContinue: (id: string, kind: StatementKind) => void
 }): React.ReactElement | null {
   const { data, error } = useSwr<{ data: RecordedStatement[] }>(
     spendStatementsKey,
@@ -39,22 +52,25 @@ export default function RecordedStatements({
   /** The statement whose deletion is being asked about. */
   const [asking, setAsking] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [deleted, setDeleted] = useState<StatementDeleteResponse | null>(null)
+  const [deleted, setDeleted] = useState<Deleted | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  const remove = async (id: string): Promise<void> => {
+  const remove = async (id: string, keepSpend: boolean): Promise<void> => {
     setDeleting(true)
     setDeleteError(null)
     setDeleted(null)
     try {
-      const res = await deleteStatement(id)
+      const res = await deleteStatement(id, keepSpend)
       if (!res.ok) {
         setDeleteError(
           await readErrorMessage(res, "The statement could not be deleted"),
         )
         return
       }
-      setDeleted((await res.json()) as StatementDeleteResponse)
+      setDeleted({
+        ...((await res.json()) as StatementDeleteResponse),
+        keptSpend: keepSpend,
+      })
       setAsking(null)
       void mutate(isSpendKey)
     } catch {
@@ -85,9 +101,7 @@ export default function RecordedStatements({
       </h3>
       {deleted && (
         <p role="status" className="text-sm text-gray-700">
-          {deleted.lines === 0
-            ? "Deleted. Its lines are all held by another statement, so no total changed."
-            : `Deleted: ${deleted.lines} line${deleted.lines === 1 ? "" : "s"} taken out of ${months(deleted.months)}.`}
+          {deletedSummary(deleted)}
         </p>
       )}
       {deleteError && (
@@ -103,7 +117,8 @@ export default function RecordedStatements({
             <li key={s.id} className="flex flex-col gap-2 py-2">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex flex-col">
-                  <span className="font-medium text-gray-900">
+                  <span className="flex items-center gap-1.5 font-medium text-gray-900">
+                    <StatementKindIcon kind={s.kind} />
                     {titleOf(s)}
                   </span>
                   <span className="text-gray-600">
@@ -117,7 +132,7 @@ export default function RecordedStatements({
                     <button
                       type="button"
                       aria-label={`Continue statement ${titleOf(s)}`}
-                      onClick={() => onContinue(s.id)}
+                      onClick={() => onContinue(s.id, s.kind)}
                       className="rounded px-2 py-1 text-sm text-independence-700 hover:bg-independence-50"
                     >
                       Continue
@@ -142,20 +157,35 @@ export default function RecordedStatements({
                   aria-label="Delete this statement?"
                   className="flex flex-col gap-2 rounded bg-gray-50 p-2 text-gray-700"
                 >
+                  <p className="font-medium text-gray-900">
+                    Delete this statement?
+                  </p>
                   <p>
-                    Its lines come out of{" "}
+                    Remove its spend: its lines come out of{" "}
                     {months(s.months) || "the months they fell in"}, except
                     those another recorded statement also holds. Manual spend
                     stays.
                   </p>
-                  <div className="flex items-center gap-2">
+                  <p>
+                    Keep spend in budget: the statement goes, its card spend
+                    stays counted.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => void remove(s.id)}
+                      onClick={() => void remove(s.id, false)}
                       disabled={deleting}
                       className="rounded bg-red-600 px-3 py-1 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                     >
-                      Delete
+                      Remove its spend
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void remove(s.id, true)}
+                      disabled={deleting}
+                      className="rounded border border-red-600 px-3 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Keep spend in budget
                     </button>
                     <button
                       type="button"
@@ -163,7 +193,7 @@ export default function RecordedStatements({
                       disabled={deleting}
                       className="rounded px-3 py-1 text-sm text-gray-700 hover:bg-gray-100"
                     >
-                      Keep
+                      Cancel
                     </button>
                     {deleting && <Spinner label="Deleting…" />}
                   </div>

@@ -296,9 +296,16 @@ export function recordStatement(
   return fetch(`${base}/spend/statements`, jsonInit("POST", request))
 }
 
-/** Delete a recorded statement: its lines come out of the months they fell in. */
-export function deleteStatement(id: string): Promise<Response> {
-  return fetch(recordedStatementKey(id), {
+/**
+ * Delete a recorded statement: its lines come out of the months they fell in, or,
+ * with [keepSpend], stay counted in the budget while the statement goes.
+ */
+export function deleteStatement(
+  id: string,
+  keepSpend = false,
+): Promise<Response> {
+  const url = recordedStatementKey(id)
+  return fetch(keepSpend ? `${url}?keepSpend=true` : url, {
     method: "DELETE",
   })
 }

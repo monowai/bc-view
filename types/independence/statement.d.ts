@@ -61,7 +61,12 @@ export interface StatementRecordLine {
   ignored: boolean
 }
 
+/** What a statement is of: a card's charges, or a bank account's movements. */
+export type StatementKind = "CARD" | "BANK"
+
 export interface StatementRecordRequest {
+  /** svc-retire takes CARD when not sent; the reader reads card statements only. */
+  kind: StatementKind
   issuer: string | null
   statementDate: string | null
   currency: string
@@ -90,6 +95,7 @@ export interface StatementLineRecord {
  */
 export interface RecordedStatement {
   id: string
+  kind: StatementKind
   issuer: string | null
   statementDate: string | null
   currency: string

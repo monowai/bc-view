@@ -343,8 +343,18 @@ describe("StatementTab", () => {
         "Card shows what is recorded. Record to bring this statement's changes in.",
       ),
     ).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
-    await screen.findByRole("status")
+  })
+
+  it("says nothing is behind when every line is recorded, until the review changes", async () => {
+    const asRecorded = {
+      recorded: true,
+      categoryLabelId: "food",
+      categoryName: "Food",
+      ignored: false,
+    }
+    lookup = () => ok({ data: [asRecorded, asRecorded, asRecorded] })
+    await readStatement()
+    await screen.findByText("November 2026")
     expect(screen.queryByText(/Card shows what is recorded/)).toBeNull()
 
     fireEvent.click(screen.getByLabelText("Ignore CAFE 0001 of 2026-11-02"))
@@ -476,6 +486,7 @@ describe("StatementTab", () => {
     await screen.findByText("November 2026")
 
     expect(screen.queryByLabelText(/card statement/i)).toBeNull()
+    expect(screen.getByTitle("Card statement")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Read statement" })).toBeNull()
     expect(
       screen.queryByRole("heading", { name: "Recorded statements" }),
@@ -497,6 +508,7 @@ describe("StatementTab", () => {
     listed = [
       {
         id: "s1",
+        kind: "BANK",
         issuer: "Example Bank",
         statementDate: "2026-11-15",
         currency: "SGD",
@@ -542,6 +554,7 @@ describe("StatementTab", () => {
       "-SGD 15.00",
     )
     expect(screen.queryByLabelText(/card statement/i)).toBeNull()
+    expect(screen.getByTitle("Bank statement")).toBeInTheDocument()
     expect(
       (global.fetch as jest.Mock).mock.calls.some(
         ([url]) => url === "/api/agent/statement",
@@ -638,6 +651,7 @@ describe("StatementTab", () => {
         url === "/api/independence/spend/statements" && sent?.method === "POST",
     )
     const body = JSON.parse(init.body)
+    expect(body.kind).toBe("CARD")
     expect(body.currency).toBe("SGD")
     expect(body.lines).toContainEqual({
       lastFour: "1111",
@@ -651,18 +665,45 @@ describe("StatementTab", () => {
     })
   })
 
-  it("records again after a change, and says how many lines changed category", async () => {
+  it("returns to the first screen once recorded, the file shown as recorded", async () => {
     await readStatement()
     await screen.findByText("November 2026")
+
     fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
-    await screen.findByText(/Recorded 3 new lines/)
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Recorded 3 new lines.",
+    )
+    expect(screen.queryByText("November 2026")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Record statement" }),
+    ).toBeNull()
+    expect(
+      await screen.findByRole("heading", { name: "Recorded statements" }),
+    ).toBeInTheDocument()
+    expect(screen.getByText("statement.pdf")).toHaveClass("line-through")
+    expect(screen.getByText("Recorded")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Read statement" }),
+    ).toBeDisabled()
+
+    const next = new File(["%PDF-"], "next.pdf", { type: "application/pdf" })
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: { files: [next] },
+    })
+    const name = await screen.findByText("next.pdf")
+    expect(name).not.toHaveClass("line-through")
+    expect(screen.queryByText("Recorded")).toBeNull()
+    expect(
+      await screen.findByRole("button", { name: "Read statement" }),
+    ).toBeEnabled()
+  })
+
+  it("says how many lines changed category", async () => {
     record = () =>
       ok({ recorded: 0, updated: 1, skipped: 2, months: ["2026-11"] })
-
-    fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
-      target: { value: "Housing" },
-    })
-    expect(screen.queryByText(/Recorded 3 new lines/)).toBeNull()
+    await readStatement()
+    await screen.findByText("November 2026")
     fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
 
     expect(

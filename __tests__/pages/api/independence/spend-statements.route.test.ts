@@ -74,6 +74,29 @@ describe("spend statements route", () => {
     expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "DELETE" })
   })
 
+  it("should forward keepSpend when deleting a statement whose spend stays in the budget", async () => {
+    const req = {
+      ...makeReq("DELETE"),
+      query: { id: "s1", keepSpend: "true", other: "x" },
+    } as unknown as NextApiRequest
+    await statementHandler(req, makeRes())
+
+    expect(mockFetch.mock.calls[0][0]).toBe(
+      "http://retire/spend/statements/s1?keepSpend=true",
+    )
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "DELETE" })
+  })
+
+  it("should not forward keepSpend when reading a statement", async () => {
+    const req = {
+      ...makeReq("GET"),
+      query: { id: "s1", keepSpend: "true" },
+    } as unknown as NextApiRequest
+    await statementHandler(req, makeRes())
+
+    expect(mockFetch.mock.calls[0][0]).toBe("http://retire/spend/statements/s1")
+  })
+
   it("should read one recorded statement's lines, its id kept to one path segment", async () => {
     const req = {
       ...makeReq("GET"),

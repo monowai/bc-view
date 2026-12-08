@@ -488,6 +488,7 @@ describe("statementRecord", () => {
 
     expect(unrecordable).toBe(1)
     expect(request).toEqual({
+      kind: "CARD",
       issuer: "Example Bank",
       statementDate: "2026-11-15",
       currency: "SGD",
