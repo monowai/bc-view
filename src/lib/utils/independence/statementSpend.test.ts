@@ -282,7 +282,7 @@ describe("compareMonth", () => {
       ...more,
     }) as SpendSheetRow
 
-  it("sets the spend typed against the spend read, and proposes the difference", () => {
+  it("sets the spend recorded against the spend read, and proposes the change", () => {
     const compared = compareMonth(
       { Food: 35, Transport: 2.2 },
       sheetOf([row("Food", 20), row("Transport", 5), row("Housing", 900)]),
@@ -290,11 +290,19 @@ describe("compareMonth", () => {
     )
 
     expect(compared).toEqual([
-      { category: "Food", budget: 100, typed: 20, read: 35, difference: 15 },
+      {
+        category: "Food",
+        budget: 100,
+        recorded: 20,
+        card: false,
+        read: 35,
+        difference: 15,
+      },
       {
         category: "Transport",
         budget: 100,
-        typed: 5,
+        recorded: 5,
+        card: false,
         read: 2.2,
         difference: -2.8,
       },
@@ -311,19 +319,37 @@ describe("compareMonth", () => {
       "SGD",
     )
 
-    expect(compared?.map((c) => c.typed)).toEqual([0, 0])
+    expect(compared?.map((c) => c.recorded)).toEqual([0, 0])
     expect(compared?.map((c) => c.difference)).toEqual([35, 2])
   })
 
-  it("compares a category the month's sheet does not list against nothing typed", () => {
+  it("compares a category the month's sheet does not list against nothing recorded", () => {
     expect(compareMonth({ Travel: 50 }, sheetOf([]), "SGD")).toEqual([
-      { category: "Travel", budget: null, typed: 0, read: 50, difference: 50 },
+      {
+        category: "Travel",
+        budget: null,
+        recorded: 0,
+        card: false,
+        read: 50,
+        difference: 50,
+      },
     ])
+  })
+
+  it("says which recorded spend came from card statements", () => {
+    const compared = compareMonth(
+      { Food: 35, Transport: 2 },
+      sheetOf([row("Food", 35, { card: true }), row("Transport", 1)]),
+      "SGD",
+    )
+
+    expect(compared?.map((c) => c.card)).toEqual([true, false])
+    expect(compared?.map((c) => c.difference)).toEqual([0, 1])
   })
 })
 
 describe("comparisonTotal", () => {
-  it("adds the whole month's budget, and the reads and differences of the categories read", () => {
+  it("adds the categories read, and keeps the whole month's budget apart", () => {
     const sheet = makeSpendSheet({
       currency: "SGD",
       rows: [
@@ -338,28 +364,37 @@ describe("comparisonTotal", () => {
           {
             category: "Food",
             budget: 100.1,
-            typed: 20,
+            recorded: 20,
+            card: false,
             read: 35.2,
             difference: 15.2,
           },
           {
             category: "Travel",
             budget: null,
-            typed: 0,
+            recorded: 0,
+            card: false,
             read: 0.1,
             difference: 0.1,
           },
           {
             category: "Transport",
             budget: 0.2,
-            typed: 5,
+            recorded: 5,
+            card: false,
             read: 2.2,
             difference: -2.8,
           },
         ],
         sheet,
       ),
-    ).toEqual({ budget: 1000.3, read: 37.5, difference: 12.5 })
+    ).toEqual({
+      budget: 100.3,
+      recorded: 25,
+      read: 37.5,
+      difference: 12.5,
+      monthBudget: 1000.3,
+    })
   })
 })
 

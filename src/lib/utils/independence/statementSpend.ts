@@ -64,22 +64,18 @@ export interface ReviewGroup {
   lines: ReviewLine[]
   /** Net spend of the group's lines; the ignored group's counts in no other total. */
   total: number
-  /**
-   * The group's lines as they stand: a confirmation holds while this is
-   * unchanged. Line ids suffice: a line's content is fixed within a read, and a
-   * new read starts the review again.
-   */
-  signature: string
 }
 
 export interface CategoryComparison {
   category: string
   /** The month's budget for the category; null when there is none. */
   budget: number | null
-  /** What the user recorded; zero for a figure seeded or estimated from the budget. */
-  typed: number
+  /** What is recorded: typed, or the card total; zero for a figure seeded or estimated from the budget. */
+  recorded: number
+  /** Whether [recorded] is the card total of statements recorded before. */
+  card: boolean
   read: number
-  /** [read] less [typed]: the adjustment proposed. */
+  /** [read] less [recorded]: what recording this read would change. */
   difference: number
 }
 
@@ -251,13 +247,12 @@ export function statementGroups(
         category,
         lines: sorted,
         total: total / 100,
-        signature: sorted.map((line) => line.id).join(","),
       }
     })
 }
 
 /**
- * Each category read in a month against what the user typed for it, matched by
+ * Each category read in a month against what is recorded for it, matched by
  * name: the reader is given the user's categories by name and answers with one,
  * so a name is all a read can carry. A figure
  * svc-retire seeded or estimated from the budget was never typed, so counts
@@ -272,31 +267,38 @@ export function compareMonth(
   if (sheet.currency !== currency) return null
   return Object.entries(read).map(([category, amount]) => {
     const row = sheet.rows.find((r) => r.categoryName === category)
-    const typed = row && !row.seeded && !row.estimated ? (row.actual ?? 0) : 0
+    const recorded =
+      row && !row.seeded && !row.estimated ? (row.actual ?? 0) : 0
     return {
       category,
       budget: row?.budget ?? null,
-      typed,
+      recorded,
+      card: row?.card ?? false,
       read: amount,
-      difference: (cents(amount) - cents(typed)) / 100,
+      difference: (cents(amount) - cents(recorded)) / 100,
     }
   })
 }
 
 /**
- * A month's totals: the budget of every category in its [sheet], read or not,
- * and the spend read and difference of the categories read.
+ * A month's totals over the categories read, and apart from them the budget of
+ * every category in its [sheet], read or not.
  */
 export function comparisonTotal(
   comparisons: CategoryComparison[],
   sheet: SpendSheetResponse,
-): Pick<CategoryComparison, "read" | "difference"> & { budget: number } {
+): Pick<CategoryComparison, "recorded" | "read" | "difference"> & {
+  budget: number
+  monthBudget: number
+} {
   const sum = <T>(items: T[], pick: (item: T) => number): number =>
     items.reduce((total, item) => total + cents(pick(item)), 0) / 100
   return {
-    budget: sum(sheet.rows, (row) => row.budget ?? 0),
+    budget: sum(comparisons, (c) => c.budget ?? 0),
+    recorded: sum(comparisons, (c) => c.recorded),
     read: sum(comparisons, (c) => c.read),
     difference: sum(comparisons, (c) => c.difference),
+    monthBudget: sum(sheet.rows, (row) => row.budget ?? 0),
   }
 }
 

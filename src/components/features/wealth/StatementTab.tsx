@@ -32,7 +32,6 @@ import {
   statementRecord,
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
-import Tooltip from "@components/ui/Tooltip"
 
 /** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
@@ -60,11 +59,12 @@ function days(month: StatementMonth): string {
 
 /**
  * Read a card statement and set its spend against the log, month by month:
- * the spend typed for each category, the spend the statement read, and the
- * difference proposed. The lines are grouped by category for the user to
- * check and confirm: a merchant can be moved to another category, and a line
- * ignored (a fraudulent charge counts nowhere). Recording it sets each month's
- * spend in a category to its card total, each line counted once.
+ * the spend recorded for each category, the spend the statement read, and the
+ * change recording would make. The lines are grouped by category for the user
+ * to check: a merchant can be moved to another category, and a line ignored (a
+ * fraudulent charge counts nowhere). Recording it sets each month's spend in a
+ * category to its card total, each line counted once; recording again applies
+ * a changed category or ignore.
  */
 export default function StatementTab(): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
@@ -72,8 +72,6 @@ export default function StatementTab(): React.ReactElement {
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
-  /** Each confirmed group's signature, as it was when it was confirmed. */
-  const [confirmed, setConfirmed] = useState<Record<string, string>>({})
   const [recording, setRecording] = useState(false)
   /** What recording this read did, or why it could not. */
   const [recorded, setRecorded] = useState<
@@ -85,7 +83,6 @@ export default function StatementTab(): React.ReactElement {
   const startReview = (next: StatementProposal | null): void => {
     setProposal(next)
     setReview(NO_REVIEW)
-    setConfirmed({})
     setRecorded(null)
     setRecordError(null)
   }
@@ -184,13 +181,18 @@ export default function StatementTab(): React.ReactElement {
   const groups = proposal
     ? statementGroups(proposal, review, categoryNames)
     : []
+  /** A change to the review is not yet recorded. */
+  const change = (next: (prev: StatementReview) => StatementReview): void => {
+    setReview(next)
+    setRecorded(null)
+  }
   const choose = (merchantKey: string, category: string | null): void =>
-    setReview((prev) => ({
+    change((prev) => ({
       ...prev,
       choices: { ...prev.choices, [merchantKey]: category },
     }))
   const ignore = (id: string): void =>
-    setReview((prev) => {
+    change((prev) => {
       const ignored = new Set(prev.ignored)
       if (ignored.has(id)) ignored.delete(id)
       else ignored.add(id)
@@ -255,14 +257,14 @@ export default function StatementTab(): React.ReactElement {
               .filter(Boolean)
               .join(" · ")}
             . Recording sets each month&apos;s spend in a category to its card
-            total, in place of what was typed. A line is recorded once, with the
-            category it has then.
+            total, in place of what was typed. A line is counted once. Record
+            again to apply a changed category or ignore.
           </p>
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => void record()}
-              disabled={recording || recorded !== null || !recordable}
+              disabled={recording || !recordable}
               className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
             >
               Record statement
@@ -300,13 +302,6 @@ export default function StatementTab(): React.ReactElement {
                 group={group}
                 currency={currency}
                 categories={categoryNames}
-                confirmed={confirmed[group.key] === group.signature}
-                onConfirm={() =>
-                  setConfirmed((prev) => ({
-                    ...prev,
-                    [group.key]: group.signature,
-                  }))
-                }
                 onChoose={choose}
                 onIgnore={ignore}
               />
@@ -318,16 +313,18 @@ export default function StatementTab(): React.ReactElement {
   )
 }
 
-/** `Recorded 3 lines, 2 recorded before; 1 without a date or amount left out.` */
+/** `Recorded 3 lines, updated 1, 2 unchanged; 1 line without a date or amount left out.` */
 function recordedSummary({
   recorded,
+  updated,
   skipped,
   unrecordable,
 }: StatementRecordResponse & { unrecordable: number }): string {
   const lines = (n: number): string => `${n} line${n === 1 ? "" : "s"}`
   return [
     `Recorded ${lines(recorded)}`,
-    skipped > 0 && `, ${skipped} recorded before`,
+    updated > 0 && `, updated ${updated}`,
+    skipped > 0 && `, ${skipped} unchanged`,
     unrecordable > 0 &&
       `; ${lines(unrecordable)} without a date or amount left out`,
     ".",
@@ -411,8 +408,9 @@ function MonthBody({
         <tr className="text-xs text-gray-500">
           <th className="text-left font-normal">Category</th>
           <th className="text-right font-normal">Budget</th>
+          <th className="text-right font-normal">Recorded</th>
           <th className="text-right font-normal">Read</th>
-          <th className="text-right font-normal">Difference</th>
+          <th className="text-right font-normal">Change</th>
         </tr>
       </thead>
       <tbody className="font-mono tabular-nums">
@@ -422,11 +420,19 @@ function MonthBody({
             <td className="py-1 text-right">
               {c.budget === null ? "—" : money(c.budget, currency)}
             </td>
+            <td className="py-1 text-right">
+              {c.card && (
+                <i
+                  className="fas fa-credit-card mr-1 text-xs text-gray-400"
+                  role="img"
+                  aria-label="From card statements"
+                />
+              )}
+              {money(c.recorded, currency)}
+            </td>
             <td className="py-1 text-right">{money(c.read, currency)}</td>
             <td className={`py-1 text-right ${differenceColour(c.difference)}`}>
-              <Tooltip text={`Typed ${money(c.typed, currency)}`}>
-                <span>{money(c.difference, currency, true)}</span>
-              </Tooltip>
+              {money(c.difference, currency, true)}
             </td>
           </tr>
         ))}
@@ -439,11 +445,11 @@ function MonthBody({
   )
 }
 
-/** Spending more than typed is a loss to the plan; less, a gain. */
+/** Spending more than recorded is a loss to the plan; less, a gain. */
 const differenceColour = (difference: number): string =>
   difference > 0 ? "text-loss" : difference < 0 ? "text-gain" : "text-gray-500"
 
-/** The month's whole budget, and the spend read and difference over the categories read. */
+/** The totals over the categories read, and the month's whole budget beneath. */
 function MonthTotal({
   total,
   currency,
@@ -456,9 +462,18 @@ function MonthTotal({
       <tr className="border-t border-gray-300">
         <td className="py-1 font-sans text-gray-900">Total</td>
         <td className="py-1 text-right">{money(total.budget, currency)}</td>
+        <td className="py-1 text-right">{money(total.recorded, currency)}</td>
         <td className="py-1 text-right">{money(total.read, currency)}</td>
         <td className={`py-1 text-right ${differenceColour(total.difference)}`}>
           {money(total.difference, currency, true)}
+        </td>
+      </tr>
+      <tr>
+        <td
+          colSpan={5}
+          className="pt-1 font-sans text-xs font-normal text-gray-600"
+        >
+          Budget for the whole month: {money(total.monthBudget, currency)}
         </td>
       </tr>
     </tfoot>
@@ -471,21 +486,17 @@ function shortDate(iso: string | null): string {
   return formatDate(iso, { day: "numeric", month: "short" })
 }
 
-/** One category's transactions, to be checked and confirmed; or the unplaced, or the ignored. */
+/** One category's transactions, to be checked; or the unplaced, or the ignored. */
 function TransactionGroup({
   group,
   currency,
   categories,
-  confirmed,
-  onConfirm,
   onChoose,
   onIgnore,
 }: {
   group: ReviewGroup
   currency: string
   categories: string[]
-  confirmed: boolean
-  onConfirm: () => void
   onChoose: (merchantKey: string, category: string | null) => void
   onIgnore: (id: string) => void
 }): React.ReactElement {
@@ -506,12 +517,6 @@ function TransactionGroup({
           </span>
         </span>
         <span className="flex items-center gap-3">
-          {confirmed && (
-            <span className="text-xs text-gain">
-              <i className="fas fa-check mr-1" aria-hidden="true" />
-              Confirmed
-            </span>
-          )}
           <span
             className={`font-mono tabular-nums ${ignored ? "text-gray-500" : "text-gray-900"}`}
           >
@@ -584,18 +589,6 @@ function TransactionGroup({
           })}
         </tbody>
       </table>
-      {group.kind === "category" && !confirmed && (
-        <div className="flex justify-end px-3 py-2">
-          <button
-            type="button"
-            onClick={onConfirm}
-            aria-label={`Confirm ${group.label}`}
-            className="rounded border border-independence-500 px-2 py-0.5 text-xs font-medium text-independence-700 hover:bg-independence-50"
-          >
-            Confirm
-          </button>
-        </div>
-      )}
     </details>
   )
 }

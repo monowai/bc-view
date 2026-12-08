@@ -69,6 +69,7 @@ export interface StatementRecordRequest {
 /** Lines recorded, lines skipped as recorded before, and the months whose card spend changed. */
 export interface StatementRecordResponse {
   recorded: number
+  updated: number
   skipped: number
   months: string[]
 }
