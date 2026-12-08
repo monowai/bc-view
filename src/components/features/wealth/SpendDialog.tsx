@@ -119,14 +119,14 @@ function debitAccount(
 const ROW_CLS = "grid items-center gap-x-3 px-3"
 
 /**
- * The table's columns: category, budget, copy button, manual input, then card total when
- * any category has one, the total, its variance when there is a budget, and the day paid on.
+ * The table's columns: category, copy-budget button, manual input, then card total when
+ * any category has one, the total (its budget in a tooltip), its variance when there is a
+ * budget, and the day paid on.
  */
 function gridColumns(hasCard: boolean, hasBudget: boolean): string {
   // Fixed widths: each row is its own grid, so only fixed tracks line up across rows.
   return [
     "minmax(7rem,1fr)",
-    "6.5rem",
     "1.75rem",
     "7rem",
     hasCard && "6.5rem",
@@ -340,7 +340,16 @@ function SpendMonthForm({
     0,
   )
   const totalCard = categories.reduce((t, c) => t + (c.cardTotal ?? 0), 0)
-  /** Over budget reads as a loss, under as a gain, signed so neither relies on colour. */
+  /** Over budget reads as a loss, under as a gain; [fallback] with no budget to compare. */
+  const overClass = (
+    spent: number | null,
+    budget: number | null,
+    fallback: string,
+  ): string => {
+    if (spent == null || budget == null || spent === budget) return fallback
+    return spent > budget ? "text-loss" : "text-gain"
+  }
+  /** The variance, signed so over and under read without the colour. */
   const variance = (
     spent: number | null,
     budget: number | null,
@@ -351,7 +360,7 @@ function SpendMonthForm({
       <span
         role="cell"
         data-testid={testId}
-        className={`text-right font-mono tabular-nums ${over == null ? "text-gray-300" : over > 0 ? "text-loss" : over < 0 ? "text-gain" : "text-gray-600"}`}
+        className={`text-right font-mono tabular-nums ${over == null ? "text-gray-300" : overClass(spent, budget, "text-gray-600")}`}
       >
         {over == null ? "—" : `${over > 0 ? "+" : ""}${money(over)}`}
       </span>
@@ -372,19 +381,12 @@ function SpendMonthForm({
         <span role="cell" className="truncate text-gray-900">
           {b.categoryName}
         </span>
-        <span
-          role="cell"
-          className="text-right font-mono tabular-nums text-gray-600"
-          data-testid={`budget-${b.categoryLabelId}`}
-        >
-          {moneyOrDash(budget)}
-        </span>
         <span role="cell" className="flex justify-center">
           {budget != null && (
             <button
               type="button"
               aria-label={`Use budget for ${b.categoryName}`}
-              title="Use budget"
+              title={`Use budget (${money(budget)})`}
               disabled={actual === budget}
               onClick={() => setActual(b.categoryLabelId, budget)}
               className="flex h-6 w-6 items-center justify-center rounded text-gray-500 transition-colors hover:bg-gray-100 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500 disabled:pointer-events-none disabled:text-gray-300"
@@ -424,7 +426,8 @@ function SpendMonthForm({
         <span
           role="cell"
           data-testid={`total-${b.categoryLabelId}`}
-          className={`text-right font-mono font-semibold tabular-nums ${total == null ? "text-gray-300" : "text-gray-900"}`}
+          title={budget == null ? "No budget" : `Budget ${money(budget)}`}
+          className={`cursor-help text-right font-mono font-semibold tabular-nums ${total == null ? "text-gray-300" : overClass(total, budget, "text-gray-900")}`}
         >
           {moneyOrDash(total)}
         </span>
@@ -607,9 +610,6 @@ function SpendMonthForm({
                     className={`${ROW_CLS} bg-gray-50 py-1.5 text-xs font-medium uppercase text-gray-500`}
                   >
                     <span role="columnheader">Category</span>
-                    <span role="columnheader" className="text-right">
-                      Budget
-                    </span>
                     <span role="columnheader">
                       <span className="sr-only">Copy budget</span>
                     </span>
@@ -649,12 +649,6 @@ function SpendMonthForm({
                     <span role="rowheader" className="text-gray-900">
                       Total
                     </span>
-                    <span
-                      role="cell"
-                      className="text-right font-mono tabular-nums text-gray-900"
-                    >
-                      {moneyOrDash(hasBudget ? totalBudget : null)}
-                    </span>
                     <span role="cell" />
                     <span
                       role="cell"
@@ -672,7 +666,10 @@ function SpendMonthForm({
                     )}
                     <span
                       role="cell"
-                      className="text-right font-mono tabular-nums text-gray-900"
+                      title={
+                        hasBudget ? `Budget ${money(totalBudget)}` : "No budget"
+                      }
+                      className={`cursor-help text-right font-mono tabular-nums ${hasBudget ? overClass(totalActual, budgetRecorded, "text-gray-900") : "text-gray-900"}`}
                       data-testid="total-actual"
                     >
                       {money(totalActual)}
