@@ -366,6 +366,18 @@ describe("Asset Lookup Page — tabbed layout", () => {
     expect(screen.queryByText("GROWTH")).not.toBeInTheDocument()
   })
 
+  it("labels the shown results as the panel of the selected tab", () => {
+    render(<AssetLookupPage />)
+
+    fireEvent.click(screen.getByRole("tab", { name: /brokerage accounts/i }))
+
+    const panel = screen.getByRole("tabpanel", { name: /brokerage accounts/i })
+    expect(panel).toContainElement(screen.getByTestId("brokers-tab-content"))
+    expect(
+      screen.getByRole("tab", { name: /brokerage accounts/i }),
+    ).toHaveAttribute("aria-controls", panel.id)
+  })
+
   it("switches to the Models tab and renders model rows", () => {
     render(<AssetLookupPage />)
 

@@ -293,6 +293,20 @@ describe("ExpensesStep", () => {
         "true",
       )
     })
+
+    it("shows the selected tab's view as the panel that tab controls", () => {
+      render(
+        <TestWrapper>
+          <div />
+        </TestWrapper>,
+      )
+
+      const panel = screen.getByRole("tabpanel", { name: /mood board/i })
+      expect(screen.getByRole("tab", { name: /mood board/i })).toHaveAttribute(
+        "aria-controls",
+        panel.id,
+      )
+    })
   })
 
   describe("Paid-on day", () => {

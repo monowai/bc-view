@@ -26,6 +26,7 @@ export default function AssetLookupTabNav({
         active={activeTab}
         onChange={onTabChange}
         label="Asset lookup results"
+        idPrefix="lookup"
       />
     </div>
   )

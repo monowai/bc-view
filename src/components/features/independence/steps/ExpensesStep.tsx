@@ -416,209 +416,220 @@ export default function ExpensesStep({
       <div>
         <TabBar
           label="Expenses view"
+          idPrefix="expenses"
           tabs={EXPENSES_TABS}
           active={activeTab}
           onChange={setActiveTab}
         />
       </div>
 
-      {activeTab === "board" &&
-        (lifestyleCategories.length > 0 ? (
-          <LifestyleMoodBoard
-            categories={lifestyleCategories}
-            currency={catalogData?.currency || "USD"}
-            expenses={expenses}
-            expensesSnapshot={expensesSnapshot}
-            onSelectionChange={handleBoardSelectionChange}
-          />
-        ) : (
-          <div className="flex flex-col items-center justify-center py-8 rounded-lg border-2 border-dashed border-gray-200">
-            <Spinner size="lg" className="text-gray-300 mb-2" />
-            <p className="text-sm text-gray-500">Loading lifestyle catalog…</p>
-          </div>
-        ))}
+      <div
+        role="tabpanel"
+        id={`expenses-panel-${activeTab}`}
+        aria-labelledby={`expenses-tab-${activeTab}`}
+      >
+        {activeTab === "board" &&
+          (lifestyleCategories.length > 0 ? (
+            <LifestyleMoodBoard
+              categories={lifestyleCategories}
+              currency={catalogData?.currency || "USD"}
+              expenses={expenses}
+              expensesSnapshot={expensesSnapshot}
+              onSelectionChange={handleBoardSelectionChange}
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center py-8 rounded-lg border-2 border-dashed border-gray-200">
+              <Spinner size="lg" className="text-gray-300 mb-2" />
+              <p className="text-sm text-gray-500">
+                Loading lifestyle catalog…
+              </p>
+            </div>
+          ))}
 
-      {/* Breakdown */}
-      {activeTab === "detailed" && (
-        <div>
-          <p className="text-xs text-gray-500 mb-3">
-            Adjust amounts by category to check nothing is missing:
-          </p>
+        {/* Breakdown */}
+        {activeTab === "detailed" && (
+          <div>
+            <p className="text-xs text-gray-500 mb-3">
+              Adjust amounts by category to check nothing is missing:
+            </p>
 
-          <div className="space-y-2">
-            {fields.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-8 rounded-lg border-2 border-dashed border-gray-200">
-                <Spinner size="lg" className="text-gray-300 mb-2" />
-                <p className="text-sm text-gray-500">Loading categories…</p>
-              </div>
-            ) : (
-              fields.map((field, index) => {
-                const description = getCategoryDescription(
-                  field.categoryLabelId,
-                )
-                const isCustom = isCustomCategory(field.categoryLabelId)
-                const amount = expenses[index]?.monthlyAmount || 0
+            <div className="space-y-2">
+              {fields.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-8 rounded-lg border-2 border-dashed border-gray-200">
+                  <Spinner size="lg" className="text-gray-300 mb-2" />
+                  <p className="text-sm text-gray-500">Loading categories…</p>
+                </div>
+              ) : (
+                fields.map((field, index) => {
+                  const description = getCategoryDescription(
+                    field.categoryLabelId,
+                  )
+                  const isCustom = isCustomCategory(field.categoryLabelId)
+                  const amount = expenses[index]?.monthlyAmount || 0
 
-                return (
-                  <div
-                    key={field.id}
-                    className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                      amount > 0
-                        ? "bg-independence-50 border border-independence-100"
-                        : "bg-gray-50 border border-transparent hover:bg-gray-100"
-                    }`}
-                  >
-                    {/* Category label */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium text-gray-900 truncate">
-                          {expenses[index]?.categoryName || field.categoryName}
-                        </span>
-                        {isCustom && (
-                          <>
-                            <span className="shrink-0 text-xs bg-independence-100 text-independence-700 px-2 py-0.5 rounded-full">
-                              Custom
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => remove(index)}
-                              className="shrink-0 p-0.5 text-red-400 hover:text-red-700 rounded"
-                              title="Remove"
-                              aria-label="Remove custom category"
-                            >
-                              <i className="fas fa-times text-xs"></i>
-                            </button>
-                          </>
+                  return (
+                    <div
+                      key={field.id}
+                      className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
+                        amount > 0
+                          ? "bg-independence-50 border border-independence-100"
+                          : "bg-gray-50 border border-transparent hover:bg-gray-100"
+                      }`}
+                    >
+                      {/* Category label */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-medium text-gray-900 truncate">
+                            {expenses[index]?.categoryName ||
+                              field.categoryName}
+                          </span>
+                          {isCustom && (
+                            <>
+                              <span className="shrink-0 text-xs bg-independence-100 text-independence-700 px-2 py-0.5 rounded-full">
+                                Custom
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => remove(index)}
+                                className="shrink-0 p-0.5 text-red-400 hover:text-red-700 rounded"
+                                title="Remove"
+                                aria-label="Remove custom category"
+                              >
+                                <i className="fas fa-times text-xs"></i>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                        {description && (
+                          <p className="text-xs text-gray-500 mt-0.5 truncate">
+                            {description}
+                          </p>
                         )}
                       </div>
-                      {description && (
-                        <p className="text-xs text-gray-500 mt-0.5 truncate">
-                          {description}
-                        </p>
-                      )}
-                    </div>
 
-                    {/* Converted read-out — never editable, so it sits
-                        outside the input rather than replacing its value. */}
-                    {isConverted && (
-                      <span
-                        data-testid="converted-row-amount"
-                        className="shrink-0 text-xs tabular-nums text-gray-500"
-                      >
-                        ≈ {inDisplayCurrency(amount)}
-                      </span>
-                    )}
-
-                    {/* Amount input */}
-                    <div className="shrink-0 w-32">
-                      <div className="relative">
-                        <span className="absolute left-3 top-2.5 text-xs text-gray-500 pointer-events-none">
-                          {planSymbol}
+                      {/* Converted read-out — never editable, so it sits
+                          outside the input rather than replacing its value. */}
+                      {isConverted && (
+                        <span
+                          data-testid="converted-row-amount"
+                          className="shrink-0 text-xs tabular-nums text-gray-500"
+                        >
+                          ≈ {inDisplayCurrency(amount)}
                         </span>
-                        <Controller
-                          name={`expenses.${index}.monthlyAmount`}
-                          control={control}
-                          render={({ field: inputField }) => (
-                            <MathInput
-                              value={inputField.value || 0}
-                              onChange={inputField.onChange}
-                              emptyAs={0}
-                              placeholder="0"
-                              min={0}
-                              step={50}
-                              className={`w-full pl-7 pr-3 py-2 text-sm text-right border rounded-lg focus:ring-2 focus:ring-independence-500 focus:border-independence-500 ${
-                                errors.expenses?.[index]?.monthlyAmount
-                                  ? "border-red-400"
-                                  : amount > 0
-                                    ? "border-independence-200 bg-white"
-                                    : "border-gray-200 bg-white"
-                              }`}
-                            />
-                          )}
-                        />
-                      </div>
-                    </div>
-
-                    <Controller
-                      name={`expenses.${index}.dueDay`}
-                      control={control}
-                      render={({ field: dayField }) => (
-                        <DueDaySelect
-                          categoryName={
-                            expenses[index]?.categoryName || field.categoryName
-                          }
-                          value={dayField.value ?? null}
-                          onChange={dayField.onChange}
-                          enabled={amount > 0}
-                          className="shrink-0 w-32 px-2 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
-                        />
                       )}
-                    />
-                  </div>
-                )
-              })
-            )}
-          </div>
 
-          {/* Add custom category */}
-          <div className="mt-3">
-            {showAddCustom ? (
-              <div className="flex items-center gap-2 p-3 bg-independence-50 rounded-lg border border-independence-200">
-                <input
-                  type="text"
-                  value={customCategoryName}
-                  onChange={(e) => setCustomCategoryName(e.target.value)}
-                  placeholder="Category name (e.g. Golf, Travel)"
-                  className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
-                  autoFocus
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault()
-                      handleAddCustomCategory()
-                    }
-                    if (e.key === "Escape") {
+                      {/* Amount input */}
+                      <div className="shrink-0 w-32">
+                        <div className="relative">
+                          <span className="absolute left-3 top-2.5 text-xs text-gray-500 pointer-events-none">
+                            {planSymbol}
+                          </span>
+                          <Controller
+                            name={`expenses.${index}.monthlyAmount`}
+                            control={control}
+                            render={({ field: inputField }) => (
+                              <MathInput
+                                value={inputField.value || 0}
+                                onChange={inputField.onChange}
+                                emptyAs={0}
+                                placeholder="0"
+                                min={0}
+                                step={50}
+                                className={`w-full pl-7 pr-3 py-2 text-sm text-right border rounded-lg focus:ring-2 focus:ring-independence-500 focus:border-independence-500 ${
+                                  errors.expenses?.[index]?.monthlyAmount
+                                    ? "border-red-400"
+                                    : amount > 0
+                                      ? "border-independence-200 bg-white"
+                                      : "border-gray-200 bg-white"
+                                }`}
+                              />
+                            )}
+                          />
+                        </div>
+                      </div>
+
+                      <Controller
+                        name={`expenses.${index}.dueDay`}
+                        control={control}
+                        render={({ field: dayField }) => (
+                          <DueDaySelect
+                            categoryName={
+                              expenses[index]?.categoryName ||
+                              field.categoryName
+                            }
+                            value={dayField.value ?? null}
+                            onChange={dayField.onChange}
+                            enabled={amount > 0}
+                            className="shrink-0 w-32 px-2 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+                          />
+                        )}
+                      />
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Add custom category */}
+            <div className="mt-3">
+              {showAddCustom ? (
+                <div className="flex items-center gap-2 p-3 bg-independence-50 rounded-lg border border-independence-200">
+                  <input
+                    type="text"
+                    value={customCategoryName}
+                    onChange={(e) => setCustomCategoryName(e.target.value)}
+                    placeholder="Category name (e.g. Golf, Travel)"
+                    className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
+                    autoFocus
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault()
+                        handleAddCustomCategory()
+                      }
+                      if (e.key === "Escape") {
+                        setShowAddCustom(false)
+                        setCustomCategoryName("")
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomCategory}
+                    className="px-3 py-1.5 text-sm bg-independence-700 text-white rounded-lg hover:bg-independence-800"
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       setShowAddCustom(false)
                       setCustomCategoryName("")
-                    }
-                  }}
-                />
+                    }}
+                    className="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={handleAddCustomCategory}
-                  className="px-3 py-1.5 text-sm bg-independence-700 text-white rounded-lg hover:bg-independence-800"
+                  onClick={() => setShowAddCustom(true)}
+                  className="w-full py-2.5 text-sm border-2 border-dashed border-gray-200 text-gray-500 rounded-lg hover:border-independence-300 hover:text-independence-800 hover:bg-independence-50 transition-colors"
                 >
-                  Add
+                  <i className="fas fa-plus mr-1.5"></i>
+                  Add custom category
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowAddCustom(false)
-                    setCustomCategoryName("")
-                  }}
-                  className="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700"
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowAddCustom(true)}
-                className="w-full py-2.5 text-sm border-2 border-dashed border-gray-200 text-gray-500 rounded-lg hover:border-independence-300 hover:text-independence-800 hover:bg-independence-50 transition-colors"
-              >
-                <i className="fas fa-plus mr-1.5"></i>
-                Add custom category
-              </button>
+              )}
+            </div>
+
+            {errors.expenses && !Array.isArray(errors.expenses) && (
+              <p className="mt-2 text-sm text-red-600">
+                {errors.expenses.message}
+              </p>
             )}
           </div>
-
-          {errors.expenses && !Array.isArray(errors.expenses) && (
-            <p className="mt-2 text-sm text-red-600">
-              {errors.expenses.message}
-            </p>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Skip hint */}
       {(!isEditMode || totalMonthlyExpenses === 0) && (

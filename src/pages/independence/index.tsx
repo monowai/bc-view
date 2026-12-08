@@ -141,6 +141,16 @@ function resolvePageView(view: unknown): PageView {
   return "plan"
 }
 
+/** The dot a tab shows: a missing need outranks something worth filling in. */
+function attentionSignal(
+  alert: boolean,
+  warn: boolean,
+): TabItem<string>["signal"] {
+  if (alert) return "alert"
+  if (warn) return "warn"
+  return undefined
+}
+
 // The tab and the Set up section last opened this browser session: entering
 // Independence again reopens the tab, and Set up reopens the section.
 const LAST_VIEW_KEY = "independence:view"
@@ -657,11 +667,7 @@ function RetirementPlanning(): React.ReactElement {
       id: "setup",
       label: "Set up",
       icon: "fa-sliders-h",
-      signal: profileIncomplete
-        ? "alert"
-        : hasNoWorkScenarios
-          ? "warn"
-          : undefined,
+      signal: attentionSignal(profileIncomplete, hasNoWorkScenarios),
       signalLabel: profileIncomplete
         ? "Something needed is missing"
         : "Something is worth filling in",
@@ -681,12 +687,10 @@ function RetirementPlanning(): React.ReactElement {
     id: s.id,
     label: s.label,
     icon: s.icon,
-    signal:
-      s.id === "profile" && profileIncomplete
-        ? "alert"
-        : s.id === "work" && hasNoWorkScenarios
-          ? "warn"
-          : undefined,
+    signal: attentionSignal(
+      s.id === "profile" && profileIncomplete,
+      s.id === "work" && hasNoWorkScenarios,
+    ),
   }))
 
   const handleExportPlan = async (plan: RetirementPlan): Promise<void> => {
