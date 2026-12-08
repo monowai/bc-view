@@ -350,20 +350,23 @@ function SpendMonthForm({
   )
   const totalCard = categories.reduce((t, c) => t + (c.cardTotal ?? 0), 0)
   /** Over budget reads as a loss, under as a gain; the tooltip says by how much. */
-  const overClass = (spent: number | null, budget: number | null): string =>
-    spent == null || budget == null || spent === budget
-      ? "text-gray-900"
-      : spent > budget
-        ? "text-loss"
-        : "text-gain"
-  const overTitle = (
-    spent: number | null,
+  const againstBudget = (
+    spent: number,
     budget: number | null,
-  ): string | undefined => {
-    if (spent == null || budget == null) return undefined
-    if (spent === budget) return "On budget"
-    return `${money(Math.abs(spent - budget))} ${spent > budget ? "over" : "under"} budget`
+  ): { colour: string; title?: string } => {
+    if (budget == null) return { colour: "text-gray-900" }
+    if (spent === budget) return { colour: "text-gray-900", title: "On budget" }
+    const over = spent > budget
+    return {
+      colour: over ? "text-loss" : "text-gain",
+      title: `${money(Math.abs(spent - budget))} ${over ? "over" : "under"} budget`,
+    }
   }
+
+  const monthAgainst = againstBudget(
+    totalActual,
+    hasBudget ? budgetRecorded : null,
+  )
 
   const categoryRow = (b: SpendSheetRow): React.ReactElement => {
     const budget = b.budget
@@ -431,8 +434,8 @@ function SpendMonthForm({
         <span
           role="cell"
           data-testid={`total-${b.categoryLabelId}`}
-          title={overTitle(total, budget)}
-          className={`text-right font-mono font-semibold tabular-nums ${total == null ? "text-gray-300" : overClass(total, budget)}`}
+          title={total == null ? undefined : againstBudget(total, budget).title}
+          className={`text-right font-mono font-semibold tabular-nums ${total == null ? "text-gray-300" : againstBudget(total, budget).colour}`}
         >
           {moneyOrDash(total)}
         </span>
@@ -674,12 +677,8 @@ function SpendMonthForm({
                     )}
                     <span
                       role="cell"
-                      title={
-                        hasBudget
-                          ? overTitle(totalActual, budgetRecorded)
-                          : undefined
-                      }
-                      className={`text-right font-mono tabular-nums ${hasBudget ? overClass(totalActual, budgetRecorded) : "text-gray-900"}`}
+                      title={monthAgainst.title}
+                      className={`text-right font-mono tabular-nums ${monthAgainst.colour}`}
                       data-testid="total-actual"
                     >
                       {money(totalActual)}
