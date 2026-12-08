@@ -56,6 +56,13 @@ describe("SpendLogDialog", () => {
     expect(mockMutate).toHaveBeenCalledWith(isNetWorthKey)
   })
 
+  it("stays open after a save, so the month can be checked or changed again", () => {
+    const onClose = jest.fn()
+    render(<SpendLogDialog onClose={onClose} />)
+    fireEvent.click(screen.getByText("spend form"))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it("offers no form when the spend log failed to load, as its accounts are unknown", () => {
     log.spendUnavailable = true
     render(<SpendLogDialog onClose={jest.fn()} />)
