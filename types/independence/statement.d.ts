@@ -121,6 +121,16 @@ export interface RecordedStatementLines {
   }>
 }
 
+/** One counted card line of a month's category (svc-retire GET /spend/statements/lines). */
+export interface CardSpendLine {
+  lastFour: string | null
+  /** `YYYY-MM-DD` */
+  date: string
+  description: string
+  /** Spend: a refund is negative. */
+  amount: number
+}
+
 /** What deleting a statement took out of the totals: lines no other statement holds. */
 export interface StatementDeleteResponse {
   lines: number

@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next"
 import statementsHandler from "@pages/api/independence/spend/statements"
 import recordedHandler from "@pages/api/independence/spend/statements/recorded"
 import statementHandler from "@pages/api/independence/spend/statements/[id]"
+import linesHandler from "@pages/api/independence/spend/statements/lines"
 
 jest.mock("@lib/auth0", () => ({
   auth0: {
@@ -139,5 +140,18 @@ describe("spend statements route", () => {
       "http://retire/spend/statements/recorded",
     )
     expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "POST" })
+  })
+
+  it("should ask for a month's card lines in one category, passing on only month and category", async () => {
+    const req = {
+      ...makeReq("GET"),
+      query: { month: "2026-11", category: "a b&c", other: "x" },
+    } as unknown as NextApiRequest
+    await linesHandler(req, makeRes())
+
+    expect(mockFetch.mock.calls[0][0]).toBe(
+      "http://retire/spend/statements/lines?month=2026-11&category=a+b%26c",
+    )
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "GET" })
   })
 })

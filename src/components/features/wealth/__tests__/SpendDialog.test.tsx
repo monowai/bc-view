@@ -1115,4 +1115,65 @@ describe("SpendDialog", () => {
     })
     expect(screen.queryByText("Saved November 2026")).not.toBeInTheDocument()
   })
+
+  it("opens a category's card lines over the month, closing back to it", async () => {
+    sheets["2026-11"] = accountSheet({
+      rows: [
+        housing,
+        makeSpendSheetRow({
+          ...travel,
+          actual: 33,
+          typed: null,
+          cardTotal: 33,
+        }),
+      ],
+    })
+    const serve = global.fetch as jest.Mock
+    global.fetch = jest.fn((url: string, init) =>
+      url.includes("/spend/statements/lines")
+        ? ok({
+            data: [
+              {
+                lastFour: "1111",
+                date: "2026-11-02",
+                description: "CAFE",
+                amount: 40,
+              },
+              {
+                lastFour: null,
+                date: "2026-11-05",
+                description: "REFUND",
+                amount: -7,
+              },
+            ],
+          })
+        : serve(url, init),
+    ) as jest.Mock
+    await renderDialog()
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Card lines for Travel" }),
+    )
+
+    const lines = await screen.findByRole("dialog", {
+      name: "Travel on card, November 2026",
+    })
+    expect(await within(lines).findByText("CAFE")).toBeInTheDocument()
+    expect(within(lines).getByText("card 1111")).toBeInTheDocument()
+    expect(within(lines).getByText("REFUND")).toBeInTheDocument()
+    expect(
+      within(lines).getByRole("row", { name: /Card total/ }),
+    ).toHaveTextContent("SGD 33")
+    expect(
+      (global.fetch as jest.Mock).mock.calls.map(([url]) => url),
+    ).toContain(
+      "/api/independence/spend/statements/lines?month=2026-11&category=travel",
+    )
+
+    fireEvent.click(within(lines).getByRole("button", { name: "Close" }))
+    expect(
+      screen.queryByRole("dialog", { name: "Travel on card, November 2026" }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Housing manual")).toBeInTheDocument()
+  })
 })
