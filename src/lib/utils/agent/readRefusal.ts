@@ -23,8 +23,10 @@ export interface ReadRefusalCopy {
 
 /**
  * Why svc-agent refused to read a file, in words for the user. The statuses
- * are its `ReadGate`'s. Its quota and unverified-email refusals carry prose
- * and no code, so they are shown as sent unless a code is found.
+ * are its `ReadGate`'s. Its metering refusals carry a code, with the status
+ * `TurnFailure` gives it: `ai-quota` on 429, `ai-disabled` and
+ * `email-unverified` on 403; each is shown in the chat's words. Only the body's
+ * code is read, never the status alone: 429 is also a provider's rate limit.
  */
 export async function agentReadRefusal(
   res: Response,
