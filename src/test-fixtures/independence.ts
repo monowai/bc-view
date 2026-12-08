@@ -156,6 +156,8 @@ export function makeSpendSheetRow(
     estimated: false,
     seeded: false,
     card: false,
+    cardTotal: null,
+    extra: null,
     ...overrides,
   }
 }

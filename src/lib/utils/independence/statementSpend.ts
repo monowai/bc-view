@@ -70,7 +70,7 @@ export interface CategoryComparison {
   category: string
   /** The month's budget for the category; null when there is none. */
   budget: number | null
-  /** What is recorded: typed, or the card total; zero for a figure seeded or estimated from the budget. */
+  /** What recording replaces: typed, or the card total without its extra; zero for a figure seeded or estimated. */
   recorded: number
   /** Whether [recorded] is the card total of statements recorded before. */
   card: boolean
@@ -267,8 +267,14 @@ export function compareMonth(
   if (sheet.currency !== currency) return null
   return Object.entries(read).map(([category, amount]) => {
     const row = sheet.rows.find((r) => r.categoryName === category)
-    const recorded =
-      row && !row.seeded && !row.estimated ? (row.actual ?? 0) : 0
+    // A card row's extra is typed on top and stays when recording: compare its card total.
+    const recorded = !row
+      ? 0
+      : row.card
+        ? (row.cardTotal ?? 0)
+        : !row.seeded && !row.estimated
+          ? (row.actual ?? 0)
+          : 0
     return {
       category,
       budget: row?.budget ?? null,

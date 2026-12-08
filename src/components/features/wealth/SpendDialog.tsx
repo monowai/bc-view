@@ -45,6 +45,7 @@ interface SpendDialogProps {
 }
 
 interface RowValues {
+  /** What is typed: the actual, or on a card row the spend on top of the card total. */
   actual: number | null
   /** `YYYY-MM-DD`: withdrawn on its own that day; null with the rest. */
   paidOn: string | null
@@ -266,7 +267,7 @@ function SpendMonthForm({
     Object.fromEntries(
       categories.map((r) => [
         r.categoryLabelId,
-        { actual: r.actual, paidOn: r.paidOn ?? null },
+        { actual: r.card ? r.extra : r.actual, paidOn: r.paidOn ?? null },
       ]),
     ),
   )
@@ -284,14 +285,16 @@ function SpendMonthForm({
   const moneyOrDash = (n: number | null | undefined): string =>
     n == null ? "—" : money(n)
   const hasBudget = categories.some((c) => c.budget != null)
-  const sum = (pick: (r: RowValues) => number | null): number =>
-    Object.values(rows).reduce((t, r) => t + (pick(r) ?? 0), 0)
+  /** A category's actual as typed, a card row's card total included; null when blank. */
+  const actualOf = (c: SpendSheetRow): number | null => {
+    const typed = rows[c.categoryLabelId].actual
+    return c.card ? (c.cardTotal ?? 0) + (typed ?? 0) : typed
+  }
   const totalBudget = categories.reduce((t, c) => t + (c.budget ?? 0), 0)
-  const totalActual = sum((r) => r.actual)
+  const totalActual = categories.reduce((t, c) => t + (actualOf(c) ?? 0), 0)
   // A blank category is unrecorded, not unspent: compare only what is filled in.
   const budgetRecorded = categories.reduce(
-    (t, c) =>
-      t + (rows[c.categoryLabelId].actual != null ? (c.budget ?? 0) : 0),
+    (t, c) => t + (actualOf(c) != null ? (c.budget ?? 0) : 0),
     0,
   )
 
@@ -348,16 +351,27 @@ function SpendMonthForm({
         </span>
         <span role="cell" className="text-right">
           {b.card ? (
-            <span
-              data-testid={`card-${b.categoryLabelId}`}
-              title="From card statements: recording a statement sets it"
-              className="font-mono tabular-nums text-gray-900"
-            >
-              <i
-                className="fas fa-credit-card mr-1 text-xs text-gray-400"
-                aria-hidden="true"
+            <span className="flex items-center justify-end gap-1">
+              <span
+                data-testid={`card-${b.categoryLabelId}`}
+                title="From card statements: recording a statement sets it"
+                className="whitespace-nowrap font-mono tabular-nums text-gray-900"
+              >
+                <i
+                  className="fas fa-credit-card mr-1 text-xs text-gray-400"
+                  aria-hidden="true"
+                />
+                {moneyOrDash(b.cardTotal)}
+              </span>
+              <span className="text-gray-400" aria-hidden="true">
+                +
+              </span>
+              <MathInput
+                aria-label={`${b.categoryName} on top of card`}
+                className={DAY_CLS}
+                value={actual ?? ""}
+                onChange={(n) => setActual(b.categoryLabelId, n ?? null)}
               />
-              {moneyOrDash(actual)}
             </span>
           ) : (
             <MathInput
@@ -372,7 +386,7 @@ function SpendMonthForm({
           <select
             aria-label={`${b.categoryName} paid on`}
             title="Withdrawn on its own on this day"
-            disabled={actual == null || b.card}
+            disabled={!actual}
             className={`${DAY_CLS} disabled:bg-gray-50 disabled:text-gray-300`}
             value={dayOf(rows[b.categoryLabelId].paidOn)}
             onChange={(e) => setPaidOn(b.categoryLabelId, e.target.value)}
@@ -394,14 +408,19 @@ function SpendMonthForm({
     setError(null)
     const request = {
       currency,
+      // A card row sends only what is typed on top of its card total.
       entries: categories
-        .map((c) => ({
-          categoryLabelId: c.categoryLabelId,
-          categoryName: c.categoryName,
-          actual: rows[c.categoryLabelId].actual,
-          paidOn: rows[c.categoryLabelId].paidOn,
-        }))
-        .filter((e) => e.actual != null),
+        .filter((c) => c.card || rows[c.categoryLabelId].actual != null)
+        .map((c) => {
+          const { actual, paidOn } = rows[c.categoryLabelId]
+          const entry = {
+            categoryLabelId: c.categoryLabelId,
+            categoryName: c.categoryName,
+          }
+          return c.card
+            ? { ...entry, extra: actual ?? 0, paidOn: actual ? paidOn : null }
+            : { ...entry, actual, paidOn }
+        }),
       debit,
     }
     const failed = `Could not save spend for ${monthLabel(month)}`

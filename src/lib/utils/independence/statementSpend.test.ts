@@ -336,10 +336,13 @@ describe("compareMonth", () => {
     ])
   })
 
-  it("says which recorded spend came from card statements", () => {
+  it("says which recorded spend came from card statements, comparing the card total alone", () => {
     const compared = compareMonth(
       { Food: 35, Transport: 2 },
-      sheetOf([row("Food", 35, { card: true }), row("Transport", 1)]),
+      sheetOf([
+        row("Food", 50, { card: true, cardTotal: 35, extra: 15 }),
+        row("Transport", 1),
+      ]),
       "SGD",
     )
 
