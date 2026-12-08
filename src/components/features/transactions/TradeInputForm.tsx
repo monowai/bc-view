@@ -94,6 +94,9 @@ import { getExecution } from "@utils/api/client/rebalance"
 import { activePortfoliosKey } from "@utils/api/client/portfolios"
 import { brokersWithAccountsKey } from "@utils/api/client/brokers"
 import { marketPriceUrl } from "@utils/api/client/prices"
+import TabBar from "@components/ui/TabBar"
+
+type TradeTab = "trade" | "invest" | "settlement"
 
 /** Two decimals is the resolution money and weights are quoted at here. */
 const round2 = (value: number): number => Math.round(value * 100) / 100
@@ -142,9 +145,7 @@ const TradeInputForm: React.FC<{
     defaultValues,
   })
   const [isFetchingPrice, setIsFetchingPrice] = useState(false)
-  const [activeTab, setActiveTab] = useState<"trade" | "invest" | "settlement">(
-    "trade",
-  )
+  const [activeTab, setActiveTab] = useState<TradeTab>("trade")
 
   // Edit mode state
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -871,14 +872,6 @@ const TradeInputForm: React.FC<{
     .map(([, error]) => error?.message)
 
   const needsPrice = !isSimpleAmount && (!price || price <= 0)
-  const tabClass = (tab: typeof activeTab, disabled = false): string =>
-    `flex-1 py-2 text-xs font-medium transition-colors ${
-      disabled
-        ? "text-gray-300 cursor-not-allowed"
-        : activeTab === tab
-          ? "border-b-2 border-blue-600 text-blue-600"
-          : "text-gray-500 hover:text-gray-700"
-    }`
   const closeForm = (): void =>
     isEditMode ? editMode?.onClose() : setModalOpen(false)
   const submitForm = handleSubmit(async (data) => {
@@ -961,41 +954,34 @@ const TradeInputForm: React.FC<{
           }
           status={<TrnStatusField control={control as any} />}
           tabs={
-            <div className="flex" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "trade"}
-                className={tabClass("trade")}
-                onClick={() => setActiveTab("trade")}
-              >
-                {"Trade"}
-              </button>
-              {!isSimpleAmount && !isEditMode && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === "invest"}
-                  disabled={needsPrice}
-                  title={needsPrice ? "Enter a price first" : undefined}
-                  className={tabClass("invest", needsPrice)}
-                  onClick={openInvestTab}
-                >
-                  {"Invest"}
-                </button>
-              )}
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "settlement"}
-                disabled={needsPrice}
-                title={needsPrice ? "Enter a price first" : undefined}
-                className={tabClass("settlement", needsPrice)}
-                onClick={() => setActiveTab("settlement")}
-              >
-                {"Settlement"}
-              </button>
-            </div>
+            <TabBar<TradeTab>
+              label="Trade sections"
+              fill
+              size="sm"
+              active={activeTab}
+              onChange={(tab) =>
+                tab === "invest" ? openInvestTab() : setActiveTab(tab)
+              }
+              tabs={[
+                { id: "trade", label: "Trade" },
+                ...(!isSimpleAmount && !isEditMode
+                  ? [
+                      {
+                        id: "invest" as const,
+                        label: "Invest",
+                        disabled: needsPrice,
+                        title: needsPrice ? "Enter a price first" : undefined,
+                      },
+                    ]
+                  : []),
+                {
+                  id: "settlement",
+                  label: "Settlement",
+                  disabled: needsPrice,
+                  title: needsPrice ? "Enter a price first" : undefined,
+                },
+              ]}
+            />
           }
           actions={
             isEditMode && (

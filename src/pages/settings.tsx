@@ -6,6 +6,7 @@ import Link from "next/link"
 import { rootLoader } from "@components/ui/PageLoader"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
+import TabBar from "@components/ui/TabBar"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import {
   Currency,
@@ -282,24 +283,13 @@ function SettingsPage(): React.ReactElement {
     <div className="container mx-auto px-4 py-8 max-w-3xl">
       <h1 className="text-2xl font-bold text-gray-900 mb-6">{"Settings"}</h1>
 
-      {/* Tab Navigation */}
-      <div className="border-b border-gray-200 mb-6">
-        <nav className="flex space-x-8">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`py-3 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-                activeTab === tab.id
-                  ? "border-orange-500 text-orange-700"
-                  : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-              }`}
-            >
-              <i className={`fas ${tab.icon}`}></i>
-              {tab.label}
-            </button>
-          ))}
-        </nav>
+      <div className="mb-6">
+        <TabBar
+          label="Settings"
+          tabs={TABS}
+          active={activeTab}
+          onChange={setActiveTab}
+        />
       </div>
 
       {/* Error/Success Messages */}

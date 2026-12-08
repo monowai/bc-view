@@ -359,17 +359,29 @@ describe("Asset Lookup Page — tabbed layout", () => {
   it("switches to the Brokers tab and renders AssetBrokersTab with the asset id", () => {
     render(<AssetLookupPage />)
 
-    fireEvent.click(screen.getByRole("button", { name: /brokerage accounts/i }))
+    fireEvent.click(screen.getByRole("tab", { name: /brokerage accounts/i }))
 
     expect(screen.getByTestId("brokers-tab-content")).toBeInTheDocument()
     expect(capturedBrokersTabProps).toEqual({ assetId: "asset-1" })
     expect(screen.queryByText("GROWTH")).not.toBeInTheDocument()
   })
 
+  it("labels the shown results as the panel of the selected tab", () => {
+    render(<AssetLookupPage />)
+
+    fireEvent.click(screen.getByRole("tab", { name: /brokerage accounts/i }))
+
+    const panel = screen.getByRole("tabpanel", { name: /brokerage accounts/i })
+    expect(panel).toContainElement(screen.getByTestId("brokers-tab-content"))
+    expect(
+      screen.getByRole("tab", { name: /brokerage accounts/i }),
+    ).toHaveAttribute("aria-controls", panel.id)
+  })
+
   it("switches to the Models tab and renders model rows", () => {
     render(<AssetLookupPage />)
 
-    fireEvent.click(screen.getByRole("button", { name: /models/i }))
+    fireEvent.click(screen.getByRole("tab", { name: /models/i }))
 
     expect(screen.getByText("Growth Model")).toBeInTheDocument()
     expect(screen.getByText("v2")).toBeInTheDocument()
@@ -774,7 +786,7 @@ describe("Asset Lookup Page — last close", () => {
 
   it("marks trades on the price chart when opened from another tab", async () => {
     render(<AssetLookupPage />)
-    fireEvent.click(screen.getByRole("button", { name: /models/i }))
+    fireEvent.click(screen.getByRole("tab", { name: /models/i }))
 
     fireEvent.click(
       screen.getByRole("button", { name: /price chart for AAPL/i }),
@@ -838,7 +850,7 @@ describe("Asset Lookup Page — quiet by default", () => {
 
     expect(requestedKeys()).not.toContain(modelsKeyUrl)
 
-    fireEvent.click(screen.getByRole("button", { name: /models/i }))
+    fireEvent.click(screen.getByRole("tab", { name: /models/i }))
 
     expect(requestedKeys()).toContain(modelsKeyUrl)
   })

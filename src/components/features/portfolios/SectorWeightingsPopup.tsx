@@ -5,6 +5,7 @@ import { simpleFetcher } from "@utils/api/fetchHelper"
 import { formatDate } from "@lib/formatters"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
+import TabBar, { type TabItem } from "@components/ui/TabBar"
 import {
   assetExposuresKey,
   assetHoldingsClassificationKey,
@@ -18,6 +19,11 @@ interface SectorWeightingsPopupProps {
 }
 
 type TabType = "sectors" | "holdings"
+
+const TABS: readonly TabItem<TabType>[] = [
+  { id: "sectors", label: "Sectors" },
+  { id: "holdings", label: "Top Holdings" },
+]
 
 // Color palette for sector bars
 const SECTOR_COLORS: Record<string, string> = {
@@ -196,28 +202,13 @@ const SectorWeightingsPopup: React.FC<SectorWeightingsPopupProps> = ({
         </button>
       }
     >
-      {/* Tabs */}
-      <div className="flex border-b mb-4">
-        <button
-          className={`px-4 py-2 text-sm font-medium ${
-            activeTab === "sectors"
-              ? "border-b-2 border-blue-500 text-blue-600"
-              : "text-gray-500 hover:text-gray-700"
-          }`}
-          onClick={() => setActiveTab("sectors")}
-        >
-          {"Sectors"}
-        </button>
-        <button
-          className={`px-4 py-2 text-sm font-medium ${
-            activeTab === "holdings"
-              ? "border-b-2 border-blue-500 text-blue-600"
-              : "text-gray-500 hover:text-gray-700"
-          }`}
-          onClick={() => setActiveTab("holdings")}
-        >
-          {"Top Holdings"}
-        </button>
+      <div className="mb-4">
+        <TabBar<TabType>
+          label="Weighting views"
+          active={activeTab}
+          onChange={setActiveTab}
+          tabs={TABS}
+        />
       </div>
 
       <div className="overflow-y-auto flex-1">

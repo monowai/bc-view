@@ -18,45 +18,11 @@ import PortfoliosList from "@components/features/portfolios/PortfoliosList"
 import LinkCompositeBanner from "@components/features/portfolios/LinkCompositeBanner"
 import ConsolidatePortfoliosDialog from "@components/features/portfolios/ConsolidatePortfoliosDialog"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
+import TabBar from "@components/ui/TabBar"
 import { usePortfolios } from "@hooks/usePortfolios"
 import { sharesManagedKey, simpleFetcher } from "@utils/api/fetchHelper"
 
-function PortfolioTab({
-  label,
-  icon,
-  count = 0,
-  active,
-  onClick,
-}: {
-  label: string
-  icon: string
-  count?: number
-  active: boolean
-  onClick: () => void
-}): React.ReactElement {
-  return (
-    <button
-      type="button"
-      aria-current={active ? "page" : undefined}
-      className={`-mb-px whitespace-nowrap border-b-2 px-3 sm:px-4 py-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wealth-500 ${
-        active
-          ? "border-wealth-500 text-wealth-600"
-          : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700"
-      }`}
-      onClick={onClick}
-    >
-      <span className="hidden sm:inline">
-        <i className={`fas ${icon} mr-2`}></i>
-      </span>
-      {label}
-      {count > 0 && (
-        <span className="ml-1.5 rounded-full bg-gray-200 px-1.5 py-0.5 text-xs tabular-nums text-gray-600">
-          {count}
-        </span>
-      )}
-    </button>
-  )
-}
+type PortfolioTabId = "my" | "inactive" | "managed"
 
 /** Holds the page's shape while portfolios and FX rates load. */
 function PortfoliosSkeleton(): React.ReactElement {
@@ -126,14 +92,14 @@ export default withPageAuthRequired(function Portfolios({
 
   // Tab state - read from query param, default to "my"
   const tabParam = router.query.tab as string
-  const activeTab =
+  const activeTab: PortfolioTabId =
     tabParam === "managed"
       ? "managed"
       : tabParam === "inactive"
         ? "inactive"
         : "my"
   const setActiveTab = useCallback(
-    (tab: "my" | "managed" | "inactive") => {
+    (tab: PortfolioTabId) => {
       router.replace(
         { pathname: router.pathname, query: tab === "my" ? {} : { tab } },
         undefined,
@@ -212,32 +178,34 @@ export default withPageAuthRequired(function Portfolios({
 
   return (
     <>
-      <nav
-        aria-label={"Portfolio lists"}
-        className="flex border-b border-gray-200 bg-white px-4"
-      >
-        <PortfolioTab
-          label={"My Portfolios"}
-          icon="fa-briefcase"
-          active={activeTab === "my"}
-          onClick={() => setActiveTab("my")}
+      <div className="border-b border-gray-200 bg-white px-4 py-2">
+        <TabBar<PortfolioTabId>
+          label="Portfolio lists"
+          active={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            { id: "my", label: "My Portfolios", icon: "fa-briefcase" },
+            {
+              id: "inactive",
+              label: "Inactive",
+              icon: "fa-archive",
+              count:
+                inactivePortfolios.length > 0
+                  ? inactivePortfolios.length
+                  : undefined,
+            },
+            ...(hasManagedShares
+              ? [
+                  {
+                    id: "managed" as const,
+                    label: "Managed",
+                    icon: "fa-users",
+                  },
+                ]
+              : []),
+          ]}
         />
-        <PortfolioTab
-          label={"Inactive"}
-          icon="fa-archive"
-          count={inactivePortfolios.length}
-          active={activeTab === "inactive"}
-          onClick={() => setActiveTab("inactive")}
-        />
-        {hasManagedShares && (
-          <PortfolioTab
-            label={"Managed"}
-            icon="fa-users"
-            active={activeTab === "managed"}
-            onClick={() => setActiveTab("managed")}
-          />
-        )}
-      </nav>
+      </div>
 
       {backgroundLoad && (
         <div className="px-4 pt-4 md:px-0">

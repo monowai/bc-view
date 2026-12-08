@@ -6,6 +6,7 @@ import {
   WorkScenarioResponse,
 } from "types/independence"
 import Dialog from "@components/ui/Dialog"
+import TabBar from "@components/ui/TabBar"
 import PayslipTemplateFields, {
   fieldClass,
   putPayslipTemplate,
@@ -263,36 +264,21 @@ export default function ScenarioEditor({
     >
       <Dialog.ErrorAlert message={error} />
 
-      <div
-        ref={tablistRef}
-        role="tablist"
-        aria-label="Scenario sections"
-        className="flex gap-6 border-b border-gray-200"
-      >
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            id={`scenario-tab-${t.id}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            aria-controls={`scenario-panel-${t.id}`}
-            disabled={!isEditing && t.id !== "details"}
-            title={
+      <div ref={tablistRef}>
+        <TabBar
+          label="Scenario sections"
+          idPrefix="scenario"
+          tabs={TABS.map((t) => ({
+            ...t,
+            disabled: !isEditing && t.id !== "details",
+            title:
               !isEditing && t.id !== "details"
                 ? "Create the scenario first"
-                : undefined
-            }
-            onClick={() => setTab(t.id)}
-            className={`-mb-px border-b-2 px-1 pb-2 text-sm disabled:cursor-not-allowed disabled:text-gray-300 ${
-              tab === t.id
-                ? "border-independence-500 font-medium text-gray-900"
-                : "border-transparent text-gray-500 hover:text-gray-700"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+                : undefined,
+          }))}
+          active={tab}
+          onChange={setTab}
+        />
       </div>
 
       <div

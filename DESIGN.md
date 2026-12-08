@@ -195,6 +195,7 @@ Do:
 - Do pair gain/loss color with a sign or arrow so colorblind users read
 - Do write empty states that teach the interface; give them an icon, a
 - Do switch a surface's views with the shared TabBar (`components/ui/TabBar`): a gray
-  segmented track, the selected view a raised white segment. Never a bare underline.
+  segmented track, the selected view a raised white segment, stacked as a rail
+  (`orientation="vertical"`) for settings sections. Never a bare underline.
 - Do keep body text at Muted (#6b7280) or darker — never Faint for
 Full: .impeccable/design-full.md (read a section when you need its detail)

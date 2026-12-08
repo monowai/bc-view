@@ -11,23 +11,21 @@ describe("PlanTabNavigation", () => {
       <PlanTabNavigation activeTab="standing" onTabChange={noop} hasAssets />,
     )
     expect(
-      screen.getByRole("button", { name: /Where you stand/ }),
+      screen.getByRole("tab", { name: /Where you stand/ }),
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole("button", { name: /Your path/ }),
-    ).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /Set up/ })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: /Your path/ })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: /Set up/ })).toBeInTheDocument()
   })
 
   it("marks the active section for assistive tech, not just colour", () => {
     render(<PlanTabNavigation activeTab="path" onTabChange={noop} hasAssets />)
-    expect(screen.getByRole("button", { name: /Your path/ })).toHaveAttribute(
-      "aria-current",
-      "page",
+    expect(screen.getByRole("tab", { name: /Your path/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
     )
     expect(
-      screen.getByRole("button", { name: /Where you stand/ }),
-    ).not.toHaveAttribute("aria-current")
+      screen.getByRole("tab", { name: /Where you stand/ }),
+    ).toHaveAttribute("aria-selected", "false")
   })
 
   it("explains what the current section answers", () => {
@@ -48,7 +46,7 @@ describe("PlanTabNavigation", () => {
         hasAssets={false}
       />,
     )
-    const path = screen.getByRole("button", { name: /Your path/ })
+    const path = screen.getByRole("tab", { name: /Your path/ })
     expect(path).toBeDisabled()
     await userEvent.click(path)
     expect(onTabChange).not.toHaveBeenCalled()
@@ -62,7 +60,7 @@ describe("PlanTabNavigation", () => {
         hasAssets={false}
       />,
     )
-    expect(screen.getByRole("button", { name: /Set up/ })).toBeEnabled()
+    expect(screen.getByRole("tab", { name: /Set up/ })).toBeEnabled()
   })
 
   it("switches section on click", async () => {
@@ -74,7 +72,7 @@ describe("PlanTabNavigation", () => {
         hasAssets
       />,
     )
-    await userEvent.click(screen.getByRole("button", { name: /Set up/ }))
+    await userEvent.click(screen.getByRole("tab", { name: /Set up/ }))
     expect(onTabChange).toHaveBeenCalledWith("setup")
   })
 })

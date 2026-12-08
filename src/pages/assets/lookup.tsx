@@ -718,290 +718,305 @@ function AssetLookupPage(): React.ReactElement {
         <AssetLookupTabNav activeTab={activeTab} onTabChange={setActiveTab} />
       )}
 
-      {/* Portfolios Tab */}
-      {selectedAsset && activeTab === "portfolios" && (
-        <>
-          {!onlyPreviouslyHeld && (
+      {selectedAsset && (
+        <div
+          role="tabpanel"
+          id={`lookup-panel-${activeTab}`}
+          aria-labelledby={`lookup-tab-${activeTab}`}
+        >
+          {/* Portfolios Tab */}
+          {selectedAsset && activeTab === "portfolios" && (
+            <>
+              {!onlyPreviouslyHeld && (
+                <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+                  {loadingPositions ? (
+                    <PanelSkeleton />
+                  ) : visiblePositions.length === 0 ? (
+                    <div className="p-8 text-center text-gray-500">
+                      <i className="fas fa-folder-open text-3xl mb-2 text-gray-300"></i>
+                      <p>{"This asset is not held in any portfolio"}</p>
+                    </div>
+                  ) : (
+                    <table
+                      aria-label="Holders"
+                      className="min-w-full divide-y divide-gray-200"
+                    >
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            {"Portfolio"}
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            {"Qty"}
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider hidden sm:table-cell">
+                            {"Cost"}
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            {"Value"}
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell">
+                            {"Gain"}
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            {"Actions"}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {visiblePositions.map((ap, idx) => {
+                          const moneyValues =
+                            ap.position?.moneyValues?.PORTFOLIO
+                          const gain = moneyValues
+                            ? (moneyValues.marketValue || 0) -
+                              (moneyValues.costValue || 0)
+                            : 0
+                          const gainPercent =
+                            moneyValues && moneyValues.costValue
+                              ? (gain / moneyValues.costValue) * 100
+                              : 0
+                          const portfolio = ap.portfolio
+                          const currencyCode =
+                            portfolio?.currency.code ??
+                            ap.position?.asset?.market?.currency?.code ??
+                            ""
+                          const rowKey = portfolio?.id ?? `composite-${idx}`
+
+                          if (!portfolio) {
+                            return (
+                              <tr key={rowKey} className="bg-gray-50">
+                                <td className="px-4 py-3">
+                                  <span className="font-medium text-gray-700">
+                                    Composite
+                                  </span>
+                                  <div className="text-xs text-gray-500">
+                                    Sub-account roll-up (no portfolio)
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-right text-gray-900 tabular-nums">
+                                  {formatQuantity(ap.balance)}
+                                </td>
+                                <td className="px-4 py-3 text-right text-gray-500 hidden sm:table-cell">
+                                  -
+                                </td>
+                                <td className="px-4 py-3 text-right text-gray-900 font-medium tabular-nums">
+                                  {currencyCode
+                                    ? formatMoney(ap.balance, currencyCode)
+                                    : formatQuantity(ap.balance)}
+                                </td>
+                                <td className="px-4 py-3 text-right text-gray-500 hidden md:table-cell">
+                                  -
+                                </td>
+                                <td className="px-4 py-3 text-right text-gray-500">
+                                  -
+                                </td>
+                              </tr>
+                            )
+                          }
+
+                          return (
+                            <tr
+                              key={rowKey}
+                              className="hover:bg-gray-50 cursor-pointer transition-colors"
+                              onDoubleClick={() =>
+                                handleRowDoubleClick(
+                                  portfolio.id,
+                                  selectedAsset.assetId || selectedAsset.value,
+                                )
+                              }
+                              title={"Double-click to edit"}
+                            >
+                              <td className="px-4 py-3">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    const assetId =
+                                      selectedAsset.assetId ||
+                                      selectedAsset.value
+                                    router.push(
+                                      holdingsHighlightHref(
+                                        portfolio.code,
+                                        assetId,
+                                      ),
+                                    )
+                                  }}
+                                  className="font-medium text-invest-600 hover:text-invest-700 hover:underline focus:outline-none focus:ring-2 focus:ring-invest-500 rounded"
+                                  title={`View holdings for ${portfolio.code}`}
+                                >
+                                  {portfolio.code}
+                                </button>
+                                <div className="text-xs text-gray-500">
+                                  {portfolio.name}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 text-right text-gray-900 tabular-nums">
+                                {formatQuantity(ap.balance)}
+                              </td>
+                              <td className="px-4 py-3 text-right text-gray-700 hidden sm:table-cell tabular-nums">
+                                {moneyValues
+                                  ? formatMoney(
+                                      moneyValues.costValue || 0,
+                                      portfolio.currency.code,
+                                    )
+                                  : "-"}
+                              </td>
+                              <td className="px-4 py-3 text-right text-gray-900 font-medium tabular-nums">
+                                {moneyValues
+                                  ? formatMoney(
+                                      moneyValues.marketValue || 0,
+                                      portfolio.currency.code,
+                                    )
+                                  : "-"}
+                              </td>
+                              <td className="px-4 py-3 text-right hidden md:table-cell tabular-nums">
+                                {moneyValues ? (
+                                  <div
+                                    className={
+                                      gain >= 0
+                                        ? "text-emerald-700"
+                                        : "text-red-600"
+                                    }
+                                  >
+                                    <div>
+                                      {gain > 0 ? "+" : ""}
+                                      {formatMoney(
+                                        gain,
+                                        portfolio.currency.code,
+                                      )}
+                                    </div>
+                                    <div className="text-xs">
+                                      ({gainPercent >= 0 ? "+" : ""}
+                                      {gainPercent.toFixed(1)}%)
+                                    </div>
+                                  </div>
+                                ) : (
+                                  "-"
+                                )}
+                              </td>
+                              <td
+                                className="px-4 py-3 text-right"
+                                onDoubleClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    openSell(ap)
+                                  }}
+                                  className="rounded-md px-2 py-1 text-sm font-medium text-gray-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 motion-reduce:transition-none"
+                                  title={`Sell ${selectedAsset.symbol || ""} from ${portfolio.code}`}
+                                >
+                                  <i className="fas fa-hand-holding-usd mr-1"></i>
+                                  {"Sell"}
+                                </button>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+
+                  {visiblePositions.length > 0 && (
+                    <div className="px-4 py-2 bg-gray-50 border-t border-gray-200 text-xs text-gray-600">
+                      <i className="fas fa-info-circle mr-1"></i>
+                      {"Double-click a row to view and edit transactions"}
+                    </div>
+                  )}
+                </div>
+              )}
+              {selectedAsset.assetId && closedHoldings.length > 0 && (
+                <PreviouslyHeld
+                  assetId={selectedAsset.assetId}
+                  closed={closedHoldings}
+                />
+              )}
+            </>
+          )}
+
+          {/* Brokers Tab */}
+          {selectedAsset && activeTab === "brokers" && (
             <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-              {loadingPositions ? (
-                <PanelSkeleton />
-              ) : visiblePositions.length === 0 ? (
+              {selectedAsset.assetId ? (
+                <AssetBrokersTab assetId={selectedAsset.assetId} />
+              ) : (
                 <div className="p-8 text-center text-gray-500">
-                  <i className="fas fa-folder-open text-3xl mb-2 text-gray-300"></i>
-                  <p>{"This asset is not held in any portfolio"}</p>
+                  <p>
+                    {
+                      "Resolve this asset first to view brokerage account holdings"
+                    }
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Models Table */}
+          {selectedAsset && activeTab === "models" && (
+            <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+              {loadingModels ? (
+                <PanelSkeleton />
+              ) : models.length === 0 ? (
+                <div className="p-8 text-center text-gray-500">
+                  <i className="fas fa-sitemap text-3xl mb-2 text-gray-300"></i>
+                  <p>{"This asset is not in any active model plans"}</p>
                 </div>
               ) : (
-                <table
-                  aria-label="Holders"
-                  className="min-w-full divide-y divide-gray-200"
-                >
+                <table className="min-w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {"Portfolio"}
+                        {"Model"}
                       </th>
                       <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {"Qty"}
-                      </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider hidden sm:table-cell">
-                        {"Cost"}
+                        {"Version"}
                       </th>
                       <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {"Value"}
-                      </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell">
-                        {"Gain"}
-                      </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        {"Actions"}
+                        {"Target Weight"}
                       </th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {visiblePositions.map((ap, idx) => {
-                      const moneyValues = ap.position?.moneyValues?.PORTFOLIO
-                      const gain = moneyValues
-                        ? (moneyValues.marketValue || 0) -
-                          (moneyValues.costValue || 0)
-                        : 0
-                      const gainPercent =
-                        moneyValues && moneyValues.costValue
-                          ? (gain / moneyValues.costValue) * 100
-                          : 0
-                      const portfolio = ap.portfolio
-                      const currencyCode =
-                        portfolio?.currency.code ??
-                        ap.position?.asset?.market?.currency?.code ??
-                        ""
-                      const rowKey = portfolio?.id ?? `composite-${idx}`
-
-                      if (!portfolio) {
-                        return (
-                          <tr key={rowKey} className="bg-gray-50">
-                            <td className="px-4 py-3">
-                              <span className="font-medium text-gray-700">
-                                Composite
-                              </span>
-                              <div className="text-xs text-gray-500">
-                                Sub-account roll-up (no portfolio)
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-right text-gray-900 tabular-nums">
-                              {formatQuantity(ap.balance)}
-                            </td>
-                            <td className="px-4 py-3 text-right text-gray-500 hidden sm:table-cell">
-                              -
-                            </td>
-                            <td className="px-4 py-3 text-right text-gray-900 font-medium tabular-nums">
-                              {currencyCode
-                                ? formatMoney(ap.balance, currencyCode)
-                                : formatQuantity(ap.balance)}
-                            </td>
-                            <td className="px-4 py-3 text-right text-gray-500 hidden md:table-cell">
-                              -
-                            </td>
-                            <td className="px-4 py-3 text-right text-gray-500">
-                              -
-                            </td>
-                          </tr>
-                        )
-                      }
-
-                      return (
-                        <tr
-                          key={rowKey}
-                          className="hover:bg-gray-50 cursor-pointer transition-colors"
-                          onDoubleClick={() =>
-                            handleRowDoubleClick(
-                              portfolio.id,
-                              selectedAsset.assetId || selectedAsset.value,
-                            )
-                          }
-                          title={"Double-click to edit"}
-                        >
-                          <td className="px-4 py-3">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                const assetId =
-                                  selectedAsset.assetId || selectedAsset.value
-                                router.push(
-                                  holdingsHighlightHref(
-                                    portfolio.code,
-                                    assetId,
-                                  ),
-                                )
-                              }}
-                              className="font-medium text-invest-600 hover:text-invest-700 hover:underline focus:outline-none focus:ring-2 focus:ring-invest-500 rounded"
-                              title={`View holdings for ${portfolio.code}`}
-                            >
-                              {portfolio.code}
-                            </button>
+                    {models.map((model) => (
+                      <tr
+                        key={`${model.modelId}-${model.planId}`}
+                        className="hover:bg-gray-50 cursor-pointer transition-colors"
+                        onDoubleClick={() =>
+                          router.push(
+                            `/rebalance/models/${model.modelId}/plans/${model.planId}`,
+                          )
+                        }
+                        title={"Double-click to view plan"}
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-gray-900">
+                            {model.modelName}
+                          </div>
+                          {model.assetCode && (
                             <div className="text-xs text-gray-500">
-                              {portfolio.name}
+                              {model.assetCode}
                             </div>
-                          </td>
-                          <td className="px-4 py-3 text-right text-gray-900 tabular-nums">
-                            {formatQuantity(ap.balance)}
-                          </td>
-                          <td className="px-4 py-3 text-right text-gray-700 hidden sm:table-cell tabular-nums">
-                            {moneyValues
-                              ? formatMoney(
-                                  moneyValues.costValue || 0,
-                                  portfolio.currency.code,
-                                )
-                              : "-"}
-                          </td>
-                          <td className="px-4 py-3 text-right text-gray-900 font-medium tabular-nums">
-                            {moneyValues
-                              ? formatMoney(
-                                  moneyValues.marketValue || 0,
-                                  portfolio.currency.code,
-                                )
-                              : "-"}
-                          </td>
-                          <td className="px-4 py-3 text-right hidden md:table-cell tabular-nums">
-                            {moneyValues ? (
-                              <div
-                                className={
-                                  gain >= 0
-                                    ? "text-emerald-700"
-                                    : "text-red-600"
-                                }
-                              >
-                                <div>
-                                  {gain > 0 ? "+" : ""}
-                                  {formatMoney(gain, portfolio.currency.code)}
-                                </div>
-                                <div className="text-xs">
-                                  ({gainPercent >= 0 ? "+" : ""}
-                                  {gainPercent.toFixed(1)}%)
-                                </div>
-                              </div>
-                            ) : (
-                              "-"
-                            )}
-                          </td>
-                          <td
-                            className="px-4 py-3 text-right"
-                            onDoubleClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                openSell(ap)
-                              }}
-                              className="rounded-md px-2 py-1 text-sm font-medium text-gray-600 transition-colors duration-150 hover:bg-red-50 hover:text-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 motion-reduce:transition-none"
-                              title={`Sell ${selectedAsset.symbol || ""} from ${portfolio.code}`}
-                            >
-                              <i className="fas fa-hand-holding-usd mr-1"></i>
-                              {"Sell"}
-                            </button>
-                          </td>
-                        </tr>
-                      )
-                    })}
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right text-gray-700">
+                          v{model.planVersion}
+                        </td>
+                        <td className="px-4 py-3 text-right text-gray-900 font-medium tabular-nums">
+                          {formatPercent(model.targetWeight)}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               )}
 
-              {visiblePositions.length > 0 && (
+              {models.length > 0 && (
                 <div className="px-4 py-2 bg-gray-50 border-t border-gray-200 text-xs text-gray-600">
                   <i className="fas fa-info-circle mr-1"></i>
-                  {"Double-click a row to view and edit transactions"}
+                  {"Double-click a row to view the model plan"}
                 </div>
               )}
-            </div>
-          )}
-          {selectedAsset.assetId && closedHoldings.length > 0 && (
-            <PreviouslyHeld
-              assetId={selectedAsset.assetId}
-              closed={closedHoldings}
-            />
-          )}
-        </>
-      )}
-
-      {/* Brokers Tab */}
-      {selectedAsset && activeTab === "brokers" && (
-        <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-          {selectedAsset.assetId ? (
-            <AssetBrokersTab assetId={selectedAsset.assetId} />
-          ) : (
-            <div className="p-8 text-center text-gray-500">
-              <p>
-                {"Resolve this asset first to view brokerage account holdings"}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Models Table */}
-      {selectedAsset && activeTab === "models" && (
-        <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-          {loadingModels ? (
-            <PanelSkeleton />
-          ) : models.length === 0 ? (
-            <div className="p-8 text-center text-gray-500">
-              <i className="fas fa-sitemap text-3xl mb-2 text-gray-300"></i>
-              <p>{"This asset is not in any active model plans"}</p>
-            </div>
-          ) : (
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {"Model"}
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {"Version"}
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    {"Target Weight"}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {models.map((model) => (
-                  <tr
-                    key={`${model.modelId}-${model.planId}`}
-                    className="hover:bg-gray-50 cursor-pointer transition-colors"
-                    onDoubleClick={() =>
-                      router.push(
-                        `/rebalance/models/${model.modelId}/plans/${model.planId}`,
-                      )
-                    }
-                    title={"Double-click to view plan"}
-                  >
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900">
-                        {model.modelName}
-                      </div>
-                      {model.assetCode && (
-                        <div className="text-xs text-gray-500">
-                          {model.assetCode}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right text-gray-700">
-                      v{model.planVersion}
-                    </td>
-                    <td className="px-4 py-3 text-right text-gray-900 font-medium tabular-nums">
-                      {formatPercent(model.targetWeight)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-
-          {models.length > 0 && (
-            <div className="px-4 py-2 bg-gray-50 border-t border-gray-200 text-xs text-gray-600">
-              <i className="fas fa-info-circle mr-1"></i>
-              {"Double-click a row to view the model plan"}
             </div>
           )}
         </div>

@@ -18,6 +18,7 @@ import DeleteAccountDialog from "@components/features/accounts/DeleteAccountDial
 import SetPriceDialog from "@components/features/assets/SetPriceDialog"
 import CsvImportDialog from "@components/ui/CsvImportDialog"
 import Alert from "@components/ui/Alert"
+import TabBar, { TabItem } from "@components/ui/TabBar"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import {
   SectorInfo,
@@ -294,11 +295,19 @@ function AccountsPage(): React.ReactElement {
     )
   }
 
-  // Tab definitions
-  const tabs: { id: TabType; label: string }[] = [
+  const perCategory = new Map<string, number>()
+  for (const a of accounts) {
+    const id = a.assetCategory?.id
+    if (id) perCategory.set(id, (perCategory.get(id) ?? 0) + 1)
+  }
+  const tabs: TabItem<TabType>[] = [
     { id: "overview", label: "Overview" },
-    { id: "all", label: "All" },
-    ...categoryOptions.map((cat) => ({ id: cat.value, label: cat.label })),
+    { id: "all", label: "All", count: accounts.length },
+    ...categoryOptions.map((cat) => ({
+      id: cat.value,
+      label: cat.label,
+      count: perCategory.get(cat.value) ?? 0,
+    })),
   ]
 
   if (isLoading || ccyLoading || categoriesLoading || sectorsLoading) {
@@ -323,40 +332,13 @@ function AccountsPage(): React.ReactElement {
         />
       </div>
 
-      {/* Tab Bar */}
-      <div className="border-b border-gray-200 mb-6">
-        <nav
-          className="-mb-px flex space-x-4 sm:space-x-8 overflow-x-auto"
-          aria-label="Tabs"
-        >
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => switchTab(tab.id)}
-              className={`whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm ${
-                activeTab === tab.id
-                  ? "border-blue-500 text-blue-600"
-                  : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-              }`}
-            >
-              {tab.label}
-              {tab.id !== "overview" && (
-                <span
-                  className={`ml-2 py-0.5 px-2 rounded-full text-xs ${
-                    activeTab === tab.id
-                      ? "bg-blue-100 text-blue-600"
-                      : "bg-gray-100 text-gray-600"
-                  }`}
-                >
-                  {tab.id === "all"
-                    ? accounts.length
-                    : accounts.filter((a) => a.assetCategory?.id === tab.id)
-                        .length}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
+      <div className="mb-6">
+        <TabBar
+          tabs={tabs}
+          active={activeTab}
+          onChange={switchTab}
+          label="Custom asset categories"
+        />
       </div>
 
       {activeTab === "ACCOUNT" && filteredAccounts.length > 0 && (

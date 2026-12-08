@@ -179,7 +179,7 @@ describe("EditAccountDialog", () => {
       expect(inputs[0]).toHaveValue("BANK")
       expect(inputs[1]).toHaveValue("Savings")
       expect(screen.getByPlaceholderText("3.0")).toHaveValue(5)
-      expect(screen.queryByRole("button", { name: "Details" })).toBeNull()
+      expect(screen.queryByRole("tab", { name: "Details" })).toBeNull()
     })
 
     it("saves edited values, upper-casing the code and converting the rate", async () => {
@@ -321,7 +321,7 @@ describe("EditAccountDialog", () => {
 
     async function openIncome(): Promise<ReturnType<typeof userEvent.setup>> {
       const { user } = renderDialog(reAsset)
-      await user.click(screen.getByRole("button", { name: "Income" }))
+      await user.click(screen.getByRole("tab", { name: "Income" }))
       await screen.findByDisplayValue("2000")
       return user
     }
@@ -444,7 +444,7 @@ describe("EditAccountDialog", () => {
     it("falls back to defaults when the config lookup fails", async () => {
       mockGetAssetConfig.mockRejectedValue(new Error("down"))
       const { user } = renderDialog(reAsset)
-      await user.click(screen.getByRole("button", { name: "Income" }))
+      await user.click(screen.getByRole("tab", { name: "Income" }))
       await waitFor(() =>
         expect(console.error).toHaveBeenCalledWith(
           "Failed to fetch asset config:",
@@ -486,7 +486,7 @@ describe("EditAccountDialog", () => {
 
     async function openPlanning(): Promise<ReturnType<typeof userEvent.setup>> {
       const { user } = renderDialog(policyAsset)
-      await user.click(screen.getByRole("button", { name: "Planning" }))
+      await user.click(screen.getByRole("tab", { name: "Planning" }))
       await screen.findByLabelText(/Lump Sum Payout/)
       return user
     }
@@ -495,7 +495,7 @@ describe("EditAccountDialog", () => {
       ReturnType<typeof userEvent.setup>
     > {
       const user = await openPlanning()
-      await user.click(screen.getByRole("button", { name: "Projections" }))
+      await user.click(screen.getByRole("tab", { name: "Projections" }))
       return user
     }
 
@@ -604,15 +604,13 @@ describe("EditAccountDialog", () => {
 
     it("switches category and shows the matching tabs", async () => {
       const { user } = renderDialog()
-      expect(screen.queryByRole("button", { name: "Income" })).toBeNull()
+      expect(screen.queryByRole("tab", { name: "Income" })).toBeNull()
       await user.selectOptions(screen.getAllByRole("combobox")[1], "RE")
-      expect(screen.getByRole("button", { name: "Income" })).toBeInTheDocument()
+      expect(screen.getByRole("tab", { name: "Income" })).toBeInTheDocument()
       await user.selectOptions(screen.getAllByRole("combobox")[1], "POLICY")
+      expect(screen.getByRole("tab", { name: "Planning" })).toBeInTheDocument()
       expect(
-        screen.getByRole("button", { name: "Planning" }),
-      ).toBeInTheDocument()
-      expect(
-        screen.getByRole("button", { name: "Projections" }),
+        screen.getByRole("tab", { name: "Projections" }),
       ).toBeInTheDocument()
     })
 
@@ -677,7 +675,7 @@ describe("EditAccountDialog", () => {
       mockGetAssetConfig.mockResolvedValue(ok({ data: undefined }))
       mockPreferences = {}
       const { user } = renderDialog(policyAsset)
-      await user.click(screen.getByRole("button", { name: "Planning" }))
+      await user.click(screen.getByRole("tab", { name: "Planning" }))
       await user.type(await screen.findByPlaceholderText("65"), "62")
       await user.click(screen.getByRole("button", { name: "Save" }))
       await waitFor(() => expect(mockSaveAssetConfig).toHaveBeenCalled())
@@ -744,7 +742,7 @@ describe("EditAccountDialog", () => {
         }),
       )
       const user = await openPlanning()
-      await user.click(screen.getByRole("button", { name: "Projections" }))
+      await user.click(screen.getByRole("tab", { name: "Projections" }))
       const panel = await screen.findByTestId("panel")
       expect(JSON.parse(panel.textContent ?? "")).toMatchObject({
         policyType: "CPF",
@@ -757,7 +755,7 @@ describe("EditAccountDialog", () => {
         data: { data: [{ balance: 1000 }, { balance: 250 }, {}] },
       })
       const user = await openPlanning()
-      await user.click(screen.getByRole("button", { name: "Projections" }))
+      await user.click(screen.getByRole("tab", { name: "Projections" }))
       const panel = await screen.findByTestId("panel")
       await waitFor(() =>
         expect(JSON.parse(panel.textContent ?? "")).toMatchObject({
@@ -772,7 +770,7 @@ describe("EditAccountDialog", () => {
     it("asks for a payout age before showing projections", async () => {
       mockGetAssetConfig.mockResolvedValue(ok({ data: undefined }))
       const { user } = renderDialog(policyAsset)
-      await user.click(screen.getByRole("button", { name: "Projections" }))
+      await user.click(screen.getByRole("tab", { name: "Projections" }))
       expect(
         await screen.findByText(/Set Payout Age \+ ensure your Profile/),
       ).toBeInTheDocument()
@@ -781,23 +779,23 @@ describe("EditAccountDialog", () => {
     it("falls back to a retirement age of 65 when plans cannot be read", async () => {
       mockGetPlans.mockResolvedValue({ ok: false })
       const user = await openPlanning()
-      await user.click(screen.getByRole("button", { name: "Projections" }))
+      await user.click(screen.getByRole("tab", { name: "Projections" }))
       expect(await screen.findByTestId("panel")).toBeInTheDocument()
     })
 
     it("copes with a plans lookup that throws", async () => {
       mockGetPlans.mockRejectedValue(new Error("x"))
       const user = await openPlanning()
-      await user.click(screen.getByRole("button", { name: "Projections" }))
+      await user.click(screen.getByRole("tab", { name: "Projections" }))
       expect(await screen.findByTestId("panel")).toBeInTheDocument()
     })
 
     it("switches between tabs", async () => {
       const user = await openPlanning()
-      await user.click(screen.getByRole("button", { name: "Details" }))
+      await user.click(screen.getByRole("tab", { name: "Details" }))
       expect(screen.getByDisplayValue("POL")).toBeInTheDocument()
-      const nav = screen.getByRole("navigation")
-      expect(within(nav).getAllByRole("button")).toHaveLength(3)
+      const tabs = screen.getByRole("tablist")
+      expect(within(tabs).getAllByRole("tab")).toHaveLength(3)
     })
   })
 })

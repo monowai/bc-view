@@ -1,4 +1,5 @@
 import React from "react"
+import TabBar, { TabItem } from "@components/ui/TabBar"
 import { TabId, TABS } from "./types"
 
 interface PlanTabNavigationProps {
@@ -27,44 +28,30 @@ export default function PlanTabNavigation({
   hasAssets,
 }: PlanTabNavigationProps): React.ReactElement {
   const active = TABS.find((t) => t.id === activeTab)
+  const tabs: TabItem<TabId>[] = TABS.map((tab) => {
+    const disabled = TABS_REQUIRING_ASSETS.includes(tab.id) && !hasAssets
+    return {
+      id: tab.id,
+      label: tab.label,
+      icon: tab.icon,
+      disabled,
+      title: disabled
+        ? "Add some holdings and this will have something to chart"
+        : undefined,
+    }
+  })
 
   return (
     <div className="mb-5">
-      <div className="flex w-full gap-1 rounded-lg bg-gray-100 p-1 sm:w-fit dark:bg-gray-800">
-        {TABS.map((tab) => {
-          const isDisabled =
-            TABS_REQUIRING_ASSETS.includes(tab.id) && !hasAssets
-          const isActive = activeTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => !isDisabled && onTabChange(tab.id)}
-              disabled={isDisabled}
-              aria-current={isActive ? "page" : undefined}
-              title={
-                isDisabled
-                  ? "Add some holdings and this will have something to chart"
-                  : undefined
-              }
-              className={`flex flex-1 items-center justify-center whitespace-nowrap rounded-md px-2 py-2 text-sm sm:flex-none sm:px-4 font-medium transition-colors duration-150 motion-reduce:transition-none ${
-                isDisabled
-                  ? "cursor-not-allowed text-gray-500 dark:text-gray-600"
-                  : isActive
-                    ? "bg-white text-independence-700 shadow-sm dark:bg-gray-900 dark:text-independence-300"
-                    : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
-              }`}
-            >
-              {/* Icons drop below sm so three tabs fit a 390px screen. The
-                  wrapper carries the display rule; FontAwesome's own .fas
-                  display would beat a utility on the <i>. */}
-              <span className="hidden sm:inline" aria-hidden="true">
-                <i className={`fas ${tab.icon} mr-2 text-xs`} />
-              </span>
-              {tab.label}
-            </button>
-          )
-        })}
+      {/* Full width on a phone so three tabs share it; its own width above. */}
+      <div className="sm:w-fit">
+        <TabBar
+          fill
+          label="Plan sections"
+          tabs={tabs}
+          active={activeTab}
+          onChange={onTabChange}
+        />
       </div>
       {active && (
         <p className="mt-2 max-w-prose text-sm text-gray-600 dark:text-gray-400">

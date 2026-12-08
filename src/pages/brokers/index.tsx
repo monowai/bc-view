@@ -12,6 +12,7 @@ import { errorOut } from "@components/errors/ErrorOut"
 import { useRouter } from "next/router"
 import { rootLoader } from "@components/ui/PageLoader"
 import Dialog from "@components/ui/Dialog"
+import TabBar from "@components/ui/TabBar"
 import Alert from "@components/ui/Alert"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import { useBrokers } from "@hooks/useBrokers"
@@ -398,29 +399,18 @@ export default withPageAuthRequired(function Brokers(): React.ReactElement {
             </>
           }
         >
-          <div
-            role="tablist"
-            aria-label={"Brokerage account sections"}
-            className="sticky -top-4 z-10 -mx-4 -mt-4 flex border-b border-gray-200 bg-white"
-          >
-            {(["details", "settlement"] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                id={`broker-tab-${tab}`}
-                aria-selected={activeTab === tab}
-                aria-controls={`broker-panel-${tab}`}
-                className={`flex-1 -mb-px border-b-2 py-3 px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:bg-blue-50 ${
-                  activeTab === tab
-                    ? "border-blue-600 text-blue-700"
-                    : "border-transparent text-gray-500 hover:text-gray-900"
-                }`}
-                onClick={() => setActiveTab(tab)}
-              >
-                {tab === "details" ? "Details" : "Settlement"}
-              </button>
-            ))}
+          <div className="sticky -top-4 z-10 -mx-4 -mt-4 bg-white px-4 py-3">
+            <TabBar
+              fill
+              label="Brokerage account sections"
+              idPrefix="broker"
+              tabs={[
+                { id: "details", label: "Details" },
+                { id: "settlement", label: "Settlement" },
+              ]}
+              active={activeTab}
+              onChange={setActiveTab}
+            />
           </div>
 
           {saveError && <Alert>{saveError}</Alert>}

@@ -326,13 +326,13 @@ describe("/independence — the Plan tab follows the active plan's phases", () =
 
       render(<Page />)
 
-      expect(screen.getByRole("button", { name: /Set up/ })).toHaveAttribute(
-        "aria-current",
-        "page",
+      expect(screen.getByRole("tab", { name: /Set up/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
       )
       expect(
-        screen.getByRole("button", { name: new RegExp(`^${section}$`) }),
-      ).toHaveAttribute("aria-current", "page")
+        screen.getByRole("tab", { name: new RegExp(`^${section}$`) }),
+      ).toHaveAttribute("aria-selected", "true")
     },
   )
 
@@ -374,14 +374,14 @@ describe("/independence — the Plan tab follows the active plan's phases", () =
 
       mockQuery = { view: "plan" }
       render(<Page />)
-      fireEvent.click(screen.getByRole("button", { name: /Set up/ }))
+      fireEvent.click(screen.getByRole("tab", { name: /Set up/ }))
       expect(viewSentTo()).toBe("wealth")
     })
 
     it("goes from Your plan to Set up › You when no section was opened", () => {
       mockQuery = { view: "plan" }
       render(<Page />)
-      fireEvent.click(screen.getByRole("button", { name: /Set up/ }))
+      fireEvent.click(screen.getByRole("tab", { name: /Set up/ }))
       expect(viewSentTo()).toBe("profile")
     })
   })
@@ -395,9 +395,7 @@ describe("/independence — the Plan tab follows the active plan's phases", () =
 
     render(<Page />)
 
-    expect(
-      screen.getByRole("button", { name: /Your plan/ }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: /Your plan/ })).toBeInTheDocument()
     expect(screen.getByTestId("composite-tab")).toBeInTheDocument()
   })
 
@@ -615,7 +613,7 @@ describe("/independence — plan config lives with what it configures", () => {
     const order = ["You", "Work", "Stages", "Wealth", "Assumptions"].map(
       (label) =>
         screen
-          .getAllByRole("button")
+          .getAllByRole("tab")
           .findIndex((b) => (b.textContent ?? "").trim() === label),
     )
     expect(order[0]).toBeGreaterThanOrEqual(0)
