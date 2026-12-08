@@ -715,9 +715,7 @@ function SpendMonthForm({
       {cardLines && (
         <CardLinesDialog
           month={month}
-          categoryLabelId={cardLines.categoryLabelId}
-          categoryName={cardLines.categoryName}
-          cardTotal={cardLines.cardTotal ?? 0}
+          row={cardLines}
           money={money}
           onClose={() => setCardLines(null)}
         />

@@ -1132,6 +1132,7 @@ describe("SpendDialog", () => {
     global.fetch = jest.fn((url: string, init) =>
       url.includes("/spend/statements/lines")
         ? ok({
+            total: 33,
             data: [
               {
                 lastFour: "1111",
