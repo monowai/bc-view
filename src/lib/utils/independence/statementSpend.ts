@@ -1,8 +1,10 @@
 import type {
   CategoryLabel,
   SpendSheetResponse,
+  SpendSheetRow,
   StatementCategory,
   StatementProposal,
+  StatementRecordRequest,
 } from "types/independence"
 import { roundMoney } from "@utils/money"
 
@@ -295,5 +297,47 @@ export function comparisonTotal(
     budget: sum(sheet.rows, (row) => row.budget ?? 0),
     read: sum(comparisons, (c) => c.read),
     difference: sum(comparisons, (c) => c.difference),
+  }
+}
+
+/**
+ * The read as the user reviewed it, to be recorded: every line with a date and
+ * an amount, its spend signed, the id of its category on the month's form
+ * [rows] (unplaced when the category is not there), ignored lines marked so
+ * they are skipped next time. A line without a date or an amount cannot be
+ * placed in a month: it is counted in [unrecordable].
+ */
+export function statementRecord(
+  proposal: StatementProposal,
+  review: StatementReview,
+  rows: SpendSheetRow[],
+): { request: StatementRecordRequest; unrecordable: number } {
+  const ids = new Map(rows.map((r) => [r.categoryName, r.categoryLabelId]))
+  const all = entries(proposal)
+  const lines = all.flatMap(({ id, line, lastFour }) => {
+    const spend = spendCents(line)
+    if (line.date === null || spend === null) return []
+    const name = categoryOf(line, review.choices)
+    const categoryLabelId = (name !== null && ids.get(name)) || null
+    return [
+      {
+        lastFour,
+        date: line.date,
+        description: line.description,
+        amount: spend / 100,
+        categoryLabelId,
+        categoryName: categoryLabelId === null ? null : name,
+        ignored: review.ignored.has(id),
+      },
+    ]
+  })
+  return {
+    request: {
+      issuer: proposal.issuer,
+      statementDate: proposal.statementDate,
+      currency: proposal.currency ?? "",
+      lines,
+    },
+    unrecordable: all.length - lines.length,
   }
 }

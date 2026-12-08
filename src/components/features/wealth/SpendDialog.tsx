@@ -333,7 +333,7 @@ function SpendMonthForm({
           {moneyOrDash(budget)}
         </span>
         <span role="cell" className="flex justify-center">
-          {budget != null && (
+          {budget != null && !b.card && (
             <button
               type="button"
               aria-label={`Use budget for ${b.categoryName}`}
@@ -347,18 +347,32 @@ function SpendMonthForm({
           )}
         </span>
         <span role="cell" className="text-right">
-          <MathInput
-            aria-label={`${b.categoryName} actual`}
-            className={INPUT_CLS}
-            value={actual ?? ""}
-            onChange={(n) => setActual(b.categoryLabelId, n ?? null)}
-          />
+          {b.card ? (
+            <span
+              data-testid={`card-${b.categoryLabelId}`}
+              title="From card statements: recording a statement sets it"
+              className="font-mono tabular-nums text-gray-900"
+            >
+              <i
+                className="fas fa-credit-card mr-1 text-xs text-gray-400"
+                aria-hidden="true"
+              />
+              {moneyOrDash(actual)}
+            </span>
+          ) : (
+            <MathInput
+              aria-label={`${b.categoryName} actual`}
+              className={INPUT_CLS}
+              value={actual ?? ""}
+              onChange={(n) => setActual(b.categoryLabelId, n ?? null)}
+            />
+          )}
         </span>
         <span role="cell" className="text-right">
           <select
             aria-label={`${b.categoryName} paid on`}
             title="Withdrawn on its own on this day"
-            disabled={actual == null}
+            disabled={actual == null || b.card}
             className={`${DAY_CLS} disabled:bg-gray-50 disabled:text-gray-300`}
             value={dayOf(rows[b.categoryLabelId].paidOn)}
             onChange={(e) => setPaidOn(b.categoryLabelId, e.target.value)}
@@ -380,7 +394,9 @@ function SpendMonthForm({
     setError(null)
     const request = {
       currency,
+      // Card statements set a card row; svc-retire keeps it whatever is sent.
       entries: categories
+        .filter((c) => !c.card)
         .map((c) => ({
           categoryLabelId: c.categoryLabelId,
           categoryName: c.categoryName,

@@ -42,3 +42,33 @@ export interface StatementCategory {
   name: string
   description?: string
 }
+
+// ============ Card statement record (svc-retire POST /spend/statements) ============
+
+/** One reviewed line: spend in the statement's currency, a refund negative. */
+export interface StatementRecordLine {
+  lastFour: string | null
+  /** `YYYY-MM-DD` */
+  date: string
+  description: string
+  amount: number
+  /** Both null when the line is unplaced. */
+  categoryLabelId: string | null
+  categoryName: string | null
+  /** Counts nowhere, such as a charge the user did not make. */
+  ignored: boolean
+}
+
+export interface StatementRecordRequest {
+  issuer: string | null
+  statementDate: string | null
+  currency: string
+  lines: StatementRecordLine[]
+}
+
+/** Lines recorded, lines skipped as recorded before, and the months whose card spend changed. */
+export interface StatementRecordResponse {
+  recorded: number
+  skipped: number
+  months: string[]
+}

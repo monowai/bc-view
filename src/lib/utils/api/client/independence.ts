@@ -286,6 +286,11 @@ export function runProjection(
   })
 }
 
+/** Record a reviewed card statement into the spend log; each line counts once. */
+export function recordStatement(request: unknown): Promise<Response> {
+  return fetch(`${base}/spend/statements`, jsonInit("POST", request))
+}
+
 /** Replace one month of the user's spend entries. */
 export function saveSpend(month: string, request: unknown): Promise<Response> {
   return fetch(`${base}/spend/${month}`, jsonInit("PUT", request))

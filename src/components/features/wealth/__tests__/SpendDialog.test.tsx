@@ -208,6 +208,26 @@ describe("SpendDialog", () => {
     )
   })
 
+  it("shows a category the card statements fill as read, not to be typed", async () => {
+    sheets["2026-11"] = accountSheet({
+      rows: [
+        housing,
+        makeSpendSheetRow({ ...travel, actual: 412.5, card: true }),
+      ],
+    })
+    await renderDialog()
+
+    expect(
+      screen.queryByRole("textbox", { name: "Travel actual" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByTestId(`card-${travel.categoryLabelId}`),
+    ).toHaveTextContent("SGD 413")
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(savedBody().entries).toHaveLength(1))
+    expect(savedBody().entries[0].categoryLabelId).toBe(housing.categoryLabelId)
+  })
+
   it("has no projected column", async () => {
     await renderDialog()
     expect(

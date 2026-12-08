@@ -60,6 +60,7 @@ const ok = (body: unknown): Promise<unknown> =>
   Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
 
 let read: () => Promise<unknown>
+let record: () => Promise<unknown>
 let categoriesFail = false
 let sheetCurrency = "SGD"
 let noBudget = false
@@ -90,6 +91,7 @@ const sheetRows = (month: string): SpendSheetRow[] =>
 
 beforeEach(() => {
   read = () => ok(proposal)
+  record = () => ok({ recorded: 3, skipped: 0, months: ["2026-10", "2026-11"] })
   sheetCurrency = "SGD"
   categoriesFail = false
   noBudget = false
@@ -103,6 +105,7 @@ beforeEach(() => {
           })
         : ok({ data: categories })
     if (url === "/api/agent/statement") return read()
+    if (url === "/api/independence/spend/statements") return record()
     const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
     if (month)
       return ok(
@@ -262,10 +265,12 @@ describe("StatementTab", () => {
     )
   })
 
-  it("says nothing is saved yet", async () => {
+  it("says recording puts the card total in place of what was typed", async () => {
     await readStatement()
 
-    expect(await screen.findByText(/Nothing is saved/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/in place of what was typed/),
+    ).toBeInTheDocument()
   })
 
   it("does not compare a month whose spend is kept in another currency", async () => {
@@ -410,5 +415,56 @@ describe("StatementTab", () => {
     expect(screen.getByRole("group", { name: "Food" })).toHaveTextContent(
       "RIDE EATS",
     )
+  })
+
+  it("records the statement as reviewed, each line once, and says what was recorded", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+    fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
+      target: { value: "Housing" },
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+
+    expect(await screen.findByText(/Recorded 3 lines/)).toBeInTheDocument()
+    const [, init] = (global.fetch as jest.Mock).mock.calls.find(
+      ([url]) => url === "/api/independence/spend/statements",
+    )
+    expect(init.method).toBe("POST")
+    const body = JSON.parse(init.body)
+    expect(body.currency).toBe("SGD")
+    expect(body.lines).toContainEqual({
+      lastFour: "1111",
+      date: "2026-11-04",
+      description: "MYSTERY 0001",
+      amount: 15,
+      categoryLabelId: "housing",
+      categoryName: "Housing",
+      ignored: false,
+    })
+    expect(
+      screen.getByRole("button", { name: "Record statement" }),
+    ).toBeDisabled()
+  })
+
+  it("says why a statement could not be recorded", async () => {
+    record = () =>
+      Promise.resolve({
+        ok: false,
+        status: 400,
+        json: () =>
+          Promise.resolve({
+            message:
+              "Spend is recorded in NZD; a SGD statement cannot be added",
+          }),
+      })
+    await readStatement()
+    await screen.findByText("November 2026")
+
+    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+
+    expect(
+      await screen.findByText(/Spend is recorded in NZD/),
+    ).toBeInTheDocument()
   })
 })

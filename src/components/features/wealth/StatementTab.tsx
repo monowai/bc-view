@@ -1,17 +1,20 @@
 import React, { useRef, useState } from "react"
-import useSwr from "swr"
+import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
   CategoryLabelsResponse,
   SpendSheetResponse,
   StatementProposal,
+  StatementRecordResponse,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { formatCurrency, formatDate } from "@utils/formatters"
 import { IMAGE_TYPES } from "@components/features/brokers/statementImport/statementRows"
 import {
   expenseCategoriesKey,
+  isSpendKey,
   readStatement,
+  recordStatement,
   spendSheetKey,
 } from "@utils/api/client/independence"
 import { statementRefusal } from "@lib/agent/statementRefusal"
@@ -25,6 +28,7 @@ import {
   statementCategories,
   statementGroups,
   statementMonths,
+  statementRecord,
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
 import Tooltip from "@components/ui/Tooltip"
@@ -58,7 +62,8 @@ function days(month: StatementMonth): string {
  * the spend typed for each category, the spend the statement read, and the
  * difference proposed. The lines are grouped by category for the user to
  * check and confirm: a merchant can be moved to another category, and a line
- * ignored (a fraudulent charge counts nowhere). Review only: nothing is saved until svc-retire records statements.
+ * ignored (a fraudulent charge counts nowhere). Recording it sets each month's
+ * spend in a category to its card total, each line counted once.
  */
 export default function StatementTab(): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
@@ -68,11 +73,20 @@ export default function StatementTab(): React.ReactElement {
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
   /** Each confirmed group's signature, as it was when it was confirmed. */
   const [confirmed, setConfirmed] = useState<Record<string, string>>({})
+  const [recording, setRecording] = useState(false)
+  /** What recording this read did, or why it could not. */
+  const [recorded, setRecorded] = useState<
+    (StatementRecordResponse & { unrecordable: number }) | null
+  >(null)
+  const [recordError, setRecordError] = useState<string | null>(null)
+  const { mutate } = useSWRConfig()
   /** A new file or a new read starts the review again. */
   const startReview = (next: StatementProposal | null): void => {
     setProposal(next)
     setReview(NO_REVIEW)
     setConfirmed({})
+    setRecorded(null)
+    setRecordError(null)
   }
   const abort = useRef<AbortController | null>(null)
   const { data: labelData, error: labelError } = useSwr<CategoryLabelsResponse>(
@@ -124,6 +138,37 @@ export default function StatementTab(): React.ReactElement {
         setError("The statement could not be read. Try again.")
     } finally {
       setReading(false)
+    }
+  }
+
+  const record = async (): Promise<void> => {
+    if (!proposal || !form) return
+    const { request, unrecordable } = statementRecord(
+      proposal,
+      review,
+      form.rows,
+    )
+    setRecording(true)
+    setRecordError(null)
+    try {
+      const res = await recordStatement(request)
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        setRecordError(
+          body.message ?? "The statement could not be recorded. Try again.",
+        )
+        return
+      }
+      setRecorded({
+        ...((await res.json()) as StatementRecordResponse),
+        unrecordable,
+      })
+      // Each month the statement touched now holds its card spend.
+      void mutate(isSpendKey)
+    } catch {
+      setRecordError("The statement could not be recorded. Try again.")
+    } finally {
+      setRecording(false)
     }
   }
 
@@ -203,8 +248,33 @@ export default function StatementTab(): React.ReactElement {
             ]
               .filter(Boolean)
               .join(" · ")}
-            . Nothing is saved: recording a statement&apos;s spend comes next.
+            . Recording sets each month&apos;s spend in a category to its card
+            total, in place of what was typed. A line is recorded once, with the
+            category it has then.
           </p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void record()}
+              disabled={
+                recording || recorded !== null || !form || !proposal.currency
+              }
+              className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
+            >
+              Record statement
+            </button>
+            {recording && <Spinner label="Recording…" />}
+            {recorded && (
+              <span role="status" className="text-sm text-gray-700">
+                {recordedSummary(recorded)}
+              </span>
+            )}
+          </div>
+          {recordError && (
+            <p role="alert" className="text-sm text-loss">
+              {recordError}
+            </p>
+          )}
           {months.map((month) => (
             <MonthComparison
               key={month.month}
@@ -242,6 +312,24 @@ export default function StatementTab(): React.ReactElement {
       )}
     </div>
   )
+}
+
+/** `Recorded 3 lines, 2 recorded before; 1 without a date or amount left out.` */
+function recordedSummary({
+  recorded,
+  skipped,
+  unrecordable,
+}: StatementRecordResponse & { unrecordable: number }): string {
+  const lines = (n: number): string => `${n} line${n === 1 ? "" : "s"}`
+  return [
+    `Recorded ${lines(recorded)}`,
+    skipped > 0 && `, ${skipped} recorded before`,
+    unrecordable > 0 &&
+      `; ${lines(unrecordable)} without a date or amount left out`,
+    ".",
+  ]
+    .filter(Boolean)
+    .join("")
 }
 
 /** One month of the statement against the month's spend form. */

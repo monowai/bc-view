@@ -5,6 +5,7 @@ import {
   comparisonTotal,
   lineId,
   statementCategories,
+  statementRecord,
   type StatementReview,
   statementGroups,
   statementMonths,
@@ -385,5 +386,82 @@ describe("statementCategories", () => {
       { name: "Food", description: "Groceries" },
       { name: "Gym" },
     ])
+  })
+})
+
+describe("statementRecord", () => {
+  const rows = [
+    makeSpendSheetRow({ categoryLabelId: "food-id", categoryName: "Food" }),
+    makeSpendSheetRow({ categoryLabelId: "gym-id", categoryName: "Gym" }),
+  ]
+
+  it("sends each dated line with an amount as reviewed: spend signed, its category's id, ignored marked", () => {
+    const { request, unrecordable } = statementRecord(
+      proposal,
+      review({ MYSTERY: "Gym", TRANSIT: null }, [lineId(0, 2)]),
+      rows,
+    )
+
+    expect(unrecordable).toBe(1)
+    expect(request).toEqual({
+      issuer: "Example Bank",
+      statementDate: "2026-11-15",
+      currency: "SGD",
+      lines: [
+        {
+          lastFour: "1111",
+          date: "2026-10-14",
+          description: "CAFE 12345",
+          amount: 10.1,
+          categoryLabelId: "food-id",
+          categoryName: "Food",
+          ignored: false,
+        },
+        {
+          lastFour: "1111",
+          date: "2026-10-30",
+          description: "TRANSIT 12345",
+          amount: 2.2,
+          categoryLabelId: null,
+          categoryName: null,
+          ignored: false,
+        },
+        {
+          lastFour: "1111",
+          date: "2026-11-02",
+          description: "CAFE 12345",
+          amount: 40,
+          categoryLabelId: "food-id",
+          categoryName: "Food",
+          ignored: true,
+        },
+        {
+          lastFour: "2222",
+          date: "2026-11-03",
+          description: "CAFE 12345",
+          amount: -5,
+          categoryLabelId: "food-id",
+          categoryName: "Food",
+          ignored: false,
+        },
+        {
+          lastFour: "2222",
+          date: "2026-11-04",
+          description: "MYSTERY 12345",
+          amount: 13,
+          categoryLabelId: "gym-id",
+          categoryName: "Gym",
+          ignored: false,
+        },
+      ],
+    })
+  })
+
+  it("leaves a line unplaced when its category is not on the form", () => {
+    const { request } = statementRecord(proposal, review(), rows)
+
+    expect(
+      request.lines.find((l) => l.description === "TRANSIT 12345"),
+    ).toMatchObject({ categoryLabelId: null, categoryName: null })
   })
 })
