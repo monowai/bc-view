@@ -1,0 +1,299 @@
+import type {
+  CategoryLabel,
+  SpendSheetResponse,
+  StatementCategory,
+  StatementProposal,
+} from "types/independence"
+import { roundMoney } from "@utils/money"
+
+/**
+ * A card statement's read set against the spend log, for review only: nothing
+ * here is recorded. Lines count in the month they are dated in, so a statement
+ * that crosses a month end fills two months in part. svc-retire takes this
+ * over when imports are recorded (bc-domain SPEND_STATEMENT.md).
+ */
+
+/** The user's category for a merchant key; null takes it out of every category. */
+export type MerchantChoices = Record<string, string | null>
+
+/** What the user made of a read: a category per merchant, and the lines left out. */
+export interface StatementReview {
+  choices: MerchantChoices
+  /** [lineId]s of lines that count nowhere, such as a fraudulent charge. */
+  ignored: ReadonlySet<string>
+}
+
+/** A line's identity within one read: its card's place and its own. */
+export const lineId = (card: number, line: number): string => `${card}:${line}`
+
+export interface StatementMonth {
+  /** `YYYY-MM` */
+  month: string
+  /** `YYYY-MM-DD`: the first and last line dated in the month. */
+  firstDay: string
+  lastDay: string
+  /** Net spend read per category: debits less refunds. */
+  read: Record<string, number>
+  /** Net spend in no category. */
+  unplaced: number
+  /** Lines read without an amount: dated in the month, counted in no total. */
+  unread: number
+}
+
+export interface ReviewLine {
+  id: string
+  date: string | null
+  /** The business's name, else what was printed. */
+  name: string
+  description: string
+  merchantKey: string
+  /** Spend: a refund is negative. Null when the reader found no amount. */
+  amount: number | null
+  lastFour: string | null
+}
+
+/** The lines in one category, unplaced, or ignored. */
+export interface ReviewGroup {
+  key: string
+  kind: "category" | "unplaced" | "ignored"
+  label: string
+  /** Null for the unplaced and ignored groups. */
+  category: string | null
+  lines: ReviewLine[]
+  /** Net spend of the group's lines; the ignored group's counts in no other total. */
+  total: number
+  /**
+   * The group's lines as they stand: a confirmation holds while this is
+   * unchanged. Line ids suffice: a line's content is fixed within a read, and a
+   * new read starts the review again.
+   */
+  signature: string
+}
+
+export interface CategoryComparison {
+  category: string
+  /** The month's budget for the category; null when there is none. */
+  budget: number | null
+  /** What the user recorded; zero for a figure seeded or estimated from the budget. */
+  typed: number
+  read: number
+  /** [read] less [typed]: the adjustment proposed. */
+  difference: number
+}
+
+/**
+ * The categories a statement is read into: every row of the month's spend form
+ * in its order, the labels and then those only the budget holds (a custom
+ * category lives on its expense rows, not as a label). A label's description
+ * goes with its name, to help the reader place a merchant.
+ */
+export function statementCategories(
+  sheet: SpendSheetResponse,
+  labels: CategoryLabel[],
+): StatementCategory[] {
+  const described = new Map(labels.map((l) => [l.name, l.description]))
+  return sheet.rows.map(({ categoryName: name }) => {
+    const description = described.get(name)
+    return description ? { name, description } : { name }
+  })
+}
+
+type Line = StatementProposal["cards"][number]["lines"][number]
+
+interface Entry {
+  id: string
+  line: Line
+  lastFour: string | null
+}
+
+const cents = (n: number): number => Math.round(roundMoney(n) * 100)
+
+/** A line's spend in cents: a credit takes spend away. Null when no amount was read. */
+const spendCents = (line: Line): number | null =>
+  line.amount === null ? null : (line.credit ? -1 : 1) * cents(line.amount)
+
+const categoryOf = (line: Line, choices: MerchantChoices): string | null =>
+  Object.hasOwn(choices, line.merchantKey)
+    ? choices[line.merchantKey]
+    : (line.category ?? null)
+
+const entries = (proposal: StatementProposal): Entry[] =>
+  proposal.cards.flatMap((card, c) =>
+    card.lines.map((line, l) => ({
+      id: lineId(c, l),
+      line,
+      lastFour: card.lastFour,
+    })),
+  )
+
+/** The months the statement's dated lines fall in, oldest first; ignored lines count nowhere. */
+export function statementMonths(
+  proposal: StatementProposal,
+  review: StatementReview,
+): StatementMonth[] {
+  const months = new Map<
+    string,
+    {
+      days: string[]
+      read: Map<string, number>
+      unplaced: number
+      unread: number
+    }
+  >()
+  for (const { id, line } of entries(proposal)) {
+    if (!line.date || review.ignored.has(id)) continue
+    const key = line.date.slice(0, 7)
+    const month = months.get(key) ?? {
+      days: [] as string[],
+      read: new Map(),
+      unplaced: 0,
+      unread: 0,
+    }
+    months.set(key, month)
+    month.days.push(line.date)
+    const spend = spendCents(line)
+    const category = categoryOf(line, review.choices)
+    if (spend === null) {
+      month.unread += 1
+    } else if (category === null) {
+      month.unplaced += spend
+    } else {
+      month.read.set(category, (month.read.get(category) ?? 0) + spend)
+    }
+  }
+  return [...months.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([month, { days, read, unplaced, unread }]) => {
+      days.sort()
+      return {
+        month,
+        firstDay: days[0],
+        lastDay: days[days.length - 1],
+        read: Object.fromEntries(
+          [...read.entries()].map(([category, c]) => [category, c / 100]),
+        ),
+        unplaced: unplaced / 100,
+        unread,
+      }
+    })
+}
+
+const UNPLACED = "unplaced"
+const IGNORED = "ignored"
+const LABELS: Record<string, string> = {
+  [UNPLACED]: "Not placed",
+  [IGNORED]: "Ignored",
+}
+
+/**
+ * The lines grouped to be checked: unplaced first, then each category in
+ * [order] (the user's), then any other, then the ignored. A group keeps its
+ * place whatever moves in or out of it, and its lines are in date order,
+ * undated last. Empty groups are left out.
+ */
+export function statementGroups(
+  proposal: StatementProposal,
+  review: StatementReview,
+  order: string[],
+): ReviewGroup[] {
+  const groups = new Map<
+    string,
+    { category: string | null; lines: ReviewLine[]; cents: number }
+  >()
+  for (const { id, line, lastFour } of entries(proposal)) {
+    const ignored = review.ignored.has(id)
+    const category = ignored ? null : categoryOf(line, review.choices)
+    // A category's key is prefixed, so no name can take a reserved group's.
+    const key = ignored
+      ? IGNORED
+      : category === null
+        ? UNPLACED
+        : `category:${category}`
+    const group = groups.get(key) ?? { category, lines: [], cents: 0 }
+    groups.set(key, group)
+    const spend = spendCents(line)
+    group.lines.push({
+      id,
+      date: line.date,
+      name: line.merchant || line.description,
+      description: line.description,
+      merchantKey: line.merchantKey,
+      amount: spend === null ? null : spend / 100,
+      lastFour,
+    })
+    group.cents += spend ?? 0
+  }
+  const ranks = new Map(order.map((name, i) => [name, i]))
+  const rank = (key: string, category: string | null): number =>
+    key === UNPLACED
+      ? -1
+      : key === IGNORED
+        ? Number.MAX_SAFE_INTEGER
+        : (ranks.get(category ?? "") ?? order.length)
+  return [...groups.entries()]
+    .sort(
+      ([a, ga], [b, gb]) =>
+        rank(a, ga.category) - rank(b, gb.category) || a.localeCompare(b),
+    )
+    .map(([key, { category, lines, cents: total }]) => {
+      // Stable: equal dates keep the statement's order.
+      const sorted = [...lines].sort(
+        (a, b) =>
+          Number(a.date === null) - Number(b.date === null) ||
+          (a.date ?? "").localeCompare(b.date ?? ""),
+      )
+      return {
+        key,
+        kind: key === UNPLACED || key === IGNORED ? key : "category",
+        label: category ?? LABELS[key],
+        category,
+        lines: sorted,
+        total: total / 100,
+        signature: sorted.map((line) => line.id).join(","),
+      }
+    })
+}
+
+/**
+ * Each category read in a month against what the user typed for it, matched by
+ * name: the reader is given the user's categories by name and answers with one,
+ * so a name is all a read can carry. A figure
+ * svc-retire seeded or estimated from the budget was never typed, so counts
+ * nothing. Null when the month's spend is kept in another currency than the
+ * statement's [currency]: never compared 1:1.
+ */
+export function compareMonth(
+  read: Record<string, number>,
+  sheet: SpendSheetResponse,
+  currency: string,
+): CategoryComparison[] | null {
+  if (sheet.currency !== currency) return null
+  return Object.entries(read).map(([category, amount]) => {
+    const row = sheet.rows.find((r) => r.categoryName === category)
+    const typed = row && !row.seeded && !row.estimated ? (row.actual ?? 0) : 0
+    return {
+      category,
+      budget: row?.budget ?? null,
+      typed,
+      read: amount,
+      difference: (cents(amount) - cents(typed)) / 100,
+    }
+  })
+}
+
+/**
+ * A month's totals: the budget of every category in its [sheet], read or not,
+ * and the spend read and difference of the categories read.
+ */
+export function comparisonTotal(
+  comparisons: CategoryComparison[],
+  sheet: SpendSheetResponse,
+): Pick<CategoryComparison, "read" | "difference"> & { budget: number } {
+  const sum = <T>(items: T[], pick: (item: T) => number): number =>
+    items.reduce((total, item) => total + cents(pick(item)), 0) / 100
+  return {
+    budget: sum(sheet.rows, (row) => row.budget ?? 0),
+    read: sum(comparisons, (c) => c.read),
+    difference: sum(comparisons, (c) => c.difference),
+  }
+}

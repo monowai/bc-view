@@ -19,6 +19,7 @@ import {
 } from "@lib/independence/spendSummary"
 import type { SpendAccount } from "@components/features/wealth/useSpendLog"
 import SpendAccountStep from "@components/features/wealth/SpendAccountStep"
+import StatementTab from "@components/features/wealth/StatementTab"
 import type { Portfolio } from "types/beancounter"
 import { portfoliosKey } from "@utils/api/client/portfolios"
 import dynamic from "next/dynamic"
@@ -119,7 +120,13 @@ const SINGLE_COLUMN_MAX = 6
 const ROW_GRID =
   "grid grid-cols-[minmax(0,1fr)_auto_1.75rem_auto_auto] items-center gap-x-2"
 
-type SpendTab = "month" | "history"
+type SpendTab = "month" | "history" | "statement"
+
+const TAB_LABELS: Record<SpendTab, string> = {
+  month: "Month",
+  history: "History",
+  statement: "Statement",
+}
 
 /**
  * Record a month's actual spend by category, set against the budget of the
@@ -128,8 +135,8 @@ type SpendTab = "month" | "history"
  * estimated; a month with nothing yet starts at the budget, so the user only
  * changes what differs). With no budget every row is entered from blank.
  * One number per category per month, not a transaction log. The History tab
- * charts the recorded months. The log is the user's actual outgoings, not a
- * plan's.
+ * charts the recorded months; the Statement tab reads a card statement against
+ * them. The log is the user's actual outgoings, not a plan's.
  */
 export default function SpendDialog(
   props: SpendDialogProps,
@@ -456,7 +463,7 @@ function SpendMonthForm({
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-x-6 border-b border-gray-200">
           <div role="tablist" className="flex gap-4">
-            {(["month", "history"] as const).map((t) => (
+            {(["month", "history", "statement"] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -465,11 +472,11 @@ function SpendMonthForm({
                 onClick={() => onTabChange(t)}
                 className={`-mb-px border-b-2 px-1 pb-2 text-sm ${tab === t ? "border-independence-500 font-medium text-gray-900" : "border-transparent text-gray-500 hover:text-gray-700"}`}
               >
-                {t === "month" ? "Month" : "History"}
+                {TAB_LABELS[t]}
               </button>
             ))}
           </div>
-          {debit && !noCurrency && !accountStep && (
+          {debit && !noCurrency && !accountStep && tab !== "statement" && (
             <div className="flex items-center gap-2 pb-2 text-sm text-gray-700">
               <span>
                 From {accountName}
@@ -491,6 +498,8 @@ function SpendMonthForm({
             months={historyMonths}
             currencySymbol={currencySymbol}
           />
+        ) : tab === "statement" ? (
+          <StatementTab />
         ) : accountStep ? (
           accountStep
         ) : noCurrency ? (

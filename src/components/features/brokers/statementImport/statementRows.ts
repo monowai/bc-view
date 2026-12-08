@@ -2,7 +2,7 @@
  * The rules of the screenshot import that need no React: turning what was read
  * into editable rows, the rows into requests, and codes into plain words.
  */
-import { describeAgentError } from "@lib/agent/agentErrors"
+import { agentReadRefusal } from "@lib/agent/readRefusal"
 import { SCREENSHOT_TOO_LARGE } from "@lib/agent/screenshotLimit"
 import { formatQuantity } from "@utils/formatters"
 import type {
@@ -270,50 +270,17 @@ export function changeColour(preview: ReconcilePreviewRow): string {
   return preview.trnType === "ADD" ? "text-emerald-700" : "text-red-700"
 }
 
-interface RefusalBody {
-  message?: unknown
-  error?: unknown
-  /** svc-agent's machine code, e.g. "vision-refused". */
-  code?: unknown
-}
-
-/**
- * Why the reader refused a screenshot, in words for the user. The statuses
- * are `ScreenshotController`'s. Its quota and unverified-email refusals carry
- * prose and no code, so they are shown as sent unless a code is found.
- */
-export async function readRefusal(res: Response): Promise<string> {
-  const body = (await res.json().catch(() => null)) as RefusalBody | null
-  const said =
-    [body?.message, body?.error].find(
-      (value): value is string => typeof value === "string" && value !== "",
-    ) ?? ""
-  switch (res.status) {
-    case 401:
-      return "Your session has ended. Sign in again, then retry."
-    case 413:
-      return SCREENSHOT_TOO_LARGE
-    case 415:
-      return "That file is not an image Beancounter can read. Upload a PNG, JPEG, WebP or GIF image."
-    case 422:
-      return said
-        ? `Beancounter could not read that image: ${said}`
-        : "Beancounter could not read that image. Try a clearer image of your holdings."
-    case 403: {
-      const known = describeAgentError(body)
-      if (known.code !== "unknown") return `${known.title}. ${known.message}`
-      return "Your account cannot import from an image. Ask the administrator to give it access."
-    }
-    case 502:
-      if (body?.code === "vision-refused")
-        return "The image reader is not set up correctly, so nothing was read. Tell the administrator."
-      return "The image reader is unavailable right now. Nothing was recorded. Try again in a few minutes."
-    default: {
-      const known = describeAgentError(body)
-      if (known.code !== "unknown") return `${known.title}. ${known.message}`
-      return (
-        said || `The image could not be read (error ${res.status}). Try again.`
-      )
-    }
-  }
+/** Why the reader refused a screenshot, in words for the user. */
+export function readRefusal(res: Response): Promise<string> {
+  return agentReadRefusal(res, {
+    thing: "image",
+    reader: "image reader",
+    tooLarge: SCREENSHOT_TOO_LARGE,
+    wrongType:
+      "That file is not an image Beancounter can read. Upload a PNG, JPEG, WebP or GIF image.",
+    unreadable:
+      "Beancounter could not read that image. Try a clearer image of your holdings.",
+    noAccess:
+      "Your account cannot import from an image. Ask the administrator to give it access.",
+  })
 }
