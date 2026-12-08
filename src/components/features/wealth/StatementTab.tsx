@@ -1,20 +1,26 @@
 import React, { useRef, useState } from "react"
-import useSwr from "swr"
+import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
   CategoryLabelsResponse,
   SpendSheetResponse,
+  StatementLineRecord,
   StatementProposal,
+  StatementRecordResponse,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { formatCurrency, formatDate } from "@utils/formatters"
 import { IMAGE_TYPES } from "@components/features/brokers/statementImport/statementRows"
 import {
   expenseCategoriesKey,
+  isSpendKey,
   readStatement,
+  recordStatement,
+  recordedStatementLines,
   spendSheetKey,
 } from "@utils/api/client/independence"
 import { statementRefusal } from "@lib/agent/statementRefusal"
+import { readErrorMessage } from "@utils/api/readErrorMessage"
 import { monthLabel, monthOf } from "@lib/independence/spendSummary"
 import {
   compareMonth,
@@ -25,9 +31,10 @@ import {
   statementCategories,
   statementGroups,
   statementMonths,
+  recordedReview,
+  statementRecord,
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
-import Tooltip from "@components/ui/Tooltip"
 
 /** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
@@ -55,10 +62,12 @@ function days(month: StatementMonth): string {
 
 /**
  * Read a card statement and set its spend against the log, month by month:
- * the spend typed for each category, the spend the statement read, and the
- * difference proposed. The lines are grouped by category for the user to
- * check and confirm: a merchant can be moved to another category, and a line
- * ignored (a fraudulent charge counts nowhere). Review only: nothing is saved until svc-retire records statements.
+ * the spend recorded for each category, the spend the statement read, and the
+ * change recording would make. The lines are grouped by category for the user
+ * to check: a merchant can be moved to another category, and a line ignored (a
+ * fraudulent charge counts nowhere). Recording it sets each month's spend in a
+ * category to its card total, each line counted once; recording again applies
+ * a changed category or ignore.
  */
 export default function StatementTab(): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
@@ -66,13 +75,28 @@ export default function StatementTab(): React.ReactElement {
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
-  /** Each confirmed group's signature, as it was when it was confirmed. */
-  const [confirmed, setConfirmed] = useState<Record<string, string>>({})
-  /** A new file or a new read starts the review again. */
-  const startReview = (next: StatementProposal | null): void => {
+  const [recording, setRecording] = useState(false)
+  /** What recording this read did, or why it could not. */
+  const [recorded, setRecorded] = useState<
+    (StatementRecordResponse & { unrecordable: number }) | null
+  >(null)
+  const [recordError, setRecordError] = useState<string | null>(null)
+  const { mutate } = useSWRConfig()
+  /** How many of the read's lines were recorded before, and so start as recorded. */
+  const [recordedBefore, setRecordedBefore] = useState(0)
+  /** A new file or a new read starts the review again, from what was recorded before. */
+  const startReview = (
+    next: StatementProposal | null,
+    from: { review: StatementReview; count: number } = {
+      review: NO_REVIEW,
+      count: 0,
+    },
+  ): void => {
     setProposal(next)
-    setReview(NO_REVIEW)
-    setConfirmed({})
+    setReview(from.review)
+    setRecordedBefore(from.count)
+    setRecorded(null)
+    setRecordError(null)
   }
   const abort = useRef<AbortController | null>(null)
   const { data: labelData, error: labelError } = useSwr<CategoryLabelsResponse>(
@@ -118,12 +142,73 @@ export default function StatementTab(): React.ReactElement {
         setError(await statementRefusal(res))
         return
       }
-      startReview((await res.json()) as StatementProposal)
+      const next = (await res.json()) as StatementProposal
+      startReview(next, await recordedBeforeOf(next))
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be read. Try again.")
     } finally {
       setReading(false)
+    }
+  }
+
+  /** The review a read starts from: its lines as recorded before, if any were. */
+  const recordedBeforeOf = async (
+    next: StatementProposal,
+  ): Promise<{ review: StatementReview; count: number } | undefined> => {
+    if (!next.currency || !form) return undefined
+    const { request } = statementRecord(
+      { ...next, currency: next.currency },
+      NO_REVIEW,
+      form.rows,
+    )
+    try {
+      const res = await recordedStatementLines(request)
+      if (!res.ok) return undefined
+      const { data } = (await res.json()) as { data: StatementLineRecord[] }
+      const count = data.filter((r) => r.recorded).length
+      return count > 0
+        ? { review: recordedReview(next, data), count }
+        : undefined
+    } catch {
+      // A read with nothing recorded before starts from the reader's suggestions.
+      return undefined
+    }
+  }
+
+  // A read with a currency, against this month's form for the category ids.
+  const recordable =
+    proposal?.currency && form
+      ? { proposal: { ...proposal, currency: proposal.currency }, form }
+      : null
+  const record = async (): Promise<void> => {
+    if (!recordable) return
+    const { proposal, form } = recordable
+    const { request, unrecordable } = statementRecord(
+      proposal,
+      review,
+      form.rows,
+    )
+    setRecording(true)
+    setRecordError(null)
+    try {
+      const res = await recordStatement(request)
+      if (!res.ok) {
+        setRecordError(
+          await readErrorMessage(res, "The statement could not be recorded"),
+        )
+        return
+      }
+      setRecorded({
+        ...((await res.json()) as StatementRecordResponse),
+        unrecordable,
+      })
+      // Each month the statement touched now holds its card spend.
+      void mutate(isSpendKey)
+    } catch {
+      setRecordError("The statement could not be recorded. Try again.")
+    } finally {
+      setRecording(false)
     }
   }
 
@@ -133,13 +218,18 @@ export default function StatementTab(): React.ReactElement {
   const groups = proposal
     ? statementGroups(proposal, review, categoryNames)
     : []
+  /** A change to the review is not yet recorded. */
+  const change = (next: (prev: StatementReview) => StatementReview): void => {
+    setReview(next)
+    setRecorded(null)
+  }
   const choose = (merchantKey: string, category: string | null): void =>
-    setReview((prev) => ({
+    change((prev) => ({
       ...prev,
       choices: { ...prev.choices, [merchantKey]: category },
     }))
   const ignore = (id: string): void =>
-    setReview((prev) => {
+    change((prev) => {
       const ignored = new Set(prev.ignored)
       if (ignored.has(id)) ignored.delete(id)
       else ignored.add(id)
@@ -203,8 +293,40 @@ export default function StatementTab(): React.ReactElement {
             ]
               .filter(Boolean)
               .join(" · ")}
-            . Nothing is saved: recording a statement&apos;s spend comes next.
+            . Recording adds each line to its month&apos;s card total, and a
+            category counts the larger of what you typed and its card total, so
+            a statement covering part of a month never lowers your running
+            figure. A line is counted once. Record again to apply a changed
+            category or ignore.
           </p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void record()}
+              disabled={recording || !recordable}
+              className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
+            >
+              Record statement
+            </button>
+            {recording && <Spinner label="Recording…" />}
+            {recorded && (
+              <span role="status" className="text-sm text-gray-700">
+                {recordedSummary(recorded)}
+              </span>
+            )}
+          </div>
+          {recordError && (
+            <p role="alert" className="text-sm text-loss">
+              {recordError}
+            </p>
+          )}
+          {recordedBefore > 0 && (
+            <p className="text-sm text-gray-700">
+              {recordedBefore === 1
+                ? "1 line was recorded before: it starts as recorded."
+                : `${recordedBefore} lines were recorded before: they start as recorded.`}
+            </p>
+          )}
           {months.map((month) => (
             <MonthComparison
               key={month.month}
@@ -226,13 +348,6 @@ export default function StatementTab(): React.ReactElement {
                 group={group}
                 currency={currency}
                 categories={categoryNames}
-                confirmed={confirmed[group.key] === group.signature}
-                onConfirm={() =>
-                  setConfirmed((prev) => ({
-                    ...prev,
-                    [group.key]: group.signature,
-                  }))
-                }
                 onChoose={choose}
                 onIgnore={ignore}
               />
@@ -242,6 +357,26 @@ export default function StatementTab(): React.ReactElement {
       )}
     </div>
   )
+}
+
+/** `Recorded 3 lines, updated 1, 2 unchanged; 1 line without a date or amount left out.` */
+function recordedSummary({
+  recorded,
+  updated,
+  skipped,
+  unrecordable,
+}: StatementRecordResponse & { unrecordable: number }): string {
+  const lines = (n: number): string => `${n} line${n === 1 ? "" : "s"}`
+  return [
+    `Recorded ${lines(recorded)}`,
+    updated > 0 && `, updated ${updated}`,
+    skipped > 0 && `, ${skipped} unchanged`,
+    unrecordable > 0 &&
+      `; ${lines(unrecordable)} without a date or amount left out`,
+    ".",
+  ]
+    .filter(Boolean)
+    .join("")
 }
 
 /** One month of the statement against the month's spend form. */
@@ -319,8 +454,10 @@ function MonthBody({
         <tr className="text-xs text-gray-500">
           <th className="text-left font-normal">Category</th>
           <th className="text-right font-normal">Budget</th>
+          <th className="text-right font-normal">Typed</th>
+          <th className="text-right font-normal">Card</th>
           <th className="text-right font-normal">Read</th>
-          <th className="text-right font-normal">Difference</th>
+          <th className="text-right font-normal">Change</th>
         </tr>
       </thead>
       <tbody className="font-mono tabular-nums">
@@ -330,11 +467,13 @@ function MonthBody({
             <td className="py-1 text-right">
               {c.budget === null ? "—" : money(c.budget, currency)}
             </td>
+            <td className="py-1 text-right">
+              {c.typed === null ? "—" : money(c.typed, currency)}
+            </td>
+            <td className="py-1 text-right">{money(c.card, currency)}</td>
             <td className="py-1 text-right">{money(c.read, currency)}</td>
             <td className={`py-1 text-right ${differenceColour(c.difference)}`}>
-              <Tooltip text={`Typed ${money(c.typed, currency)}`}>
-                <span>{money(c.difference, currency, true)}</span>
-              </Tooltip>
+              {money(c.difference, currency, true)}
             </td>
           </tr>
         ))}
@@ -347,11 +486,11 @@ function MonthBody({
   )
 }
 
-/** Spending more than typed is a loss to the plan; less, a gain. */
+/** Card spend the read adds is a loss to the plan; a refund, a gain. */
 const differenceColour = (difference: number): string =>
   difference > 0 ? "text-loss" : difference < 0 ? "text-gain" : "text-gray-500"
 
-/** The month's whole budget, and the spend read and difference over the categories read. */
+/** The totals over the categories read, and the month's whole budget beneath. */
 function MonthTotal({
   total,
   currency,
@@ -364,9 +503,19 @@ function MonthTotal({
       <tr className="border-t border-gray-300">
         <td className="py-1 font-sans text-gray-900">Total</td>
         <td className="py-1 text-right">{money(total.budget, currency)}</td>
+        <td className="py-1 text-right">{money(total.typed, currency)}</td>
+        <td className="py-1 text-right">{money(total.card, currency)}</td>
         <td className="py-1 text-right">{money(total.read, currency)}</td>
         <td className={`py-1 text-right ${differenceColour(total.difference)}`}>
           {money(total.difference, currency, true)}
+        </td>
+      </tr>
+      <tr>
+        <td
+          colSpan={6}
+          className="pt-1 font-sans text-xs font-normal text-gray-600"
+        >
+          Budget for the whole month: {money(total.monthBudget, currency)}
         </td>
       </tr>
     </tfoot>
@@ -379,21 +528,17 @@ function shortDate(iso: string | null): string {
   return formatDate(iso, { day: "numeric", month: "short" })
 }
 
-/** One category's transactions, to be checked and confirmed; or the unplaced, or the ignored. */
+/** One category's transactions, to be checked; or the unplaced, or the ignored. */
 function TransactionGroup({
   group,
   currency,
   categories,
-  confirmed,
-  onConfirm,
   onChoose,
   onIgnore,
 }: {
   group: ReviewGroup
   currency: string
   categories: string[]
-  confirmed: boolean
-  onConfirm: () => void
   onChoose: (merchantKey: string, category: string | null) => void
   onIgnore: (id: string) => void
 }): React.ReactElement {
@@ -414,12 +559,6 @@ function TransactionGroup({
           </span>
         </span>
         <span className="flex items-center gap-3">
-          {confirmed && (
-            <span className="text-xs text-gain">
-              <i className="fas fa-check mr-1" aria-hidden="true" />
-              Confirmed
-            </span>
-          )}
           <span
             className={`font-mono tabular-nums ${ignored ? "text-gray-500" : "text-gray-900"}`}
           >
@@ -492,18 +631,6 @@ function TransactionGroup({
           })}
         </tbody>
       </table>
-      {group.kind === "category" && !confirmed && (
-        <div className="flex justify-end px-3 py-2">
-          <button
-            type="button"
-            onClick={onConfirm}
-            aria-label={`Confirm ${group.label}`}
-            className="rounded border border-independence-500 px-2 py-0.5 text-xs font-medium text-independence-700 hover:bg-independence-50"
-          >
-            Confirm
-          </button>
-        </div>
-      )}
     </details>
   )
 }

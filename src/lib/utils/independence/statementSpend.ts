@@ -1,8 +1,11 @@
 import type {
   CategoryLabel,
   SpendSheetResponse,
+  SpendSheetRow,
   StatementCategory,
   StatementProposal,
+  StatementLineRecord,
+  StatementRecordRequest,
 } from "types/independence"
 import { roundMoney } from "@utils/money"
 
@@ -62,22 +65,18 @@ export interface ReviewGroup {
   lines: ReviewLine[]
   /** Net spend of the group's lines; the ignored group's counts in no other total. */
   total: number
-  /**
-   * The group's lines as they stand: a confirmation holds while this is
-   * unchanged. Line ids suffice: a line's content is fixed within a read, and a
-   * new read starts the review again.
-   */
-  signature: string
 }
 
 export interface CategoryComparison {
   category: string
   /** The month's budget for the category; null when there is none. */
   budget: number | null
-  /** What the user recorded; zero for a figure seeded or estimated from the budget. */
-  typed: number
+  /** What the user typed; null when nothing was, or the figure was seeded or estimated. */
+  typed: number | null
+  /** The card total recorded so far; zero when none. */
+  card: number
   read: number
-  /** [read] less [typed]: the adjustment proposed. */
+  /** [read] less [card]: what recording this read adds to the card total. */
   difference: number
 }
 
@@ -249,17 +248,15 @@ export function statementGroups(
         category,
         lines: sorted,
         total: total / 100,
-        signature: sorted.map((line) => line.id).join(","),
       }
     })
 }
 
 /**
- * Each category read in a month against what the user typed for it, matched by
- * name: the reader is given the user's categories by name and answers with one,
- * so a name is all a read can carry. A figure
- * svc-retire seeded or estimated from the budget was never typed, so counts
- * nothing. Null when the month's spend is kept in another currency than the
+ * Each category read in a month against what was typed for it and its card total so far,
+ * matched by name: the reader is given the user's categories by name and answers with one,
+ * so a name is all a read can carry. A figure svc-retire seeded or estimated from the
+ * budget was never typed. Null when the month's spend is kept in another currency than the
  * statement's [currency]: never compared 1:1.
  */
 export function compareMonth(
@@ -270,30 +267,112 @@ export function compareMonth(
   if (sheet.currency !== currency) return null
   return Object.entries(read).map(([category, amount]) => {
     const row = sheet.rows.find((r) => r.categoryName === category)
-    const typed = row && !row.seeded && !row.estimated ? (row.actual ?? 0) : 0
+    const card = row?.cardTotal ?? 0
     return {
       category,
       budget: row?.budget ?? null,
-      typed,
+      typed: row && !row.seeded && !row.estimated ? row.typed : null,
+      card,
       read: amount,
-      difference: (cents(amount) - cents(typed)) / 100,
+      difference: (cents(amount) - cents(card)) / 100,
     }
   })
 }
 
 /**
- * A month's totals: the budget of every category in its [sheet], read or not,
- * and the spend read and difference of the categories read.
+ * A month's totals over the categories read, and apart from them the budget of
+ * every category in its [sheet], read or not.
  */
 export function comparisonTotal(
   comparisons: CategoryComparison[],
   sheet: SpendSheetResponse,
-): Pick<CategoryComparison, "read" | "difference"> & { budget: number } {
+): {
+  budget: number
+  typed: number
+  card: number
+  read: number
+  difference: number
+  monthBudget: number
+} {
   const sum = <T>(items: T[], pick: (item: T) => number): number =>
     items.reduce((total, item) => total + cents(pick(item)), 0) / 100
   return {
-    budget: sum(sheet.rows, (row) => row.budget ?? 0),
+    budget: sum(comparisons, (c) => c.budget ?? 0),
+    typed: sum(comparisons, (c) => c.typed ?? 0),
+    card: sum(comparisons, (c) => c.card),
     read: sum(comparisons, (c) => c.read),
     difference: sum(comparisons, (c) => c.difference),
+    monthBudget: sum(sheet.rows, (row) => row.budget ?? 0),
+  }
+}
+
+/** The read's lines that can be recorded (dated, with an amount), each with its spend in cents. */
+const recordable = (
+  proposal: StatementProposal,
+): Array<Entry & { date: string; spend: number }> =>
+  entries(proposal).flatMap((entry) => {
+    const spend = spendCents(entry.line)
+    return entry.line.date === null || spend === null
+      ? []
+      : [{ ...entry, date: entry.line.date, spend }]
+  })
+
+/**
+ * A read's review started from how its lines were recorded before ([records], one per
+ * recordable line in order): each recorded merchant in the category it was recorded with,
+ * and the lines recorded as ignored. Recording again then changes only what the user changes.
+ */
+export function recordedReview(
+  proposal: StatementProposal,
+  records: StatementLineRecord[],
+): StatementReview {
+  const choices: MerchantChoices = {}
+  const ignored = new Set<string>()
+  recordable(proposal).forEach((entry, i) => {
+    const record = records[i]
+    if (!record?.recorded) return
+    choices[entry.line.merchantKey] = record.categoryName
+    if (record.ignored) ignored.add(entry.id)
+  })
+  return { choices, ignored }
+}
+
+/**
+ * The read as the user reviewed it, to be recorded: every line with a date and
+ * an amount, its spend signed, the id of its category on the month's form
+ * [rows] (unplaced when the category is not there), ignored lines marked so
+ * they are skipped next time. A line without a date or an amount cannot be
+ * placed in a month: it is counted in [unrecordable]. Only a read whose
+ * currency is known can be recorded.
+ */
+export function statementRecord(
+  proposal: StatementProposal & { currency: string },
+  review: StatementReview,
+  rows: SpendSheetRow[],
+): { request: StatementRecordRequest; unrecordable: number } {
+  const ids = new Map(rows.map((r) => [r.categoryName, r.categoryLabelId]))
+  const lines = recordable(proposal).map(
+    ({ id, line, lastFour, date, spend }) => {
+      const name = categoryOf(line, review.choices)
+      const categoryLabelId = (name !== null && ids.get(name)) || null
+      return {
+        lastFour,
+        date,
+        description: line.description,
+        amount: spend / 100,
+        categoryLabelId,
+        categoryName: categoryLabelId === null ? null : name,
+        ignored: review.ignored.has(id),
+      }
+    },
+  )
+  return {
+    request: {
+      issuer: proposal.issuer,
+      statementDate: proposal.statementDate,
+      currency: proposal.currency,
+      lines,
+    },
+    unrecordable: entries(proposal).length - lines.length,
   }
 }

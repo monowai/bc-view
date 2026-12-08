@@ -56,6 +56,13 @@ export interface SpendSheetRow {
    * the day last used, already moved into this month.
    */
   paidOn?: string | null
+  /** What the user typed; null when nothing was (seeded, estimated, or card only). */
+  typed: number | null
+  /**
+   * The card statements' total so far: read-only. [actual] is the larger of it
+   * and [typed]; only what is typed above it is withdrawn.
+   */
+  cardTotal: number | null
 }
 
 /** A month's spend form, as svc-retire serves it (`GET /spend/{month}/sheet`). */

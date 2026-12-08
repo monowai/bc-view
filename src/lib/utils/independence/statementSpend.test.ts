@@ -5,6 +5,8 @@ import {
   comparisonTotal,
   lineId,
   statementCategories,
+  recordedReview,
+  statementRecord,
   type StatementReview,
   statementGroups,
   statementMonths,
@@ -31,7 +33,7 @@ const line = (
   category,
 })
 
-const proposal: StatementProposal = {
+const proposal: StatementProposal & { currency: string } = {
   issuer: "Example Bank",
   statementDate: "2026-11-15",
   paymentDueDate: null,
@@ -268,61 +270,73 @@ describe("compareMonth", () => {
 
   const row = (
     categoryName: string,
-    actual: number | null,
+    typed: number | null,
+    cardTotal: number | null = null,
     more = {},
   ): SpendSheetRow =>
-    ({
+    makeSpendSheetRow({
       categoryLabelId: categoryName.toLowerCase(),
       categoryName,
       budget: 100,
-      actual,
-      estimated: false,
-      seeded: false,
+      actual: Math.max(typed ?? 0, cardTotal ?? 0),
+      typed,
+      cardTotal,
       ...more,
-    }) as SpendSheetRow
+    })
 
-  it("sets the spend typed against the spend read, and proposes the difference", () => {
+  it("sets what was typed and the card total so far against the read, proposing the card total's change", () => {
     const compared = compareMonth(
       { Food: 35, Transport: 2.2 },
-      sheetOf([row("Food", 20), row("Transport", 5), row("Housing", 900)]),
+      sheetOf([row("Food", 600, 20), row("Transport", 5), row("Housing", 900)]),
       "SGD",
     )
 
     expect(compared).toEqual([
-      { category: "Food", budget: 100, typed: 20, read: 35, difference: 15 },
+      {
+        category: "Food",
+        budget: 100,
+        typed: 600,
+        card: 20,
+        read: 35,
+        difference: 15,
+      },
       {
         category: "Transport",
         budget: 100,
         typed: 5,
+        card: 0,
         read: 2.2,
-        difference: -2.8,
+        difference: 2.2,
       },
     ])
   })
 
   it("counts nothing typed for a figure svc-retire seeded or estimated from the budget", () => {
     const compared = compareMonth(
-      { Food: 35, Transport: 2 },
-      sheetOf([
-        row("Food", 100, { seeded: true }),
-        row("Transport", 100, { estimated: true }),
-      ]),
+      { Food: 35 },
+      sheetOf([row("Food", null, null, { actual: 100, seeded: true })]),
       "SGD",
     )
 
-    expect(compared?.map((c) => c.typed)).toEqual([0, 0])
-    expect(compared?.map((c) => c.difference)).toEqual([35, 2])
+    expect(compared?.map((c) => c.typed)).toEqual([null])
   })
 
-  it("compares a category the month's sheet does not list against nothing typed", () => {
+  it("compares a category the month's sheet does not list against nothing recorded", () => {
     expect(compareMonth({ Travel: 50 }, sheetOf([]), "SGD")).toEqual([
-      { category: "Travel", budget: null, typed: 0, read: 50, difference: 50 },
+      {
+        category: "Travel",
+        budget: null,
+        typed: null,
+        card: 0,
+        read: 50,
+        difference: 50,
+      },
     ])
   })
 })
 
 describe("comparisonTotal", () => {
-  it("adds the whole month's budget, and the reads and differences of the categories read", () => {
+  it("adds the categories read, and keeps the whole month's budget apart", () => {
     const sheet = makeSpendSheet({
       currency: "SGD",
       rows: [
@@ -338,13 +352,15 @@ describe("comparisonTotal", () => {
             category: "Food",
             budget: 100.1,
             typed: 20,
+            card: 10,
             read: 35.2,
-            difference: 15.2,
+            difference: 25.2,
           },
           {
             category: "Travel",
             budget: null,
-            typed: 0,
+            typed: null,
+            card: 0,
             read: 0.1,
             difference: 0.1,
           },
@@ -352,13 +368,68 @@ describe("comparisonTotal", () => {
             category: "Transport",
             budget: 0.2,
             typed: 5,
+            card: 2.2,
             read: 2.2,
-            difference: -2.8,
+            difference: 0,
           },
         ],
         sheet,
       ),
-    ).toEqual({ budget: 1000.3, read: 37.5, difference: 12.5 })
+    ).toEqual({
+      budget: 100.3,
+      typed: 25,
+      card: 12.2,
+      read: 37.5,
+      difference: 25.3,
+      monthBudget: 1000.3,
+    })
+  })
+})
+
+describe("recordedReview", () => {
+  it("starts a read from how its lines were recorded: the category per merchant, and the ignores", () => {
+    const read: StatementProposal = {
+      issuer: null,
+      statementDate: null,
+      paymentDueDate: null,
+      currency: "SGD",
+      cards: [
+        {
+          lastFour: "1111",
+          subTotal: null,
+          lines: [
+            line("2026-11-02", "CAFE", 40, "Food"),
+            line(null, "UNDATED", 9, "Food"),
+            line("2026-11-03", "RIDE", 115, "Transport"),
+            line("2026-11-04", "NEW", 7, "Food"),
+          ],
+        },
+      ],
+    }
+
+    const review = recordedReview(read, [
+      {
+        recorded: true,
+        categoryLabelId: "housing",
+        categoryName: "Housing",
+        ignored: false,
+      },
+      {
+        recorded: true,
+        categoryLabelId: "transport",
+        categoryName: "Transport",
+        ignored: true,
+      },
+      {
+        recorded: false,
+        categoryLabelId: null,
+        categoryName: null,
+        ignored: false,
+      },
+    ])
+
+    expect(review.choices).toEqual({ CAFE: "Housing", RIDE: "Transport" })
+    expect([...review.ignored]).toEqual([lineId(0, 2)])
   })
 })
 
@@ -385,5 +456,82 @@ describe("statementCategories", () => {
       { name: "Food", description: "Groceries" },
       { name: "Gym" },
     ])
+  })
+})
+
+describe("statementRecord", () => {
+  const rows = [
+    makeSpendSheetRow({ categoryLabelId: "food-id", categoryName: "Food" }),
+    makeSpendSheetRow({ categoryLabelId: "gym-id", categoryName: "Gym" }),
+  ]
+
+  it("sends each dated line with an amount as reviewed: spend signed, its category's id, ignored marked", () => {
+    const { request, unrecordable } = statementRecord(
+      proposal,
+      review({ MYSTERY: "Gym", TRANSIT: null }, [lineId(0, 2)]),
+      rows,
+    )
+
+    expect(unrecordable).toBe(1)
+    expect(request).toEqual({
+      issuer: "Example Bank",
+      statementDate: "2026-11-15",
+      currency: "SGD",
+      lines: [
+        {
+          lastFour: "1111",
+          date: "2026-10-14",
+          description: "CAFE 12345",
+          amount: 10.1,
+          categoryLabelId: "food-id",
+          categoryName: "Food",
+          ignored: false,
+        },
+        {
+          lastFour: "1111",
+          date: "2026-10-30",
+          description: "TRANSIT 12345",
+          amount: 2.2,
+          categoryLabelId: null,
+          categoryName: null,
+          ignored: false,
+        },
+        {
+          lastFour: "1111",
+          date: "2026-11-02",
+          description: "CAFE 12345",
+          amount: 40,
+          categoryLabelId: "food-id",
+          categoryName: "Food",
+          ignored: true,
+        },
+        {
+          lastFour: "2222",
+          date: "2026-11-03",
+          description: "CAFE 12345",
+          amount: -5,
+          categoryLabelId: "food-id",
+          categoryName: "Food",
+          ignored: false,
+        },
+        {
+          lastFour: "2222",
+          date: "2026-11-04",
+          description: "MYSTERY 12345",
+          amount: 13,
+          categoryLabelId: "gym-id",
+          categoryName: "Gym",
+          ignored: false,
+        },
+      ],
+    })
+  })
+
+  it("leaves a line unplaced when its category is not on the form", () => {
+    const { request } = statementRecord(proposal, review(), rows)
+
+    expect(
+      request.lines.find((l) => l.description === "TRANSIT 12345"),
+    ).toMatchObject({ categoryLabelId: null, categoryName: null })
   })
 })

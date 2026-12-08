@@ -13,6 +13,7 @@ import type {
   PlanExpense,
   PlanExpenseRequest,
   StatementCategory,
+  StatementRecordRequest,
 } from "types/independence"
 
 const base = "/api/independence"
@@ -284,6 +285,20 @@ export function runProjection(
     ...jsonInit("POST", request),
     ...(signal ? { signal } : {}),
   })
+}
+
+/** Record a reviewed card statement into the spend log; each line counts once. */
+export function recordStatement(
+  request: StatementRecordRequest,
+): Promise<Response> {
+  return fetch(`${base}/spend/statements`, jsonInit("POST", request))
+}
+
+/** How a statement's lines were recorded before, one per line in order; changes nothing. */
+export function recordedStatementLines(
+  request: StatementRecordRequest,
+): Promise<Response> {
+  return fetch(`${base}/spend/statements/recorded`, jsonInit("POST", request))
 }
 
 /** Replace one month of the user's spend entries. */

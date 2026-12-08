@@ -60,9 +60,12 @@ const ok = (body: unknown): Promise<unknown> =>
   Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
 
 let read: () => Promise<unknown>
+let record: () => Promise<unknown>
+let lookup: () => Promise<unknown>
 let categoriesFail = false
 let sheetCurrency = "SGD"
 let noBudget = false
+let cardFood = false
 
 /** The month's form: the labels, then Housing, a category only the budget holds. */
 const sheetRows = (month: string): SpendSheetRow[] =>
@@ -73,6 +76,8 @@ const sheetRows = (month: string): SpendSheetRow[] =>
           categoryLabelId: "food",
           categoryName: "Food",
           actual: month === "2026-11" ? 30 : null,
+          typed: month === "2026-11" ? 30 : null,
+          cardTotal: cardFood && month === "2026-11" ? 25 : null,
         }),
         makeSpendSheetRow({
           categoryLabelId: "transport",
@@ -90,9 +95,13 @@ const sheetRows = (month: string): SpendSheetRow[] =>
 
 beforeEach(() => {
   read = () => ok(proposal)
+  record = () =>
+    ok({ recorded: 3, updated: 0, skipped: 0, months: ["2026-10", "2026-11"] })
+  lookup = () => ok({ data: [] })
   sheetCurrency = "SGD"
   categoriesFail = false
   noBudget = false
+  cardFood = false
   global.fetch = jest.fn().mockImplementation((url: string) => {
     if (url === "/api/independence/categories")
       return categoriesFail
@@ -103,6 +112,8 @@ beforeEach(() => {
           })
         : ok({ data: categories })
     if (url === "/api/agent/statement") return read()
+    if (url === "/api/independence/spend/statements") return record()
+    if (url === "/api/independence/spend/statements/recorded") return lookup()
     const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
     if (month)
       return ok(
@@ -157,23 +168,27 @@ describe("StatementTab", () => {
     ])
   })
 
-  it("sets each month's budget against the spend read, and proposes the difference from what was typed", async () => {
+  it("sets what was typed and the card total so far against the spend read, and proposes what the read adds", async () => {
     await readStatement()
 
     const november = await screen.findByRole("region", {
       name: "November 2026",
     })
+    for (const header of ["Budget", "Typed", "Card", "Read", "Change"])
+      expect(
+        within(november).getByRole("columnheader", { name: header }),
+      ).toBeInTheDocument()
     const food = within(november).getByRole("row", { name: /Food/ })
     expect(food).toHaveTextContent("SGD 2,000.00")
+    expect(food).toHaveTextContent("SGD 30.00")
     expect(food).toHaveTextContent("SGD 40.00")
-    expect(food).toHaveTextContent("+SGD 10.00")
-    expect(food).not.toHaveTextContent("SGD 30.00")
-    fireEvent.mouseEnter(within(food).getByText("+SGD 10.00"))
-    expect(food).toHaveTextContent("Typed SGD 30.00")
+    expect(food).toHaveTextContent("+SGD 40.00")
     const total = within(november).getByRole("row", { name: /Total/ })
-    expect(total).toHaveTextContent("SGD 3,500.00")
-    expect(total).toHaveTextContent("SGD 40.00")
-    expect(total).toHaveTextContent("+SGD 10.00")
+    expect(total).toHaveTextContent("SGD 2,000.00")
+    expect(total).not.toHaveTextContent("SGD 3,500.00")
+    expect(november).toHaveTextContent(
+      "Budget for the whole month: SGD 3,500.00",
+    )
     expect(november).toHaveTextContent("Lines dated 2–4 Nov")
     expect(november).toHaveTextContent("Not placed: SGD 15.00")
     const october = screen.getByRole("region", { name: "October 2026" })
@@ -245,27 +260,61 @@ describe("StatementTab", () => {
     expect(screen.queryByRole("group", { name: "Ignored" })).toBeNull()
   })
 
-  it("confirms a category until a transaction moves in or out of it", async () => {
+  it("proposes only what the read adds to a card total recorded before", async () => {
+    cardFood = true
     await readStatement()
-    const food = await screen.findByRole("group", { name: "Food" })
 
-    fireEvent.click(within(food).getByRole("button", { name: "Confirm Food" }))
-
-    expect(food).toHaveTextContent("Confirmed")
-
-    fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
-      target: { value: "Food" },
+    const november = await screen.findByRole("region", {
+      name: "November 2026",
     })
+    const food = within(november).getByRole("row", { name: /Food/ })
+    expect(food).toHaveTextContent("SGD 25.00")
+    expect(food).toHaveTextContent("+SGD 15.00")
+  })
 
-    expect(screen.getByRole("group", { name: "Food" })).not.toHaveTextContent(
-      "Confirmed",
+  it("starts a read from how its lines were recorded before", async () => {
+    lookup = () =>
+      ok({
+        data: [
+          {
+            recorded: true,
+            categoryLabelId: "food",
+            categoryName: "Food",
+            ignored: false,
+          },
+          {
+            recorded: true,
+            categoryLabelId: "food",
+            categoryName: "Food",
+            ignored: false,
+          },
+          {
+            recorded: true,
+            categoryLabelId: "housing",
+            categoryName: "Housing",
+            ignored: false,
+          },
+        ],
+      })
+    await readStatement()
+
+    expect(
+      await screen.findByText(/3 lines were recorded before/),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText("Category for MYSTERY 0001")).toHaveValue(
+      "Housing",
     )
   })
 
-  it("says nothing is saved yet", async () => {
+  it("says a category counts the larger of what was typed and its card total, and recording again applies changes", async () => {
     await readStatement()
 
-    expect(await screen.findByText(/Nothing is saved/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        /the larger of what you typed and its card total/,
+      ),
+    ).toHaveTextContent("Record again to apply a changed category or ignore.")
+    expect(screen.queryByRole("button", { name: /Confirm/ })).toBeNull()
   })
 
   it("does not compare a month whose spend is kept in another currency", async () => {
@@ -410,5 +459,74 @@ describe("StatementTab", () => {
     expect(screen.getByRole("group", { name: "Food" })).toHaveTextContent(
       "RIDE EATS",
     )
+  })
+
+  it("records the statement as reviewed, each line once, and says what was recorded", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+    fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
+      target: { value: "Housing" },
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+
+    expect(await screen.findByText(/Recorded 3 lines/)).toBeInTheDocument()
+    const [, init] = (global.fetch as jest.Mock).mock.calls.find(
+      ([url]) => url === "/api/independence/spend/statements",
+    )
+    expect(init.method).toBe("POST")
+    const body = JSON.parse(init.body)
+    expect(body.currency).toBe("SGD")
+    expect(body.lines).toContainEqual({
+      lastFour: "1111",
+      date: "2026-11-04",
+      description: "MYSTERY 0001",
+      amount: 15,
+      categoryLabelId: "housing",
+      categoryName: "Housing",
+      ignored: false,
+    })
+  })
+
+  it("records again after a change, and says how many recorded lines it updated", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+    await screen.findByText(/Recorded 3 lines/)
+    record = () =>
+      ok({ recorded: 0, updated: 1, skipped: 2, months: ["2026-11"] })
+
+    fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
+      target: { value: "Housing" },
+    })
+    expect(screen.queryByText(/Recorded 3 lines/)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+
+    expect(
+      await screen.findByText("Recorded 0 lines, updated 1, 2 unchanged."),
+    ).toBeInTheDocument()
+  })
+
+  it("says why a statement could not be recorded", async () => {
+    record = () =>
+      Promise.resolve({
+        ok: false,
+        status: 400,
+        text: () =>
+          Promise.resolve(
+            JSON.stringify({
+              message:
+                "Spend is recorded in NZD; a SGD statement cannot be added",
+            }),
+          ),
+      })
+    await readStatement()
+    await screen.findByText("November 2026")
+
+    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+
+    expect(
+      await screen.findByText(/Spend is recorded in NZD/),
+    ).toBeInTheDocument()
   })
 })

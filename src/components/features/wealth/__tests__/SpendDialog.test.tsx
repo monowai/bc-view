@@ -208,6 +208,73 @@ describe("SpendDialog", () => {
     )
   })
 
+  it("shows a category's card total so far beside what was typed, counting the larger", async () => {
+    sheets["2026-11"] = accountSheet({
+      rows: [
+        housing,
+        makeSpendSheetRow({
+          ...travel,
+          actual: 412.5,
+          typed: 300,
+          cardTotal: 412.5,
+        }),
+      ],
+    })
+    await renderDialog()
+
+    expect(screen.getByLabelText("Travel actual")).toHaveValue("300")
+    expect(
+      screen.getByTestId(`card-${travel.categoryLabelId}`),
+    ).toHaveTextContent("SGD 413")
+    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,513")
+  })
+
+  it("saves what was typed for a carded category, and leaves a carded category typed blank to its card total", async () => {
+    sheets["2026-11"] = accountSheet({
+      rows: [
+        housing,
+        makeSpendSheetRow({
+          ...travel,
+          actual: 400,
+          typed: null,
+          cardTotal: 400,
+        }),
+      ],
+    })
+    const onSaved = jest.fn()
+    await renderDialog(onSaved)
+    expect(screen.getByLabelText("Travel actual")).toHaveValue("")
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(
+      savedBody().entries.map(
+        (e: { categoryLabelId: string }) => e.categoryLabelId,
+      ),
+    ).toEqual(["housing"])
+  })
+
+  it("counts what is typed above a card total once it is the larger", async () => {
+    sheets["2026-11"] = accountSheet({
+      rows: [
+        housing,
+        makeSpendSheetRow({
+          ...travel,
+          actual: 400,
+          typed: null,
+          cardTotal: 400,
+        }),
+      ],
+    })
+    await renderDialog()
+    const travelInput = screen.getByLabelText("Travel actual")
+    fireEvent.focus(travelInput)
+    fireEvent.change(travelInput, { target: { value: "650" } })
+    fireEvent.blur(travelInput)
+
+    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,750")
+  })
+
   it("has no projected column", async () => {
     await renderDialog()
     expect(
