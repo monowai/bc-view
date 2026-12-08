@@ -45,7 +45,7 @@ interface SpendDialogProps {
 }
 
 interface RowValues {
-  /** What is typed: the actual, or on a card row the spend on top of the card total. */
+  /** What is typed: a running figure for the bucket, whatever paid for it. */
   actual: number | null
   /** `YYYY-MM-DD`: withdrawn on its own that day; null with the rest. */
   paidOn: string | null
@@ -267,7 +267,11 @@ function SpendMonthForm({
     Object.fromEntries(
       categories.map((r) => [
         r.categoryLabelId,
-        { actual: r.card ? r.extra : r.actual, paidOn: r.paidOn ?? null },
+        // A carded bucket starts at what was typed, not at its card total.
+        {
+          actual: r.cardTotal !== null ? r.typed : r.actual,
+          paidOn: r.paidOn ?? null,
+        },
       ]),
     ),
   )
@@ -285,10 +289,10 @@ function SpendMonthForm({
   const moneyOrDash = (n: number | null | undefined): string =>
     n == null ? "—" : money(n)
   const hasBudget = categories.some((c) => c.budget != null)
-  /** A category's actual as typed, a card row's card total included; null when blank. */
+  /** A bucket's spend as it would save: the larger of what is typed and its card total. */
   const actualOf = (c: SpendSheetRow): number | null => {
     const typed = rows[c.categoryLabelId].actual
-    return c.card ? (c.cardTotal ?? 0) + (typed ?? 0) : typed
+    return c.cardTotal === null ? typed : Math.max(typed ?? 0, c.cardTotal)
   }
   const totalBudget = categories.reduce((t, c) => t + (c.budget ?? 0), 0)
   const totalActual = categories.reduce((t, c) => t + (actualOf(c) ?? 0), 0)
@@ -336,7 +340,7 @@ function SpendMonthForm({
           {moneyOrDash(budget)}
         </span>
         <span role="cell" className="flex justify-center">
-          {budget != null && !b.card && (
+          {budget != null && (
             <button
               type="button"
               aria-label={`Use budget for ${b.categoryName}`}
@@ -350,43 +354,33 @@ function SpendMonthForm({
           )}
         </span>
         <span role="cell" className="text-right">
-          {b.card ? (
-            <span className="flex items-center justify-end gap-1">
-              <span
-                data-testid={`card-${b.categoryLabelId}`}
-                title="From card statements: recording a statement sets it"
-                className="whitespace-nowrap font-mono tabular-nums text-gray-900"
-              >
-                <i
-                  className="fas fa-credit-card mr-1 text-xs text-gray-400"
-                  aria-hidden="true"
-                />
-                {moneyOrDash(b.cardTotal)}
-              </span>
-              <span className="text-gray-400" aria-hidden="true">
-                +
-              </span>
-              <MathInput
-                aria-label={`${b.categoryName} on top of card`}
-                className={DAY_CLS}
-                value={actual ?? ""}
-                onChange={(n) => setActual(b.categoryLabelId, n ?? null)}
-              />
-            </span>
-          ) : (
+          <span className="flex flex-col items-end">
             <MathInput
               aria-label={`${b.categoryName} actual`}
               className={INPUT_CLS}
               value={actual ?? ""}
               onChange={(n) => setActual(b.categoryLabelId, n ?? null)}
             />
-          )}
+            {b.cardTotal !== null && (
+              <span
+                data-testid={`card-${b.categoryLabelId}`}
+                title="On card statements so far: the bucket counts the larger of this and what is typed"
+                className="whitespace-nowrap font-mono text-xs tabular-nums text-gray-500"
+              >
+                <i
+                  className="fas fa-credit-card mr-1 text-gray-400"
+                  aria-hidden="true"
+                />
+                {money(b.cardTotal)}
+              </span>
+            )}
+          </span>
         </span>
         <span role="cell" className="text-right">
           <select
             aria-label={`${b.categoryName} paid on`}
             title="Withdrawn on its own on this day"
-            disabled={!actual}
+            disabled={actual == null}
             className={`${DAY_CLS} disabled:bg-gray-50 disabled:text-gray-300`}
             value={dayOf(rows[b.categoryLabelId].paidOn)}
             onChange={(e) => setPaidOn(b.categoryLabelId, e.target.value)}
@@ -408,19 +402,15 @@ function SpendMonthForm({
     setError(null)
     const request = {
       currency,
-      // A card row sends only what is typed on top of its card total.
+      // A blank bucket keeps only its card total, if it has one.
       entries: categories
-        .filter((c) => c.card || rows[c.categoryLabelId].actual != null)
-        .map((c) => {
-          const { actual, paidOn } = rows[c.categoryLabelId]
-          const entry = {
-            categoryLabelId: c.categoryLabelId,
-            categoryName: c.categoryName,
-          }
-          return c.card
-            ? { ...entry, extra: actual ?? 0, paidOn: actual ? paidOn : null }
-            : { ...entry, actual, paidOn }
-        }),
+        .map((c) => ({
+          categoryLabelId: c.categoryLabelId,
+          categoryName: c.categoryName,
+          actual: rows[c.categoryLabelId].actual,
+          paidOn: rows[c.categoryLabelId].paidOn,
+        }))
+        .filter((e) => e.actual != null),
       debit,
     }
     const failed = `Could not save spend for ${monthLabel(month)}`

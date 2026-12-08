@@ -208,60 +208,71 @@ describe("SpendDialog", () => {
     )
   })
 
-  it("shows a category's card total as read, with spend typed on top of it", async () => {
+  it("shows a category's card total so far beside what was typed, counting the larger", async () => {
     sheets["2026-11"] = accountSheet({
       rows: [
         housing,
         makeSpendSheetRow({
           ...travel,
-          actual: 442.5,
-          card: true,
+          actual: 412.5,
+          typed: 300,
           cardTotal: 412.5,
-          extra: 30,
         }),
       ],
     })
     await renderDialog()
 
-    expect(
-      screen.queryByRole("textbox", { name: "Travel actual" }),
-    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Travel actual")).toHaveValue("300")
     expect(
       screen.getByTestId(`card-${travel.categoryLabelId}`),
     ).toHaveTextContent("SGD 413")
-    expect(screen.getByLabelText("Travel on top of card")).toHaveValue("30")
-    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,543")
+    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,513")
   })
 
-  it("saves the spend typed on top of a card total as its extra, never the card total", async () => {
+  it("saves what was typed for a carded category, and leaves a carded category typed blank to its card total", async () => {
     sheets["2026-11"] = accountSheet({
       rows: [
         housing,
         makeSpendSheetRow({
           ...travel,
           actual: 400,
-          card: true,
+          typed: null,
           cardTotal: 400,
-          extra: null,
         }),
       ],
     })
     const onSaved = jest.fn()
     await renderDialog(onSaved)
-    const extra = screen.getByLabelText("Travel on top of card")
-    fireEvent.focus(extra)
-    fireEvent.change(extra, { target: { value: "45" } })
-    fireEvent.blur(extra)
+    expect(screen.getByLabelText("Travel actual")).toHaveValue("")
 
-    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,545")
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(savedBody().entries).toContainEqual({
-      categoryLabelId: "travel",
-      categoryName: "Travel",
-      extra: 45,
-      paidOn: null,
+    expect(
+      savedBody().entries.map(
+        (e: { categoryLabelId: string }) => e.categoryLabelId,
+      ),
+    ).toEqual(["housing"])
+  })
+
+  it("counts what is typed above a card total once it is the larger", async () => {
+    sheets["2026-11"] = accountSheet({
+      rows: [
+        housing,
+        makeSpendSheetRow({
+          ...travel,
+          actual: 400,
+          typed: null,
+          cardTotal: 400,
+        }),
+      ],
     })
+    await renderDialog()
+    const travelInput = screen.getByLabelText("Travel actual")
+    fireEvent.focus(travelInput)
+    fireEvent.change(travelInput, { target: { value: "650" } })
+    fireEvent.blur(travelInput)
+
+    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,750")
   })
 
   it("has no projected column", async () => {

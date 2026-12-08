@@ -73,3 +73,11 @@ export interface StatementRecordResponse {
   skipped: number
   months: string[]
 }
+
+/** How a statement line was recorded before; not [recorded] when it is new. */
+export interface StatementLineRecord {
+  recorded: boolean
+  categoryLabelId: string | null
+  categoryName: string | null
+  ignored: boolean
+}

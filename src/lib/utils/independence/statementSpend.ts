@@ -4,6 +4,7 @@ import type {
   SpendSheetRow,
   StatementCategory,
   StatementProposal,
+  StatementLineRecord,
   StatementRecordRequest,
 } from "types/independence"
 import { roundMoney } from "@utils/money"
@@ -70,12 +71,12 @@ export interface CategoryComparison {
   category: string
   /** The month's budget for the category; null when there is none. */
   budget: number | null
-  /** What recording replaces: typed, or the card total without its extra; zero for a figure seeded or estimated. */
-  recorded: number
-  /** Whether [recorded] is the card total of statements recorded before. */
-  card: boolean
+  /** What the user typed; null when nothing was, or the figure was seeded or estimated. */
+  typed: number | null
+  /** The card total recorded so far; zero when none. */
+  card: number
   read: number
-  /** [read] less [recorded]: what recording this read would change. */
+  /** [read] less [card]: what recording this read adds to the card total. */
   difference: number
 }
 
@@ -252,11 +253,10 @@ export function statementGroups(
 }
 
 /**
- * Each category read in a month against what is recorded for it, matched by
- * name: the reader is given the user's categories by name and answers with one,
- * so a name is all a read can carry. A figure
- * svc-retire seeded or estimated from the budget was never typed, so counts
- * nothing. Null when the month's spend is kept in another currency than the
+ * Each category read in a month against what was typed for it and its card total so far,
+ * matched by name: the reader is given the user's categories by name and answers with one,
+ * so a name is all a read can carry. A figure svc-retire seeded or estimated from the
+ * budget was never typed. Null when the month's spend is kept in another currency than the
  * statement's [currency]: never compared 1:1.
  */
 export function compareMonth(
@@ -267,21 +267,14 @@ export function compareMonth(
   if (sheet.currency !== currency) return null
   return Object.entries(read).map(([category, amount]) => {
     const row = sheet.rows.find((r) => r.categoryName === category)
-    // A card row's extra is typed on top and stays when recording: compare its card total.
-    const recorded = !row
-      ? 0
-      : row.card
-        ? (row.cardTotal ?? 0)
-        : !row.seeded && !row.estimated
-          ? (row.actual ?? 0)
-          : 0
+    const card = row?.cardTotal ?? 0
     return {
       category,
       budget: row?.budget ?? null,
-      recorded,
-      card: row?.card ?? false,
+      typed: row && !row.seeded && !row.estimated ? row.typed : null,
+      card,
       read: amount,
-      difference: (cents(amount) - cents(recorded)) / 100,
+      difference: (cents(amount) - cents(card)) / 100,
     }
   })
 }
@@ -293,19 +286,55 @@ export function compareMonth(
 export function comparisonTotal(
   comparisons: CategoryComparison[],
   sheet: SpendSheetResponse,
-): Pick<CategoryComparison, "recorded" | "read" | "difference"> & {
+): {
   budget: number
+  typed: number
+  card: number
+  read: number
+  difference: number
   monthBudget: number
 } {
   const sum = <T>(items: T[], pick: (item: T) => number): number =>
     items.reduce((total, item) => total + cents(pick(item)), 0) / 100
   return {
     budget: sum(comparisons, (c) => c.budget ?? 0),
-    recorded: sum(comparisons, (c) => c.recorded),
+    typed: sum(comparisons, (c) => c.typed ?? 0),
+    card: sum(comparisons, (c) => c.card),
     read: sum(comparisons, (c) => c.read),
     difference: sum(comparisons, (c) => c.difference),
     monthBudget: sum(sheet.rows, (row) => row.budget ?? 0),
   }
+}
+
+/** The read's lines that can be recorded (dated, with an amount), each with its spend in cents. */
+const recordable = (
+  proposal: StatementProposal,
+): Array<Entry & { date: string; spend: number }> =>
+  entries(proposal).flatMap((entry) => {
+    const spend = spendCents(entry.line)
+    return entry.line.date === null || spend === null
+      ? []
+      : [{ ...entry, date: entry.line.date, spend }]
+  })
+
+/**
+ * A read's review started from how its lines were recorded before ([records], one per
+ * recordable line in order): each recorded merchant in the category it was recorded with,
+ * and the lines recorded as ignored. Recording again then changes only what the user changes.
+ */
+export function recordedReview(
+  proposal: StatementProposal,
+  records: StatementLineRecord[],
+): StatementReview {
+  const choices: MerchantChoices = {}
+  const ignored = new Set<string>()
+  recordable(proposal).forEach((entry, i) => {
+    const record = records[i]
+    if (!record?.recorded) return
+    choices[entry.line.merchantKey] = record.categoryName
+    if (record.ignored) ignored.add(entry.id)
+  })
+  return { choices, ignored }
 }
 
 /**
@@ -322,24 +351,21 @@ export function statementRecord(
   rows: SpendSheetRow[],
 ): { request: StatementRecordRequest; unrecordable: number } {
   const ids = new Map(rows.map((r) => [r.categoryName, r.categoryLabelId]))
-  const all = entries(proposal)
-  const lines = all.flatMap(({ id, line, lastFour }) => {
-    const spend = spendCents(line)
-    if (line.date === null || spend === null) return []
-    const name = categoryOf(line, review.choices)
-    const categoryLabelId = (name !== null && ids.get(name)) || null
-    return [
-      {
+  const lines = recordable(proposal).map(
+    ({ id, line, lastFour, date, spend }) => {
+      const name = categoryOf(line, review.choices)
+      const categoryLabelId = (name !== null && ids.get(name)) || null
+      return {
         lastFour,
-        date: line.date,
+        date,
         description: line.description,
         amount: spend / 100,
         categoryLabelId,
         categoryName: categoryLabelId === null ? null : name,
         ignored: review.ignored.has(id),
-      },
-    ]
-  })
+      }
+    },
+  )
   return {
     request: {
       issuer: proposal.issuer,
@@ -347,6 +373,6 @@ export function statementRecord(
       currency: proposal.currency,
       lines,
     },
-    unrecordable: all.length - lines.length,
+    unrecordable: entries(proposal).length - lines.length,
   }
 }

@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next"
 import statementsHandler from "@pages/api/independence/spend/statements"
+import recordedHandler from "@pages/api/independence/spend/statements/recorded"
 
 jest.mock("@lib/auth0", () => ({
   auth0: {
@@ -58,5 +59,15 @@ describe("spend statements route", () => {
 
     expect(res.status).toHaveBeenCalledWith(405)
     expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it("should ask svc-retire how a statement's lines were recorded", async () => {
+    const body = { currency: "SGD", lines: [] }
+    await recordedHandler(makeReq("POST", body), makeRes())
+
+    expect(mockFetch.mock.calls[0][0]).toBe(
+      "http://retire/spend/statements/recorded",
+    )
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "POST" })
   })
 })

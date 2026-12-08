@@ -4,6 +4,7 @@ import { useDropzone } from "react-dropzone"
 import type {
   CategoryLabelsResponse,
   SpendSheetResponse,
+  StatementLineRecord,
   StatementProposal,
   StatementRecordResponse,
 } from "types/independence"
@@ -15,6 +16,7 @@ import {
   isSpendKey,
   readStatement,
   recordStatement,
+  recordedStatementLines,
   spendSheetKey,
 } from "@utils/api/client/independence"
 import { statementRefusal } from "@lib/agent/statementRefusal"
@@ -29,6 +31,7 @@ import {
   statementCategories,
   statementGroups,
   statementMonths,
+  recordedReview,
   statementRecord,
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
@@ -79,10 +82,19 @@ export default function StatementTab(): React.ReactElement {
   >(null)
   const [recordError, setRecordError] = useState<string | null>(null)
   const { mutate } = useSWRConfig()
-  /** A new file or a new read starts the review again. */
-  const startReview = (next: StatementProposal | null): void => {
+  /** How many of the read's lines were recorded before, and so start as recorded. */
+  const [recordedBefore, setRecordedBefore] = useState(0)
+  /** A new file or a new read starts the review again, from what was recorded before. */
+  const startReview = (
+    next: StatementProposal | null,
+    from: { review: StatementReview; count: number } = {
+      review: NO_REVIEW,
+      count: 0,
+    },
+  ): void => {
     setProposal(next)
-    setReview(NO_REVIEW)
+    setReview(from.review)
+    setRecordedBefore(from.count)
     setRecorded(null)
     setRecordError(null)
   }
@@ -130,12 +142,37 @@ export default function StatementTab(): React.ReactElement {
         setError(await statementRefusal(res))
         return
       }
-      startReview((await res.json()) as StatementProposal)
+      const next = (await res.json()) as StatementProposal
+      startReview(next, await recordedBeforeOf(next))
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be read. Try again.")
     } finally {
       setReading(false)
+    }
+  }
+
+  /** The review a read starts from: its lines as recorded before, if any were. */
+  const recordedBeforeOf = async (
+    next: StatementProposal,
+  ): Promise<{ review: StatementReview; count: number } | undefined> => {
+    if (!next.currency || !form) return undefined
+    const { request } = statementRecord(
+      { ...next, currency: next.currency },
+      NO_REVIEW,
+      form.rows,
+    )
+    try {
+      const res = await recordedStatementLines(request)
+      if (!res.ok) return undefined
+      const { data } = (await res.json()) as { data: StatementLineRecord[] }
+      const count = data.filter((r) => r.recorded).length
+      return count > 0
+        ? { review: recordedReview(next, data), count }
+        : undefined
+    } catch {
+      // A read with nothing recorded before starts from the reader's suggestions.
+      return undefined
     }
   }
 
@@ -256,9 +293,11 @@ export default function StatementTab(): React.ReactElement {
             ]
               .filter(Boolean)
               .join(" · ")}
-            . Recording sets each month&apos;s spend in a category to its card
-            total, in place of what was typed. A line is counted once. Record
-            again to apply a changed category or ignore.
+            . Recording adds each line to its month&apos;s card total, and a
+            category counts the larger of what you typed and its card total, so
+            a statement covering part of a month never lowers your running
+            figure. A line is counted once. Record again to apply a changed
+            category or ignore.
           </p>
           <div className="flex items-center gap-3">
             <button
@@ -279,6 +318,13 @@ export default function StatementTab(): React.ReactElement {
           {recordError && (
             <p role="alert" className="text-sm text-loss">
               {recordError}
+            </p>
+          )}
+          {recordedBefore > 0 && (
+            <p className="text-sm text-gray-700">
+              {recordedBefore === 1
+                ? "1 line was recorded before: it starts as recorded."
+                : `${recordedBefore} lines were recorded before: they start as recorded.`}
             </p>
           )}
           {months.map((month) => (
@@ -408,7 +454,8 @@ function MonthBody({
         <tr className="text-xs text-gray-500">
           <th className="text-left font-normal">Category</th>
           <th className="text-right font-normal">Budget</th>
-          <th className="text-right font-normal">Recorded</th>
+          <th className="text-right font-normal">Typed</th>
+          <th className="text-right font-normal">Card</th>
           <th className="text-right font-normal">Read</th>
           <th className="text-right font-normal">Change</th>
         </tr>
@@ -421,15 +468,9 @@ function MonthBody({
               {c.budget === null ? "—" : money(c.budget, currency)}
             </td>
             <td className="py-1 text-right">
-              {c.card && (
-                <i
-                  className="fas fa-credit-card mr-1 text-xs text-gray-400"
-                  role="img"
-                  aria-label="From card statements"
-                />
-              )}
-              {money(c.recorded, currency)}
+              {c.typed === null ? "—" : money(c.typed, currency)}
             </td>
+            <td className="py-1 text-right">{money(c.card, currency)}</td>
             <td className="py-1 text-right">{money(c.read, currency)}</td>
             <td className={`py-1 text-right ${differenceColour(c.difference)}`}>
               {money(c.difference, currency, true)}
@@ -445,7 +486,7 @@ function MonthBody({
   )
 }
 
-/** Spending more than recorded is a loss to the plan; less, a gain. */
+/** Card spend the read adds is a loss to the plan; a refund, a gain. */
 const differenceColour = (difference: number): string =>
   difference > 0 ? "text-loss" : difference < 0 ? "text-gain" : "text-gray-500"
 
@@ -462,7 +503,8 @@ function MonthTotal({
       <tr className="border-t border-gray-300">
         <td className="py-1 font-sans text-gray-900">Total</td>
         <td className="py-1 text-right">{money(total.budget, currency)}</td>
-        <td className="py-1 text-right">{money(total.recorded, currency)}</td>
+        <td className="py-1 text-right">{money(total.typed, currency)}</td>
+        <td className="py-1 text-right">{money(total.card, currency)}</td>
         <td className="py-1 text-right">{money(total.read, currency)}</td>
         <td className={`py-1 text-right ${differenceColour(total.difference)}`}>
           {money(total.difference, currency, true)}
@@ -470,7 +512,7 @@ function MonthTotal({
       </tr>
       <tr>
         <td
-          colSpan={5}
+          colSpan={6}
           className="pt-1 font-sans text-xs font-normal text-gray-600"
         >
           Budget for the whole month: {money(total.monthBudget, currency)}

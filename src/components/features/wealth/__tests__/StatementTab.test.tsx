@@ -61,6 +61,7 @@ const ok = (body: unknown): Promise<unknown> =>
 
 let read: () => Promise<unknown>
 let record: () => Promise<unknown>
+let lookup: () => Promise<unknown>
 let categoriesFail = false
 let sheetCurrency = "SGD"
 let noBudget = false
@@ -75,7 +76,8 @@ const sheetRows = (month: string): SpendSheetRow[] =>
           categoryLabelId: "food",
           categoryName: "Food",
           actual: month === "2026-11" ? 30 : null,
-          card: cardFood,
+          typed: month === "2026-11" ? 30 : null,
+          cardTotal: cardFood && month === "2026-11" ? 25 : null,
         }),
         makeSpendSheetRow({
           categoryLabelId: "transport",
@@ -95,6 +97,7 @@ beforeEach(() => {
   read = () => ok(proposal)
   record = () =>
     ok({ recorded: 3, updated: 0, skipped: 0, months: ["2026-10", "2026-11"] })
+  lookup = () => ok({ data: [] })
   sheetCurrency = "SGD"
   categoriesFail = false
   noBudget = false
@@ -110,6 +113,7 @@ beforeEach(() => {
         : ok({ data: categories })
     if (url === "/api/agent/statement") return read()
     if (url === "/api/independence/spend/statements") return record()
+    if (url === "/api/independence/spend/statements/recorded") return lookup()
     const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
     if (month)
       return ok(
@@ -164,20 +168,21 @@ describe("StatementTab", () => {
     ])
   })
 
-  it("sets each category's budget and recorded spend against the spend read, and proposes the change", async () => {
+  it("sets what was typed and the card total so far against the spend read, and proposes what the read adds", async () => {
     await readStatement()
 
     const november = await screen.findByRole("region", {
       name: "November 2026",
     })
+    for (const header of ["Budget", "Typed", "Card", "Read", "Change"])
+      expect(
+        within(november).getByRole("columnheader", { name: header }),
+      ).toBeInTheDocument()
     const food = within(november).getByRole("row", { name: /Food/ })
     expect(food).toHaveTextContent("SGD 2,000.00")
-    expect(food).toHaveTextContent("SGD 40.00")
     expect(food).toHaveTextContent("SGD 30.00")
-    expect(food).toHaveTextContent("+SGD 10.00")
-    expect(
-      within(november).getByRole("columnheader", { name: "Recorded" }),
-    ).toBeInTheDocument()
+    expect(food).toHaveTextContent("SGD 40.00")
+    expect(food).toHaveTextContent("+SGD 40.00")
     const total = within(november).getByRole("row", { name: /Total/ })
     expect(total).toHaveTextContent("SGD 2,000.00")
     expect(total).not.toHaveTextContent("SGD 3,500.00")
@@ -255,25 +260,59 @@ describe("StatementTab", () => {
     expect(screen.queryByRole("group", { name: "Ignored" })).toBeNull()
   })
 
-  it("marks spend recorded from card statements", async () => {
+  it("proposes only what the read adds to a card total recorded before", async () => {
     cardFood = true
     await readStatement()
 
     const november = await screen.findByRole("region", {
       name: "November 2026",
     })
-    expect(
-      within(
-        within(november).getByRole("row", { name: /Food/ }),
-      ).getByLabelText("From card statements"),
-    ).toBeInTheDocument()
+    const food = within(november).getByRole("row", { name: /Food/ })
+    expect(food).toHaveTextContent("SGD 25.00")
+    expect(food).toHaveTextContent("+SGD 15.00")
   })
 
-  it("says recording puts the card total in place of what was typed, and recording again applies changes", async () => {
+  it("starts a read from how its lines were recorded before", async () => {
+    lookup = () =>
+      ok({
+        data: [
+          {
+            recorded: true,
+            categoryLabelId: "food",
+            categoryName: "Food",
+            ignored: false,
+          },
+          {
+            recorded: true,
+            categoryLabelId: "food",
+            categoryName: "Food",
+            ignored: false,
+          },
+          {
+            recorded: true,
+            categoryLabelId: "housing",
+            categoryName: "Housing",
+            ignored: false,
+          },
+        ],
+      })
     await readStatement()
 
     expect(
-      await screen.findByText(/in place of what was typed/),
+      await screen.findByText(/3 lines were recorded before/),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText("Category for MYSTERY 0001")).toHaveValue(
+      "Housing",
+    )
+  })
+
+  it("says a category counts the larger of what was typed and its card total, and recording again applies changes", async () => {
+    await readStatement()
+
+    expect(
+      await screen.findByText(
+        /the larger of what you typed and its card total/,
+      ),
     ).toHaveTextContent("Record again to apply a changed category or ignore.")
     expect(screen.queryByRole("button", { name: /Confirm/ })).toBeNull()
   })

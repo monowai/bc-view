@@ -294,6 +294,13 @@ export function recordStatement(
   return fetch(`${base}/spend/statements`, jsonInit("POST", request))
 }
 
+/** How a statement's lines were recorded before, one per line in order; changes nothing. */
+export function recordedStatementLines(
+  request: StatementRecordRequest,
+): Promise<Response> {
+  return fetch(`${base}/spend/statements/recorded`, jsonInit("POST", request))
+}
+
 /** Replace one month of the user's spend entries. */
 export function saveSpend(month: string, request: unknown): Promise<Response> {
   return fetch(`${base}/spend/${month}`, jsonInit("PUT", request))
