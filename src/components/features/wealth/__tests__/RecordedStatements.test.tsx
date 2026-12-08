@@ -1,0 +1,145 @@
+import React from "react"
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
+import { SWRConfig } from "swr"
+import type { RecordedStatement } from "types/independence"
+import RecordedStatements from "../RecordedStatements"
+
+const statement = (
+  more: Partial<RecordedStatement> = {},
+): RecordedStatement => ({
+  id: "s1",
+  issuer: "Example Bank",
+  statementDate: "2026-11-15",
+  currency: "SGD",
+  createdAt: "2026-12-01T00:00:00Z",
+  lines: 12,
+  total: 1234.5,
+  months: ["2026-10", "2026-11"],
+  ...more,
+})
+
+let listed: RecordedStatement[]
+let deleteResponse: () => Promise<unknown>
+
+const ok = (body: unknown): Promise<unknown> =>
+  Promise.resolve({
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
+  })
+
+beforeEach(() => {
+  listed = [statement()]
+  deleteResponse = () => ok({ lines: 12, months: ["2026-10", "2026-11"] })
+  global.fetch = jest
+    .fn()
+    .mockImplementation((url: string, init?: RequestInit) => {
+      if (
+        url === "/api/independence/spend/statements/s1" &&
+        init?.method === "DELETE"
+      ) {
+        listed = []
+        return deleteResponse()
+      }
+      if (url === "/api/independence/spend/statements")
+        return ok({ data: listed })
+      return ok({ data: [] })
+    }) as jest.Mock
+})
+
+const renderList = (): void => {
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <RecordedStatements />
+    </SWRConfig>,
+  )
+}
+
+const deleteCalls = (): unknown[] =>
+  (global.fetch as jest.Mock).mock.calls.filter(
+    ([, init]) => init?.method === "DELETE",
+  )
+
+describe("RecordedStatements", () => {
+  it("lists each statement recorded with its lines, counted total and months", async () => {
+    renderList()
+
+    const row = await screen.findByRole("listitem")
+    expect(row).toHaveTextContent("Example Bank")
+    expect(row).toHaveTextContent("12 lines")
+    expect(row).toHaveTextContent("SGD 1,234.50")
+    expect(row).toHaveTextContent("October 2026")
+    expect(row).toHaveTextContent("November 2026")
+  })
+
+  it("says when no statement is recorded", async () => {
+    listed = []
+    renderList()
+
+    expect(
+      await screen.findByText(/No statements recorded yet/),
+    ).toBeInTheDocument()
+  })
+
+  it("asks before deleting, saying typed spend stays and shared lines go until re-recorded", async () => {
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Delete statement/ }),
+    )
+
+    const ask = screen.getByRole("group", { name: "Delete this statement?" })
+    expect(ask).toHaveTextContent("What you typed stays")
+    expect(ask).toHaveTextContent("recorded again")
+    expect(deleteCalls()).toHaveLength(0)
+
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep" }))
+    expect(screen.queryByRole("group")).not.toBeInTheDocument()
+    expect(deleteCalls()).toHaveLength(0)
+  })
+
+  it("deletes a statement once confirmed and says what came out", async () => {
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Delete statement/ }),
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Deleted: 12 lines taken out of October 2026, November 2026.",
+    )
+    expect(deleteCalls()).toHaveLength(1)
+    await waitFor(() =>
+      expect(
+        screen.getByText(/No statements recorded yet/),
+      ).toBeInTheDocument(),
+    )
+  })
+
+  it("shows why a delete was refused", async () => {
+    deleteResponse = () =>
+      Promise.resolve({
+        ok: false,
+        status: 404,
+        text: () =>
+          Promise.resolve(
+            JSON.stringify({ message: "Statement not found: s1" }),
+          ),
+      })
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Delete statement/ }),
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Statement not found",
+    )
+  })
+})

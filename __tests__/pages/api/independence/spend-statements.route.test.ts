@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next"
 import statementsHandler from "@pages/api/independence/spend/statements"
 import recordedHandler from "@pages/api/independence/spend/statements/recorded"
+import statementHandler from "@pages/api/independence/spend/statements/[id]"
 
 jest.mock("@lib/auth0", () => ({
   auth0: {
@@ -53,9 +54,32 @@ describe("spend statements route", () => {
     })
   })
 
-  it("should reject a read of the statements", async () => {
+  it("should list the recorded statements", async () => {
+    await statementsHandler(makeReq("GET"), makeRes())
+
+    expect(mockFetch.mock.calls[0][0]).toBe("http://retire/spend/statements")
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "GET" })
+  })
+
+  it("should delete one recorded statement, its id kept to one path segment", async () => {
+    const req = {
+      ...makeReq("DELETE"),
+      query: { id: "s1/../x" },
+    } as unknown as NextApiRequest
+    await statementHandler(req, makeRes())
+
+    expect(mockFetch.mock.calls[0][0]).toBe(
+      "http://retire/spend/statements/s1%2F..%2Fx",
+    )
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "DELETE" })
+  })
+
+  it("should reject a change to a recorded statement other than its deletion", async () => {
     const res = makeRes()
-    await statementsHandler(makeReq("GET"), res)
+    await statementHandler(
+      { ...makeReq("PUT"), query: { id: "s1" } } as unknown as NextApiRequest,
+      res,
+    )
 
     expect(res.status).toHaveBeenCalledWith(405)
     expect(mockFetch).not.toHaveBeenCalled()

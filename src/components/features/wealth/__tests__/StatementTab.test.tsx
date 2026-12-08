@@ -102,29 +102,32 @@ beforeEach(() => {
   categoriesFail = false
   noBudget = false
   cardFood = false
-  global.fetch = jest.fn().mockImplementation((url: string) => {
-    if (url === "/api/independence/categories")
-      return categoriesFail
-        ? Promise.resolve({
-            ok: false,
-            status: 500,
-            json: () => Promise.resolve({}),
-          })
-        : ok({ data: categories })
-    if (url === "/api/agent/statement") return read()
-    if (url === "/api/independence/spend/statements") return record()
-    if (url === "/api/independence/spend/statements/recorded") return lookup()
-    const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
-    if (month)
-      return ok(
-        makeSpendSheet({
-          month,
-          currency: sheetCurrency,
-          rows: sheetRows(month),
-        }),
-      )
-    return ok({ data: [] })
-  }) as jest.Mock
+  global.fetch = jest
+    .fn()
+    .mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/independence/categories")
+        return categoriesFail
+          ? Promise.resolve({
+              ok: false,
+              status: 500,
+              json: () => Promise.resolve({}),
+            })
+          : ok({ data: categories })
+      if (url === "/api/agent/statement") return read()
+      if (url === "/api/independence/spend/statements")
+        return init?.method === "POST" ? record() : ok({ data: [] })
+      if (url === "/api/independence/spend/statements/recorded") return lookup()
+      const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
+      if (month)
+        return ok(
+          makeSpendSheet({
+            month,
+            currency: sheetCurrency,
+            rows: sheetRows(month),
+          }),
+        )
+      return ok({ data: [] })
+    }) as jest.Mock
 })
 
 const readStatement = async (): Promise<void> => {
@@ -472,9 +475,9 @@ describe("StatementTab", () => {
 
     expect(await screen.findByText(/Recorded 3 lines/)).toBeInTheDocument()
     const [, init] = (global.fetch as jest.Mock).mock.calls.find(
-      ([url]) => url === "/api/independence/spend/statements",
+      ([url, sent]) =>
+        url === "/api/independence/spend/statements" && sent?.method === "POST",
     )
-    expect(init.method).toBe("POST")
     const body = JSON.parse(init.body)
     expect(body.currency).toBe("SGD")
     expect(body.lines).toContainEqual({

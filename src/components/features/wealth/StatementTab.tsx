@@ -35,6 +35,7 @@ import {
   statementRecord,
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
+import RecordedStatements from "./RecordedStatements"
 
 /** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
@@ -65,9 +66,9 @@ function days(month: StatementMonth): string {
  * the spend recorded for each category, the spend the statement read, and the
  * change recording would make. The lines are grouped by category for the user
  * to check: a merchant can be moved to another category, and a line ignored (a
- * fraudulent charge counts nowhere). Recording it sets each month's spend in a
- * category to its card total, each line counted once; recording again applies
- * a changed category or ignore.
+ * fraudulent charge counts nowhere). Recording adds each line to its month's
+ * card total, each line counted once; recording again applies a changed
+ * category or ignore. The statements recorded are listed beneath, each deletable.
  */
 export default function StatementTab(): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
@@ -355,6 +356,7 @@ export default function StatementTab(): React.ReactElement {
           </section>
         </>
       )}
+      <RecordedStatements />
     </div>
   )
 }

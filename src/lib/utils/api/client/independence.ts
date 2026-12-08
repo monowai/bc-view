@@ -48,6 +48,8 @@ export const spendSheetsKey = (from: string, to?: string): string =>
   `${base}/spend/sheets?from=${from}${to ? `&to=${to}` : ""}`
 /** The budget spend is measured against: a work plan or a stage plan, or none. */
 export const spendBudgetKey = `${base}/spend/budget`
+/** The card statements the user recorded, newest first. */
+export const spendStatementsKey = `${base}/spend/statements`
 /** Every view of the spend log: refresh them all after a save. */
 export const isSpendKey = (key: unknown): boolean =>
   typeof key === "string" &&
@@ -292,6 +294,13 @@ export function recordStatement(
   request: StatementRecordRequest,
 ): Promise<Response> {
   return fetch(`${base}/spend/statements`, jsonInit("POST", request))
+}
+
+/** Delete a recorded statement: its lines come out of the months they fell in. */
+export function deleteStatement(id: string): Promise<Response> {
+  return fetch(`${spendStatementsKey}/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  })
 }
 
 /** How a statement's lines were recorded before, one per line in order; changes nothing. */

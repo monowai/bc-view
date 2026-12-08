@@ -81,3 +81,24 @@ export interface StatementLineRecord {
   categoryName: string | null
   ignored: boolean
 }
+
+/**
+ * A statement the user recorded: the lines it brought (a line another statement
+ * brought first is not its), the total of those counted, and the months they fall in.
+ */
+export interface RecordedStatement {
+  id: string
+  issuer: string | null
+  statementDate: string | null
+  currency: string
+  createdAt: string
+  lines: number
+  total: number
+  months: string[]
+}
+
+/** What deleting a statement took out: its lines, from the months they fell in. */
+export interface StatementDeleteResponse {
+  lines: number
+  months: string[]
+}
