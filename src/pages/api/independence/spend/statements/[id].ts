@@ -7,7 +7,7 @@ import { getRetireUrl } from "@utils/api/bcConfig"
  */
 export default createApiHandler({
   url: (req) => {
-    const path = `/spend/statements/${encodeURIComponent(String(req.query.id))}`
+    const path = `/spend/statements/${encodeURIComponent(asScalar(req.query.id))}`
     const keepSpend =
       req.method?.toUpperCase() === "DELETE" &&
       asScalar(req.query.keepSpend) === "true"

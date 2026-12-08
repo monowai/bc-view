@@ -315,8 +315,11 @@ export const recordedStatementKey = (id: string): string =>
   `${base}/spend/statements/${encodeURIComponent(id)}`
 
 /** Fetch a recorded statement's lines, to continue its review. */
-export function recordedStatement(id: string): Promise<Response> {
-  return fetch(recordedStatementKey(id))
+export function recordedStatement(
+  id: string,
+  signal?: AbortSignal,
+): Promise<Response> {
+  return fetch(recordedStatementKey(id), { signal })
 }
 
 /** How a statement's lines were recorded before, one per line in order; changes nothing. */

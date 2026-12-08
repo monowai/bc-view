@@ -1,5 +1,12 @@
 import React from "react"
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { SWRConfig } from "swr"
 import "@testing-library/jest-dom"
 import StatementTab from "../StatementTab"
@@ -567,6 +574,54 @@ describe("StatementTab", () => {
       merchantKey: "MYSTERY",
       amount: -15,
     })
+  })
+
+  it("keeps a statement read after a continue was asked for, when the continue lands late", async () => {
+    listed = [
+      {
+        id: "s1",
+        kind: "BANK",
+        issuer: "Late Bank",
+        statementDate: "2026-11-15",
+        currency: "SGD",
+        createdAt: "2026-12-01T00:00:00Z",
+        lines: 2,
+        total: 25,
+        months: ["2026-11"],
+      },
+    ]
+    let land: (value: unknown) => void = () => undefined
+    const late = continued
+    continued = () =>
+      new Promise((resolve) => {
+        land = resolve
+      }).then(() => late())
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab />
+      </SWRConfig>,
+    )
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Continue statement/ }),
+    )
+    const file = new File(["%PDF-"], "statement.pdf", {
+      type: "application/pdf",
+    })
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: { files: [file] },
+    })
+    const readButton = screen.getByRole("button", { name: "Read statement" })
+    await waitFor(() => expect(readButton).toBeEnabled())
+    fireEvent.click(readButton)
+    await screen.findByText("November 2026")
+
+    await act(async () => {
+      land(undefined)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    expect(screen.getByTitle("Card statement")).toBeInTheDocument()
+    expect(screen.queryByTitle("Bank statement")).toBeNull()
   })
 
   it("says why a recorded statement could not be continued", async () => {

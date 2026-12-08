@@ -166,8 +166,10 @@ export default function StatementTab(): React.ReactElement {
         return
       }
       const next = (await res.json()) as StatementProposal
+      const start = await reviewStartOf(next)
+      if (controller.signal.aborted) return
       setKind("CARD")
-      startReview(next, await reviewStartOf(next))
+      startReview(next, start)
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be read. Try again.")
@@ -182,10 +184,12 @@ export default function StatementTab(): React.ReactElement {
     statementKind: StatementKind,
   ): Promise<void> => {
     abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
     setOpening(true)
     setError(null)
     try {
-      const res = await recordedStatement(id)
+      const res = await recordedStatement(id, controller.signal)
       if (!res.ok) {
         setError(
           await readErrorMessage(res, "The statement could not be opened"),
@@ -193,12 +197,16 @@ export default function StatementTab(): React.ReactElement {
         return
       }
       const next = proposalOf((await res.json()) as RecordedStatementLines)
+      const start = await reviewStartOf(next)
+      // A later read, continue or Back replaced this request: its answer is dropped.
+      if (controller.signal.aborted) return
       setFile(null)
       setFileRecorded(false)
       setKind(statementKind)
-      startReview(next, await reviewStartOf(next))
+      startReview(next, start)
     } catch {
-      setError("The statement could not be opened. Try again.")
+      if (!controller.signal.aborted)
+        setError("The statement could not be opened. Try again.")
     } finally {
       setOpening(false)
     }

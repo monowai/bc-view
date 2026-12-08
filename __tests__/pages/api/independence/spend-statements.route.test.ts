@@ -110,6 +110,16 @@ describe("spend statements route", () => {
     expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "GET" })
   })
 
+  it("should read the first id when the id is given twice", async () => {
+    const req = {
+      ...makeReq("GET"),
+      query: { id: ["s1", "s2"] },
+    } as unknown as NextApiRequest
+    await statementHandler(req, makeRes())
+
+    expect(mockFetch.mock.calls[0][0]).toBe("http://retire/spend/statements/s1")
+  })
+
   it("should reject a change to a recorded statement other than its deletion", async () => {
     const res = makeRes()
     await statementHandler(

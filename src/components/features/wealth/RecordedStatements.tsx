@@ -131,20 +131,22 @@ export default function RecordedStatements({
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
+                      disabled={deleting}
                       aria-label={`Continue statement ${titleOf(s)}`}
                       onClick={() => onContinue(s.id, s.kind)}
-                      className="rounded px-2 py-1 text-sm text-independence-700 hover:bg-independence-50"
+                      className="rounded px-2 py-1 text-sm text-independence-700 hover:bg-independence-50 disabled:opacity-50"
                     >
                       Continue
                     </button>
                     <button
                       type="button"
+                      disabled={deleting}
                       aria-label={`Delete statement ${titleOf(s)}`}
                       onClick={() => {
                         setAsking(s.id)
                         setDeleteError(null)
                       }}
-                      className="rounded px-2 py-1 text-sm text-loss hover:bg-red-50"
+                      className="rounded px-2 py-1 text-sm text-loss hover:bg-red-50 disabled:opacity-50"
                     >
                       Delete
                     </button>

@@ -194,6 +194,38 @@ describe("RecordedStatements", () => {
     )
   })
 
+  it("holds every other statement's actions while a delete is in flight", async () => {
+    listed = [
+      statement(),
+      statement({
+        id: "s2",
+        issuer: "Other Bank",
+        statementDate: "2026-10-15",
+      }),
+    ]
+    deleteResponse = () => new Promise(() => undefined)
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Delete statement Example Bank · 2026-11-15",
+      }),
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Remove its spend" }))
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", {
+          name: "Delete statement Other Bank · 2026-10-15",
+        }),
+      ).toBeDisabled(),
+    )
+    expect(
+      screen.getByRole("button", {
+        name: "Continue statement Other Bank · 2026-10-15",
+      }),
+    ).toBeDisabled()
+  })
+
   it("shows why a delete was refused", async () => {
     deleteResponse = () =>
       Promise.resolve({
