@@ -64,7 +64,8 @@ const PAID_ON_HELP =
 
 /** How saving a month moves money, for the curious; closed until asked. */
 const HOW_IT_WORKS = [
-  "Saving records the month's actual spend and withdraws it from the account shown above.",
+  "Manual is spend not on a card, such as cash. Saving records it and withdraws it from the account shown above.",
+  "Card is what recorded card statements hold for the month; the card pays it. Total is manual plus card.",
   "Rows with no day are paid together as one withdrawal, dated the last day of the month, or today while the month is still running.",
   "A row with a day is withdrawn on its own that day. It is recorded as settled even when the day is still to come this month, and your cash balance drops on that day.",
   "A new month starts each row on the day its budget falls due, set in your work plan's Expenses, otherwise on the day it was last paid on its own. Set it to — to pay it with the rest.",
@@ -114,12 +115,28 @@ function debitAccount(
   return sheet.account
 }
 
-/** More categories than this lay out in two columns, not one long list. */
-const SINGLE_COLUMN_MAX = 6
+/** Every row of the month's table shares one grid, so its figures line up in columns. */
+const ROW_CLS = "grid items-center gap-x-3 px-3"
 
-/** Category, budget, copy button, actual input, day paid on. */
-const ROW_GRID =
-  "grid grid-cols-[minmax(0,1fr)_auto_1.75rem_auto_auto] items-center gap-x-2"
+/**
+ * The table's columns: category, budget, copy button, manual input, then card total when
+ * any category has one, the total, its variance when there is a budget, and the day paid on.
+ */
+function gridColumns(hasCard: boolean, hasBudget: boolean): string {
+  // Fixed widths: each row is its own grid, so only fixed tracks line up across rows.
+  return [
+    "minmax(7rem,1fr)",
+    "6.5rem",
+    "1.75rem",
+    "7rem",
+    hasCard && "6.5rem",
+    "6.5rem",
+    hasBudget && "6.5rem",
+    "5.25rem",
+  ]
+    .filter(Boolean)
+    .join(" ")
+}
 
 type SpendTab = "month" | "history" | "statement"
 
@@ -316,20 +333,41 @@ function SpendMonthForm({
     }))
   const days = daysOf(month)
 
-  const columns = categories.length > SINGLE_COLUMN_MAX ? 2 : 1
-  const perColumn = Math.ceil(categories.length / columns)
-  const columnGroups = Array.from({ length: columns }, (_, i) =>
-    categories.slice(i * perColumn, (i + 1) * perColumn),
+  const hasCard = categories.some((c) => c.cardTotal !== null)
+  const grid = { gridTemplateColumns: gridColumns(hasCard, hasBudget) }
+  const totalManual = categories.reduce(
+    (t, c) => t + (rows[c.categoryLabelId].actual ?? 0),
+    0,
   )
+  const totalCard = categories.reduce((t, c) => t + (c.cardTotal ?? 0), 0)
+  /** Over budget reads as a loss, under as a gain, signed so neither relies on colour. */
+  const variance = (
+    spent: number | null,
+    budget: number | null,
+    testId: string,
+  ): React.ReactElement => {
+    const over = spent == null || budget == null ? null : spent - budget
+    return (
+      <span
+        role="cell"
+        data-testid={testId}
+        className={`text-right font-mono tabular-nums ${over == null ? "text-gray-300" : over > 0 ? "text-loss" : over < 0 ? "text-gain" : "text-gray-600"}`}
+      >
+        {over == null ? "—" : `${over > 0 ? "+" : ""}${money(over)}`}
+      </span>
+    )
+  }
 
   const categoryRow = (b: SpendSheetRow): React.ReactElement => {
     const budget = b.budget
     const actual = rows[b.categoryLabelId].actual
+    const total = actualOf(b)
     return (
       <div
         key={b.categoryLabelId}
         role="row"
-        className={`${ROW_GRID} border-b border-gray-100 px-3 py-1`}
+        style={grid}
+        className={`${ROW_CLS} border-b border-gray-100 py-1.5`}
       >
         <span role="cell" className="truncate text-gray-900">
           {b.categoryName}
@@ -356,28 +394,41 @@ function SpendMonthForm({
           )}
         </span>
         <span role="cell" className="text-right">
-          <span className="flex flex-col items-end">
-            <MathInput
-              aria-label={`${b.categoryName} manual`}
-              className={INPUT_CLS}
-              value={actual ?? ""}
-              onChange={(n) => setActual(b.categoryLabelId, n ?? null)}
-            />
-            {b.cardTotal !== null && (
-              <span
-                data-testid={`card-${b.categoryLabelId}`}
-                title="On card statements so far: added to what you enter by hand"
-                className="whitespace-nowrap font-mono text-xs tabular-nums text-gray-500"
-              >
+          <MathInput
+            aria-label={`${b.categoryName} manual`}
+            className={INPUT_CLS}
+            value={actual ?? ""}
+            onChange={(n) => setActual(b.categoryLabelId, n ?? null)}
+          />
+        </span>
+        {hasCard && (
+          <span
+            role="cell"
+            data-testid={`card-${b.categoryLabelId}`}
+            title="On card statements so far: added to what you enter by hand"
+            className="whitespace-nowrap text-right font-mono tabular-nums text-gray-600"
+          >
+            {b.cardTotal === null ? (
+              <span className="text-gray-300">—</span>
+            ) : (
+              <>
                 <i
-                  className="fas fa-credit-card mr-1 text-gray-400"
+                  className="fas fa-credit-card mr-1.5 text-xs text-gray-400"
                   aria-hidden="true"
                 />
                 {money(b.cardTotal)}
-              </span>
+              </>
             )}
           </span>
+        )}
+        <span
+          role="cell"
+          data-testid={`total-${b.categoryLabelId}`}
+          className={`text-right font-mono font-semibold tabular-nums ${total == null ? "text-gray-300" : "text-gray-900"}`}
+        >
+          {moneyOrDash(total)}
         </span>
+        {hasBudget && variance(total, budget, `variance-${b.categoryLabelId}`)}
         <span role="cell" className="text-right">
           <select
             aria-label={`${b.categoryName} paid on`}
@@ -467,7 +518,7 @@ function SpendMonthForm({
         </span>
       }
       onClose={onClose}
-      maxWidth={columns === 2 ? "4xl" : "2xl"}
+      maxWidth="4xl"
       scrollable
       footer={
         <>
@@ -543,84 +594,93 @@ function SpendMonthForm({
                 plan&apos;s {sheet.budgetCurrency} budget.
               </p>
             )}
-            <div
-              role="table"
-              aria-label="Spend by category"
-              className="text-sm"
-            >
+            <div className="overflow-x-auto">
               <div
-                className={
-                  columns === 2 ? "sm:grid sm:grid-cols-2 sm:gap-x-6" : ""
-                }
+                role="table"
+                aria-label="Spend by category"
+                className="min-w-max text-sm"
               >
-                {columnGroups.map((group, i) => (
-                  <div key={i} role="rowgroup">
-                    <div
-                      role="row"
-                      className={`${ROW_GRID} bg-gray-50 px-3 py-1.5 text-xs font-medium uppercase text-gray-500 ${i > 0 ? "hidden sm:grid" : ""}`}
-                    >
-                      <span role="columnheader">Category</span>
-                      <span role="columnheader" className="text-right">
-                        Budget
-                      </span>
-                      <span role="columnheader">
-                        <span className="sr-only">Copy budget</span>
-                      </span>
-                      <span role="columnheader" className="text-right">
-                        Manual
-                      </span>
-                      <span role="columnheader" className="text-right">
-                        <Tooltip text={PAID_ON_HELP} position="below">
-                          Paid on
-                        </Tooltip>
-                      </span>
-                    </div>
-                    {group.map(categoryRow)}
-                  </div>
-                ))}
-              </div>
-              <div
-                role="rowgroup"
-                className="mt-1 border-t-2 border-gray-200 bg-gray-50 px-3 py-1.5"
-              >
-                <div
-                  role="row"
-                  className="flex flex-wrap items-baseline justify-end gap-x-8 gap-y-1"
-                >
-                  <span
-                    role="rowheader"
-                    className="mr-auto font-semibold text-gray-900"
+                <div role="rowgroup">
+                  <div
+                    role="row"
+                    style={grid}
+                    className={`${ROW_CLS} bg-gray-50 py-1.5 text-xs font-medium uppercase text-gray-500`}
                   >
-                    Total
-                  </span>
-                  <span role="cell" className="text-gray-500">
-                    Budget{" "}
-                    <span className="font-mono font-semibold tabular-nums text-gray-900">
+                    <span role="columnheader">Category</span>
+                    <span role="columnheader" className="text-right">
+                      Budget
+                    </span>
+                    <span role="columnheader">
+                      <span className="sr-only">Copy budget</span>
+                    </span>
+                    <span role="columnheader" className="text-right">
+                      Manual
+                    </span>
+                    {hasCard && (
+                      <span role="columnheader" className="text-right">
+                        Card
+                      </span>
+                    )}
+                    <span role="columnheader" className="text-right">
+                      Total
+                    </span>
+                    {hasBudget && (
+                      <span role="columnheader" className="text-right">
+                        vs Budget
+                      </span>
+                    )}
+                    <span
+                      role="columnheader"
+                      className="whitespace-nowrap text-right"
+                    >
+                      <Tooltip text={PAID_ON_HELP} position="below">
+                        Paid on
+                      </Tooltip>
+                    </span>
+                  </div>
+                  {categories.map(categoryRow)}
+                </div>
+                <div role="rowgroup">
+                  <div
+                    role="row"
+                    style={grid}
+                    className={`${ROW_CLS} border-t-2 border-gray-200 bg-gray-50 py-2 font-semibold`}
+                  >
+                    <span role="rowheader" className="text-gray-900">
+                      Total
+                    </span>
+                    <span
+                      role="cell"
+                      className="text-right font-mono tabular-nums text-gray-900"
+                    >
                       {moneyOrDash(hasBudget ? totalBudget : null)}
                     </span>
-                  </span>
-                  <span role="cell" className="text-gray-500">
-                    Actual{" "}
+                    <span role="cell" />
                     <span
-                      className="font-mono font-semibold tabular-nums text-gray-900"
+                      role="cell"
+                      className="pr-2 text-right font-mono tabular-nums text-gray-900"
+                    >
+                      {money(totalManual)}
+                    </span>
+                    {hasCard && (
+                      <span
+                        role="cell"
+                        className="text-right font-mono tabular-nums text-gray-900"
+                      >
+                        {money(totalCard)}
+                      </span>
+                    )}
+                    <span
+                      role="cell"
+                      className="text-right font-mono tabular-nums text-gray-900"
                       data-testid="total-actual"
                     >
                       {money(totalActual)}
                     </span>
-                  </span>
-                  {hasBudget && (
-                    <span role="cell" className="text-gray-500">
-                      Actual vs. Budget{" "}
-                      <span
-                        className={`font-mono font-semibold tabular-nums ${totalActual > budgetRecorded ? "text-loss" : totalActual < budgetRecorded ? "text-gain" : "text-gray-600"}`}
-                        data-testid="total-variance"
-                      >
-                        {/* Signed, so over and under read without the colour. */}
-                        {totalActual > budgetRecorded ? "+" : ""}
-                        {money(totalActual - budgetRecorded)}
-                      </span>
-                    </span>
-                  )}
+                    {hasBudget &&
+                      variance(totalActual, budgetRecorded, "total-variance")}
+                    <span role="cell" />
+                  </div>
                 </div>
               </div>
             </div>

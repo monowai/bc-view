@@ -275,6 +275,32 @@ describe("SpendDialog", () => {
     expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 3,150")
   })
 
+  it("shows each category's total, manual plus card, against its budget as it is typed", async () => {
+    sheets["2026-11"] = accountSheet({
+      rows: [
+        housing,
+        makeSpendSheetRow({
+          ...travel,
+          actual: 400,
+          typed: null,
+          cardTotal: 400,
+        }),
+      ],
+    })
+    await renderDialog()
+    expect(screen.getByTestId("total-travel")).toHaveTextContent("SGD 400")
+    expect(screen.getByTestId("variance-travel")).toHaveTextContent("-SGD 600")
+
+    const travelInput = screen.getByLabelText("Travel manual")
+    fireEvent.focus(travelInput)
+    fireEvent.change(travelInput, { target: { value: "650" } })
+    fireEvent.blur(travelInput)
+
+    expect(screen.getByTestId("total-travel")).toHaveTextContent("SGD 1,050")
+    expect(screen.getByTestId("variance-travel")).toHaveTextContent("+SGD 50")
+    expect(screen.getByTestId("variance-travel")).toHaveClass("text-loss")
+  })
+
   it("has no projected column", async () => {
     await renderDialog()
     expect(
@@ -334,9 +360,13 @@ describe("SpendDialog", () => {
     expect(sheetUrls()).toContain("/api/independence/spend/2026-10/sheet")
   })
 
-  it("labels the variance Actual vs. Budget", async () => {
+  it("heads the columns budget, manual, total and the variance against budget", async () => {
     await renderDialog()
-    expect(screen.getByText("Actual vs. Budget")).toBeInTheDocument()
+    for (const name of ["Budget", "Manual", "Total", "vs Budget"])
+      expect(screen.getByRole("columnheader", { name })).toBeInTheDocument()
+    expect(
+      screen.queryByRole("columnheader", { name: "Card" }),
+    ).not.toBeInTheDocument()
   })
 
   it("works out an actual typed as a sum", async () => {
