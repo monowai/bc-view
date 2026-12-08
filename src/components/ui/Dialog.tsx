@@ -223,7 +223,10 @@ Dialog.SuccessAlert = function SuccessAlert({
 }: SuccessAlertProps): React.ReactElement | null {
   if (!message) return null
   return (
-    <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-green-700 text-sm">
+    <div
+      role="status"
+      className="bg-green-50 border border-green-200 rounded-lg p-3 text-green-700 text-sm"
+    >
       {message}
     </div>
   )

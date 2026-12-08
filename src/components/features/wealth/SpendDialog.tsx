@@ -311,8 +311,10 @@ function SpendMonthForm({
     (p) => p.id === debit?.portfolioId,
   )?.code
   const [error, setError] = useState<string | null>(null)
-  /** The month saved and unchanged since: the dialog stays open after a save. */
-  const [saved, setSaved] = useState(false)
+  /** The rows as last saved: the dialog stays open, saying so until they change. */
+  const [savedRows, setSavedRows] = useState<Record<string, RowValues> | null>(
+    null,
+  )
 
   const money = (n: number): string => formatSpendMoney(n, currencySymbol)
   /** An amount, or a dash when there is none. */
@@ -334,12 +336,9 @@ function SpendMonthForm({
     0,
   )
 
-  const setActual = (id: string, actual: number | null): void => {
-    setSaved(false)
+  const setActual = (id: string, actual: number | null): void =>
     setRows((prev) => ({ ...prev, [id]: { ...prev[id], actual } }))
-  }
-  const setPaidOn = (id: string, day: string): void => {
-    setSaved(false)
+  const setPaidOn = (id: string, day: string): void =>
     setRows((prev) => ({
       ...prev,
       [id]: {
@@ -347,7 +346,6 @@ function SpendMonthForm({
         paidOn: day ? `${month}-${day.padStart(2, "0")}` : null,
       },
     }))
-  }
   const days = daysOf(month)
 
   const hasCard = categories.some((c) => c.cardTotal !== null)
@@ -469,9 +467,9 @@ function SpendMonthForm({
   }
 
   const save = async (): Promise<void> => {
+    const sent = rows
     setSaving(true)
     setError(null)
-    setSaved(false)
     const request = {
       currency,
       // A blank bucket keeps only its card total, if it has one.
@@ -489,7 +487,7 @@ function SpendMonthForm({
     try {
       const res = await saveSpend(month, request)
       if (res.ok) {
-        setSaved(true)
+        setSavedRows(sent)
         onSaved()
       } else {
         // A refusal (400) carries the reason, such as the log's locked currency.
@@ -595,12 +593,9 @@ function SpendMonthForm({
         ) : (
           <>
             <Dialog.ErrorAlert message={error} />
-            {saved && (
-              <p role="status" className="text-sm text-gain">
-                <i className="fas fa-check mr-1.5" aria-hidden="true" />
-                Saved {monthLabel(month)}
-              </p>
-            )}
+            <Dialog.SuccessAlert
+              message={savedRows === rows ? `Saved ${monthLabel(month)}` : null}
+            />
             {estimated && (
               <p className="text-sm text-gray-600">
                 Estimated — change what differs, then save to record it
