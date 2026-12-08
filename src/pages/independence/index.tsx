@@ -51,6 +51,7 @@ import Alert from "@components/ui/Alert"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
+import TabBar, { TabItem } from "@components/ui/TabBar"
 import ActionMenu from "@components/ui/ActionMenu"
 import {
   copyPlan as copyIndependencePlan,
@@ -648,6 +649,46 @@ function RetirementPlanning(): React.ReactElement {
   const effectiveSection: SetupSectionId =
     effectiveView === "setup" && activeView === "plan" ? "stages" : setupSection
 
+  const viewTabs: TabItem<PageView>[] = [
+    ...(activeJourneyPhased
+      ? [{ id: "plan" as const, label: "Your plan", icon: "fa-chart-line" }]
+      : []),
+    {
+      id: "setup",
+      label: "Set up",
+      icon: "fa-sliders-h",
+      signal: profileIncomplete
+        ? "alert"
+        : hasNoWorkScenarios
+          ? "warn"
+          : undefined,
+      signalLabel: profileIncomplete
+        ? "Something needed is missing"
+        : "Something is worth filling in",
+    },
+    ...(sharedPlans.length > 0
+      ? [
+          {
+            id: "shared" as const,
+            label: "Shared with you",
+            icon: "fa-share-alt",
+            count: sharedPlans.length,
+          },
+        ]
+      : []),
+  ]
+  const setupTabs: TabItem<SetupSectionId>[] = SETUP_SECTIONS.map((s) => ({
+    id: s.id,
+    label: s.label,
+    icon: s.icon,
+    signal:
+      s.id === "profile" && profileIncomplete
+        ? "alert"
+        : s.id === "work" && hasNoWorkScenarios
+          ? "warn"
+          : undefined,
+  }))
+
   const handleExportPlan = async (plan: RetirementPlan): Promise<void> => {
     try {
       const response = await exportPlan(plan.id)
@@ -977,65 +1018,13 @@ function RetirementPlanning(): React.ReactElement {
           <IndependencePlanSwitcher />
 
           {/* Two destinations: read the plan, or change it. */}
-          <div className="mb-6 flex w-fit gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
-            {activeJourneyPhased && (
-              <button
-                type="button"
-                aria-current={effectiveView === "plan" ? "page" : undefined}
-                onClick={() => setActiveView("plan")}
-                className={`rounded-md px-4 py-2 text-sm font-medium transition-colors duration-150 motion-reduce:transition-none ${
-                  effectiveView === "plan"
-                    ? "bg-white text-independence-700 shadow-sm dark:bg-gray-900 dark:text-independence-300"
-                    : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
-                }`}
-              >
-                <i aria-hidden="true" className="fas fa-chart-line mr-2" />
-                Your plan
-              </button>
-            )}
-            <button
-              type="button"
-              aria-current={effectiveView === "setup" ? "page" : undefined}
-              onClick={() => setActiveView("setup")}
-              className={`rounded-md px-4 py-2 text-sm font-medium transition-colors duration-150 motion-reduce:transition-none ${
-                effectiveView === "setup"
-                  ? "bg-white text-independence-700 shadow-sm dark:bg-gray-900 dark:text-independence-300"
-                  : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
-              }`}
-            >
-              <i aria-hidden="true" className="fas fa-sliders-h mr-2" />
-              Set up
-              {(profileIncomplete || hasNoWorkScenarios) && (
-                <span
-                  className={`ml-1.5 inline-block h-2 w-2 rounded-full ${
-                    profileIncomplete ? "bg-red-600" : "bg-amber-400"
-                  }`}
-                  aria-label={
-                    profileIncomplete
-                      ? "Something needed is missing"
-                      : "Something is worth filling in"
-                  }
-                />
-              )}
-            </button>
-            {sharedPlans.length > 0 && (
-              <button
-                type="button"
-                aria-current={effectiveView === "shared" ? "page" : undefined}
-                onClick={() => setActiveView("shared")}
-                className={`rounded-md px-4 py-2 text-sm font-medium transition-colors duration-150 motion-reduce:transition-none ${
-                  effectiveView === "shared"
-                    ? "bg-white text-independence-700 shadow-sm dark:bg-gray-900 dark:text-independence-300"
-                    : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
-                }`}
-              >
-                <i aria-hidden="true" className="fas fa-share-alt mr-2" />
-                Shared with you
-                <span className="ml-1.5 text-xs text-gray-500">
-                  ({sharedPlans.length})
-                </span>
-              </button>
-            )}
+          <div className="mb-6">
+            <TabBar
+              label="Independence"
+              tabs={viewTabs}
+              active={effectiveView}
+              onChange={setActiveView}
+            />
           </div>
 
           {pendingResourceShares && (
@@ -1055,56 +1044,27 @@ function RetirementPlanning(): React.ReactElement {
           {error && <Alert>Failed to load plans. Please try again.</Alert>}
 
           {/* ——— Set up: everything that changes the plan ———
-              A vertical rail, deliberately unlike the horizontal row the
-              reading surface uses, so settings never look like answers. */}
+              A vertical rail, unlike the horizontal row the reading surface
+              uses, so settings never look like answers. */}
           {effectiveView === "setup" && (
             <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-              <nav
-                aria-label="Plan settings"
-                className="shrink-0 lg:sticky lg:top-4 lg:w-56"
-              >
-                <ul className="flex gap-1 overflow-x-auto lg:flex-col lg:gap-0.5">
-                  {SETUP_SECTIONS.map((s) => {
-                    const flagged =
-                      (s.id === "profile" && profileIncomplete) ||
-                      (s.id === "work" && hasNoWorkScenarios)
-                    return (
-                      <li key={s.id}>
-                        <button
-                          type="button"
-                          aria-current={
-                            effectiveSection === s.id ? "page" : undefined
-                          }
-                          onClick={() => setSetupSection(s.id)}
-                          className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors duration-150 motion-reduce:transition-none ${
-                            effectiveSection === s.id
-                              ? "bg-independence-50 text-independence-800 dark:bg-gray-800 dark:text-independence-300"
-                              : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-                          }`}
-                        >
-                          <i
-                            aria-hidden="true"
-                            className={`fas ${s.icon} w-4 text-center text-xs`}
-                          />
-                          <span className="flex-1">{s.label}</span>
-                          {flagged && (
-                            <span
-                              className={`inline-block h-2 w-2 shrink-0 rounded-full ${
-                                s.id === "profile"
-                                  ? "bg-red-600"
-                                  : "bg-amber-400"
-                              }`}
-                              aria-label="Needs your attention"
-                            />
-                          )}
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </nav>
+              <div className="shrink-0 lg:sticky lg:top-4 lg:w-56">
+                <TabBar
+                  orientation="vertical"
+                  label="Plan settings"
+                  idPrefix="setup"
+                  tabs={setupTabs}
+                  active={effectiveSection}
+                  onChange={setSetupSection}
+                />
+              </div>
 
-              <div className="min-w-0 flex-1">
+              <div
+                role="tabpanel"
+                id={`setup-panel-${effectiveSection}`}
+                aria-labelledby={`setup-tab-${effectiveSection}`}
+                className="min-w-0 flex-1"
+              >
                 {SETUP_SECTIONS.filter((s) => s.id === effectiveSection).map(
                   (s) => (
                     <div key={s.id} className="mb-4">

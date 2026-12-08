@@ -4,6 +4,7 @@ import { simpleFetcher } from "@utils/api/fetchHelper"
 import Dialog from "@components/ui/Dialog"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
+import TabBar from "@components/ui/TabBar"
 import AssetClassifyPanel from "@components/features/assets/AssetClassifyPanel"
 import { Asset, AssetCategory } from "types/beancounter"
 import {
@@ -122,37 +123,20 @@ const AssetAdminDialog: React.FC<AssetAdminDialogProps> = ({
   const currencyCode =
     asset?.accountingType?.currency?.code || asset?.market.currency?.code || "?"
 
-  const tabClass = (active: boolean): string =>
-    `px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-      active
-        ? "border-blue-500 text-blue-600"
-        : "border-transparent text-gray-500 hover:text-gray-700"
-    }`
-
   const title = asset ? `Asset Admin · ${asset.code}` : "Asset Admin"
 
   return (
     <Dialog title={title} onClose={onClose} maxWidth="2xl" scrollable>
-      {/* Tabs */}
-      <div role="tablist" className="flex border-b border-gray-200 -mt-2">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "details"}
-          onClick={() => setTab("details")}
-          className={tabClass(tab === "details")}
-        >
-          {"Details"}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "classify"}
-          onClick={() => setTab("classify")}
-          className={tabClass(tab === "classify")}
-        >
-          {"Classify"}
-        </button>
+      <div className="-mt-2">
+        <TabBar<Tab>
+          label="Asset admin sections"
+          active={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "details", label: "Details" },
+            { id: "classify", label: "Classify" },
+          ]}
+        />
       </div>
 
       {isLoading || !asset ? (

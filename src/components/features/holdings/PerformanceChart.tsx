@@ -35,6 +35,7 @@ import {
 } from "@utils/api/client/holdings"
 import { backfillPrices } from "@utils/api/client/prices"
 import GainAreaChart from "./GainAreaChart"
+import TabBar from "@components/ui/TabBar"
 
 type ChartTab = "gain" | "benchmark" | "guide"
 
@@ -460,55 +461,18 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
       {/* Chart tab bar + chart area */}
       <div>
         {/* Chart tabs */}
-        <div
-          role="tablist"
-          className="flex items-center gap-0 px-4 border-b border-gray-100"
-        >
-          <button
-            role="tab"
-            aria-selected={activeChart === "gain"}
-            onClick={() => setActiveChart("gain")}
-            className={`relative px-3 py-2.5 text-xs font-medium transition-colors ${
-              activeChart === "gain"
-                ? "text-gray-900"
-                : "text-gray-500 hover:text-gray-600"
-            }`}
-          >
-            Investment Gain
-            {activeChart === "gain" && (
-              <span className="absolute bottom-0 left-3 right-3 h-0.5 bg-wealth-600 rounded-full" />
-            )}
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeChart === "benchmark"}
-            onClick={() => setActiveChart("benchmark")}
-            className={`relative px-3 py-2.5 text-xs font-medium transition-colors ${
-              activeChart === "benchmark"
-                ? "text-gray-900"
-                : "text-gray-500 hover:text-gray-600"
-            }`}
-          >
-            vs Benchmark
-            {activeChart === "benchmark" && (
-              <span className="absolute bottom-0 left-3 right-3 h-0.5 bg-wealth-600 rounded-full" />
-            )}
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeChart === "guide"}
-            onClick={() => setActiveChart("guide")}
-            className={`relative px-3 py-2.5 text-xs font-medium transition-colors ${
-              activeChart === "guide"
-                ? "text-gray-900"
-                : "text-gray-500 hover:text-gray-600"
-            }`}
-          >
-            Guide
-            {activeChart === "guide" && (
-              <span className="absolute bottom-0 left-3 right-3 h-0.5 bg-invest-600 rounded-full" />
-            )}
-          </button>
+        <div className="px-4 py-2 border-b border-gray-100">
+          <TabBar<ChartTab>
+            label="Performance charts"
+            size="sm"
+            active={activeChart}
+            onChange={setActiveChart}
+            tabs={[
+              { id: "gain", label: "Investment Gain" },
+              { id: "benchmark", label: "vs Benchmark" },
+              { id: "guide", label: "Guide" },
+            ]}
+          />
         </div>
 
         {/* Chart / Guide area */}

@@ -41,13 +41,16 @@ describe("TrnDetailTabs", () => {
   it("says when a tab is empty", () => {
     renderTabs({ events: { count: 0, proposed: 0 } })
     expect(
-      screen.getByRole("tab", { name: /Events.*none/ }),
+      screen.getByRole("tab", { name: /^Events\s*0$/ }),
     ).toBeInTheDocument()
   })
 
   it("flags rows still proposed", () => {
     renderTabs({ events: { count: 46, proposed: 1 } })
     expect(screen.getByTitle("1 proposed")).toBeInTheDocument()
+    expect(
+      screen.getByRole("tab", { name: /Events.*46.*1 proposed/ }),
+    ).toBeInTheDocument()
   })
 
   it("shows no count while a list loads", () => {

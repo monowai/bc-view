@@ -500,9 +500,21 @@ Font Awesome icon. The selected view is a raised white `4px` segment in
 gray-900 with the Action rest shadow, so the choice reads at a glance; the
 others are gray-600 and fill gray-200 on hover over 150ms. Focus shows a 2px
 Action Blue ring. One tab sits in the Tab order; the arrow keys move and
-select (wrapping), Home and End jump to the ends. Order tabs by use: the
-everyday view first. A bare text row with a thin underline is too faint to
-find and is not used for new tabs.
+select (wrapping, skipping disabled tabs), Home and End jump to the ends.
+Order tabs by use: the everyday view first.
+
+Every tab set in the app uses it; there is no underline or capability-coloured
+variant, because a bare text row with a thin underline is too faint to find.
+Options cover what the sites need: a count after the label (`Inactive 3`), a
+red or amber attention dot with a spoken label, a disabled tab whose tooltip
+says why, `fill` for equal tabs across a dialog, `size="sm"` beside a chart,
+and `idPrefix` to tie each tab to its `role="tabpanel"`. Icons drop below `sm`
+in a row so a phone fits the labels.
+
+**Vertical rail.** A settings surface (the plan's set-up sections) stacks the
+same track as a rail from `lg` up (`orientation="vertical"`), labels left,
+icon in a fixed `16px` slot, dot at the end; below `lg` it lays out as a
+scrolling row. Up and Down move as Left and Right do.
 
 ### Holdings Table (signature)
 

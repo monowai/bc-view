@@ -25,6 +25,7 @@ import { currencySymbolFor } from "@lib/formatters"
 import { useIndependencePlanCurrency } from "@components/features/independence/useIndependencePlanCurrency"
 import MathInput from "@components/ui/MathInput"
 import Spinner from "@components/ui/Spinner"
+import TabBar, { TabItem } from "@components/ui/TabBar"
 import LifestyleMoodBoard from "./LifestyleMoodBoard"
 import DueDaySelect from "../DueDaySelect"
 import {
@@ -51,6 +52,11 @@ interface ExpensesStepProps {
 }
 
 type ExpensesTab = "board" | "detailed"
+
+const EXPENSES_TABS: TabItem<ExpensesTab>[] = [
+  { id: "board", label: "Mood Board", icon: "fa-palette" },
+  { id: "detailed", label: "Detailed", icon: "fa-list" },
+]
 
 const categoriesKey = expenseCategoriesKey
 const lifestyleCatalogBaseKey = lifestyleCatalogKey()
@@ -407,31 +413,13 @@ export default function ExpensesStep({
       )}
 
       {/* Tabs: Mood Board (default for new plans) | Detailed (tune-at-the-end rows) */}
-      <div className="flex rounded-lg bg-gray-100 p-0.5 w-fit">
-        <button
-          type="button"
-          onClick={() => setActiveTab("board")}
-          className={`px-4 py-1.5 text-sm rounded-md font-medium transition-colors ${
-            activeTab === "board"
-              ? "bg-white text-independence-700 shadow-sm"
-              : "text-gray-500 hover:text-gray-700"
-          }`}
-        >
-          <i className="fas fa-palette mr-1.5"></i>
-          Mood Board
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("detailed")}
-          className={`px-4 py-1.5 text-sm rounded-md font-medium transition-colors ${
-            activeTab === "detailed"
-              ? "bg-white text-independence-700 shadow-sm"
-              : "text-gray-500 hover:text-gray-700"
-          }`}
-        >
-          <i className="fas fa-list mr-1.5"></i>
-          Detailed
-        </button>
+      <div>
+        <TabBar
+          label="Expenses view"
+          tabs={EXPENSES_TABS}
+          active={activeTab}
+          onChange={setActiveTab}
+        />
       </div>
 
       {activeTab === "board" &&

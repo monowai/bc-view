@@ -278,24 +278,24 @@ describe("Custom Assets page", () => {
 
   it("shows tabs with counts for user asset categories only", () => {
     render(<AccountsPage />)
-    expect(screen.getByRole("button", { name: "Overview" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "All 3" })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "Overview" })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "All 3" })).toBeInTheDocument()
     expect(
-      screen.getByRole("button", { name: "Real Estate 1" }),
+      screen.getByRole("tab", { name: "Real Estate 1" }),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole("button", { name: /Equity/ }),
+      screen.queryByRole("tab", { name: /Equity/ }),
     ).not.toBeInTheDocument()
   })
 
   it("edits every asset inline on the All tab and filters by category", async () => {
     const user = userEvent.setup()
     render(<AccountsPage />)
-    await user.click(screen.getByRole("button", { name: "All 3" }))
+    await user.click(screen.getByRole("tab", { name: "All 3" }))
     expect(
       screen.getByText("all assets Savings,Family Home,Pension Pot"),
     ).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+    await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
     expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
     expect(within(rows()).queryByText("Savings")).not.toBeInTheDocument()
   })
@@ -303,7 +303,7 @@ describe("Custom Assets page", () => {
   it("refreshes holdings once the All tab saves", async () => {
     const user = userEvent.setup()
     render(<AccountsPage />)
-    await user.click(screen.getByRole("button", { name: "All 3" }))
+    await user.click(screen.getByRole("tab", { name: "All 3" }))
     await user.click(screen.getByText("saved-all"))
     expect(mutate).toHaveBeenCalledWith("/api/holdings/aggregated")
   })
@@ -312,9 +312,9 @@ describe("Custom Assets page", () => {
     it("asks first, and stays on the tab to keep editing", async () => {
       const user = userEvent.setup()
       render(<AccountsPage />)
-      await user.click(screen.getByRole("button", { name: "All 3" }))
+      await user.click(screen.getByRole("tab", { name: "All 3" }))
       await user.click(screen.getByText("dirty-all"))
-      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+      await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
 
       expect(
         screen.getByText("Discard 2 unsaved change(s)?"),
@@ -323,7 +323,7 @@ describe("Custom Assets page", () => {
       expect(screen.queryByText(/unsaved change/)).not.toBeInTheDocument()
       expect(screen.getByText(/^all assets/)).toBeInTheDocument()
 
-      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+      await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
       await user.click(screen.getByRole("button", { name: "Discard" }))
       expect(screen.queryByText(/^all assets/)).not.toBeInTheDocument()
       expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
@@ -340,9 +340,9 @@ describe("Custom Assets page", () => {
       setSwr({ assets: { data: { a1: bank, a4: fund } } })
       const user = userEvent.setup()
       render(<AccountsPage />)
-      await user.click(screen.getByRole("button", { name: "Mutual Fund 1" }))
+      await user.click(screen.getByRole("tab", { name: "Mutual Fund 1" }))
       await user.click(screen.getByText("dirty-funds"))
-      await user.click(screen.getByRole("button", { name: "Overview" }))
+      await user.click(screen.getByRole("tab", { name: "Overview" }))
       expect(
         screen.getByText("Discard 1 unsaved change(s)?"),
       ).toBeInTheDocument()
@@ -353,10 +353,10 @@ describe("Custom Assets page", () => {
     it("switches at once when nothing is unsaved", async () => {
       const user = userEvent.setup()
       render(<AccountsPage />)
-      await user.click(screen.getByRole("button", { name: "All 3" }))
+      await user.click(screen.getByRole("tab", { name: "All 3" }))
       await user.click(screen.getByText("dirty-all"))
       await user.click(screen.getByText("clean-all"))
-      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+      await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
       expect(screen.queryByText(/unsaved change/)).not.toBeInTheDocument()
       expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
     })
@@ -373,7 +373,7 @@ describe("Custom Assets page", () => {
     setSwr({ assets: { data: { a2: house, a5: other } } })
     const user = userEvent.setup()
     render(<AccountsPage />)
-    await user.click(screen.getByRole("button", { name: "Real Estate 2" }))
+    await user.click(screen.getByRole("tab", { name: "Real Estate 2" }))
     const names = within(rows())
       .getAllByRole("row")
       .slice(1)
@@ -387,7 +387,7 @@ describe("Custom Assets page", () => {
     expect(
       screen.queryByRole("button", { name: /Update Balances/ }),
     ).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Bank Account 1" }))
+    await user.click(screen.getByRole("tab", { name: "Bank Account 1" }))
     await user.click(screen.getByRole("button", { name: /Update Balances/ }))
     expect(screen.getByText("updating Savings")).toBeInTheDocument()
     await user.click(screen.getByText("complete-update"))
@@ -406,7 +406,7 @@ describe("Custom Assets page", () => {
     setSwr({ assets: { data: { a1: bank, a4: fund } } })
     const user = userEvent.setup()
     render(<AccountsPage />)
-    await user.click(screen.getByRole("button", { name: "Mutual Fund 1" }))
+    await user.click(screen.getByRole("tab", { name: "Mutual Fund 1" }))
     expect(screen.getByText("fund prices Global Fund")).toBeInTheDocument()
   })
 
@@ -421,9 +421,9 @@ describe("Custom Assets page", () => {
     setSwr({ assets: { data: {} } })
     const user = userEvent.setup()
     render(<AccountsPage />)
-    await user.click(screen.getByRole("button", { name: "All 0" }))
+    await user.click(screen.getByRole("tab", { name: "All 0" }))
     expect(screen.getByText("all assets")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Real Estate 0" }))
+    await user.click(screen.getByRole("tab", { name: "Real Estate 0" }))
     expect(screen.getByText("No Real Estate assets yet.")).toBeInTheDocument()
   })
 
@@ -431,7 +431,7 @@ describe("Custom Assets page", () => {
     async function openEdit(): Promise<ReturnType<typeof userEvent.setup>> {
       const user = userEvent.setup()
       render(<AccountsPage />)
-      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+      await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
       await user.click(within(rows()).getByRole("button", { name: /Edit/ }))
       return user
     }
@@ -493,7 +493,7 @@ describe("Custom Assets page", () => {
     async function openDelete(): Promise<ReturnType<typeof userEvent.setup>> {
       const user = userEvent.setup()
       render(<AccountsPage />)
-      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+      await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
       await user.click(within(rows()).getByRole("button", { name: /Delete/ }))
       return user
     }
@@ -551,7 +551,7 @@ describe("Custom Assets page", () => {
     it("sets a price for a non-account asset", async () => {
       const user = userEvent.setup()
       render(<AccountsPage />)
-      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+      await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
       await user.click(
         within(rows()).getByRole("button", { name: /Set Price/ }),
       )
@@ -571,7 +571,7 @@ describe("Custom Assets page", () => {
       mockWritePrice.mockResolvedValue({ ok: false })
       const user = userEvent.setup()
       render(<AccountsPage />)
-      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+      await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
       await user.click(
         within(rows()).getByRole("button", { name: /Set Price/ }),
       )
@@ -583,7 +583,7 @@ describe("Custom Assets page", () => {
     it("closes the price dialog", async () => {
       const user = userEvent.setup()
       render(<AccountsPage />)
-      await user.click(screen.getByRole("button", { name: "Real Estate 1" }))
+      await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
       await user.click(
         within(rows()).getByRole("button", { name: /Set Price/ }),
       )
@@ -594,7 +594,7 @@ describe("Custom Assets page", () => {
     it("opens and completes the account balances dialog", async () => {
       const user = userEvent.setup()
       render(<AccountsPage />)
-      await user.click(screen.getByRole("button", { name: "Bank Account 1" }))
+      await user.click(screen.getByRole("tab", { name: "Bank Account 1" }))
       await user.click(
         within(rows()).getByRole("button", { name: /Set Balances/ }),
       )
@@ -611,7 +611,7 @@ describe("Custom Assets page", () => {
     it("opens the policy balance dialog and refreshes on completion", async () => {
       const user = userEvent.setup()
       render(<AccountsPage />)
-      await user.click(screen.getByRole("button", { name: "Policy 1" }))
+      await user.click(screen.getByRole("tab", { name: "Policy 1" }))
       await user.click(
         within(rows()).getByRole("button", { name: /Set Balance$/ }),
       )

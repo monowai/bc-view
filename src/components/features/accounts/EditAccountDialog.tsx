@@ -22,6 +22,7 @@ import {
 import { getPlans, projectLumpSum } from "@utils/api/client/independence"
 import { getAssetClassification } from "@utils/api/client/classifications"
 import { getTaxRates } from "@utils/api/client/account"
+import TabBar from "@components/ui/TabBar"
 
 // Private Asset Config state interface
 interface AssetConfigState {
@@ -618,43 +619,24 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
           </button>
         </header>
 
-        {/* Tabs - only show if RE category */}
+        {/* Tabs - only for categories with income */}
         {showIncomeTab && (
-          <div className="border-b border-gray-200 mb-4">
-            <nav className="-mb-px flex space-x-6">
-              <button
-                onClick={() => setActiveTab("details")}
-                className={`py-2 px-1 border-b-2 text-sm font-medium ${
-                  activeTab === "details"
-                    ? "border-blue-600 text-blue-600"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                }`}
-              >
-                {"Details"}
-              </button>
-              <button
-                onClick={() => setActiveTab("income")}
-                className={`py-2 px-1 border-b-2 text-sm font-medium ${
-                  activeTab === "income"
-                    ? "border-blue-600 text-blue-600"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                }`}
-              >
-                {category === "RE" ? "Income" : "Planning"}
-              </button>
-              {showProjectionsTab && (
-                <button
-                  onClick={() => setActiveTab("projections")}
-                  className={`py-2 px-1 border-b-2 text-sm font-medium ${
-                    activeTab === "projections"
-                      ? "border-blue-600 text-blue-600"
-                      : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                  }`}
-                >
-                  {"Projections"}
-                </button>
-              )}
-            </nav>
+          <div className="mb-4">
+            <TabBar<EditTab>
+              label="Asset sections"
+              active={activeTab}
+              onChange={setActiveTab}
+              tabs={[
+                { id: "details", label: "Details" },
+                {
+                  id: "income",
+                  label: category === "RE" ? "Income" : "Planning",
+                },
+                ...(showProjectionsTab
+                  ? [{ id: "projections" as const, label: "Projections" }]
+                  : []),
+              ]}
+            />
           </div>
         )}
 

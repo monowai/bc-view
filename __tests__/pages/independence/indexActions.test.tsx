@@ -255,22 +255,22 @@ describe("independence page — stage cards", () => {
     mockScenarios = []
     render(<Page />)
     expect(
-      screen.getAllByLabelText("Something needed is missing").length,
+      screen.getAllByText("Something needed is missing").length,
     ).toBeGreaterThan(0)
-    expect(screen.getAllByLabelText("Needs your attention")).toHaveLength(2)
+    expect(screen.getAllByText("Needs your attention")).toHaveLength(2)
   })
 
   it("flags only the work scenarios when the profile is complete", () => {
     mockScenarios = []
     render(<Page />)
     expect(
-      screen.getByLabelText("Something is worth filling in"),
+      screen.getByText("Something is worth filling in"),
     ).toBeInTheDocument()
   })
 
   it("navigates between setup sections by updating the URL", async () => {
     render(<Page />)
-    await userEvent.click(screen.getByRole("button", { name: /^You$/ }))
+    await userEvent.click(screen.getByRole("tab", { name: /^You$/ }))
     expect(mockReplace).toHaveBeenCalledWith(
       { pathname: "/independence", query: { view: "profile" } },
       undefined,
@@ -280,9 +280,9 @@ describe("independence page — stage cards", () => {
 
   it("moves to the plan destination and back to Set up", async () => {
     render(<Page />)
-    await userEvent.click(screen.getByRole("button", { name: /Your plan/ }))
+    await userEvent.click(screen.getByRole("tab", { name: /Your plan/ }))
     expect(mockReplace.mock.calls[0][0].query.view).toBe("plan")
-    await userEvent.click(screen.getByRole("button", { name: /^Set up/ }))
+    await userEvent.click(screen.getByRole("tab", { name: /^Set up/ }))
     expect(mockReplace.mock.calls[1][0].query.view).toBe("stages")
   })
 

@@ -62,3 +62,64 @@ describe("TabBar", () => {
     expect(tab("Month")).toHaveAttribute("aria-selected", "true")
   })
 })
+
+describe("TabBar options", () => {
+  function Rail({ initial = "you" }: { initial?: string }): React.ReactElement {
+    const [active, setActive] = useState(initial)
+    return (
+      <TabBar
+        label="Plan settings"
+        orientation="vertical"
+        idPrefix="setup"
+        tabs={[
+          { id: "you", label: "You", signal: "alert" },
+          {
+            id: "work",
+            label: "Work",
+            disabled: true,
+            title: "Add a plan first",
+          },
+          { id: "assets", label: "Assets", count: 3 },
+        ]}
+        active={active}
+        onChange={setActive}
+      />
+    )
+  }
+
+  it("stacks vertically, moving with the up and down arrows past disabled tabs", () => {
+    render(<Rail />)
+    expect(screen.getByRole("tablist")).toHaveAttribute(
+      "aria-orientation",
+      "vertical",
+    )
+    const you = screen.getByRole("tab", { name: /You/ })
+    fireEvent.keyDown(you, { key: "ArrowDown" })
+    expect(screen.getByRole("tab", { name: /Assets/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    fireEvent.keyDown(screen.getByRole("tab", { name: /Assets/ }), {
+      key: "ArrowUp",
+    })
+    expect(you).toHaveAttribute("aria-selected", "true")
+  })
+
+  it("disables a tab with its reason, and names the dot and count", () => {
+    render(<Rail />)
+    const work = screen.getByRole("tab", { name: "Work" })
+    expect(work).toBeDisabled()
+    expect(work).toHaveAttribute("title", "Add a plan first")
+    expect(
+      screen.getByRole("tab", { name: "You Needs your attention" }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "Assets 3" })).toBeInTheDocument()
+  })
+
+  it("ties each tab to its panel when given an id prefix", () => {
+    render(<Rail />)
+    const assets = screen.getByRole("tab", { name: /Assets/ })
+    expect(assets).toHaveAttribute("id", "setup-tab-assets")
+    expect(assets).toHaveAttribute("aria-controls", "setup-panel-assets")
+  })
+})

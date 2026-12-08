@@ -52,7 +52,7 @@ async function openTaxRates(): Promise<void> {
 
 async function openSettingsTax(): Promise<void> {
   render(<SettingsPage />)
-  fireEvent.click(await screen.findByRole("button", { name: "Tax" }))
+  fireEvent.click(await screen.findByRole("tab", { name: "Tax" }))
 }
 
 const pages: [string, () => Promise<void>][] = [

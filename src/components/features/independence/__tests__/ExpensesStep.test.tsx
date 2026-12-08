@@ -192,7 +192,7 @@ const formExpenses = (): WizardFormData["expenses"] =>
   JSON.parse(screen.getByTestId("expenses").textContent || "[]")
 
 const goToDetailedTab = (): void => {
-  fireEvent.click(screen.getByRole("button", { name: /detailed/i }))
+  fireEvent.click(screen.getByRole("tab", { name: /detailed/i }))
 }
 
 describe("ExpensesStep", () => {
@@ -264,8 +264,9 @@ describe("ExpensesStep", () => {
         </TestWrapper>,
       )
 
-      expect(screen.getByRole("button", { name: /mood board/i })).toHaveClass(
-        "bg-white",
+      expect(screen.getByRole("tab", { name: /mood board/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
       )
       expect(
         screen.queryByRole("button", { name: /add custom category/i }),
@@ -287,8 +288,9 @@ describe("ExpensesStep", () => {
         </TestWrapper>,
       )
 
-      expect(screen.getByRole("button", { name: /detailed/i })).toHaveClass(
-        "bg-white",
+      expect(screen.getByRole("tab", { name: /detailed/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
       )
     })
   })
@@ -622,7 +624,7 @@ describe("ExpensesStep", () => {
         </TestWrapper>,
       )
 
-      fireEvent.click(screen.getByRole("button", { name: /mood board/i }))
+      fireEvent.click(screen.getByRole("tab", { name: /mood board/i }))
 
       await waitFor(() => {
         expect(screen.getByText(/now.*1,500/i)).toBeInTheDocument()
