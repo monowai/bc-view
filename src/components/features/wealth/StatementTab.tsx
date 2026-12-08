@@ -142,9 +142,10 @@ export default function StatementTab(): React.ReactElement {
   }
 
   const record = async (): Promise<void> => {
-    if (!proposal || !form) return
+    const currency = proposal?.currency
+    if (!proposal || !currency || !form) return
     const { request, unrecordable } = statementRecord(
-      proposal,
+      { ...proposal, currency },
       review,
       form.rows,
     )
@@ -153,9 +154,11 @@ export default function StatementTab(): React.ReactElement {
     try {
       const res = await recordStatement(request)
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
+        const body: { message?: string } | null = await res
+          .json()
+          .catch(() => null)
         setRecordError(
-          body.message ?? "The statement could not be recorded. Try again.",
+          body?.message ?? "The statement could not be recorded. Try again.",
         )
         return
       }

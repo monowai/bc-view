@@ -305,10 +305,11 @@ export function comparisonTotal(
  * an amount, its spend signed, the id of its category on the month's form
  * [rows] (unplaced when the category is not there), ignored lines marked so
  * they are skipped next time. A line without a date or an amount cannot be
- * placed in a month: it is counted in [unrecordable].
+ * placed in a month: it is counted in [unrecordable]. Only a read whose
+ * currency is known can be recorded.
  */
 export function statementRecord(
-  proposal: StatementProposal,
+  proposal: StatementProposal & { currency: string },
   review: StatementReview,
   rows: SpendSheetRow[],
 ): { request: StatementRecordRequest; unrecordable: number } {
@@ -335,7 +336,7 @@ export function statementRecord(
     request: {
       issuer: proposal.issuer,
       statementDate: proposal.statementDate,
-      currency: proposal.currency ?? "",
+      currency: proposal.currency,
       lines,
     },
     unrecordable: all.length - lines.length,

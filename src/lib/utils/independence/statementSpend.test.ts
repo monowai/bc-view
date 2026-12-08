@@ -32,7 +32,7 @@ const line = (
   category,
 })
 
-const proposal: StatementProposal = {
+const proposal: StatementProposal & { currency: string } = {
   issuer: "Example Bank",
   statementDate: "2026-11-15",
   paymentDueDate: null,
