@@ -3,19 +3,22 @@ import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
   CategoryLabelsResponse,
+  RecordedStatementLines,
   SpendSheetResponse,
+  StatementKind,
   StatementLineRecord,
   StatementProposal,
   StatementRecordResponse,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
-import { formatCurrency, formatDate } from "@utils/formatters"
+import { countOf, formatCurrency, formatDate } from "@utils/formatters"
 import { IMAGE_TYPES } from "@components/features/brokers/statementImport/statementRows"
 import {
   expenseCategoriesKey,
   isSpendKey,
   readStatement,
   recordStatement,
+  recordedStatement,
   recordedStatementLines,
   spendSheetKey,
 } from "@utils/api/client/independence"
@@ -25,6 +28,7 @@ import { monthLabel, monthOf } from "@lib/independence/spendSummary"
 import {
   compareMonth,
   comparisonTotal,
+  proposalOf,
   type ReviewGroup,
   type StatementMonth,
   type StatementReview,
@@ -35,6 +39,8 @@ import {
   statementRecord,
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
+import RecordedStatements from "./RecordedStatements"
+import StatementKindIcon from "./StatementKindIcon"
 
 /** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
@@ -46,10 +52,22 @@ const NOT_PLACED = ""
 
 const NO_REVIEW: StatementReview = { choices: {}, ignored: new Set() }
 
-function money(n: number, currency: string, signed = false): string {
-  const sign = n < 0 ? "-" : signed && n > 0 ? "+" : ""
-  return `${sign}${currency} ${formatCurrency(Math.abs(n))}`
+/** Where a review starts: its choices, and whether any line is not yet recorded. */
+interface ReviewStart {
+  review: StatementReview
+  dirty: boolean
 }
+
+/** A read none of whose lines were recorded before. */
+const UNRECORDED: ReviewStart = { review: NO_REVIEW, dirty: true }
+
+function money(n: number, currency: string): string {
+  return `${n < 0 ? "-" : ""}${currency} ${formatCurrency(Math.abs(n))}`
+}
+
+/** An amount, or a dash when there is none. */
+const moneyOrDash = (n: number | null, currency: string): string =>
+  n === null ? "—" : money(n, currency)
 
 /** `2–4 Nov`: the days of a month the statement's lines cover. */
 function days(month: StatementMonth): string {
@@ -61,20 +79,30 @@ function days(month: StatementMonth): string {
 }
 
 /**
- * Read a card statement and set its spend against the log, month by month:
- * the spend recorded for each category, the spend the statement read, and the
- * change recording would make. The lines are grouped by category for the user
- * to check: a merchant can be moved to another category, and a line ignored (a
- * fraudulent charge counts nowhere). Recording it sets each month's spend in a
- * category to its card total, each line counted once; recording again applies
- * a changed category or ignore.
+ * Read a card statement, or continue one recorded before, and record its lines into
+ * the spend log. The lines are grouped by category for the user to check first: a
+ * merchant can be moved to another category, and a line ignored (a fraudulent charge
+ * counts nowhere). Then each month the lines fall in shows, per category, the manual
+ * spend, the card total recorded, and what of the budget is left. Recording adds each
+ * line to its month's card total, each line counted once; recording again applies a
+ * changed category or ignore. Once recorded, the first screen comes back, saying what
+ * was recorded and showing the file recorded struck through. The statements recorded
+ * are listed beneath, each to be continued or deleted.
  */
 export default function StatementTab(): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
+  /** The file shown was just recorded: it is not to be read again. */
+  const [fileRecorded, setFileRecorded] = useState(false)
+  /** What the statement under review is of: a read is a card statement. */
+  const [kind, setKind] = useState<StatementKind>("CARD")
   const [reading, setReading] = useState(false)
+  /** A recorded statement's lines are being fetched, to continue it. */
+  const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
+  /** The review holds changes not yet recorded, so the Card column is behind it. */
+  const [dirty, setDirty] = useState(false)
   const [recording, setRecording] = useState(false)
   /** What recording this read did, or why it could not. */
   const [recorded, setRecorded] = useState<
@@ -82,19 +110,14 @@ export default function StatementTab(): React.ReactElement {
   >(null)
   const [recordError, setRecordError] = useState<string | null>(null)
   const { mutate } = useSWRConfig()
-  /** How many of the read's lines were recorded before, and so start as recorded. */
-  const [recordedBefore, setRecordedBefore] = useState(0)
-  /** A new file or a new read starts the review again, from what was recorded before. */
+  /** A new read, or a statement continued, starts the review again, from what was recorded before. */
   const startReview = (
     next: StatementProposal | null,
-    from: { review: StatementReview; count: number } = {
-      review: NO_REVIEW,
-      count: 0,
-    },
+    from: ReviewStart = UNRECORDED,
   ): void => {
     setProposal(next)
     setReview(from.review)
-    setRecordedBefore(from.count)
+    setDirty(from.dirty)
     setRecorded(null)
     setRecordError(null)
   }
@@ -123,9 +146,9 @@ export default function StatementTab(): React.ReactElement {
     // A file of another type is passed on too: the reader says why it refuses it.
     onDrop: (accepted, rejected) => {
       setFile(accepted[0] ?? rejected[0]?.file ?? null)
+      setFileRecorded(false)
+      setRecorded(null)
       setError(null)
-      // The last read belongs to the last file.
-      startReview(null)
     },
   })
 
@@ -143,7 +166,10 @@ export default function StatementTab(): React.ReactElement {
         return
       }
       const next = (await res.json()) as StatementProposal
-      startReview(next, await recordedBeforeOf(next))
+      const start = await reviewStartOf(next)
+      if (controller.signal.aborted) return
+      setKind("CARD")
+      startReview(next, start)
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be read. Try again.")
@@ -152,11 +178,57 @@ export default function StatementTab(): React.ReactElement {
     }
   }
 
-  /** The review a read starts from: its lines as recorded before, if any were. */
-  const recordedBeforeOf = async (
+  /** Continue a recorded statement: its lines, reviewed as they were recorded. No file is read. */
+  const continueStatement = async (
+    id: string,
+    statementKind: StatementKind,
+  ): Promise<void> => {
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    setOpening(true)
+    setError(null)
+    try {
+      const res = await recordedStatement(id, controller.signal)
+      if (!res.ok) {
+        setError(
+          await readErrorMessage(res, "The statement could not be opened"),
+        )
+        return
+      }
+      const next = proposalOf((await res.json()) as RecordedStatementLines)
+      const start = await reviewStartOf(next)
+      // A later read, continue or Back replaced this request: its answer is dropped.
+      if (controller.signal.aborted) return
+      setFile(null)
+      setFileRecorded(false)
+      setKind(statementKind)
+      startReview(next, start)
+    } catch {
+      if (!controller.signal.aborted)
+        setError("The statement could not be opened. Try again.")
+    } finally {
+      setOpening(false)
+    }
+  }
+
+  /** Back to the first screen: the drop zone and the recorded statements. */
+  const back = (): void => {
+    abort.current?.abort()
+    setFile(null)
+    setFileRecorded(false)
+    setError(null)
+    startReview(null)
+  }
+
+  /**
+   * The review a read starts from: its lines as recorded before, if any were; and
+   * whether any line is not yet recorded.
+   */
+  const reviewStartOf = async (
     next: StatementProposal,
-  ): Promise<{ review: StatementReview; count: number } | undefined> => {
-    if (!next.currency || !form) return undefined
+  ): Promise<ReviewStart> => {
+    if (!next.currency || !form) return UNRECORDED
     const { request } = statementRecord(
       { ...next, currency: next.currency },
       NO_REVIEW,
@@ -164,15 +236,17 @@ export default function StatementTab(): React.ReactElement {
     )
     try {
       const res = await recordedStatementLines(request)
-      if (!res.ok) return undefined
+      if (!res.ok) return UNRECORDED
       const { data } = (await res.json()) as { data: StatementLineRecord[] }
-      const count = data.filter((r) => r.recorded).length
-      return count > 0
-        ? { review: recordedReview(next, data), count }
-        : undefined
+      return {
+        review: data.some((r) => r.recorded)
+          ? recordedReview(next, data)
+          : NO_REVIEW,
+        dirty: request.lines.some((_, i) => !data[i]?.recorded),
+      }
     } catch {
       // A read with nothing recorded before starts from the reader's suggestions.
-      return undefined
+      return UNRECORDED
     }
   }
 
@@ -192,17 +266,18 @@ export default function StatementTab(): React.ReactElement {
     setRecording(true)
     setRecordError(null)
     try {
-      const res = await recordStatement(request)
+      const res = await recordStatement({ ...request, kind })
       if (!res.ok) {
         setRecordError(
           await readErrorMessage(res, "The statement could not be recorded"),
         )
         return
       }
-      setRecorded({
-        ...((await res.json()) as StatementRecordResponse),
-        unrecordable,
-      })
+      const done = (await res.json()) as StatementRecordResponse
+      // Back to the first screen, saying what was recorded, the file kept as recorded.
+      startReview(null)
+      setRecorded({ ...done, unrecordable })
+      setFileRecorded(file !== null)
       // Each month the statement touched now holds its card spend.
       void mutate(isSpendKey)
     } catch {
@@ -221,6 +296,7 @@ export default function StatementTab(): React.ReactElement {
   /** A change to the review is not yet recorded. */
   const change = (next: (prev: StatementReview) => StatementReview): void => {
     setReview(next)
+    setDirty(true)
     setRecorded(null)
   }
   const choose = (merchantKey: string, category: string | null): void =>
@@ -238,33 +314,56 @@ export default function StatementTab(): React.ReactElement {
 
   return (
     <div className="flex flex-col gap-4">
-      <div
-        {...getRootProps()}
-        className={`flex cursor-pointer flex-col gap-1 rounded-lg border-2 border-dashed px-5 py-4 text-sm transition-colors ${
-          isDragActive
-            ? "border-independence-500 bg-independence-50"
-            : "border-gray-300 bg-gray-50 hover:border-gray-400"
-        } ${reading ? "cursor-not-allowed opacity-60" : ""}`}
-      >
-        <input {...getInputProps({ "aria-label": "Card statement" })} />
-        <span className="font-medium text-gray-900">
-          {file ? file.name : "Drop a card statement here, or click to choose"}
-        </span>
-        <span className="text-gray-600">
-          A PDF of up to 12 pages, or an image of a page, up to 8 MB.
-        </span>
-      </div>
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => void read()}
-          disabled={!file || reading || !categoriesReady}
-          className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
-        >
-          Read statement
-        </button>
-        {reading && <Spinner label="Reading…" />}
-      </div>
+      {proposal === null && (
+        <>
+          <div
+            {...getRootProps()}
+            className={`flex cursor-pointer flex-col gap-1 rounded-lg border-2 border-dashed px-5 py-4 text-sm transition-colors ${
+              isDragActive
+                ? "border-independence-500 bg-independence-50"
+                : "border-gray-300 bg-gray-50 hover:border-gray-400"
+            } ${reading ? "cursor-not-allowed opacity-60" : ""}`}
+          >
+            <input {...getInputProps({ "aria-label": "Card statement" })} />
+            {file ? (
+              <span className="flex items-center gap-2">
+                <span
+                  className={`font-medium text-gray-900 ${fileRecorded ? "line-through" : ""}`}
+                >
+                  {file.name}
+                </span>
+                {fileRecorded && (
+                  <span className="text-xs text-gray-600">Recorded</span>
+                )}
+              </span>
+            ) : (
+              <span className="font-medium text-gray-900">
+                Drop a card statement here, or click to choose
+              </span>
+            )}
+            <span className="text-gray-600">
+              A PDF of up to 12 pages, or an image of a page, up to 8 MB.
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void read()}
+              disabled={!file || fileRecorded || reading || !categoriesReady}
+              className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
+            >
+              Read statement
+            </button>
+            {reading && <Spinner label="Reading…" />}
+            {recorded && (
+              <span role="status" className="text-sm text-gray-700">
+                {recordedSummary(recorded)}
+              </span>
+            )}
+          </div>
+        </>
+      )}
+      {opening && <Spinner label="Opening…" />}
       {categoryError !== undefined && categoryData === undefined && (
         <p role="alert" className="text-sm text-loss">
           Could not load your categories, so a statement cannot be read yet. Try
@@ -284,56 +383,31 @@ export default function StatementTab(): React.ReactElement {
       )}
       {proposal && (
         <>
-          <p className="text-sm text-gray-700">
-            {[
-              proposal.issuer,
-              proposal.statementDate &&
-                `statement of ${proposal.statementDate}`,
-              `${proposal.cards.length} card${proposal.cards.length === 1 ? "" : "s"}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            . Recording adds each line to its month&apos;s card total, and a
-            category counts the larger of what you typed and its card total, so
-            a statement covering part of a month never lowers your running
-            figure. A line is counted once. Record again to apply a changed
-            category or ignore.
-          </p>
-          <div className="flex items-center gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-col text-sm">
+              <span className="flex items-center gap-1.5 font-medium text-gray-900">
+                <StatementKindIcon kind={kind} />
+                {[
+                  proposal.issuer,
+                  proposal.statementDate &&
+                    `statement of ${proposal.statementDate}`,
+                  countOf(proposal.cards.length, "card"),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <span className="text-xs text-gray-600">
+                A line counts once, in the month it is dated.
+              </span>
+            </div>
             <button
               type="button"
-              onClick={() => void record()}
-              disabled={recording || !recordable}
-              className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
+              onClick={back}
+              className="whitespace-nowrap rounded px-2 py-1 text-sm text-independence-700 hover:bg-independence-50"
             >
-              Record statement
+              <span aria-hidden="true">← </span>Back
             </button>
-            {recording && <Spinner label="Recording…" />}
-            {recorded && (
-              <span role="status" className="text-sm text-gray-700">
-                {recordedSummary(recorded)}
-              </span>
-            )}
           </div>
-          {recordError && (
-            <p role="alert" className="text-sm text-loss">
-              {recordError}
-            </p>
-          )}
-          {recordedBefore > 0 && (
-            <p className="text-sm text-gray-700">
-              {recordedBefore === 1
-                ? "1 line was recorded before: it starts as recorded."
-                : `${recordedBefore} lines were recorded before: they start as recorded.`}
-            </p>
-          )}
-          {months.map((month) => (
-            <MonthComparison
-              key={month.month}
-              month={month}
-              currency={currency}
-            />
-          ))}
           <section aria-label="Transactions" className="flex flex-col gap-2">
             <h3 className="text-sm font-semibold text-gray-900">
               Transactions
@@ -353,26 +427,67 @@ export default function StatementTab(): React.ReactElement {
               />
             ))}
           </section>
+          {dirty && (
+            <p className="text-sm text-gray-700">
+              Card shows what is recorded. Record to bring this statement&apos;s
+              changes in.
+            </p>
+          )}
+          {months.map((month) => (
+            <MonthComparison
+              key={month.month}
+              month={month}
+              currency={currency}
+            />
+          ))}
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void record()}
+              disabled={recording || !recordable}
+              className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
+            >
+              Record statement
+            </button>
+            {recording && <Spinner label="Recording…" />}
+          </div>
+          {recordError && (
+            <p role="alert" className="text-sm text-loss">
+              {recordError}
+            </p>
+          )}
         </>
+      )}
+      {!proposal && (
+        <RecordedStatements
+          onContinue={(id, statementKind) =>
+            void continueStatement(id, statementKind)
+          }
+        />
       )}
     </div>
   )
 }
 
-/** `Recorded 3 lines, updated 1, 2 unchanged; 1 line without a date or amount left out.` */
+/**
+ * `Recorded 3 new lines, 1 line changed category; 1 line without a date or amount left out.`
+ * Lines recorded before and unchanged go unsaid.
+ */
 function recordedSummary({
   recorded,
   updated,
-  skipped,
   unrecordable,
 }: StatementRecordResponse & { unrecordable: number }): string {
-  const lines = (n: number): string => `${n} line${n === 1 ? "" : "s"}`
+  const said = [
+    recorded > 0 && `Recorded ${countOf(recorded, "new line")}`,
+    updated > 0 && `${countOf(updated, "line")} changed category`,
+  ].filter(Boolean)
   return [
-    `Recorded ${lines(recorded)}`,
-    updated > 0 && `, updated ${updated}`,
-    skipped > 0 && `, ${skipped} unchanged`,
+    said.length > 0
+      ? said.join(", ")
+      : "Nothing to save: every line is recorded as shown",
     unrecordable > 0 &&
-      `; ${lines(unrecordable)} without a date or amount left out`,
+      `; ${countOf(unrecordable, "line")} without a date or amount left out`,
     ".",
   ]
     .filter(Boolean)
@@ -413,8 +528,7 @@ function MonthComparison({
       )}
       {month.unread > 0 && (
         <p className="text-sm text-amber-700">
-          {month.unread} line{month.unread === 1 ? "" : "s"} read without an
-          amount: not counted.
+          {countOf(month.unread, "line")} read without an amount: not counted.
         </p>
       )}
     </section>
@@ -454,10 +568,10 @@ function MonthBody({
         <tr className="text-xs text-gray-500">
           <th className="text-left font-normal">Category</th>
           <th className="text-right font-normal">Budget</th>
-          <th className="text-right font-normal">Typed</th>
+          <th className="text-right font-normal">Manual</th>
           <th className="text-right font-normal">Card</th>
-          <th className="text-right font-normal">Read</th>
-          <th className="text-right font-normal">Change</th>
+          <th className="text-right font-normal">Total</th>
+          <th className="text-right font-normal">Left</th>
         </tr>
       </thead>
       <tbody className="font-mono tabular-nums">
@@ -465,15 +579,15 @@ function MonthBody({
           <tr key={c.category} className="border-t border-gray-100">
             <td className="py-1 font-sans text-gray-900">{c.category}</td>
             <td className="py-1 text-right">
-              {c.budget === null ? "—" : money(c.budget, currency)}
+              {moneyOrDash(c.budget, currency)}
             </td>
             <td className="py-1 text-right">
-              {c.typed === null ? "—" : money(c.typed, currency)}
+              {moneyOrDash(c.manual, currency)}
             </td>
             <td className="py-1 text-right">{money(c.card, currency)}</td>
-            <td className="py-1 text-right">{money(c.read, currency)}</td>
-            <td className={`py-1 text-right ${differenceColour(c.difference)}`}>
-              {money(c.difference, currency, true)}
+            <td className="py-1 text-right">{money(c.total, currency)}</td>
+            <td className={`py-1 text-right ${leftColour(c.left)}`}>
+              {moneyOrDash(c.left, currency)}
             </td>
           </tr>
         ))}
@@ -486,9 +600,9 @@ function MonthBody({
   )
 }
 
-/** Card spend the read adds is a loss to the plan; a refund, a gain. */
-const differenceColour = (difference: number): string =>
-  difference > 0 ? "text-loss" : difference < 0 ? "text-gain" : "text-gray-500"
+/** A budget overspent shows as a loss. */
+const leftColour = (left: number | null): string =>
+  left !== null && left < 0 ? "text-loss" : ""
 
 /** The totals over the categories read, and the month's whole budget beneath. */
 function MonthTotal({
@@ -503,11 +617,11 @@ function MonthTotal({
       <tr className="border-t border-gray-300">
         <td className="py-1 font-sans text-gray-900">Total</td>
         <td className="py-1 text-right">{money(total.budget, currency)}</td>
-        <td className="py-1 text-right">{money(total.typed, currency)}</td>
+        <td className="py-1 text-right">{money(total.manual, currency)}</td>
         <td className="py-1 text-right">{money(total.card, currency)}</td>
-        <td className="py-1 text-right">{money(total.read, currency)}</td>
-        <td className={`py-1 text-right ${differenceColour(total.difference)}`}>
-          {money(total.difference, currency, true)}
+        <td className="py-1 text-right">{money(total.total, currency)}</td>
+        <td className={`py-1 text-right ${leftColour(total.left)}`}>
+          {money(total.left, currency)}
         </td>
       </tr>
       <tr>
@@ -555,7 +669,7 @@ function TransactionGroup({
           {group.label}
           <span className="font-normal text-gray-500">
             {" "}
-            · {group.lines.length} line{group.lines.length === 1 ? "" : "s"}
+            · {countOf(group.lines.length, "line")}
           </span>
         </span>
         <span className="flex items-center gap-3">

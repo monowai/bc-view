@@ -11,7 +11,7 @@ import {
 } from "@lib/user/zenMode"
 import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { WealthSummary, LIQUIDITY_COLORS } from "@lib/wealth/liquidityGroups"
-import { formatSignedNumber, signOf } from "@lib/formatters"
+import { formatSignedNumber, signClass, signOf } from "@lib/formatters"
 
 interface WealthHeroSectionProps {
   summary: WealthSummary
@@ -42,10 +42,6 @@ const SignedMoney: React.FC<{ value: number; symbol: string }> = ({
     <FormatValue value={Math.abs(value)} />
   </>
 )
-
-/** A flat figure is neither gain nor loss, so it carries no status colour. */
-const gainClass = (value: number): string =>
-  value > 0 ? "text-gain" : value < 0 ? "text-loss" : "text-gray-900"
 
 /** One signed money figure of today's change, in the data face. */
 const Figure: React.FC<{
@@ -240,14 +236,14 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
         >
           <span className="font-medium text-gray-500">Today</span>
           {flows === 0 ? (
-            <Figure value={gain} symbol={symbol} tone={gainClass(gain)}>
+            <Figure value={gain} symbol={symbol} tone={signClass(gain)}>
               {gainPercent}
             </Figure>
           ) : (
             <>
               {gain !== 0 && (
                 <Term label="Markets">
-                  <Figure value={gain} symbol={symbol} tone={gainClass(gain)}>
+                  <Figure value={gain} symbol={symbol} tone={signClass(gain)}>
                     {gainPercent}
                   </Figure>
                 </Term>
@@ -264,7 +260,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
                   <Figure
                     value={gain + flows}
                     symbol={symbol}
-                    tone={gainClass(gain + flows)}
+                    tone={signClass(gain + flows)}
                   />
                 </Term>
               )}

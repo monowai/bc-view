@@ -148,7 +148,7 @@ describe("SpendDialog", () => {
     expect(screen.getByText("November 2026")).toBeInTheDocument()
     expect(screen.getByText("Housing")).toBeInTheDocument()
     expect(screen.getByTestId("budget-housing")).toHaveTextContent("SGD 2,000")
-    expect(screen.getByLabelText("Housing actual")).toHaveValue("2100")
+    expect(screen.getByLabelText("Housing manual")).toHaveValue("2100")
   })
 
   it("rebuilds the month when its sheet comes back with other categories", async () => {
@@ -170,7 +170,7 @@ describe("SpendDialog", () => {
         />
       </SWRConfig>,
     )
-    await screen.findByLabelText("Housing actual")
+    await screen.findByLabelText("Housing manual")
     sheets["2026-11"] = accountSheet({
       rows: [
         housing,
@@ -185,8 +185,8 @@ describe("SpendDialog", () => {
 
     fireEvent.focus(window)
 
-    expect(await screen.findByLabelText("Gym actual")).toBeInTheDocument()
-    expect(screen.queryByLabelText("Travel actual")).not.toBeInTheDocument()
+    expect(await screen.findByLabelText("Gym manual")).toBeInTheDocument()
+    expect(screen.queryByLabelText("Travel manual")).not.toBeInTheDocument()
   })
 
   it("lists a custom category the plan budgets, as the sheet serves it", async () => {
@@ -208,7 +208,7 @@ describe("SpendDialog", () => {
     )
   })
 
-  it("shows a category's card total so far beside what was typed, counting the larger", async () => {
+  it("shows a category's card total so far beside its manual spend, counting both", async () => {
     sheets["2026-11"] = accountSheet({
       rows: [
         housing,
@@ -222,14 +222,14 @@ describe("SpendDialog", () => {
     })
     await renderDialog()
 
-    expect(screen.getByLabelText("Travel actual")).toHaveValue("300")
+    expect(screen.getByLabelText("Travel manual")).toHaveValue("300")
     expect(
       screen.getByTestId(`card-${travel.categoryLabelId}`),
     ).toHaveTextContent("SGD 413")
-    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,513")
+    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,813")
   })
 
-  it("saves what was typed for a carded category, and leaves a carded category typed blank to its card total", async () => {
+  it("saves the manual spend for a carded category, and leaves a carded category with no manual spend to its card total", async () => {
     sheets["2026-11"] = accountSheet({
       rows: [
         housing,
@@ -243,7 +243,7 @@ describe("SpendDialog", () => {
     })
     const onSaved = jest.fn()
     await renderDialog(onSaved)
-    expect(screen.getByLabelText("Travel actual")).toHaveValue("")
+    expect(screen.getByLabelText("Travel manual")).toHaveValue("")
 
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
@@ -254,7 +254,7 @@ describe("SpendDialog", () => {
     ).toEqual(["housing"])
   })
 
-  it("counts what is typed above a card total once it is the larger", async () => {
+  it("adds manual spend to a card total", async () => {
     sheets["2026-11"] = accountSheet({
       rows: [
         housing,
@@ -267,12 +267,77 @@ describe("SpendDialog", () => {
       ],
     })
     await renderDialog()
-    const travelInput = screen.getByLabelText("Travel actual")
+    const travelInput = screen.getByLabelText("Travel manual")
     fireEvent.focus(travelInput)
     fireEvent.change(travelInput, { target: { value: "650" } })
     fireEvent.blur(travelInput)
 
-    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,750")
+    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 3,150")
+  })
+
+  it("shows each category's total, manual plus card, against its budget as it is typed", async () => {
+    sheets["2026-11"] = accountSheet({
+      rows: [
+        housing,
+        makeSpendSheetRow({
+          ...travel,
+          actual: 400,
+          typed: null,
+          cardTotal: 400,
+        }),
+      ],
+    })
+    await renderDialog()
+    expect(screen.getByTestId("total-travel")).toHaveTextContent("SGD 400")
+    expect(screen.getByTestId("total-travel")).toHaveClass("text-gain")
+    expect(screen.getByTestId("total-travel")).toHaveAttribute(
+      "title",
+      "SGD 600 under budget",
+    )
+
+    const travelInput = screen.getByLabelText("Travel manual")
+    fireEvent.focus(travelInput)
+    fireEvent.change(travelInput, { target: { value: "650" } })
+    fireEvent.blur(travelInput)
+
+    expect(screen.getByTestId("total-travel")).toHaveTextContent("SGD 1,050")
+    expect(screen.getByTestId("total-travel")).toHaveAttribute(
+      "title",
+      "SGD 50 over budget",
+    )
+    expect(screen.getByTestId("total-travel")).toHaveClass("text-loss")
+  })
+
+  it("lists categories with no manual amount first and those already paid on a day last", async () => {
+    sheets["2026-11"] = accountSheet({
+      rows: [
+        makeSpendSheetRow({ ...housing, paidOn: "2026-11-15" }),
+        makeSpendSheetRow({
+          ...travel,
+          categoryLabelId: "gym",
+          categoryName: "Gym",
+          actual: 80,
+        }),
+        makeSpendSheetRow({ ...travel, actual: null }),
+      ],
+    })
+    await renderDialog()
+
+    expect(
+      screen
+        .getAllByRole("textbox", { name: / manual$/ })
+        .map((input) => input.getAttribute("aria-label")),
+    ).toEqual(["Travel manual", "Gym manual", "Housing manual"])
+  })
+
+  it("offers its views as Month, Statement, History", async () => {
+    await renderDialog()
+
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Month",
+      "Statement",
+      "History",
+    ])
   })
 
   it("has no projected column", async () => {
@@ -284,25 +349,30 @@ describe("SpendDialog", () => {
 
   it("opens an unrecorded category empty in a month with spend recorded", async () => {
     await renderDialog()
-    expect(screen.getByLabelText("Travel actual")).toHaveValue("")
+    expect(screen.getByLabelText("Travel manual")).toHaveValue("")
   })
 
   it("totals budget and actual, with the variance against the budget of the categories filled in", async () => {
     await renderDialog()
     expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,100")
     // Only housing has an actual: 2,100 against its 2,000 budget.
-    expect(screen.getByTestId("total-variance")).toHaveTextContent("SGD 100")
+    expect(screen.getByTestId("total-actual")).toHaveAttribute(
+      "title",
+      "SGD 100 over budget",
+    )
   })
 
   it("signs spend over budget and leaves an exact match uncoloured", async () => {
     await renderDialog()
-    expect(screen.getByTestId("total-variance")).toHaveTextContent("+SGD 100")
-    expect(screen.getByTestId("total-variance")).toHaveClass("text-loss")
-    fireEvent.change(screen.getByLabelText("Housing actual"), {
+    expect(screen.getByTestId("total-actual")).toHaveClass("text-loss")
+    fireEvent.change(screen.getByLabelText("Housing manual"), {
       target: { value: "2000" },
     })
-    expect(screen.getByTestId("total-variance")).toHaveTextContent("SGD 0")
-    expect(screen.getByTestId("total-variance")).not.toHaveClass("text-gain")
+    expect(screen.getByTestId("total-actual")).toHaveAttribute(
+      "title",
+      "On budget",
+    )
+    expect(screen.getByTestId("total-actual")).not.toHaveClass("text-gain")
   })
 
   it("starts an estimated month at the system's estimate", async () => {
@@ -310,7 +380,7 @@ describe("SpendDialog", () => {
       rows: [makeSpendSheetRow({ actual: 2500, estimated: true })],
     })
     await renderDialog()
-    expect(screen.getByLabelText("Housing actual")).toHaveValue("2500")
+    expect(screen.getByLabelText("Housing manual")).toHaveValue("2500")
     expect(
       screen.getByText(
         "Estimated — change what differs, then save to record it",
@@ -321,8 +391,8 @@ describe("SpendDialog", () => {
   it("starts an empty month at the actual the sheet seeded from the budget", async () => {
     sheets["2026-11"] = seededSheet("2026-11")
     await renderDialog()
-    expect(screen.getByLabelText("Housing actual")).toHaveValue("2000")
-    expect(screen.getByLabelText("Travel actual")).toHaveValue("1000")
+    expect(screen.getByLabelText("Housing manual")).toHaveValue("2000")
+    expect(screen.getByLabelText("Travel manual")).toHaveValue("1000")
     expect(screen.queryByText(/^Estimated/)).not.toBeInTheDocument()
   })
 
@@ -330,19 +400,26 @@ describe("SpendDialog", () => {
     await renderDialog()
     fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
     expect(await screen.findByText("October 2026")).toBeInTheDocument()
-    expect(await screen.findByLabelText("Housing actual")).toHaveValue("2000")
+    expect(await screen.findByLabelText("Housing manual")).toHaveValue("2000")
     expect(sheetUrls()).toContain("/api/independence/spend/2026-10/sheet")
   })
 
-  it("labels the variance Actual vs. Budget", async () => {
+  it("heads the columns budget, manual and total, the variance kept to the total's tooltip", async () => {
     await renderDialog()
-    expect(screen.getByText("Actual vs. Budget")).toBeInTheDocument()
+    for (const name of ["Budget", "Manual", "Total"])
+      expect(screen.getByRole("columnheader", { name })).toBeInTheDocument()
+    expect(
+      screen.queryByRole("columnheader", { name: "vs Budget" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("columnheader", { name: "Card" }),
+    ).not.toBeInTheDocument()
   })
 
   it("works out an actual typed as a sum", async () => {
     const onSaved = jest.fn()
     await renderDialog(onSaved)
-    const travelInput = screen.getByLabelText("Travel actual")
+    const travelInput = screen.getByLabelText("Travel manual")
     fireEvent.focus(travelInput)
     fireEvent.change(travelInput, { target: { value: "200+300" } })
     fireEvent.blur(travelInput)
@@ -384,7 +461,7 @@ describe("SpendDialog", () => {
       fireEvent.change(screen.getByLabelText("Housing paid on"), {
         target: { value: "1" },
       })
-      fireEvent.change(screen.getByLabelText("Travel actual"), {
+      fireEvent.change(screen.getByLabelText("Travel manual"), {
         target: { value: "450" },
       })
       fireEvent.click(screen.getByRole("button", { name: "Save" }))
@@ -398,10 +475,10 @@ describe("SpendDialog", () => {
       ])
     })
 
-    it("offers no day until the row has an actual", async () => {
+    it("offers no day until the row has an manual", async () => {
       await renderDialog()
       expect(screen.getByLabelText("Travel paid on")).toBeDisabled()
-      fireEvent.change(screen.getByLabelText("Travel actual"), {
+      fireEvent.change(screen.getByLabelText("Travel manual"), {
         target: { value: "450" },
       })
       expect(screen.getByLabelText("Travel paid on")).toBeEnabled()
@@ -427,7 +504,7 @@ describe("SpendDialog", () => {
   it("saves the month's entries in the sheet's currency", async () => {
     const onSaved = jest.fn()
     await renderDialog(onSaved)
-    fireEvent.change(screen.getByLabelText("Travel actual"), {
+    fireEvent.change(screen.getByLabelText("Travel manual"), {
       target: { value: "450" },
     })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
@@ -471,7 +548,7 @@ describe("SpendDialog", () => {
     })
     const onSaved = jest.fn()
     await renderDialog(onSaved)
-    expect(screen.getByLabelText("Old category actual")).toHaveValue("75")
+    expect(screen.getByLabelText("Old category manual")).toHaveValue("75")
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(savedBody().entries.map((e) => e.categoryLabelId)).toEqual([
@@ -501,13 +578,13 @@ describe("SpendDialog", () => {
       expect(
         screen.queryByRole("button", { name: /Use budget for/ }),
       ).not.toBeInTheDocument()
-      const housingInput = screen.getByLabelText("Housing actual")
+      const housingInput = screen.getByLabelText("Housing manual")
       fireEvent.focus(housingInput)
       fireEvent.change(housingInput, { target: { value: "480" } })
       fireEvent.blur(housingInput)
       expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 480")
       expect(screen.queryByText("Actual vs. Budget")).not.toBeInTheDocument()
-      expect(screen.queryByTestId("total-variance")).not.toBeInTheDocument()
+      expect(screen.getByTestId("total-actual")).not.toHaveAttribute("title")
       fireEvent.click(screen.getByRole("button", { name: "Save" }))
       await waitFor(() => expect(onSaved).toHaveBeenCalled())
       expect(savedBody().entries).toEqual([
@@ -551,7 +628,7 @@ describe("SpendDialog", () => {
       ),
     ).toBeInTheDocument()
     expect(screen.getByTestId("budget-housing")).toHaveTextContent("—")
-    expect(screen.queryByTestId("total-variance")).not.toBeInTheDocument()
+    expect(screen.getByTestId("total-actual")).not.toHaveAttribute("title")
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
   })
@@ -610,7 +687,7 @@ describe("SpendDialog", () => {
         />
       </SWRConfig>,
     )
-    const travelInput = await screen.findByLabelText("Travel actual")
+    const travelInput = await screen.findByLabelText("Travel manual")
     fireEvent.focus(travelInput)
     fireEvent.change(travelInput, { target: { value: "750" } })
     fireEvent.blur(travelInput)
@@ -621,7 +698,7 @@ describe("SpendDialog", () => {
     expect(
       screen.queryByText("Could not load your spend. Try again later."),
     ).not.toBeInTheDocument()
-    expect(screen.getByLabelText("Travel actual")).toHaveValue("750")
+    expect(screen.getByLabelText("Travel manual")).toHaveValue("750")
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
   })
 
@@ -631,7 +708,7 @@ describe("SpendDialog", () => {
     expect(
       await screen.findByRole("list", { name: "Legend" }),
     ).toHaveTextContent("Housing")
-    expect(screen.queryByLabelText("Housing actual")).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Housing manual")).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "Save" }),
     ).not.toBeInTheDocument()
@@ -666,12 +743,12 @@ describe("SpendDialog", () => {
     expect(onSaved).not.toHaveBeenCalled()
   })
 
-  it("copies a category's budget into its actual", async () => {
+  it("copies a category's budget into its manual", async () => {
     await renderDialog()
     fireEvent.click(
       screen.getByRole("button", { name: "Use budget for Housing" }),
     )
-    expect(screen.getByLabelText("Housing actual")).toHaveValue("2000")
+    expect(screen.getByLabelText("Housing manual")).toHaveValue("2000")
     expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,000")
   })
 
@@ -780,7 +857,7 @@ describe("SpendDialog", () => {
       fireEvent.change(account, { target: { value: "ocbc" } })
       fireEvent.click(screen.getByRole("button", { name: "Use this account" }))
 
-      expect(await screen.findByLabelText("Housing actual")).toBeInTheDocument()
+      expect(await screen.findByLabelText("Housing manual")).toBeInTheDocument()
       expect(patchedBody()).toEqual({
         spendAccount: { portfolioId: "p1", cashAssetId: "ocbc" },
       })
@@ -842,7 +919,7 @@ describe("SpendDialog", () => {
       expect(screen.getByLabelText("Bank account")).toHaveValue("ocbc")
 
       fireEvent.click(screen.getByRole("button", { name: "Use this account" }))
-      expect(await screen.findByLabelText("Housing actual")).toBeInTheDocument()
+      expect(await screen.findByLabelText("Housing manual")).toBeInTheDocument()
       expect(patchedBody()).toEqual({
         spendAccount: { portfolioId: "p1", cashAssetId: "ocbc" },
       })
@@ -903,7 +980,7 @@ describe("SpendDialog", () => {
       sheets["2026-11"].account = { portfolioId: "p1", cashAssetId: "wise" }
       renderStep({ accounts: [...accounts, wise] })
       expect(await screen.findByLabelText("Bank account")).toHaveValue("")
-      expect(screen.queryByLabelText("Housing actual")).not.toBeInTheDocument()
+      expect(screen.queryByLabelText("Housing manual")).not.toBeInTheDocument()
       expect(
         screen.queryByRole("button", { name: "Back" }),
       ).not.toBeInTheDocument()
@@ -948,7 +1025,7 @@ describe("SpendDialog", () => {
       fireEvent.click(screen.getByRole("button", { name: "Change" }))
       expect(await screen.findByLabelText("Bank account")).toHaveValue("dbs")
       fireEvent.click(screen.getByRole("button", { name: "Back" }))
-      expect(await screen.findByLabelText("Housing actual")).toBeInTheDocument()
+      expect(await screen.findByLabelText("Housing manual")).toBeInTheDocument()
     })
 
     it("says to add a portfolio when there is none, and offers no save", async () => {
@@ -970,7 +1047,7 @@ describe("SpendDialog", () => {
       fireEvent.click(screen.getByRole("button", { name: "Change" }))
       expect(await screen.findByLabelText("Bank account")).toBeInTheDocument()
       fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
-      expect(await screen.findByLabelText("Housing actual")).toBeInTheDocument()
+      expect(await screen.findByLabelText("Housing manual")).toBeInTheDocument()
       expect(screen.queryByLabelText("Bank account")).not.toBeInTheDocument()
     })
 

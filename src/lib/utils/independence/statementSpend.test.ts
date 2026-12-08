@@ -4,6 +4,7 @@ import {
   compareMonth,
   comparisonTotal,
   lineId,
+  proposalOf,
   statementCategories,
   recordedReview,
   statementRecord,
@@ -278,16 +279,20 @@ describe("compareMonth", () => {
       categoryLabelId: categoryName.toLowerCase(),
       categoryName,
       budget: 100,
-      actual: Math.max(typed ?? 0, cardTotal ?? 0),
+      actual: (typed ?? 0) + (cardTotal ?? 0),
       typed,
       cardTotal,
       ...more,
     })
 
-  it("sets what was typed and the card total so far against the read, proposing the card total's change", () => {
+  it("sets the spend entered by hand plus the card total recorded against the budget", () => {
     const compared = compareMonth(
       { Food: 35, Transport: 2.2 },
-      sheetOf([row("Food", 600, 20), row("Transport", 5), row("Housing", 900)]),
+      sheetOf([
+        row("Food", 60.1, 20.2),
+        row("Transport", 105),
+        row("Housing", 900),
+      ]),
       "SGD",
     )
 
@@ -295,41 +300,50 @@ describe("compareMonth", () => {
       {
         category: "Food",
         budget: 100,
-        typed: 600,
-        card: 20,
-        read: 35,
-        difference: 15,
+        manual: 60.1,
+        card: 20.2,
+        total: 80.3,
+        left: 19.7,
       },
       {
         category: "Transport",
         budget: 100,
-        typed: 5,
+        manual: 105,
         card: 0,
-        read: 2.2,
-        difference: 2.2,
+        total: 105,
+        left: -5,
       },
     ])
   })
 
-  it("counts nothing typed for a figure svc-retire seeded or estimated from the budget", () => {
+  it("counts nothing entered by hand for a figure svc-retire seeded or estimated from the budget", () => {
     const compared = compareMonth(
       { Food: 35 },
-      sheetOf([row("Food", null, null, { actual: 100, seeded: true })]),
+      sheetOf([row("Food", null, 30, { actual: 100, seeded: true })]),
       "SGD",
     )
 
-    expect(compared?.map((c) => c.typed)).toEqual([null])
+    expect(compared).toEqual([
+      {
+        category: "Food",
+        budget: 100,
+        manual: null,
+        card: 30,
+        total: 30,
+        left: 70,
+      },
+    ])
   })
 
-  it("compares a category the month's sheet does not list against nothing recorded", () => {
+  it("shows a category the month's sheet does not list as nothing recorded, with no budget", () => {
     expect(compareMonth({ Travel: 50 }, sheetOf([]), "SGD")).toEqual([
       {
         category: "Travel",
         budget: null,
-        typed: null,
+        manual: null,
         card: 0,
-        read: 50,
-        difference: 50,
+        total: 0,
+        left: null,
       },
     ])
   })
@@ -351,36 +365,36 @@ describe("comparisonTotal", () => {
           {
             category: "Food",
             budget: 100.1,
-            typed: 20,
-            card: 10,
-            read: 35.2,
-            difference: 25.2,
+            manual: 20,
+            card: 10.1,
+            total: 30.1,
+            left: 70,
           },
           {
             category: "Travel",
             budget: null,
-            typed: null,
-            card: 0,
-            read: 0.1,
-            difference: 0.1,
+            manual: null,
+            card: 0.1,
+            total: 0.1,
+            left: null,
           },
           {
             category: "Transport",
             budget: 0.2,
-            typed: 5,
+            manual: 5,
             card: 2.2,
-            read: 2.2,
-            difference: 0,
+            total: 7.2,
+            left: -7,
           },
         ],
         sheet,
       ),
     ).toEqual({
       budget: 100.3,
-      typed: 25,
-      card: 12.2,
-      read: 37.5,
-      difference: 25.3,
+      manual: 25,
+      card: 12.4,
+      total: 37.4,
+      left: 62.9,
       monthBudget: 1000.3,
     })
   })
@@ -474,6 +488,7 @@ describe("statementRecord", () => {
 
     expect(unrecordable).toBe(1)
     expect(request).toEqual({
+      kind: "CARD",
       issuer: "Example Bank",
       statementDate: "2026-11-15",
       currency: "SGD",
@@ -483,6 +498,7 @@ describe("statementRecord", () => {
           date: "2026-10-14",
           description: "CAFE 12345",
           amount: 10.1,
+          merchantKey: "CAFE",
           categoryLabelId: "food-id",
           categoryName: "Food",
           ignored: false,
@@ -492,6 +508,7 @@ describe("statementRecord", () => {
           date: "2026-10-30",
           description: "TRANSIT 12345",
           amount: 2.2,
+          merchantKey: "TRANSIT",
           categoryLabelId: null,
           categoryName: null,
           ignored: false,
@@ -501,6 +518,7 @@ describe("statementRecord", () => {
           date: "2026-11-02",
           description: "CAFE 12345",
           amount: 40,
+          merchantKey: "CAFE",
           categoryLabelId: "food-id",
           categoryName: "Food",
           ignored: true,
@@ -510,6 +528,7 @@ describe("statementRecord", () => {
           date: "2026-11-03",
           description: "CAFE 12345",
           amount: -5,
+          merchantKey: "CAFE",
           categoryLabelId: "food-id",
           categoryName: "Food",
           ignored: false,
@@ -519,6 +538,7 @@ describe("statementRecord", () => {
           date: "2026-11-04",
           description: "MYSTERY 12345",
           amount: 13,
+          merchantKey: "MYSTERY",
           categoryLabelId: "gym-id",
           categoryName: "Gym",
           ignored: false,
@@ -533,5 +553,108 @@ describe("statementRecord", () => {
     expect(
       request.lines.find((l) => l.description === "TRANSIT 12345"),
     ).toMatchObject({ categoryLabelId: null, categoryName: null })
+  })
+})
+
+describe("proposalOf", () => {
+  it("makes a recorded statement a read: lines by card in first-seen order, refunds as credits", () => {
+    expect(
+      proposalOf({
+        issuer: "Example Bank",
+        statementDate: "2026-11-15",
+        currency: "SGD",
+        lines: [
+          {
+            lastFour: "2222",
+            date: "2026-11-03",
+            description: "CAFE 1",
+            amount: -5,
+            merchantKey: "CAFE",
+          },
+          {
+            lastFour: "1111",
+            date: "2026-11-04",
+            description: "GYM 2",
+            amount: 13.5,
+            merchantKey: "GYM",
+          },
+          {
+            lastFour: "2222",
+            date: "2026-11-05",
+            description: "CAFE 3",
+            amount: 7,
+            merchantKey: "CAFE",
+          },
+          {
+            lastFour: null,
+            date: "2026-11-06",
+            description: "SHOP 4",
+            amount: 1,
+            merchantKey: "SHOP",
+          },
+        ],
+      }),
+    ).toEqual({
+      issuer: "Example Bank",
+      statementDate: "2026-11-15",
+      paymentDueDate: null,
+      currency: "SGD",
+      cards: [
+        {
+          lastFour: "2222",
+          subTotal: null,
+          lines: [
+            {
+              date: "2026-11-03",
+              description: "CAFE 1",
+              amount: 5,
+              credit: true,
+              merchantKey: "CAFE",
+              merchant: null,
+              category: null,
+            },
+            {
+              date: "2026-11-05",
+              description: "CAFE 3",
+              amount: 7,
+              credit: false,
+              merchantKey: "CAFE",
+              merchant: null,
+              category: null,
+            },
+          ],
+        },
+        {
+          lastFour: "1111",
+          subTotal: null,
+          lines: [
+            {
+              date: "2026-11-04",
+              description: "GYM 2",
+              amount: 13.5,
+              credit: false,
+              merchantKey: "GYM",
+              merchant: null,
+              category: null,
+            },
+          ],
+        },
+        {
+          lastFour: null,
+          subTotal: null,
+          lines: [
+            {
+              date: "2026-11-06",
+              description: "SHOP 4",
+              amount: 1,
+              credit: false,
+              merchantKey: "SHOP",
+              merchant: null,
+              category: null,
+            },
+          ],
+        },
+      ],
+    })
   })
 })

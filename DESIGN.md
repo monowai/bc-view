@@ -141,6 +141,19 @@ components:
     textColor: "#374151"
     rounded: "{rounded.sm}"
     padding: "8px 16px"
+  tab-track:
+    backgroundColor: "#f3f4f6"
+    rounded: "{rounded.md}"
+    padding: "4px"
+  tab-selected:
+    backgroundColor: "{colors.surface}"
+    textColor: "#111827"
+    rounded: "{rounded.sm}"
+    padding: "6px 12px"
+  tab:
+    textColor: "#4b5563"
+    rounded: "{rounded.sm}"
+    padding: "6px 12px"
 ---
 
 # Design System: bc-view
@@ -181,5 +194,7 @@ Do:
 - Do use the capability icons (Wealth fa-coins / Independence fa-umbrella-beach /
 - Do pair gain/loss color with a sign or arrow so colorblind users read
 - Do write empty states that teach the interface; give them an icon, a
+- Do switch a surface's views with the shared TabBar (`components/ui/TabBar`): a gray
+  segmented track, the selected view a raised white segment. Never a bare underline.
 - Do keep body text at Muted (#6b7280) or darker — never Faint for
 Full: .impeccable/design-full.md (read a section when you need its detail)

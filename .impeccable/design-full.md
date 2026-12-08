@@ -490,6 +490,20 @@ items-center justify-between`.
 - **Mobile:** Header collapses; padding steps down at the `sm`/`md`
   breakpoints. Structural responsiveness, not fluid type.
 
+### Tabs
+
+Views of one surface (Monthly Spend's Month, Statement, History; a dialog's
+Details and Classify) switch through one control, the shared `TabBar`
+(`src/components/ui/TabBar.tsx`). It is a segmented control: a gray-100 track
+(`6px`, `4px` inner padding) holding `text-sm` medium labels with an optional
+Font Awesome icon. The selected view is a raised white `4px` segment in
+gray-900 with the Action rest shadow, so the choice reads at a glance; the
+others are gray-600 and fill gray-200 on hover over 150ms. Focus shows a 2px
+Action Blue ring. One tab sits in the Tab order; the arrow keys move and
+select (wrapping), Home and End jump to the ends. Order tabs by use: the
+everyday view first. A bare text row with a thin underline is too faint to
+find and is not used for new tabs.
+
 ### Holdings Table (signature)
 
 Dense by intent but legible. Rows hover to Wealth Wash (#eff6ff) with a 150ms

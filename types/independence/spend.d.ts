@@ -56,11 +56,14 @@ export interface SpendSheetRow {
    * the day last used, already moved into this month.
    */
   paidOn?: string | null
-  /** What the user typed; null when nothing was (seeded, estimated, or card only). */
+  /**
+   * Manual spend: what the user entered by hand, not on a card (such as cash), and
+   * withdrawn from the bank. Null when nothing was (seeded, estimated, or card only).
+   */
   typed: number | null
   /**
-   * The card statements' total so far: read-only. [actual] is the larger of it
-   * and [typed]; only what is typed above it is withdrawn.
+   * The card statements' total so far: read-only. [actual] is [typed] plus
+   * this; only [typed] is withdrawn.
    */
   cardTotal: number | null
 }
