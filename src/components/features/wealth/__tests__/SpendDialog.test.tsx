@@ -330,6 +330,16 @@ describe("SpendDialog", () => {
     ).toEqual(["Travel manual", "Gym manual", "Housing manual"])
   })
 
+  it("offers its views as Month, Statement, History", async () => {
+    await renderDialog()
+
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Month",
+      "Statement",
+      "History",
+    ])
+  })
+
   it("has no projected column", async () => {
     await renderDialog()
     expect(

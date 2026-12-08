@@ -25,6 +25,7 @@ import { portfoliosKey } from "@utils/api/client/portfolios"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
 import Tooltip from "@components/ui/Tooltip"
+import TabBar, { type TabItem } from "@components/ui/TabBar"
 import { signClass } from "@utils/formatters"
 
 const SpendHistoryChart = dynamic(
@@ -141,11 +142,11 @@ function gridColumns(hasCard: boolean): string {
 
 type SpendTab = "month" | "history" | "statement"
 
-const TAB_LABELS: Record<SpendTab, string> = {
-  month: "Month",
-  history: "History",
-  statement: "Statement",
-}
+const SPEND_TABS: readonly TabItem<SpendTab>[] = [
+  { id: "month", label: "Month", icon: "fa-calendar-days" },
+  { id: "statement", label: "Statement", icon: "fa-file-invoice" },
+  { id: "history", label: "History", icon: "fa-chart-column" },
+]
 
 /**
  * Record a month's actual spend by category, set against the budget of the
@@ -548,23 +549,15 @@ function SpendMonthForm({
       }
     >
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 border-b border-gray-200">
-          <div role="tablist" className="flex gap-4">
-            {(["month", "history", "statement"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => onTabChange(t)}
-                className={`-mb-px border-b-2 px-1 pb-2 text-sm ${tab === t ? "border-independence-500 font-medium text-gray-900" : "border-transparent text-gray-500 hover:text-gray-700"}`}
-              >
-                {TAB_LABELS[t]}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-gray-200 pb-3">
+          <TabBar
+            label="Monthly spend views"
+            tabs={SPEND_TABS}
+            active={tab}
+            onChange={onTabChange}
+          />
           {debit && !noCurrency && !accountStep && tab !== "statement" && (
-            <div className="flex items-center gap-2 pb-2 text-sm text-gray-700">
+            <div className="flex items-center gap-2 text-sm text-gray-700">
               <span>
                 From {accountName}
                 {portfolioCode && ` · ${portfolioCode}`}
