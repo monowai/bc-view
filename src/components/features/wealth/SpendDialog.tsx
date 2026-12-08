@@ -292,6 +292,15 @@ function SpendMonthForm({
       ]),
     ),
   )
+  // What is left to fill in leads: no manual amount, then an amount with no day, then
+  // those paid on a day. Fixed when the month opens, so a row never moves while typed in.
+  const [ordered] = useState(() => {
+    const rank = (r: SpendSheetRow): number => {
+      const { actual, paidOn } = rows[r.categoryLabelId]
+      return actual == null ? 0 : paidOn == null ? 1 : 2
+    }
+    return [...categories].sort((a, b) => rank(a) - rank(b))
+  })
   const estimated = isEstimatedMonth(categories)
   const [saving, setSaving] = useState(false)
   const accountName =
@@ -631,7 +640,7 @@ function SpendMonthForm({
                       </Tooltip>
                     </span>
                   </div>
-                  {categories.map(categoryRow)}
+                  {ordered.map(categoryRow)}
                 </div>
                 <div role="rowgroup">
                   <div

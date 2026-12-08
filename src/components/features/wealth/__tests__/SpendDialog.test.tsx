@@ -308,6 +308,28 @@ describe("SpendDialog", () => {
     expect(screen.getByTestId("total-travel")).toHaveClass("text-loss")
   })
 
+  it("lists categories with no manual amount first and those already paid on a day last", async () => {
+    sheets["2026-11"] = accountSheet({
+      rows: [
+        makeSpendSheetRow({ ...housing, paidOn: "2026-11-15" }),
+        makeSpendSheetRow({
+          ...travel,
+          categoryLabelId: "gym",
+          categoryName: "Gym",
+          actual: 80,
+        }),
+        makeSpendSheetRow({ ...travel, actual: null }),
+      ],
+    })
+    await renderDialog()
+
+    expect(
+      screen
+        .getAllByRole("textbox", { name: / manual$/ })
+        .map((input) => input.getAttribute("aria-label")),
+    ).toEqual(["Travel manual", "Gym manual", "Housing manual"])
+  })
+
   it("has no projected column", async () => {
     await renderDialog()
     expect(
