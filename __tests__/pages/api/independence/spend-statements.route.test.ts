@@ -74,6 +74,19 @@ describe("spend statements route", () => {
     expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "DELETE" })
   })
 
+  it("should read one recorded statement's lines, its id kept to one path segment", async () => {
+    const req = {
+      ...makeReq("GET"),
+      query: { id: "s1/../x" },
+    } as unknown as NextApiRequest
+    await statementHandler(req, makeRes())
+
+    expect(mockFetch.mock.calls[0][0]).toBe(
+      "http://retire/spend/statements/s1%2F..%2Fx",
+    )
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "GET" })
+  })
+
   it("should reject a change to a recorded statement other than its deletion", async () => {
     const res = makeRes()
     await statementHandler(

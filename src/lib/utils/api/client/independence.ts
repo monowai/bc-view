@@ -298,9 +298,18 @@ export function recordStatement(
 
 /** Delete a recorded statement: its lines come out of the months they fell in. */
 export function deleteStatement(id: string): Promise<Response> {
-  return fetch(`${spendStatementsKey}/${encodeURIComponent(id)}`, {
+  return fetch(recordedStatementKey(id), {
     method: "DELETE",
   })
+}
+
+/** One recorded statement: its lines, to continue its review. */
+export const recordedStatementKey = (id: string): string =>
+  `${base}/spend/statements/${encodeURIComponent(id)}`
+
+/** Fetch a recorded statement's lines, to continue its review. */
+export function recordedStatement(id: string): Promise<Response> {
+  return fetch(recordedStatementKey(id))
 }
 
 /** How a statement's lines were recorded before, one per line in order; changes nothing. */

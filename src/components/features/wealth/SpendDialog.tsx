@@ -45,7 +45,7 @@ interface SpendDialogProps {
 }
 
 interface RowValues {
-  /** What is typed: a running figure for the bucket, whatever paid for it. */
+  /** Manual spend: entered by hand, not on a card (such as cash); the bank withdrawal. */
   actual: number | null
   /** `YYYY-MM-DD`: withdrawn on its own that day; null with the rest. */
   paidOn: string | null
@@ -267,7 +267,7 @@ function SpendMonthForm({
     Object.fromEntries(
       categories.map((r) => [
         r.categoryLabelId,
-        // A carded bucket starts at what was typed, not at its card total.
+        // A carded bucket starts at its manual figure: its card total is added, not edited.
         {
           actual: r.cardTotal !== null ? r.typed : r.actual,
           paidOn: r.paidOn ?? null,
@@ -289,10 +289,12 @@ function SpendMonthForm({
   const moneyOrDash = (n: number | null | undefined): string =>
     n == null ? "—" : money(n)
   const hasBudget = categories.some((c) => c.budget != null)
-  /** A bucket's spend as it would save: the larger of what is typed and its card total. */
+  /** A bucket's spend as it would save: its manual figure plus its card total. */
   const actualOf = (c: SpendSheetRow): number | null => {
-    const typed = rows[c.categoryLabelId].actual
-    return c.cardTotal === null ? typed : Math.max(typed ?? 0, c.cardTotal)
+    const manual = rows[c.categoryLabelId].actual
+    return manual === null && c.cardTotal === null
+      ? null
+      : (manual ?? 0) + (c.cardTotal ?? 0)
   }
   const totalBudget = categories.reduce((t, c) => t + (c.budget ?? 0), 0)
   const totalActual = categories.reduce((t, c) => t + (actualOf(c) ?? 0), 0)
@@ -364,7 +366,7 @@ function SpendMonthForm({
             {b.cardTotal !== null && (
               <span
                 data-testid={`card-${b.categoryLabelId}`}
-                title="On card statements so far: the bucket counts the larger of this and what is typed"
+                title="On card statements so far: added to what you enter by hand"
                 className="whitespace-nowrap font-mono text-xs tabular-nums text-gray-500"
               >
                 <i

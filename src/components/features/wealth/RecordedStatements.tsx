@@ -21,11 +21,16 @@ const titleOf = (s: RecordedStatement): string =>
   [s.issuer ?? "Card statement", s.statementDate].filter(Boolean).join(" · ")
 
 /**
- * The card statements the user recorded, each deletable. Card totals add up across
- * statements, each line counted once; deleting one takes out the lines no other
- * recorded statement holds, leaving what was typed.
+ * The card statements the user recorded, each to be continued or deleted. Card totals
+ * add up across statements, each line counted once; deleting one takes out the lines
+ * no other recorded statement holds, leaving the manual spend. Continuing one opens its
+ * lines for review again through [onContinue].
  */
-export default function RecordedStatements(): React.ReactElement | null {
+export default function RecordedStatements({
+  onContinue,
+}: {
+  onContinue: (id: string) => void
+}): React.ReactElement | null {
   const { data, error } = useSwr<{ data: RecordedStatement[] }>(
     spendStatementsKey,
     simpleFetcher(spendStatementsKey),
@@ -108,17 +113,27 @@ export default function RecordedStatements(): React.ReactElement | null {
                   </span>
                 </div>
                 {asking !== s.id && (
-                  <button
-                    type="button"
-                    aria-label={`Delete statement ${titleOf(s)}`}
-                    onClick={() => {
-                      setAsking(s.id)
-                      setDeleteError(null)
-                    }}
-                    className="rounded px-2 py-1 text-sm text-loss hover:bg-red-50"
-                  >
-                    Delete
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Continue statement ${titleOf(s)}`}
+                      onClick={() => onContinue(s.id)}
+                      className="rounded px-2 py-1 text-sm text-independence-700 hover:bg-independence-50"
+                    >
+                      Continue
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete statement ${titleOf(s)}`}
+                      onClick={() => {
+                        setAsking(s.id)
+                        setDeleteError(null)
+                      }}
+                      className="rounded px-2 py-1 text-sm text-loss hover:bg-red-50"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 )}
               </div>
               {asking === s.id && (
@@ -130,7 +145,7 @@ export default function RecordedStatements(): React.ReactElement | null {
                   <p>
                     Its lines come out of{" "}
                     {months(s.months) || "the months they fell in"}, except
-                    those another recorded statement also holds. What you typed
+                    those another recorded statement also holds. Manual spend
                     stays.
                   </p>
                   <div className="flex items-center gap-2">

@@ -54,10 +54,13 @@ beforeEach(() => {
     }) as jest.Mock
 })
 
+const onContinue = jest.fn()
+
 const renderList = (): void => {
+  onContinue.mockReset()
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <RecordedStatements />
+      <RecordedStatements onContinue={onContinue} />
     </SWRConfig>,
   )
 }
@@ -88,14 +91,25 @@ describe("RecordedStatements", () => {
     ).toBeInTheDocument()
   })
 
-  it("asks before deleting, saying typed spend and lines another statement holds stay", async () => {
+  it("continues a statement's review by its id", async () => {
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Continue statement Example Bank · 2026-11-15",
+      }),
+    )
+
+    expect(onContinue).toHaveBeenCalledWith("s1")
+  })
+
+  it("asks before deleting, saying manual spend and lines another statement holds stay", async () => {
     renderList()
     fireEvent.click(
       await screen.findByRole("button", { name: /Delete statement/ }),
     )
 
     const ask = screen.getByRole("group", { name: "Delete this statement?" })
-    expect(ask).toHaveTextContent("What you typed stays")
+    expect(ask).toHaveTextContent("Manual spend stays")
     expect(ask).toHaveTextContent(
       "except those another recorded statement also holds",
     )

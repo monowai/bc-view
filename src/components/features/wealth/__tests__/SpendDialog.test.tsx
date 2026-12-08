@@ -208,7 +208,7 @@ describe("SpendDialog", () => {
     )
   })
 
-  it("shows a category's card total so far beside what was typed, counting the larger", async () => {
+  it("shows a category's card total so far beside its manual spend, counting both", async () => {
     sheets["2026-11"] = accountSheet({
       rows: [
         housing,
@@ -226,10 +226,10 @@ describe("SpendDialog", () => {
     expect(
       screen.getByTestId(`card-${travel.categoryLabelId}`),
     ).toHaveTextContent("SGD 413")
-    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,513")
+    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,813")
   })
 
-  it("saves what was typed for a carded category, and leaves a carded category typed blank to its card total", async () => {
+  it("saves the manual spend for a carded category, and leaves a carded category with no manual spend to its card total", async () => {
     sheets["2026-11"] = accountSheet({
       rows: [
         housing,
@@ -254,7 +254,7 @@ describe("SpendDialog", () => {
     ).toEqual(["housing"])
   })
 
-  it("counts what is typed above a card total once it is the larger", async () => {
+  it("adds manual spend to a card total", async () => {
     sheets["2026-11"] = accountSheet({
       rows: [
         housing,
@@ -272,7 +272,7 @@ describe("SpendDialog", () => {
     fireEvent.change(travelInput, { target: { value: "650" } })
     fireEvent.blur(travelInput)
 
-    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 2,750")
+    expect(screen.getByTestId("total-actual")).toHaveTextContent("SGD 3,150")
   })
 
   it("has no projected column", async () => {

@@ -52,6 +52,8 @@ export interface StatementRecordLine {
   date: string
   description: string
   amount: number
+  /** The read's merchant key, kept so a recorded statement can be continued. */
+  merchantKey: string
   /** Both null when the line is unplaced. */
   categoryLabelId: string | null
   categoryName: string | null
@@ -95,6 +97,22 @@ export interface RecordedStatement {
   lines: number
   total: number
   months: string[]
+}
+
+/** A recorded statement's lines, to continue its review (svc-retire GET /spend/statements/{id}). */
+export interface RecordedStatementLines {
+  issuer: string | null
+  statementDate: string | null
+  currency: string
+  lines: Array<{
+    lastFour: string | null
+    /** `YYYY-MM-DD` */
+    date: string
+    description: string
+    /** Spend: a refund is negative. */
+    amount: number
+    merchantKey: string
+  }>
 }
 
 /** What deleting a statement took out of the totals: lines no other statement holds. */

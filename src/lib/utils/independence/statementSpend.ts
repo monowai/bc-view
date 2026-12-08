@@ -1,5 +1,6 @@
 import type {
   CategoryLabel,
+  RecordedStatementLines,
   SpendSheetResponse,
   SpendSheetRow,
   StatementCategory,
@@ -71,13 +72,14 @@ export interface CategoryComparison {
   category: string
   /** The month's budget for the category; null when there is none. */
   budget: number | null
-  /** What the user typed; null when nothing was, or the figure was seeded or estimated. */
-  typed: number | null
+  /** Spend entered by hand (not on a card); null when none was, or the figure was seeded or estimated. */
+  manual: number | null
   /** The card total recorded so far; zero when none. */
   card: number
-  read: number
-  /** [read] less [card]: what recording this read adds to the card total. */
-  difference: number
+  /** [manual] plus [card]: the category's actual. */
+  total: number
+  /** [budget] less [total]; null when there is no budget. */
+  left: number | null
 }
 
 /**
@@ -253,10 +255,11 @@ export function statementGroups(
 }
 
 /**
- * Each category read in a month against what was typed for it and its card total so far,
- * matched by name: the reader is given the user's categories by name and answers with one,
- * so a name is all a read can carry. A figure svc-retire seeded or estimated from the
- * budget was never typed. Null when the month's spend is kept in another currency than the
+ * Each category read in a month with what is recorded for it: the spend entered by hand
+ * plus the card total recorded so far, the actual, and what of the budget is left. Matched
+ * by name: the reader is given the user's categories by name and answers with one, so a
+ * name is all a read can carry. A figure svc-retire seeded or estimated from the budget was
+ * never entered. Null when the month's spend is kept in another currency than the
  * statement's [currency]: never compared 1:1.
  */
 export function compareMonth(
@@ -265,16 +268,19 @@ export function compareMonth(
   currency: string,
 ): CategoryComparison[] | null {
   if (sheet.currency !== currency) return null
-  return Object.entries(read).map(([category, amount]) => {
+  return Object.keys(read).map((category) => {
     const row = sheet.rows.find((r) => r.categoryName === category)
     const card = row?.cardTotal ?? 0
+    const manual = row && !row.seeded && !row.estimated ? row.typed : null
+    const budget = row?.budget ?? null
+    const total = (cents(manual ?? 0) + cents(card)) / 100
     return {
       category,
-      budget: row?.budget ?? null,
-      typed: row && !row.seeded && !row.estimated ? row.typed : null,
+      budget,
+      manual,
       card,
-      read: amount,
-      difference: (cents(amount) - cents(card)) / 100,
+      total,
+      left: budget === null ? null : (cents(budget) - cents(total)) / 100,
     }
   })
 }
@@ -288,20 +294,22 @@ export function comparisonTotal(
   sheet: SpendSheetResponse,
 ): {
   budget: number
-  typed: number
+  manual: number
   card: number
-  read: number
-  difference: number
+  total: number
+  left: number
   monthBudget: number
 } {
   const sum = <T>(items: T[], pick: (item: T) => number): number =>
     items.reduce((total, item) => total + cents(pick(item)), 0) / 100
+  const budget = sum(comparisons, (c) => c.budget ?? 0)
+  const total = sum(comparisons, (c) => c.total)
   return {
-    budget: sum(comparisons, (c) => c.budget ?? 0),
-    typed: sum(comparisons, (c) => c.typed ?? 0),
+    budget,
+    manual: sum(comparisons, (c) => c.manual ?? 0),
     card: sum(comparisons, (c) => c.card),
-    read: sum(comparisons, (c) => c.read),
-    difference: sum(comparisons, (c) => c.difference),
+    total,
+    left: (cents(budget) - cents(total)) / 100,
     monthBudget: sum(sheet.rows, (row) => row.budget ?? 0),
   }
 }
@@ -360,6 +368,7 @@ export function statementRecord(
         date,
         description: line.description,
         amount: spend / 100,
+        merchantKey: line.merchantKey,
         categoryLabelId,
         categoryName: categoryLabelId === null ? null : name,
         ignored: review.ignored.has(id),
@@ -374,5 +383,42 @@ export function statementRecord(
       lines,
     },
     unrecordable: entries(proposal).length - lines.length,
+  }
+}
+
+/**
+ * A recorded statement as a read, to continue its review: its lines grouped by card in
+ * the order the cards first appear, each with its spend as an amount and a refund marked
+ * a credit. Its categories come from how the lines were recorded, not from the read.
+ */
+export function proposalOf(
+  recorded: RecordedStatementLines,
+): StatementProposal {
+  const cards = new Map<string | null, StatementProposal["cards"][number]>()
+  for (const {
+    lastFour,
+    date,
+    description,
+    amount,
+    merchantKey,
+  } of recorded.lines) {
+    const card = cards.get(lastFour) ?? { lastFour, subTotal: null, lines: [] }
+    cards.set(lastFour, card)
+    card.lines.push({
+      date,
+      description,
+      amount: Math.abs(amount),
+      credit: amount < 0,
+      merchantKey,
+      merchant: null,
+      category: null,
+    })
+  }
+  return {
+    issuer: recorded.issuer,
+    statementDate: recorded.statementDate,
+    paymentDueDate: null,
+    currency: recorded.currency,
+    cards: [...cards.values()],
   }
 }
