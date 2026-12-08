@@ -114,8 +114,16 @@ jest.mock("@components/features/fx/RateChartModal", () => {
   }
 })
 jest.mock("@components/features/assets/PriceChartPopup", () => {
-  return function PriceChartPopup(props: { asset: { code: string } }) {
-    return <div>{`price chart ${props.asset.code}`}</div>
+  return function PriceChartPopup(props: {
+    asset: { code: string }
+    portfolios?: string[]
+  }) {
+    return (
+      <div>
+        <div>{`price chart ${props.asset.code}`}</div>
+        <div>{`trades from ${props.portfolios?.join(",") ?? "none"}`}</div>
+      </div>
+    )
   }
 })
 
@@ -752,6 +760,27 @@ describe("Asset Lookup Page — last close", () => {
     )
 
     expect(await screen.findByText("price chart AAPL")).toBeInTheDocument()
+  })
+
+  it("marks trades on the price chart from every portfolio that holds or held the asset", async () => {
+    render(<AssetLookupPage />)
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /price chart for AAPL/i }),
+    )
+
+    expect(await screen.findByText("trades from pf-1,pf-2")).toBeInTheDocument()
+  })
+
+  it("marks trades on the price chart when opened from another tab", async () => {
+    render(<AssetLookupPage />)
+    fireEvent.click(screen.getByRole("button", { name: /models/i }))
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /price chart for AAPL/i }),
+    )
+
+    expect(await screen.findByText("trades from pf-1,pf-2")).toBeInTheDocument()
   })
 
   it("hides last close when the provider returns no price", () => {
