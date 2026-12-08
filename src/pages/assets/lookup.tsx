@@ -208,11 +208,13 @@ function AssetLookupPage(): React.ReactElement {
   )
 
   // Each tab loads its own data when opened. Positions also back the admin
-  // Delete guard (an asset held anywhere can't be deleted).
+  // Delete guard (an asset held anywhere can't be deleted) and the price
+  // chart's trade markers.
   const { data: positionsData, isLoading: loadingPositions } = useSWR<{
     data: AssetPosition[]
   }>(
-    selectedAsset?.assetId && (activeTab === "portfolios" || isAdmin)
+    selectedAsset?.assetId &&
+      (activeTab === "portfolios" || isAdmin || chartAsset)
       ? assetPositionsKey(selectedAsset.assetId)
       : null,
     simpleFetcher(assetPositionsKey(`${selectedAsset?.assetId}`)),
@@ -244,6 +246,10 @@ function AssetLookupPage(): React.ReactElement {
       ? [{ portfolio: ap.portfolio, position: ap.position, closedOn }]
       : []
   })
+  // Trades from every portfolio that holds or held the asset, for the chart.
+  const tradedPortfolioIds = positions.flatMap((ap) =>
+    ap.portfolio ? [ap.portfolio.id] : [],
+  )
   // Nobody holds it now but some sold out: the empty notice would mislead.
   const onlyPreviouslyHeld =
     !loadingPositions &&
@@ -686,6 +692,7 @@ function AssetLookupPage(): React.ReactElement {
       {chartAsset && (
         <AssetChart
           asset={chartAsset}
+          portfolios={tradedPortfolioIds}
           currencySymbol=""
           onClose={() => setChartAsset(null)}
         />
