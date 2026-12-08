@@ -83,8 +83,8 @@ export interface StatementLineRecord {
 }
 
 /**
- * A statement the user recorded: the lines it brought (a line another statement
- * brought first is not its), the total of those counted, and the months they fall in.
+ * A statement the user recorded: the lines it printed, the total of those counted,
+ * and the months they fall in.
  */
 export interface RecordedStatement {
   id: string
@@ -97,7 +97,7 @@ export interface RecordedStatement {
   months: string[]
 }
 
-/** What deleting a statement took out: its lines, from the months they fell in. */
+/** What deleting a statement took out of the totals: lines no other statement holds. */
 export interface StatementDeleteResponse {
   lines: number
   months: string[]

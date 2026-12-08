@@ -22,8 +22,8 @@ const titleOf = (s: RecordedStatement): string =>
 
 /**
  * The card statements the user recorded, each deletable. Card totals add up across
- * statements; deleting one takes the lines it brought out of the months they fell in,
- * leaving what was typed and every other statement's lines.
+ * statements, each line counted once; deleting one takes out the lines no other
+ * recorded statement holds, leaving what was typed.
  */
 export default function RecordedStatements(): React.ReactElement | null {
   const { data, error } = useSwr<{ data: RecordedStatement[] }>(
@@ -80,8 +80,9 @@ export default function RecordedStatements(): React.ReactElement | null {
       </h3>
       {deleted && (
         <p role="status" className="text-sm text-gray-700">
-          Deleted: {deleted.lines} line{deleted.lines === 1 ? "" : "s"} taken
-          out of {months(deleted.months)}.
+          {deleted.lines === 0
+            ? "Deleted. Its lines are all held by another statement, so no total changed."
+            : `Deleted: ${deleted.lines} line${deleted.lines === 1 ? "" : "s"} taken out of ${months(deleted.months)}.`}
         </p>
       )}
       {deleteError && (
@@ -127,11 +128,10 @@ export default function RecordedStatements(): React.ReactElement | null {
                   className="flex flex-col gap-2 rounded bg-gray-50 p-2 text-gray-700"
                 >
                   <p>
-                    Its {s.lines} line{s.lines === 1 ? "" : "s"} come out of{" "}
-                    {months(s.months) || "the months they fell in"}. What you
-                    typed stays, and so do other statements&apos; lines, except
-                    any this statement recorded first: those come out too until
-                    their statement is recorded again.
+                    Its lines come out of{" "}
+                    {months(s.months) || "the months they fell in"}, except
+                    those another recorded statement also holds. What you typed
+                    stays.
                   </p>
                   <div className="flex items-center gap-2">
                     <button

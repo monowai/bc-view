@@ -88,7 +88,7 @@ describe("RecordedStatements", () => {
     ).toBeInTheDocument()
   })
 
-  it("asks before deleting, saying typed spend stays and shared lines go until re-recorded", async () => {
+  it("asks before deleting, saying typed spend and lines another statement holds stay", async () => {
     renderList()
     fireEvent.click(
       await screen.findByRole("button", { name: /Delete statement/ }),
@@ -96,7 +96,9 @@ describe("RecordedStatements", () => {
 
     const ask = screen.getByRole("group", { name: "Delete this statement?" })
     expect(ask).toHaveTextContent("What you typed stays")
-    expect(ask).toHaveTextContent("recorded again")
+    expect(ask).toHaveTextContent(
+      "except those another recorded statement also holds",
+    )
     expect(deleteCalls()).toHaveLength(0)
 
     fireEvent.click(within(ask).getByRole("button", { name: "Keep" }))
@@ -119,6 +121,19 @@ describe("RecordedStatements", () => {
       expect(
         screen.getByText(/No statements recorded yet/),
       ).toBeInTheDocument(),
+    )
+  })
+
+  it("says no total changed when another statement holds every line", async () => {
+    deleteResponse = () => ok({ lines: 0, months: [] })
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Delete statement/ }),
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Its lines are all held by another statement, so no total changed.",
     )
   })
 
