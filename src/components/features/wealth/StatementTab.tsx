@@ -11,7 +11,7 @@ import type {
   StatementRecordResponse,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
-import { formatCurrency, formatDate } from "@utils/formatters"
+import { countOf, formatCurrency, formatDate } from "@utils/formatters"
 import { IMAGE_TYPES } from "@components/features/brokers/statementImport/statementRows"
 import {
   expenseCategoriesKey,
@@ -383,7 +383,7 @@ export default function StatementTab(): React.ReactElement {
                   proposal.issuer,
                   proposal.statementDate &&
                     `statement of ${proposal.statementDate}`,
-                  `${proposal.cards.length} card${proposal.cards.length === 1 ? "" : "s"}`,
+                  countOf(proposal.cards.length, "card"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -470,18 +470,16 @@ function recordedSummary({
   updated,
   unrecordable,
 }: StatementRecordResponse & { unrecordable: number }): string {
-  const plural = (n: number): string => (n === 1 ? "" : "s")
-  const lines = (n: number): string => `${n} line${plural(n)}`
   const said = [
-    recorded > 0 && `Recorded ${recorded} new line${plural(recorded)}`,
-    updated > 0 && `${lines(updated)} changed category`,
+    recorded > 0 && `Recorded ${countOf(recorded, "new line")}`,
+    updated > 0 && `${countOf(updated, "line")} changed category`,
   ].filter(Boolean)
   return [
     said.length > 0
       ? said.join(", ")
       : "Nothing to save: every line is recorded as shown",
     unrecordable > 0 &&
-      `; ${lines(unrecordable)} without a date or amount left out`,
+      `; ${countOf(unrecordable, "line")} without a date or amount left out`,
     ".",
   ]
     .filter(Boolean)
@@ -522,8 +520,7 @@ function MonthComparison({
       )}
       {month.unread > 0 && (
         <p className="text-sm text-amber-700">
-          {month.unread} line{month.unread === 1 ? "" : "s"} read without an
-          amount: not counted.
+          {countOf(month.unread, "line")} read without an amount: not counted.
         </p>
       )}
     </section>
@@ -664,7 +661,7 @@ function TransactionGroup({
           {group.label}
           <span className="font-normal text-gray-500">
             {" "}
-            · {group.lines.length} line{group.lines.length === 1 ? "" : "s"}
+            · {countOf(group.lines.length, "line")}
           </span>
         </span>
         <span className="flex items-center gap-3">

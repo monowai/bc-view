@@ -25,6 +25,7 @@ import { portfoliosKey } from "@utils/api/client/portfolios"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
 import Tooltip from "@components/ui/Tooltip"
+import { signClass } from "@utils/formatters"
 
 const SpendHistoryChart = dynamic(
   () => import("@components/features/wealth/SpendHistoryChart"),
@@ -358,7 +359,7 @@ function SpendMonthForm({
     if (spent === budget) return { colour: "text-gray-900", title: "On budget" }
     const over = spent > budget
     return {
-      colour: over ? "text-loss" : "text-gain",
+      colour: signClass(budget - spent),
       title: `${money(Math.abs(spent - budget))} ${over ? "over" : "under"} budget`,
     }
   }

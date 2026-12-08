@@ -1,4 +1,6 @@
 import {
+  countOf,
+  signClass,
   amountOrBlank,
   formatCompact,
   formatCompactBare,
@@ -225,5 +227,22 @@ describe("emptied MathInput values", () => {
   it("rounds a value and leaves an emptied one undefined", () => {
     expect(roundOrUndefined(undefined)).toBeUndefined()
     expect(roundOrUndefined(64.6)).toBe(65)
+  })
+})
+
+describe("countOf", () => {
+  it("names one thing in the singular and any other count in the plural", () => {
+    expect(countOf(1, "line")).toBe("1 line")
+    expect(countOf(0, "line")).toBe("0 lines")
+    expect(countOf(3, "card")).toBe("3 cards")
+  })
+})
+
+describe("signClass", () => {
+  it("colours a good figure as a gain, a bad one as a loss, and a flat one neutral", () => {
+    expect(signClass(5)).toBe("text-gain")
+    expect(signClass(-5)).toBe("text-loss")
+    expect(signClass(0)).toBe("text-gray-900")
+    expect(signClass(0, "text-gray-600")).toBe("text-gray-600")
   })
 })

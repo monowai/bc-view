@@ -6,7 +6,7 @@ import type {
   StatementKind,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
-import { formatCurrency } from "@utils/formatters"
+import { countOf, formatCurrency } from "@utils/formatters"
 import {
   deleteStatement,
   isSpendKey,
@@ -29,7 +29,7 @@ function deletedSummary(deleted: Deleted): string {
   if (deleted.keptSpend) return "Deleted. Its spend stays in the budget."
   if (deleted.lines === 0)
     return "Deleted. Its lines are all held by another statement, so no total changed."
-  return `Deleted: ${deleted.lines} line${deleted.lines === 1 ? "" : "s"} taken out of ${months(deleted.months)}.`
+  return `Deleted: ${countOf(deleted.lines, "line")} taken out of ${months(deleted.months)}.`
 }
 
 /**
@@ -122,7 +122,7 @@ export default function RecordedStatements({
                     {titleOf(s)}
                   </span>
                   <span className="text-gray-600">
-                    {s.lines} line{s.lines === 1 ? "" : "s"} · {s.currency}{" "}
+                    {countOf(s.lines, "line")} · {s.currency}{" "}
                     {formatCurrency(s.total)}
                     {s.months.length > 0 && ` · ${months(s.months)}`}
                   </span>

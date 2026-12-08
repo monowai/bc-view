@@ -293,6 +293,17 @@ export function gainLossClass(value: number): string {
   return value >= 0 ? "text-green-700" : "text-red-600"
 }
 
+/** `1 line`, `3 lines`: a count with its noun, singular only for one. */
+export const countOf = (n: number, noun: string): string =>
+  `${n} ${noun}${n === 1 ? "" : "s"}`
+
+/**
+ * The status colour of a figure where more is better: a gain above zero, a loss below,
+ * and [flat] (no status) at zero. Pass a shortfall's negation where less is better.
+ */
+export const signClass = (value: number, flat = "text-gray-900"): string =>
+  value > 0 ? "text-gain" : value < 0 ? "text-loss" : flat
+
 /** An exchange rate as quoted: four decimals. */
 export const formatFxRate = (rate: number): string => rate.toFixed(4)
 
