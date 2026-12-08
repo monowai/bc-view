@@ -189,8 +189,8 @@ export default function StatementTab(): React.ReactElement {
     }
   }
 
-  /** Put the review away and show the drop zone again. */
-  const readAnother = (): void => {
+  /** Back to the first screen: the drop zone and the recorded statements. */
+  const back = (): void => {
     abort.current?.abort()
     setFile(null)
     setError(null)
@@ -361,10 +361,10 @@ export default function StatementTab(): React.ReactElement {
             </div>
             <button
               type="button"
-              onClick={readAnother}
+              onClick={back}
               className="whitespace-nowrap rounded px-2 py-1 text-sm text-independence-700 hover:bg-independence-50"
             >
-              Read another statement
+              <span aria-hidden="true">← </span>Back
             </button>
           </div>
           <section aria-label="Transactions" className="flex flex-col gap-2">
@@ -422,7 +422,9 @@ export default function StatementTab(): React.ReactElement {
           )}
         </>
       )}
-      <RecordedStatements onContinue={(id) => void continueStatement(id)} />
+      {!proposal && (
+        <RecordedStatements onContinue={(id) => void continueStatement(id)} />
+      )}
     </div>
   )
 }

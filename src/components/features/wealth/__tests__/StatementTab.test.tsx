@@ -471,19 +471,23 @@ describe("StatementTab", () => {
     expect(screen.getByText("No amount")).toBeInTheDocument()
   })
 
-  it("hides the drop zone once a statement is read, until the user reads another", async () => {
+  it("shows only the statement under review, and Back returns to the first screen", async () => {
     await readStatement()
     await screen.findByText("November 2026")
 
     expect(screen.queryByLabelText(/card statement/i)).toBeNull()
     expect(screen.queryByRole("button", { name: "Read statement" })).toBeNull()
+    expect(
+      screen.queryByRole("heading", { name: "Recorded statements" }),
+    ).toBeNull()
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Read another statement" }),
-    )
+    fireEvent.click(screen.getByRole("button", { name: "Back" }))
 
     expect(screen.queryByText("November 2026")).not.toBeInTheDocument()
     expect(screen.getByLabelText(/card statement/i)).toBeInTheDocument()
+    expect(
+      await screen.findByRole("heading", { name: "Recorded statements" }),
+    ).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "Read statement" }),
     ).toBeDisabled()
