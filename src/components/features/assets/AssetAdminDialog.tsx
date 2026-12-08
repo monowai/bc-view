@@ -4,7 +4,7 @@ import { simpleFetcher } from "@utils/api/fetchHelper"
 import Dialog from "@components/ui/Dialog"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
-import TabBar from "@components/ui/TabBar"
+import TabBar, { type TabItem } from "@components/ui/TabBar"
 import AssetClassifyPanel from "@components/features/assets/AssetClassifyPanel"
 import { Asset, AssetCategory } from "types/beancounter"
 import {
@@ -22,6 +22,11 @@ interface AssetAdminDialogProps {
 }
 
 type Tab = "details" | "classify"
+
+const TABS: readonly TabItem<Tab>[] = [
+  { id: "details", label: "Details" },
+  { id: "classify", label: "Classify" },
+]
 
 // Admin-only popup launched from the Asset Lookup screen. Lets an admin edit an
 // asset's display name and category (Details tab) and manage its sector
@@ -132,10 +137,7 @@ const AssetAdminDialog: React.FC<AssetAdminDialogProps> = ({
           label="Asset admin sections"
           active={tab}
           onChange={setTab}
-          tabs={[
-            { id: "details", label: "Details" },
-            { id: "classify", label: "Classify" },
-          ]}
+          tabs={TABS}
         />
       </div>
 

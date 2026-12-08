@@ -35,9 +35,15 @@ import {
 } from "@utils/api/client/holdings"
 import { backfillPrices } from "@utils/api/client/prices"
 import GainAreaChart from "./GainAreaChart"
-import TabBar from "@components/ui/TabBar"
+import TabBar, { type TabItem } from "@components/ui/TabBar"
 
 type ChartTab = "gain" | "benchmark" | "guide"
+
+const CHART_TABS: readonly TabItem<ChartTab>[] = [
+  { id: "gain", label: "Investment Gain" },
+  { id: "benchmark", label: "vs Benchmark" },
+  { id: "guide", label: "Guide" },
+]
 
 interface AssetUpdateResponse {
   data: Record<string, Asset>
@@ -467,11 +473,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
             size="sm"
             active={activeChart}
             onChange={setActiveChart}
-            tabs={[
-              { id: "gain", label: "Investment Gain" },
-              { id: "benchmark", label: "vs Benchmark" },
-              { id: "guide", label: "Guide" },
-            ]}
+            tabs={CHART_TABS}
           />
         </div>
 

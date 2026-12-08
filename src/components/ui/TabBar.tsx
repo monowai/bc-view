@@ -18,26 +18,14 @@ export interface TabItem<T extends string> {
 
 const SIGNAL_CLS = { alert: "bg-red-600", warn: "bg-amber-400" } as const
 
-const tabCls = (
-  selected: boolean,
-  disabled: boolean,
-  size: "md" | "sm",
-  vertical: boolean,
-  fill: boolean,
-): string =>
-  [
-    "inline-flex items-center gap-2 whitespace-nowrap rounded font-medium transition-colors duration-150 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600",
-    size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm",
-    vertical ? "w-full lg:justify-start" : "",
-    fill ? "flex-1 justify-center" : "",
-    disabled
-      ? "cursor-not-allowed text-gray-400 dark:text-gray-600"
-      : selected
-        ? "bg-white text-gray-900 shadow-sm dark:bg-gray-900 dark:text-gray-100"
-        : "text-gray-600 hover:bg-gray-200/70 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700/60 dark:hover:text-gray-100",
-  ]
-    .filter(Boolean)
-    .join(" ")
+const TAB_BASE =
+  "inline-flex items-center gap-2 whitespace-nowrap rounded font-medium transition-colors duration-150 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+const TAB_STATE = {
+  disabled: "cursor-not-allowed text-gray-400 dark:text-gray-600",
+  selected:
+    "bg-white text-gray-900 shadow-sm dark:bg-gray-900 dark:text-gray-100",
+  idle: "text-gray-600 hover:bg-gray-200/70 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700/60 dark:hover:text-gray-100",
+} as const
 
 /**
  * The views of one surface as a segmented control: a gray track whose selected
@@ -94,6 +82,15 @@ export default function TabBar<T extends string>({
     select(target)
   }
 
+  const base = [
+    TAB_BASE,
+    size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm",
+    vertical && "w-full lg:justify-start",
+    fill && "flex-1 justify-center",
+  ]
+    .filter(Boolean)
+    .join(" ")
+
   const track = [
     "gap-1 rounded-md bg-gray-100 p-1 dark:bg-gray-800",
     vertical
@@ -129,7 +126,7 @@ export default function TabBar<T extends string>({
             title={t.title}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={tabCls(selected, disabled, size, vertical, fill)}
+            className={`${base} ${disabled ? TAB_STATE.disabled : selected ? TAB_STATE.selected : TAB_STATE.idle}`}
           >
             {t.icon && (
               // FontAwesome's own display beats a utility on the <i>; the wrapper

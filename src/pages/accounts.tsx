@@ -295,14 +295,18 @@ function AccountsPage(): React.ReactElement {
     )
   }
 
-  // Tab definitions
+  const perCategory = new Map<string, number>()
+  for (const a of accounts) {
+    const id = a.assetCategory?.id
+    if (id) perCategory.set(id, (perCategory.get(id) ?? 0) + 1)
+  }
   const tabs: TabItem<TabType>[] = [
     { id: "overview", label: "Overview" },
     { id: "all", label: "All", count: accounts.length },
     ...categoryOptions.map((cat) => ({
       id: cat.value,
       label: cat.label,
-      count: accounts.filter((a) => a.assetCategory?.id === cat.value).length,
+      count: perCategory.get(cat.value) ?? 0,
     })),
   ]
 

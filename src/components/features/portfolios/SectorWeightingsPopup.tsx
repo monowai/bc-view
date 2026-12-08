@@ -5,7 +5,7 @@ import { simpleFetcher } from "@utils/api/fetchHelper"
 import { formatDate } from "@lib/formatters"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
-import TabBar from "@components/ui/TabBar"
+import TabBar, { type TabItem } from "@components/ui/TabBar"
 import {
   assetExposuresKey,
   assetHoldingsClassificationKey,
@@ -19,6 +19,11 @@ interface SectorWeightingsPopupProps {
 }
 
 type TabType = "sectors" | "holdings"
+
+const TABS: readonly TabItem<TabType>[] = [
+  { id: "sectors", label: "Sectors" },
+  { id: "holdings", label: "Top Holdings" },
+]
 
 // Color palette for sector bars
 const SECTOR_COLORS: Record<string, string> = {
@@ -202,10 +207,7 @@ const SectorWeightingsPopup: React.FC<SectorWeightingsPopupProps> = ({
           label="Weighting views"
           active={activeTab}
           onChange={setActiveTab}
-          tabs={[
-            { id: "sectors", label: "Sectors" },
-            { id: "holdings", label: "Top Holdings" },
-          ]}
+          tabs={TABS}
         />
       </div>
 
