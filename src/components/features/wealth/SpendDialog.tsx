@@ -358,7 +358,7 @@ function SpendMonthForm({
         <span role="cell" className="text-right">
           <span className="flex flex-col items-end">
             <MathInput
-              aria-label={`${b.categoryName} actual`}
+              aria-label={`${b.categoryName} manual`}
               className={INPUT_CLS}
               value={actual ?? ""}
               onChange={(n) => setActual(b.categoryLabelId, n ?? null)}
@@ -567,7 +567,7 @@ function SpendMonthForm({
                         <span className="sr-only">Copy budget</span>
                       </span>
                       <span role="columnheader" className="text-right">
-                        Actual
+                        Manual
                       </span>
                       <span role="columnheader" className="text-right">
                         <Tooltip text={PAID_ON_HELP} position="below">
