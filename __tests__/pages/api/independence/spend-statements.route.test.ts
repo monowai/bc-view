@@ -154,4 +154,22 @@ describe("spend statements route", () => {
     )
     expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "GET" })
   })
+
+  it.each([
+    [{ month: "2026-11" }],
+    [{ category: "c1" }],
+    [{ month: "", category: "c1" }],
+  ])(
+    "should reject card lines without both month and category %o",
+    async (query) => {
+      const res = makeRes()
+      await linesHandler(
+        { ...makeReq("GET"), query } as unknown as NextApiRequest,
+        res,
+      )
+
+      expect(res.status).toHaveBeenCalledWith(400)
+      expect(mockFetch).not.toHaveBeenCalled()
+    },
+  )
 })
