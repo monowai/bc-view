@@ -311,6 +311,10 @@ function SpendMonthForm({
     (p) => p.id === debit?.portfolioId,
   )?.code
   const [error, setError] = useState<string | null>(null)
+  /** The rows as last saved: the dialog stays open, saying so until they change. */
+  const [savedRows, setSavedRows] = useState<Record<string, RowValues> | null>(
+    null,
+  )
 
   const money = (n: number): string => formatSpendMoney(n, currencySymbol)
   /** An amount, or a dash when there is none. */
@@ -463,6 +467,7 @@ function SpendMonthForm({
   }
 
   const save = async (): Promise<void> => {
+    const sent = rows
     setSaving(true)
     setError(null)
     const request = {
@@ -482,6 +487,7 @@ function SpendMonthForm({
     try {
       const res = await saveSpend(month, request)
       if (res.ok) {
+        setSavedRows(sent)
         onSaved()
       } else {
         // A refusal (400) carries the reason, such as the log's locked currency.
@@ -587,6 +593,9 @@ function SpendMonthForm({
         ) : (
           <>
             <Dialog.ErrorAlert message={error} />
+            <Dialog.SuccessAlert
+              message={savedRows === rows ? `Saved ${monthLabel(month)}` : null}
+            />
             {estimated && (
               <p className="text-sm text-gray-600">
                 Estimated — change what differs, then save to record it

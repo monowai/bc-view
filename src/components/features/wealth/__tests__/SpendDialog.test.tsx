@@ -1100,4 +1100,19 @@ describe("SpendDialog", () => {
     ).not.toBeInTheDocument()
     expect(screen.queryByText(/^From /)).not.toBeInTheDocument()
   })
+  it("says the month was saved, until a figure is changed again", async () => {
+    const onSaved = jest.fn()
+    await renderDialog(onSaved)
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Saved November 2026",
+    )
+
+    fireEvent.change(screen.getByLabelText("Travel manual"), {
+      target: { value: "5" },
+    })
+    expect(screen.queryByText("Saved November 2026")).not.toBeInTheDocument()
+  })
 })

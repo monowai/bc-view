@@ -13,7 +13,7 @@ import { monthOf } from "@lib/independence/spendSummary"
  * The spend log, loading its own data so it opens from anywhere: the Plan
  * menu, the dashboard card or Records. Each month's form is svc-retire's
  * sheet, budgeted from the plan phase the user is in, if any. A save refreshes every
- * view of the log.
+ * view of the log and leaves the dialog open.
  */
 export default function SpendLogDialog({
   onClose,
@@ -57,7 +57,6 @@ export default function SpendLogDialog({
         void mutate(portfoliosKey)
         void mutate(isHoldingsKey)
         void mutate(isNetWorthKey)
-        onClose()
       }}
     />
   )
