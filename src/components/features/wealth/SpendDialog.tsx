@@ -20,6 +20,7 @@ import {
 import type { SpendAccount } from "@components/features/wealth/useSpendLog"
 import SpendAccountStep from "@components/features/wealth/SpendAccountStep"
 import StatementTab from "@components/features/wealth/StatementTab"
+import CardLinesDialog from "@components/features/wealth/CardLinesDialog"
 import type { Portfolio } from "types/beancounter"
 import { portfoliosKey } from "@utils/api/client/portfolios"
 import dynamic from "next/dynamic"
@@ -315,6 +316,8 @@ function SpendMonthForm({
   const [savedRows, setSavedRows] = useState<Record<string, RowValues> | null>(
     null,
   )
+  /** The category whose card lines are open over the form. */
+  const [cardLines, setCardLines] = useState<SpendSheetRow | null>(null)
 
   const money = (n: number): string => formatSpendMoney(n, currencySymbol)
   /** An amount, or a dash when there is none. */
@@ -427,13 +430,18 @@ function SpendMonthForm({
             {b.cardTotal === null ? (
               <span className="text-gray-300">—</span>
             ) : (
-              <>
+              <button
+                type="button"
+                aria-label={`Card lines for ${b.categoryName}`}
+                onClick={() => setCardLines(b)}
+                className="rounded px-1 text-gray-600 underline decoration-gray-300 decoration-dotted underline-offset-4 hover:bg-gray-100 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
+              >
                 <i
                   className="fas fa-credit-card mr-1.5 text-xs text-gray-400"
                   aria-hidden="true"
                 />
                 {money(b.cardTotal)}
-              </>
+              </button>
             )}
           </span>
         )}
@@ -704,6 +712,14 @@ function SpendMonthForm({
           </>
         )}
       </div>
+      {cardLines && (
+        <CardLinesDialog
+          month={month}
+          row={cardLines}
+          money={money}
+          onClose={() => setCardLines(null)}
+        />
+      )}
     </Dialog>
   )
 }

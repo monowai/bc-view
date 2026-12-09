@@ -110,15 +110,24 @@ export interface RecordedStatementLines {
   issuer: string | null
   statementDate: string | null
   currency: string
-  lines: Array<{
-    lastFour: string | null
-    /** `YYYY-MM-DD` */
-    date: string
-    description: string
-    /** Spend: a refund is negative. */
-    amount: number
-    merchantKey: string
-  }>
+  lines: Array<CardSpendLine & { merchantKey: string }>
+}
+
+/** A statement line as printed. */
+export interface CardSpendLine {
+  lastFour: string | null
+  /** `YYYY-MM-DD` */
+  date: string
+  description: string
+  /** Spend: a refund is negative. */
+  amount: number
+}
+
+/** A month's counted card lines in one category, oldest first (svc-retire GET /spend/statements/lines). */
+export interface CardSpendLines {
+  /** The category's card total for the month. */
+  total: number
+  data: CardSpendLine[]
 }
 
 /** What deleting a statement took out of the totals: lines no other statement holds. */

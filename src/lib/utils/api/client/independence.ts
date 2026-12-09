@@ -50,6 +50,9 @@ export const spendSheetsKey = (from: string, to?: string): string =>
 export const spendBudgetKey = `${base}/spend/budget`
 /** The card statements the user recorded, newest first. */
 export const spendStatementsKey = `${base}/spend/statements`
+/** A month's (`YYYY-MM`) counted card lines in one category, oldest first. */
+export const cardLinesKey = (month: string, categoryLabelId: string): string =>
+  `${spendStatementsKey}/lines?${new URLSearchParams({ month, category: categoryLabelId })}`
 /** Every view of the spend log: refresh them all after a save. */
 export const isSpendKey = (key: unknown): boolean =>
   typeof key === "string" &&
