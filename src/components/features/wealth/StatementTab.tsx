@@ -8,7 +8,6 @@ import type {
   StatementKind,
   StatementLineRecords,
   StatementProposal,
-  StatementRecordRequest,
   StatementRecordResponse,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
@@ -73,13 +72,6 @@ const UNRECORDED: ReviewStart = {
 
 /** What a read is of: svc-agent reads card statements only. */
 const READ_KIND: StatementKind = "CARD"
-
-/** [request] as the review of recorded statement [statementId], when one is continued. */
-const withId = (
-  request: StatementRecordRequest,
-  statementId: string | null,
-): StatementRecordRequest =>
-  statementId ? { ...request, statementId } : request
 
 function money(n: number, currency: string): string {
   return `${n < 0 ? "-" : ""}${currency} ${formatCurrency(Math.abs(n))}`
@@ -283,7 +275,10 @@ export default function StatementTab(): React.ReactElement {
       form.rows,
     )
     try {
-      const res = await recordedStatementLines(withId(request, statementId))
+      const res = await recordedStatementLines({
+        ...request,
+        statementId: statementId ?? undefined,
+      })
       if (!res.ok) return UNRECORDED
       const { data, statementId: recordedAs } =
         (await res.json()) as StatementLineRecords
@@ -317,7 +312,8 @@ export default function StatementTab(): React.ReactElement {
     setRecordError(null)
     try {
       const res = await recordStatement({
-        ...withId(request, continuing),
+        ...request,
+        statementId: continuing ?? undefined,
         kind,
       })
       if (!res.ok) {
