@@ -148,11 +148,14 @@ export default function StatementTab(): React.ReactElement {
     disabled: reading,
     // A file of another type is passed on too: the reader says why it refuses it.
     onDrop: (accepted, rejected) => {
-      setFile(accepted[0] ?? rejected[0]?.file ?? null)
+      const dropped = accepted[0] ?? rejected[0]?.file ?? null
+      setFile(dropped)
       setFileRecorded(false)
       setRecorded(null)
       setError(null)
-      setNeedsConsent(false)
+      // An image is known to need consent: ask before it is uploaded at all. A
+      // scanned PDF is found only by svc-agent, which then asks the same way.
+      setNeedsConsent(Boolean(dropped?.type.startsWith("image/")))
     },
   })
 
@@ -361,7 +364,13 @@ export default function StatementTab(): React.ReactElement {
             <button
               type="button"
               onClick={() => void read()}
-              disabled={!file || fileRecorded || reading || !categoriesReady}
+              disabled={
+                !file ||
+                fileRecorded ||
+                reading ||
+                !categoriesReady ||
+                needsConsent
+              }
               className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
             >
               Read statement

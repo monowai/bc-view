@@ -367,8 +367,6 @@ export const statementReadUrl = "/api/agent/statement"
 /**
  * Have a card statement read, and each line placed in one of [categories].
  * Records nothing. Each call is a paid model call: never fire it speculatively.
- */
-/**
  * `consent`: the user has redacted an image of a statement and agrees to its being
  * sent whole to the model's provider. svc-agent reads an image only with it.
  */

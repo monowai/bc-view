@@ -423,7 +423,7 @@ describe("StatementTab", () => {
     ).toBeInTheDocument()
   })
 
-  it("sends an image only once the user confirms it is redacted and may go to a third party", async () => {
+  it("asks consent when svc-agent finds a PDF is a scan, then sends it with consent", async () => {
     const refused = {
       ok: false,
       status: 422,
@@ -461,6 +461,36 @@ describe("StatementTab", () => {
     expect(calls).toHaveLength(2)
     expect((calls[0][1].body as FormData).get("consent")).toBeNull()
     expect((calls[1][1].body as FormData).get("consent")).toBe("true")
+  })
+
+  it("asks consent for an image before uploading it at all", async () => {
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab />
+      </SWRConfig>,
+    )
+    const image = new File(["png"], "statement.png", { type: "image/png" })
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: { files: [image] },
+    })
+
+    const send = await screen.findByRole("button", {
+      name: "Send image to be read",
+    })
+    expect(
+      screen.getByRole("button", { name: "Read statement" }),
+    ).toBeDisabled()
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /blacked out my name/i }),
+    )
+    fireEvent.click(send)
+    await screen.findByText("November 2026")
+
+    const calls = (global.fetch as jest.Mock).mock.calls.filter(
+      ([url]) => url === "/api/agent/statement",
+    )
+    expect(calls).toHaveLength(1)
+    expect((calls[0][1].body as FormData).get("consent")).toBe("true")
   })
 
   it("reads nothing while the user's categories cannot be loaded", async () => {
