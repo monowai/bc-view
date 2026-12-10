@@ -423,6 +423,46 @@ describe("StatementTab", () => {
     ).toBeInTheDocument()
   })
 
+  it("sends an image only once the user confirms it is redacted and may go to a third party", async () => {
+    const refused = {
+      ok: false,
+      status: 422,
+      json: () =>
+        Promise.resolve({
+          code: "image-consent-required",
+          message: "An image of a statement is sent whole",
+        }),
+    }
+    read = jest
+      .fn()
+      .mockResolvedValueOnce(refused)
+      .mockImplementation(() => ok(proposal))
+
+    await readStatement()
+
+    expect(
+      await screen.findByText(
+        /whole page will be sent to a third-party AI service/i,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).toBeNull()
+    const send = screen.getByRole("button", { name: "Send image to be read" })
+    expect(send).toBeDisabled()
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /blacked out my name/i }),
+    )
+    fireEvent.click(send)
+    await screen.findByText("November 2026")
+
+    const calls = (global.fetch as jest.Mock).mock.calls.filter(
+      ([url]) => url === "/api/agent/statement",
+    )
+    expect(calls).toHaveLength(2)
+    expect((calls[0][1].body as FormData).get("consent")).toBeNull()
+    expect((calls[1][1].body as FormData).get("consent")).toBe("true")
+  })
+
   it("reads nothing while the user's categories cannot be loaded", async () => {
     categoriesFail = true
     render(

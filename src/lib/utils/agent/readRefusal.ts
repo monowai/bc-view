@@ -29,7 +29,7 @@ export interface ReadRefusalCopy {
  * code is read, never the status alone: 429 is also a provider's rate limit.
  */
 export async function agentReadRefusal(
-  res: Response,
+  res: Pick<Response, "status" | "json">,
   copy: ReadRefusalCopy,
 ): Promise<string> {
   const body = (await res.json().catch(() => null)) as RefusalBody | null

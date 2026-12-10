@@ -41,6 +41,7 @@ import {
 import Spinner from "@components/ui/Spinner"
 import RecordedStatements from "./RecordedStatements"
 import StatementKindIcon from "./StatementKindIcon"
+import ImageConsent from "./ImageConsent"
 
 /** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
@@ -99,6 +100,8 @@ export default function StatementTab(): React.ReactElement {
   /** A recorded statement's lines are being fetched, to continue it. */
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The file is an image, which svc-agent reads only once the user consents to it going whole.
+  const [needsConsent, setNeedsConsent] = useState(false)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
   /** The review holds changes not yet recorded, so the Card column is behind it. */
@@ -149,20 +152,29 @@ export default function StatementTab(): React.ReactElement {
       setFileRecorded(false)
       setRecorded(null)
       setError(null)
+      setNeedsConsent(false)
     },
   })
 
-  const read = async (): Promise<void> => {
+  const read = async (consent = false): Promise<void> => {
     if (!file) return
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
     setReading(true)
     setError(null)
+    setNeedsConsent(false)
     try {
-      const res = await readStatement(file, categories, controller.signal)
+      const res = await readStatement(
+        file,
+        categories,
+        controller.signal,
+        consent,
+      )
       if (!res.ok) {
-        setError(await statementRefusal(res))
+        const refusal = await statementRefusal(res)
+        if ("imageConsent" in refusal) setNeedsConsent(true)
+        else setError(refusal.message)
         return
       }
       const next = (await res.json()) as StatementProposal
@@ -380,6 +392,9 @@ export default function StatementTab(): React.ReactElement {
         <p role="alert" className="text-sm text-loss">
           {error}
         </p>
+      )}
+      {needsConsent && (
+        <ImageConsent disabled={reading} onConsent={() => void read(true)} />
       )}
       {proposal && (
         <>
