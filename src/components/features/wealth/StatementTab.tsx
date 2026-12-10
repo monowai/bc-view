@@ -6,8 +6,9 @@ import type {
   RecordedStatementLines,
   SpendSheetResponse,
   StatementKind,
-  StatementLineRecord,
+  StatementLineRecords,
   StatementProposal,
+  StatementRecordRequest,
   StatementRecordResponse,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
@@ -39,7 +40,7 @@ import {
   statementRecord,
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
-import RecordedStatements from "./RecordedStatements"
+import RecordedStatements, { titleOf } from "./RecordedStatements"
 import StatementKindIcon from "./StatementKindIcon"
 import ImageConsent from "./ImageConsent"
 
@@ -53,14 +54,32 @@ const NOT_PLACED = ""
 
 const NO_REVIEW: StatementReview = { choices: {}, ignored: new Set() }
 
-/** Where a review starts: its choices, and whether any line is not yet recorded. */
+/**
+ * Where a review starts: its choices, whether any line is not yet recorded, and the
+ * recorded statement it already is, if it is one.
+ */
 interface ReviewStart {
   review: StatementReview
   dirty: boolean
+  recordedAs: string | null
 }
 
 /** A read none of whose lines were recorded before. */
-const UNRECORDED: ReviewStart = { review: NO_REVIEW, dirty: true }
+const UNRECORDED: ReviewStart = {
+  review: NO_REVIEW,
+  dirty: true,
+  recordedAs: null,
+}
+
+/** What a read is of: svc-agent reads card statements only. */
+const READ_KIND: StatementKind = "CARD"
+
+/** [request] as the review of recorded statement [statementId], when one is continued. */
+const withId = (
+  request: StatementRecordRequest,
+  statementId: string | null,
+): StatementRecordRequest =>
+  statementId ? { ...request, statementId } : request
 
 function money(n: number, currency: string): string {
   return `${n < 0 ? "-" : ""}${currency} ${formatCurrency(Math.abs(n))}`
@@ -94,8 +113,10 @@ export default function StatementTab(): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
   /** The file shown was just recorded: it is not to be read again. */
   const [fileRecorded, setFileRecorded] = useState(false)
+  /** The recorded statement under review, when one is continued; null for a read. */
+  const [continuing, setContinuing] = useState<string | null>(null)
   /** What the statement under review is of: a read is a card statement. */
-  const [kind, setKind] = useState<StatementKind>("CARD")
+  const [kind, setKind] = useState<StatementKind>(READ_KIND)
   const [reading, setReading] = useState(false)
   /** A recorded statement's lines are being fetched, to continue it. */
   const [opening, setOpening] = useState(false)
@@ -181,9 +202,17 @@ export default function StatementTab(): React.ReactElement {
         return
       }
       const next = (await res.json()) as StatementProposal
-      const start = await reviewStartOf(next)
+      const start = await reviewStartOf(next, null)
       if (controller.signal.aborted) return
-      setKind("CARD")
+      // A statement is recorded once: to read it again, the user deletes the one recorded.
+      if (start.recordedAs) {
+        setError(
+          `This statement is already recorded: ${titleOf({ ...next, kind: READ_KIND })}. Delete it below to read it again.`,
+        )
+        return
+      }
+      setContinuing(null)
+      setKind(READ_KIND)
       startReview(next, start)
     } catch {
       if (!controller.signal.aborted)
@@ -212,12 +241,13 @@ export default function StatementTab(): React.ReactElement {
         return
       }
       const next = proposalOf((await res.json()) as RecordedStatementLines)
-      const start = await reviewStartOf(next)
+      const start = await reviewStartOf(next, id)
       // A later read, continue or Back replaced this request: its answer is dropped.
       if (controller.signal.aborted) return
       setFile(null)
       setFileRecorded(false)
       setNeedsConsent(false)
+      setContinuing(id)
       setKind(statementKind)
       startReview(next, start)
     } catch {
@@ -244,6 +274,7 @@ export default function StatementTab(): React.ReactElement {
    */
   const reviewStartOf = async (
     next: StatementProposal,
+    statementId: string | null,
   ): Promise<ReviewStart> => {
     if (!next.currency || !form) return UNRECORDED
     const { request } = statementRecord(
@@ -252,10 +283,12 @@ export default function StatementTab(): React.ReactElement {
       form.rows,
     )
     try {
-      const res = await recordedStatementLines(request)
+      const res = await recordedStatementLines(withId(request, statementId))
       if (!res.ok) return UNRECORDED
-      const { data } = (await res.json()) as { data: StatementLineRecord[] }
+      const { data, statementId: recordedAs } =
+        (await res.json()) as StatementLineRecords
       return {
+        recordedAs: recordedAs ?? null,
         review: data.some((r) => r.recorded)
           ? recordedReview(next, data)
           : NO_REVIEW,
@@ -283,7 +316,10 @@ export default function StatementTab(): React.ReactElement {
     setRecording(true)
     setRecordError(null)
     try {
-      const res = await recordStatement({ ...request, kind })
+      const res = await recordStatement({
+        ...withId(request, continuing),
+        kind,
+      })
       if (!res.ok) {
         setRecordError(
           await readErrorMessage(res, "The statement could not be recorded"),

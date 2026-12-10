@@ -71,6 +71,8 @@ export interface StatementRecordRequest {
   statementDate: string | null
   currency: string
   lines: StatementRecordLine[]
+  /** The recorded statement this review continues; without it svc-retire refuses one already recorded. */
+  statementId?: string
 }
 
 /** Lines recorded, lines skipped as recorded before, and the months whose card spend changed. */
@@ -87,6 +89,12 @@ export interface StatementLineRecord {
   categoryLabelId: string | null
   categoryName: string | null
   ignored: boolean
+}
+
+/** One record per line asked about, and the recorded statement the one asked about already is. */
+export interface StatementLineRecords {
+  data: StatementLineRecord[]
+  statementId?: string | null
 }
 
 /**

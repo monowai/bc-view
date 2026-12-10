@@ -684,6 +684,29 @@ describe("StatementTab", () => {
       merchantKey: "MYSTERY",
       amount: -15,
     })
+    expect(JSON.parse(init.body).statementId).toBe("s1")
+
+    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+    await screen.findByRole("status")
+    const [, recorded] = (global.fetch as jest.Mock).mock.calls.find(
+      ([url, sent]) =>
+        url === "/api/independence/spend/statements" && sent?.method === "POST",
+    )
+    expect(JSON.parse(recorded.body).statementId).toBe("s1")
+  })
+
+  it("reviews no statement already recorded, asking for that one to be deleted first", async () => {
+    lookup = () => ok({ data: [], statementId: "s1" })
+
+    await readStatement()
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This statement is already recorded: Example Bank · 2026-11-15. Delete it below to read it again.",
+    )
+    expect(screen.queryByText("November 2026")).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "Record statement" }),
+    ).toBeNull()
   })
 
   it("keeps a statement read after a continue was asked for, when the continue lands late", async () => {
@@ -816,6 +839,7 @@ describe("StatementTab", () => {
         url === "/api/independence/spend/statements" && sent?.method === "POST",
     )
     const body = JSON.parse(init.body)
+    expect(body.statementId).toBeUndefined()
     expect(body.kind).toBe("CARD")
     expect(body.currency).toBe("SGD")
     expect(body.lines).toContainEqual({

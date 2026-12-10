@@ -19,7 +19,10 @@ import StatementKindIcon, { kindName } from "./StatementKindIcon"
 
 const months = (list: string[]): string => list.map(monthLabel).join(", ")
 
-const titleOf = (s: RecordedStatement): string =>
+/** A statement as the user knows it: its bank, or its kind, and its date. */
+export const titleOf = (
+  s: Pick<RecordedStatement, "issuer" | "kind" | "statementDate">,
+): string =>
   [s.issuer ?? kindName(s.kind), s.statementDate].filter(Boolean).join(" · ")
 
 /** What a delete did: the lines taken out, or the spend kept in the budget. */
