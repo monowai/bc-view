@@ -6,7 +6,7 @@ import type {
   RecordedStatementLines,
   SpendSheetResponse,
   StatementKind,
-  StatementLineRecord,
+  StatementLineRecords,
   StatementProposal,
   StatementRecordResponse,
 } from "types/independence"
@@ -39,8 +39,9 @@ import {
   statementRecord,
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
-import RecordedStatements from "./RecordedStatements"
+import RecordedStatements, { titleOf } from "./RecordedStatements"
 import StatementKindIcon from "./StatementKindIcon"
+import ImageConsent from "./ImageConsent"
 
 /** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
@@ -52,14 +53,25 @@ const NOT_PLACED = ""
 
 const NO_REVIEW: StatementReview = { choices: {}, ignored: new Set() }
 
-/** Where a review starts: its choices, and whether any line is not yet recorded. */
+/**
+ * Where a review starts: its choices, whether any line is not yet recorded, and the
+ * recorded statement it already is, if it is one.
+ */
 interface ReviewStart {
   review: StatementReview
   dirty: boolean
+  recordedAs: string | null
 }
 
 /** A read none of whose lines were recorded before. */
-const UNRECORDED: ReviewStart = { review: NO_REVIEW, dirty: true }
+const UNRECORDED: ReviewStart = {
+  review: NO_REVIEW,
+  dirty: true,
+  recordedAs: null,
+}
+
+/** What a read is of: svc-agent reads card statements only. */
+const READ_KIND: StatementKind = "CARD"
 
 function money(n: number, currency: string): string {
   return `${n < 0 ? "-" : ""}${currency} ${formatCurrency(Math.abs(n))}`
@@ -93,12 +105,16 @@ export default function StatementTab(): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
   /** The file shown was just recorded: it is not to be read again. */
   const [fileRecorded, setFileRecorded] = useState(false)
+  /** The recorded statement under review, when one is continued; null for a read. */
+  const [continuing, setContinuing] = useState<string | null>(null)
   /** What the statement under review is of: a read is a card statement. */
-  const [kind, setKind] = useState<StatementKind>("CARD")
+  const [kind, setKind] = useState<StatementKind>(READ_KIND)
   const [reading, setReading] = useState(false)
   /** A recorded statement's lines are being fetched, to continue it. */
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The file is an image, which svc-agent reads only once the user consents to it going whole.
+  const [needsConsent, setNeedsConsent] = useState(false)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
   /** The review holds changes not yet recorded, so the Card column is behind it. */
@@ -145,30 +161,50 @@ export default function StatementTab(): React.ReactElement {
     disabled: reading,
     // A file of another type is passed on too: the reader says why it refuses it.
     onDrop: (accepted, rejected) => {
-      setFile(accepted[0] ?? rejected[0]?.file ?? null)
+      const dropped = accepted[0] ?? rejected[0]?.file ?? null
+      setFile(dropped)
       setFileRecorded(false)
       setRecorded(null)
       setError(null)
+      // An image is known to need consent: ask before it is uploaded at all. A
+      // scanned PDF is found only by svc-agent, which then asks the same way.
+      setNeedsConsent(Boolean(dropped?.type.startsWith("image/")))
     },
   })
 
-  const read = async (): Promise<void> => {
+  const read = async (consent = false): Promise<void> => {
     if (!file) return
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
     setReading(true)
     setError(null)
+    setNeedsConsent(false)
     try {
-      const res = await readStatement(file, categories, controller.signal)
+      const res = await readStatement(
+        file,
+        categories,
+        controller.signal,
+        consent,
+      )
       if (!res.ok) {
-        setError(await statementRefusal(res))
+        const refusal = await statementRefusal(res)
+        if ("imageConsent" in refusal) setNeedsConsent(true)
+        else setError(refusal.message)
         return
       }
       const next = (await res.json()) as StatementProposal
-      const start = await reviewStartOf(next)
+      const start = await reviewStartOf(next, null)
       if (controller.signal.aborted) return
-      setKind("CARD")
+      // A statement is recorded once: to read it again, the user deletes the one recorded.
+      if (start.recordedAs) {
+        setError(
+          `This statement is already recorded: ${titleOf({ ...next, kind: READ_KIND })}. Delete it below to read it again.`,
+        )
+        return
+      }
+      setContinuing(null)
+      setKind(READ_KIND)
       startReview(next, start)
     } catch {
       if (!controller.signal.aborted)
@@ -197,11 +233,13 @@ export default function StatementTab(): React.ReactElement {
         return
       }
       const next = proposalOf((await res.json()) as RecordedStatementLines)
-      const start = await reviewStartOf(next)
+      const start = await reviewStartOf(next, id)
       // A later read, continue or Back replaced this request: its answer is dropped.
       if (controller.signal.aborted) return
       setFile(null)
       setFileRecorded(false)
+      setNeedsConsent(false)
+      setContinuing(id)
       setKind(statementKind)
       startReview(next, start)
     } catch {
@@ -217,6 +255,7 @@ export default function StatementTab(): React.ReactElement {
     abort.current?.abort()
     setFile(null)
     setFileRecorded(false)
+    setNeedsConsent(false)
     setError(null)
     startReview(null)
   }
@@ -227,6 +266,7 @@ export default function StatementTab(): React.ReactElement {
    */
   const reviewStartOf = async (
     next: StatementProposal,
+    statementId: string | null,
   ): Promise<ReviewStart> => {
     if (!next.currency || !form) return UNRECORDED
     const { request } = statementRecord(
@@ -235,10 +275,15 @@ export default function StatementTab(): React.ReactElement {
       form.rows,
     )
     try {
-      const res = await recordedStatementLines(request)
+      const res = await recordedStatementLines({
+        ...request,
+        statementId: statementId ?? undefined,
+      })
       if (!res.ok) return UNRECORDED
-      const { data } = (await res.json()) as { data: StatementLineRecord[] }
+      const { data, statementId: recordedAs } =
+        (await res.json()) as StatementLineRecords
       return {
+        recordedAs: recordedAs ?? null,
         review: data.some((r) => r.recorded)
           ? recordedReview(next, data)
           : NO_REVIEW,
@@ -266,7 +311,11 @@ export default function StatementTab(): React.ReactElement {
     setRecording(true)
     setRecordError(null)
     try {
-      const res = await recordStatement({ ...request, kind })
+      const res = await recordStatement({
+        ...request,
+        statementId: continuing ?? undefined,
+        kind,
+      })
       if (!res.ok) {
         setRecordError(
           await readErrorMessage(res, "The statement could not be recorded"),
@@ -349,7 +398,13 @@ export default function StatementTab(): React.ReactElement {
             <button
               type="button"
               onClick={() => void read()}
-              disabled={!file || fileRecorded || reading || !categoriesReady}
+              disabled={
+                !file ||
+                fileRecorded ||
+                reading ||
+                !categoriesReady ||
+                needsConsent
+              }
               className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
             >
               Read statement
@@ -380,6 +435,9 @@ export default function StatementTab(): React.ReactElement {
         <p role="alert" className="text-sm text-loss">
           {error}
         </p>
+      )}
+      {needsConsent && (
+        <ImageConsent disabled={reading} onConsent={() => void read(true)} />
       )}
       {proposal && (
         <>

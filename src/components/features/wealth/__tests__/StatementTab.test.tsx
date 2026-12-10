@@ -423,6 +423,76 @@ describe("StatementTab", () => {
     ).toBeInTheDocument()
   })
 
+  it("asks consent when svc-agent finds a PDF is a scan, then sends it with consent", async () => {
+    const refused = {
+      ok: false,
+      status: 422,
+      json: () =>
+        Promise.resolve({
+          code: "image-consent-required",
+          message: "An image of a statement is sent whole",
+        }),
+    }
+    read = jest
+      .fn()
+      .mockResolvedValueOnce(refused)
+      .mockImplementation(() => ok(proposal))
+
+    await readStatement()
+
+    expect(
+      await screen.findByText(
+        /whole page will be sent to a third-party AI service/i,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).toBeNull()
+    const send = screen.getByRole("button", { name: "Send image to be read" })
+    expect(send).toBeDisabled()
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /blacked out my name/i }),
+    )
+    fireEvent.click(send)
+    await screen.findByText("November 2026")
+
+    const calls = (global.fetch as jest.Mock).mock.calls.filter(
+      ([url]) => url === "/api/agent/statement",
+    )
+    expect(calls).toHaveLength(2)
+    expect((calls[0][1].body as FormData).get("consent")).toBeNull()
+    expect((calls[1][1].body as FormData).get("consent")).toBe("true")
+  })
+
+  it("asks consent for an image before uploading it at all", async () => {
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab />
+      </SWRConfig>,
+    )
+    const image = new File(["png"], "statement.png", { type: "image/png" })
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: { files: [image] },
+    })
+
+    const send = await screen.findByRole("button", {
+      name: "Send image to be read",
+    })
+    expect(
+      screen.getByRole("button", { name: "Read statement" }),
+    ).toBeDisabled()
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /blacked out my name/i }),
+    )
+    fireEvent.click(send)
+    await screen.findByText("November 2026")
+
+    const calls = (global.fetch as jest.Mock).mock.calls.filter(
+      ([url]) => url === "/api/agent/statement",
+    )
+    expect(calls).toHaveLength(1)
+    expect((calls[0][1].body as FormData).get("consent")).toBe("true")
+  })
+
   it("reads nothing while the user's categories cannot be loaded", async () => {
     categoriesFail = true
     render(
@@ -511,6 +581,46 @@ describe("StatementTab", () => {
     ).toBeDisabled()
   })
 
+  it("drops the image consent ask when a recorded statement is continued instead", async () => {
+    listed = [
+      {
+        id: "s1",
+        kind: "BANK",
+        issuer: "Example Bank",
+        statementDate: "2026-11-15",
+        currency: "SGD",
+        createdAt: "2026-12-01T00:00:00Z",
+        lines: 2,
+        total: 25,
+        months: ["2026-11"],
+      },
+    ]
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab />
+      </SWRConfig>,
+    )
+    const image = new File(["png"], "statement.png", { type: "image/png" })
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: { files: [image] },
+    })
+    await screen.findByRole("button", { name: "Send image to be read" })
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Continue statement/ }),
+    )
+    const back = await screen.findByRole("button", { name: "Back" })
+    expect(
+      screen.queryByRole("button", { name: "Send image to be read" }),
+    ).toBeNull()
+
+    fireEvent.click(back)
+    expect(screen.getByLabelText(/card statement/i)).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Send image to be read" }),
+    ).toBeNull()
+  })
+
   it("continues a recorded statement from its recorded lines, reading no file", async () => {
     listed = [
       {
@@ -574,6 +684,29 @@ describe("StatementTab", () => {
       merchantKey: "MYSTERY",
       amount: -15,
     })
+    expect(JSON.parse(init.body).statementId).toBe("s1")
+
+    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+    await screen.findByRole("status")
+    const [, recorded] = (global.fetch as jest.Mock).mock.calls.find(
+      ([url, sent]) =>
+        url === "/api/independence/spend/statements" && sent?.method === "POST",
+    )
+    expect(JSON.parse(recorded.body).statementId).toBe("s1")
+  })
+
+  it("reviews no statement already recorded, asking for that one to be deleted first", async () => {
+    lookup = () => ok({ data: [], statementId: "s1" })
+
+    await readStatement()
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This statement is already recorded: Example Bank · 2026-11-15. Delete it below to read it again.",
+    )
+    expect(screen.queryByText("November 2026")).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "Record statement" }),
+    ).toBeNull()
   })
 
   it("keeps a statement read after a continue was asked for, when the continue lands late", async () => {
@@ -706,6 +839,7 @@ describe("StatementTab", () => {
         url === "/api/independence/spend/statements" && sent?.method === "POST",
     )
     const body = JSON.parse(init.body)
+    expect(body.statementId).toBeUndefined()
     expect(body.kind).toBe("CARD")
     expect(body.currency).toBe("SGD")
     expect(body.lines).toContainEqual({

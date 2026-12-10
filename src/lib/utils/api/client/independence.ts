@@ -367,14 +367,18 @@ export const statementReadUrl = "/api/agent/statement"
 /**
  * Have a card statement read, and each line placed in one of [categories].
  * Records nothing. Each call is a paid model call: never fire it speculatively.
+ * `consent`: the user has redacted an image of a statement and agrees to its being
+ * sent whole to the model's provider. svc-agent reads an image only with it.
  */
 export function readStatement(
   file: File,
   categories: StatementCategory[],
   signal?: AbortSignal,
+  consent = false,
 ): Promise<Response> {
   const body = new FormData()
   body.append("file", file)
+  if (consent) body.append("consent", "true")
   // A JSON part: svc-agent binds it to the categories list by its content type.
   body.append(
     "categories",
