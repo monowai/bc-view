@@ -581,6 +581,46 @@ describe("StatementTab", () => {
     ).toBeDisabled()
   })
 
+  it("drops the image consent ask when a recorded statement is continued instead", async () => {
+    listed = [
+      {
+        id: "s1",
+        kind: "BANK",
+        issuer: "Example Bank",
+        statementDate: "2026-11-15",
+        currency: "SGD",
+        createdAt: "2026-12-01T00:00:00Z",
+        lines: 2,
+        total: 25,
+        months: ["2026-11"],
+      },
+    ]
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab />
+      </SWRConfig>,
+    )
+    const image = new File(["png"], "statement.png", { type: "image/png" })
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: { files: [image] },
+    })
+    await screen.findByRole("button", { name: "Send image to be read" })
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Continue statement/ }),
+    )
+    const back = await screen.findByRole("button", { name: "Back" })
+    expect(
+      screen.queryByRole("button", { name: "Send image to be read" }),
+    ).toBeNull()
+
+    fireEvent.click(back)
+    expect(screen.getByLabelText(/card statement/i)).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Send image to be read" }),
+    ).toBeNull()
+  })
+
   it("continues a recorded statement from its recorded lines, reading no file", async () => {
     listed = [
       {

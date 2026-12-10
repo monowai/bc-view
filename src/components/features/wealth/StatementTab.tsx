@@ -217,6 +217,7 @@ export default function StatementTab(): React.ReactElement {
       if (controller.signal.aborted) return
       setFile(null)
       setFileRecorded(false)
+      setNeedsConsent(false)
       setKind(statementKind)
       startReview(next, start)
     } catch {
@@ -232,6 +233,7 @@ export default function StatementTab(): React.ReactElement {
     abort.current?.abort()
     setFile(null)
     setFileRecorded(false)
+    setNeedsConsent(false)
     setError(null)
     startReview(null)
   }
