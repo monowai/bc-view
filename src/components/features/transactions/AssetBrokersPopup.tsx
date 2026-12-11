@@ -24,7 +24,7 @@ export default function AssetBrokersPopup({
   onClose,
 }: AssetBrokersPopupProps): React.ReactElement {
   const key = assetBrokersKey(asset.id)
-  const { data, isLoading } = useSWR<AssetBrokerHoldingsResponse>(
+  const { data, error, isLoading } = useSWR<AssetBrokerHoldingsResponse>(
     key,
     simpleFetcher(key),
   )
@@ -37,6 +37,10 @@ export default function AssetBrokersPopup({
           <Spinner className="mr-2" />
           {"Loading..."}
         </div>
+      ) : error ? (
+        <p className="p-4 text-center text-red-600">
+          {"Could not load brokerage holdings"}
+        </p>
       ) : holdings.length === 0 ? (
         <p className="p-4 text-center text-gray-500">
           {"This asset is not held at any brokerage account"}
@@ -52,7 +56,7 @@ export default function AssetBrokersPopup({
           </thead>
           <tbody className="divide-y divide-gray-100">
             {holdings.map((abh) => {
-              const inPortfolio = abh.holding.portfolioGroups.find(
+              const inPortfolio = (abh.holding.portfolioGroups || []).find(
                 (pg) => pg.portfolioId === portfolioId,
               )
               return (
