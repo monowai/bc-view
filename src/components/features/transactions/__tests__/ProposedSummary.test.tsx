@@ -28,9 +28,30 @@ describe("ProposedSummary", () => {
     expect(within(usd).getByText("-901.00")).toBeInTheDocument()
   })
 
-  it("shows no totals table when nothing is visible", () => {
-    render(<ProposedSummary transactionCount={0} totals={[]} />)
+  it("omits the transaction count already shown as pending in the header", () => {
+    render(<ProposedSummary transactionCount={3} totals={[]} />)
 
-    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+    expect(screen.queryByText("Total Transactions")).not.toBeInTheDocument()
+  })
+
+  it("keeps the group count in the aggregated view", () => {
+    render(
+      <ProposedSummary
+        transactionCount={3}
+        aggregated={{ groups: 2, uniqueAssets: 2 }}
+        totals={[]}
+      />,
+    )
+
+    expect(screen.getByText("Aggregated Groups")).toBeInTheDocument()
+    expect(screen.getByText("(3 underlying)")).toBeInTheDocument()
+  })
+
+  it("renders nothing when nothing is visible", () => {
+    const { container } = render(
+      <ProposedSummary transactionCount={0} totals={[]} />,
+    )
+
+    expect(container).toBeEmptyDOMElement()
   })
 })
