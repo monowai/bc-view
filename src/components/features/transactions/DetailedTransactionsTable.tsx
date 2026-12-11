@@ -22,6 +22,8 @@ interface DetailedTransactionsTableProps {
   onEdit: (portfolioId: string, trnId: string) => void
   onDelete: (id: string) => void
   onShowChart?: (trn: ProposedTransaction) => void
+  /** Opens the brokerage holdings popup from a dividend's quantity. */
+  onShowBrokers?: (trn: ProposedTransaction) => void
 }
 
 export default function DetailedTransactionsTable({
@@ -40,6 +42,7 @@ export default function DetailedTransactionsTable({
   onEdit,
   onDelete,
   onShowChart,
+  onShowBrokers,
 }: DetailedTransactionsTableProps): React.ReactElement {
   return (
     <div className="overflow-x-auto bg-white rounded-lg shadow">
@@ -173,7 +176,19 @@ export default function DetailedTransactionsTable({
                 {trn.cashAsset ? trn.cashAsset.displayCode : "--"}
               </td>
               <td className="px-2 py-1.5 whitespace-nowrap text-right font-mono">
-                {trn.quantity.toFixed(0)}
+                {onShowBrokers && trn.trnType === "DIVI" ? (
+                  <button
+                    type="button"
+                    onClick={() => onShowBrokers(trn)}
+                    className="text-blue-700 underline decoration-dotted hover:text-blue-900"
+                    title="Brokerage accounts holding this asset"
+                    aria-label={`Brokerage holdings for ${trn.asset.displayCode}`}
+                  >
+                    {trn.quantity.toFixed(0)}
+                  </button>
+                ) : (
+                  trn.quantity.toFixed(0)
+                )}
               </td>
               <td className="px-2 py-1.5 whitespace-nowrap text-right">
                 <DecimalInput
