@@ -3,6 +3,7 @@ import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
   CategoryLabelsResponse,
+  RecordedStatement,
   RecordedStatementLines,
   SpendSheetResponse,
   StatementKind,
@@ -21,7 +22,9 @@ import {
   recordedStatement,
   recordedStatementLines,
   spendSheetKey,
+  spendStatementsKey,
 } from "@utils/api/client/independence"
+import { fileHash } from "@lib/fileHash"
 import { statementRefusal } from "@lib/agent/statementRefusal"
 import { readErrorMessage } from "@utils/api/readErrorMessage"
 import { monthLabel, monthOf } from "@lib/independence/spendSummary"
@@ -73,6 +76,10 @@ const UNRECORDED: ReviewStart = {
 /** What a read is of: svc-agent reads card statements only. */
 const READ_KIND: StatementKind = "CARD"
 
+/** A statement is recorded once: to read it again, the user deletes the one recorded. */
+const alreadyRecorded = (title: string): string =>
+  `This statement is already recorded: ${title}. Delete it below to read it again.`
+
 function money(n: number, currency: string): string {
   return `${n < 0 ? "-" : ""}${currency} ${formatCurrency(Math.abs(n))}`
 }
@@ -116,6 +123,8 @@ export default function StatementTab(): React.ReactElement {
   // The file is an image, which svc-agent reads only once the user consents to it going whole.
   const [needsConsent, setNeedsConsent] = useState(false)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
+  /** The SHA-256 of the file under review, recorded with it; null when none was read. */
+  const [readHash, setReadHash] = useState<string | null>(null)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
   /** The review holds changes not yet recorded, so the Card column is behind it. */
   const [dirty, setDirty] = useState(false)
@@ -147,6 +156,10 @@ export default function StatementTab(): React.ReactElement {
   const { data: form, error: formError } = useSwr<SpendSheetResponse>(
     formKey,
     simpleFetcher(formKey),
+  )
+  const { data: recordedStatements } = useSwr<{ data: RecordedStatement[] }>(
+    spendStatementsKey,
+    simpleFetcher(spendStatementsKey),
   )
   const categoryData =
     form && labelData ? statementCategories(form, labelData.data) : undefined
@@ -181,6 +194,17 @@ export default function StatementTab(): React.ReactElement {
     setError(null)
     setNeedsConsent(false)
     try {
+      // A file recorded before is known by its hash, before a paid read. Without Web
+      // Crypto (a page not served over HTTPS) the read goes ahead, and svc-retire tells after.
+      const hash = await fileHash(file).catch(() => null)
+      if (controller.signal.aborted) return
+      const same = recordedStatements?.data.find(
+        (s) => hash !== null && s.fileHash === hash,
+      )
+      if (same) {
+        setError(alreadyRecorded(titleOf(same)))
+        return
+      }
       const res = await readStatement(
         file,
         categories,
@@ -196,13 +220,11 @@ export default function StatementTab(): React.ReactElement {
       const next = (await res.json()) as StatementProposal
       const start = await reviewStartOf(next, null)
       if (controller.signal.aborted) return
-      // A statement is recorded once: to read it again, the user deletes the one recorded.
       if (start.recordedAs) {
-        setError(
-          `This statement is already recorded: ${titleOf({ ...next, kind: READ_KIND })}. Delete it below to read it again.`,
-        )
+        setError(alreadyRecorded(titleOf({ ...next, kind: READ_KIND })))
         return
       }
+      setReadHash(hash)
       setContinuing(null)
       setKind(READ_KIND)
       startReview(next, start)
@@ -239,6 +261,7 @@ export default function StatementTab(): React.ReactElement {
       setFile(null)
       setFileRecorded(false)
       setNeedsConsent(false)
+      setReadHash(null)
       setContinuing(id)
       setKind(statementKind)
       startReview(next, start)
@@ -314,6 +337,7 @@ export default function StatementTab(): React.ReactElement {
       const res = await recordStatement({
         ...request,
         statementId: continuing ?? undefined,
+        fileHash: readHash ?? undefined,
         kind,
       })
       if (!res.ok) {

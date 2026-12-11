@@ -13,6 +13,12 @@ import StatementTab from "../StatementTab"
 import type { SpendSheetRow, StatementProposal } from "types/independence"
 import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 
+// jsdom has no Web Crypto: every file dropped hashes to this.
+const FILE_HASH = "f".repeat(64)
+jest.mock("@lib/fileHash", () => ({
+  fileHash: () => Promise.resolve("f".repeat(64)),
+}))
+
 const line = (
   date: string,
   merchantKey: string,
@@ -693,6 +699,53 @@ describe("StatementTab", () => {
         url === "/api/independence/spend/statements" && sent?.method === "POST",
     )
     expect(JSON.parse(recorded.body).statementId).toBe("s1")
+    expect(JSON.parse(recorded.body).fileHash).toBeUndefined()
+  })
+
+  it("reads no file recorded before, asking for its statement to be deleted first", async () => {
+    listed = [
+      {
+        id: "s1",
+        kind: "CARD",
+        issuer: "Example Bank",
+        statementDate: "2026-11-15",
+        currency: "SGD",
+        createdAt: "2026-12-01T00:00:00Z",
+        lines: 2,
+        total: 25,
+        months: ["2026-11"],
+        fileHash: FILE_HASH,
+      },
+    ]
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab />
+      </SWRConfig>,
+    )
+    await screen.findByRole("button", {
+      name: "Continue statement Example Bank · 2026-11-15",
+    })
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: {
+        files: [
+          new File(["%PDF-"], "statement.pdf", { type: "application/pdf" }),
+        ],
+      },
+    })
+    const readButton = await screen.findByRole("button", {
+      name: "Read statement",
+    })
+    await waitFor(() => expect(readButton).toBeEnabled())
+    fireEvent.click(readButton)
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This statement is already recorded: Example Bank · 2026-11-15. Delete it below to read it again.",
+    )
+    expect(
+      (global.fetch as jest.Mock).mock.calls.some(
+        ([url]) => url === "/api/agent/statement",
+      ),
+    ).toBe(false)
   })
 
   it("reviews no statement already recorded, asking for that one to be deleted first", async () => {
@@ -840,6 +893,7 @@ describe("StatementTab", () => {
     )
     const body = JSON.parse(init.body)
     expect(body.statementId).toBeUndefined()
+    expect(body.fileHash).toBe(FILE_HASH)
     expect(body.kind).toBe("CARD")
     expect(body.currency).toBe("SGD")
     expect(body.lines).toContainEqual({

@@ -73,6 +73,8 @@ export interface StatementRecordRequest {
   lines: StatementRecordLine[]
   /** The recorded statement this review continues; without it svc-retire refuses one already recorded. */
   statementId?: string
+  /** The SHA-256 of the file read: svc-retire refuses a file recorded before. */
+  fileHash?: string
 }
 
 /** Lines recorded, lines skipped as recorded before, and the months whose card spend changed. */
@@ -111,6 +113,8 @@ export interface RecordedStatement {
   lines: number
   total: number
   months: string[]
+  /** The SHA-256 of the file it was read from; none for a statement recorded before hashes were kept. */
+  fileHash?: string | null
 }
 
 /** A recorded statement's lines, to continue its review (svc-retire GET /spend/statements/{id}). */
