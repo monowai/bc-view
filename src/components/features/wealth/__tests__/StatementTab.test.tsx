@@ -74,6 +74,7 @@ let sheetCurrency = "SGD"
 let noBudget = false
 let foodCard: number | null = null
 let listed: unknown[] = []
+let listing: () => Promise<unknown>
 let continued: () => Promise<unknown>
 
 /** The month's form: the labels, then Housing, a category only the budget holds. */
@@ -112,6 +113,7 @@ beforeEach(() => {
   noBudget = false
   foodCard = null
   listed = []
+  listing = () => ok({ data: listed })
   continued = () =>
     ok({
       issuer: "Example Bank",
@@ -147,7 +149,7 @@ beforeEach(() => {
           : ok({ data: categories })
       if (url === "/api/agent/statement") return read()
       if (url === "/api/independence/spend/statements")
-        return init?.method === "POST" ? record() : ok({ data: listed })
+        return init?.method === "POST" ? record() : listing()
       if (url === "/api/independence/spend/statements/recorded") return lookup()
       if (url === "/api/independence/spend/statements/s1") return continued()
       const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
@@ -746,6 +748,48 @@ describe("StatementTab", () => {
         ([url]) => url === "/api/agent/statement",
       ),
     ).toBe(false)
+  })
+
+  it("reads nothing until the recorded statements are known, so a recorded file is not read", async () => {
+    let release: (body: unknown) => void = () => undefined
+    listing = () =>
+      new Promise((resolve) => {
+        release = (body) =>
+          resolve({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve(body),
+          })
+      })
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab />
+      </SWRConfig>,
+    )
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: {
+        files: [
+          new File(["%PDF-"], "statement.pdf", { type: "application/pdf" }),
+        ],
+      },
+    })
+    const readButton = await screen.findByRole("button", {
+      name: "Read statement",
+    })
+    await waitFor(() =>
+      expect(
+        (global.fetch as jest.Mock).mock.calls.some(([url]) =>
+          /spend\/\d{4}-\d{2}\/sheet$/.test(url),
+        ),
+      ).toBe(true),
+    )
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(readButton).toBeDisabled()
+
+    act(() => release({ data: [] }))
+    await waitFor(() => expect(readButton).toBeEnabled())
   })
 
   it("reviews no statement already recorded, asking for that one to be deleted first", async () => {

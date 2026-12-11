@@ -166,6 +166,8 @@ export default function StatementTab(): React.ReactElement {
   // Read only with the user's categories: without them every line comes back
   // unplaced, and each read is a paid model call.
   const categoriesReady = categories.length > 0
+  // The recorded statements must be known too: the hash check before a read needs them.
+  const readReady = categoriesReady && recordedStatements !== undefined
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: ACCEPTED,
     multiple: false,
@@ -423,11 +425,7 @@ export default function StatementTab(): React.ReactElement {
               type="button"
               onClick={() => void read()}
               disabled={
-                !file ||
-                fileRecorded ||
-                reading ||
-                !categoriesReady ||
-                needsConsent
+                !file || fileRecorded || reading || !readReady || needsConsent
               }
               className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
             >
@@ -461,7 +459,10 @@ export default function StatementTab(): React.ReactElement {
         </p>
       )}
       {needsConsent && (
-        <ImageConsent disabled={reading} onConsent={() => void read(true)} />
+        <ImageConsent
+          disabled={reading || !readReady}
+          onConsent={() => void read(true)}
+        />
       )}
       {proposal && (
         <>
