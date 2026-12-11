@@ -1,12 +1,9 @@
 import React, { useState } from "react"
-import useSWR, { useSWRConfig } from "swr"
-import { simpleFetcher } from "@utils/api/fetchHelper"
+import { useSWRConfig } from "swr"
 import Spinner from "@components/ui/Spinner"
 import WeightedSellDialog from "@components/features/brokers/WeightedSellDialog"
-import {
-  AssetBrokerHolding,
-  AssetBrokerHoldingsResponse,
-} from "types/beancounter"
+import { AssetBrokerHolding } from "types/beancounter"
+import { useAssetBrokerHoldings } from "@utils/assets/useAssetBrokerHoldings"
 import { assetBrokersKey } from "@utils/api/client/assets"
 import { formatQuantity } from "@lib/formatters"
 
@@ -27,16 +24,12 @@ export default function AssetBrokersTab({
   )
   const { mutate } = useSWRConfig()
 
-  const brokersKey = assetBrokersKey(assetId)
-  const { data, isLoading } = useSWR<AssetBrokerHoldingsResponse>(
-    brokersKey,
-    simpleFetcher(brokersKey),
-  )
+  const { data, isLoading } = useAssetBrokerHoldings(assetId)
 
   const brokerHoldings = data?.data || []
 
   const handleSellSubmitted = (): void => {
-    mutate(brokersKey)
+    mutate(assetBrokersKey(assetId))
   }
 
   if (isLoading) {
