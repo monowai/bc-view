@@ -14,9 +14,9 @@ import type { SpendSheetRow, StatementProposal } from "types/independence"
 import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 
 // jsdom has no Web Crypto: every file dropped hashes to this.
-const FILE_HASH = "f".repeat(64)
+const mockFileHash = "f".repeat(64)
 jest.mock("@lib/fileHash", () => ({
-  fileHash: () => Promise.resolve("f".repeat(64)),
+  fileHash: () => Promise.resolve(mockFileHash),
 }))
 
 const line = (
@@ -714,7 +714,7 @@ describe("StatementTab", () => {
         lines: 2,
         total: 25,
         months: ["2026-11"],
-        fileHash: FILE_HASH,
+        fileHash: mockFileHash,
       },
     ]
     render(
@@ -893,7 +893,7 @@ describe("StatementTab", () => {
     )
     const body = JSON.parse(init.body)
     expect(body.statementId).toBeUndefined()
-    expect(body.fileHash).toBe(FILE_HASH)
+    expect(body.fileHash).toBe(mockFileHash)
     expect(body.kind).toBe("CARD")
     expect(body.currency).toBe("SGD")
     expect(body.lines).toContainEqual({

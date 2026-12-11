@@ -123,8 +123,6 @@ export default function StatementTab(): React.ReactElement {
   // The file is an image, which svc-agent reads only once the user consents to it going whole.
   const [needsConsent, setNeedsConsent] = useState(false)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
-  /** The SHA-256 of the file under review, recorded with it; null when none was read. */
-  const [readHash, setReadHash] = useState<string | null>(null)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
   /** The review holds changes not yet recorded, so the Card column is behind it. */
   const [dirty, setDirty] = useState(false)
@@ -198,9 +196,9 @@ export default function StatementTab(): React.ReactElement {
       // Crypto (a page not served over HTTPS) the read goes ahead, and svc-retire tells after.
       const hash = await fileHash(file).catch(() => null)
       if (controller.signal.aborted) return
-      const same = recordedStatements?.data.find(
-        (s) => hash !== null && s.fileHash === hash,
-      )
+      const same = hash
+        ? recordedStatements?.data.find((s) => s.fileHash === hash)
+        : undefined
       if (same) {
         setError(alreadyRecorded(titleOf(same)))
         return
@@ -224,7 +222,6 @@ export default function StatementTab(): React.ReactElement {
         setError(alreadyRecorded(titleOf({ ...next, kind: READ_KIND })))
         return
       }
-      setReadHash(hash)
       setContinuing(null)
       setKind(READ_KIND)
       startReview(next, start)
@@ -261,7 +258,6 @@ export default function StatementTab(): React.ReactElement {
       setFile(null)
       setFileRecorded(false)
       setNeedsConsent(false)
-      setReadHash(null)
       setContinuing(id)
       setKind(statementKind)
       startReview(next, start)
@@ -334,10 +330,14 @@ export default function StatementTab(): React.ReactElement {
     setRecording(true)
     setRecordError(null)
     try {
+      // The file read is kept by its hash; a continued statement has no file.
+      const hash = file
+        ? await fileHash(file).catch(() => undefined)
+        : undefined
       const res = await recordStatement({
         ...request,
         statementId: continuing ?? undefined,
-        fileHash: readHash ?? undefined,
+        fileHash: hash,
         kind,
       })
       if (!res.ok) {
