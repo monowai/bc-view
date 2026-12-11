@@ -38,7 +38,7 @@ function buildRequest(target: PortfolioReviewTarget): AnalysisRequest {
     conversationSubject: cacheKey,
     // Blank: svc-agent asks its canned daily-briefing question for this page.
     query: "",
-    label: `AI Summary — ${conversationLabel(target)}`,
+    label: `Briefing — ${conversationLabel(target)}`,
     ttlMs: CACHE_TTL_MS,
   }
   if (target.kind === "portfolio") {
@@ -47,7 +47,7 @@ function buildRequest(target: PortfolioReviewTarget): AnalysisRequest {
       context: {
         page: "Portfolio Review",
         description:
-          "AI Summary popup for a single portfolio's holdings (daily-read).",
+          "Briefing popup for a single portfolio's holdings (daily-read).",
         portfolioId: target.id,
         portfolioCode: target.code,
         portfolioName: target.name,
@@ -59,7 +59,7 @@ function buildRequest(target: PortfolioReviewTarget): AnalysisRequest {
     context: {
       page: "Portfolio Review",
       description:
-        "AI Summary popup for aggregated holdings across portfolios (daily-read).",
+        "Briefing popup for aggregated holdings across portfolios (daily-read).",
       portfolioCodes: target.codes,
     },
   }
@@ -75,11 +75,11 @@ export default function PortfolioReviewPopup({
       title={
         <span className="flex items-center">
           <i className="fas fa-robot text-blue-600 mr-2"></i>
-          AI Summary — {targetTitle(target)}
+          Briefing — {targetTitle(target)}
         </span>
       }
       request={request}
-      loadingLabel="Generating summary..."
+      loadingLabel="Generating briefing..."
       onClose={onClose}
     />
   )

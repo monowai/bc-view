@@ -66,7 +66,7 @@ export default withPageAuthRequired(function AdminPage(): React.ReactElement {
       icon: "fa-gauge-high",
     },
     {
-      title: "AI Reviews",
+      title: "Reviews and Briefings",
       description:
         "See each user's AI use this week and set their weekly allowance.",
       href: "/admin/ai-quota",

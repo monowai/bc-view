@@ -450,8 +450,8 @@ function AggregatedHoldingsPage(): React.ReactElement {
                 onClick={() =>
                   showReview({ kind: "aggregated", codes: portfolioCodes })
                 }
-                aria-label="AI summary of aggregated holdings"
-                title="AI summary: headwinds, tailwinds, key news on winners and losers"
+                aria-label="Briefing for aggregated holdings"
+                title="Briefing: headwinds, tailwinds, key news on winners and losers"
               >
                 <i className="fas fa-robot text-xs text-blue-600"></i>
               </button>

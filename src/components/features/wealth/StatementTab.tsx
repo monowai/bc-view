@@ -3,6 +3,7 @@ import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
   CategoryLabelsResponse,
+  RecordedStatement,
   RecordedStatementLines,
   SpendSheetResponse,
   StatementKind,
@@ -21,7 +22,9 @@ import {
   recordedStatement,
   recordedStatementLines,
   spendSheetKey,
+  spendStatementsKey,
 } from "@utils/api/client/independence"
+import { fileHash } from "@lib/fileHash"
 import { statementRefusal } from "@lib/agent/statementRefusal"
 import { readErrorMessage } from "@utils/api/readErrorMessage"
 import { monthLabel, monthOf } from "@lib/independence/spendSummary"
@@ -72,6 +75,10 @@ const UNRECORDED: ReviewStart = {
 
 /** What a read is of: svc-agent reads card statements only. */
 const READ_KIND: StatementKind = "CARD"
+
+/** A statement is recorded once: to read it again, the user deletes the one recorded. */
+const alreadyRecorded = (title: string): string =>
+  `This statement is already recorded: ${title}. Delete it below to read it again.`
 
 function money(n: number, currency: string): string {
   return `${n < 0 ? "-" : ""}${currency} ${formatCurrency(Math.abs(n))}`
@@ -148,6 +155,10 @@ export default function StatementTab(): React.ReactElement {
     formKey,
     simpleFetcher(formKey),
   )
+  const { data: recordedStatements } = useSwr<{ data: RecordedStatement[] }>(
+    spendStatementsKey,
+    simpleFetcher(spendStatementsKey),
+  )
   const categoryData =
     form && labelData ? statementCategories(form, labelData.data) : undefined
   const categoryError = labelError ?? formError
@@ -155,6 +166,8 @@ export default function StatementTab(): React.ReactElement {
   // Read only with the user's categories: without them every line comes back
   // unplaced, and each read is a paid model call.
   const categoriesReady = categories.length > 0
+  // The recorded statements must be known too: the hash check before a read needs them.
+  const readReady = categoriesReady && recordedStatements !== undefined
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: ACCEPTED,
     multiple: false,
@@ -181,6 +194,17 @@ export default function StatementTab(): React.ReactElement {
     setError(null)
     setNeedsConsent(false)
     try {
+      // A file recorded before is known by its hash, before a paid read. Without Web
+      // Crypto (a page not served over HTTPS) the read goes ahead, and svc-retire tells after.
+      const hash = await fileHash(file).catch(() => null)
+      if (controller.signal.aborted) return
+      const same = hash
+        ? recordedStatements?.data.find((s) => s.fileHash === hash)
+        : undefined
+      if (same) {
+        setError(alreadyRecorded(titleOf(same)))
+        return
+      }
       const res = await readStatement(
         file,
         categories,
@@ -196,11 +220,8 @@ export default function StatementTab(): React.ReactElement {
       const next = (await res.json()) as StatementProposal
       const start = await reviewStartOf(next, null)
       if (controller.signal.aborted) return
-      // A statement is recorded once: to read it again, the user deletes the one recorded.
       if (start.recordedAs) {
-        setError(
-          `This statement is already recorded: ${titleOf({ ...next, kind: READ_KIND })}. Delete it below to read it again.`,
-        )
+        setError(alreadyRecorded(titleOf({ ...next, kind: READ_KIND })))
         return
       }
       setContinuing(null)
@@ -311,9 +332,14 @@ export default function StatementTab(): React.ReactElement {
     setRecording(true)
     setRecordError(null)
     try {
+      // The file read is kept by its hash; a continued statement has no file.
+      const hash = file
+        ? await fileHash(file).catch(() => undefined)
+        : undefined
       const res = await recordStatement({
         ...request,
         statementId: continuing ?? undefined,
+        fileHash: hash,
         kind,
       })
       if (!res.ok) {
@@ -399,11 +425,7 @@ export default function StatementTab(): React.ReactElement {
               type="button"
               onClick={() => void read()}
               disabled={
-                !file ||
-                fileRecorded ||
-                reading ||
-                !categoriesReady ||
-                needsConsent
+                !file || fileRecorded || reading || !readReady || needsConsent
               }
               className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
             >
@@ -437,7 +459,10 @@ export default function StatementTab(): React.ReactElement {
         </p>
       )}
       {needsConsent && (
-        <ImageConsent disabled={reading} onConsent={() => void read(true)} />
+        <ImageConsent
+          disabled={reading || !readReady}
+          onConsent={() => void read(true)}
+        />
       )}
       {proposal && (
         <>

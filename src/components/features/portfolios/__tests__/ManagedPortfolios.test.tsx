@@ -146,20 +146,20 @@ describe("ManagedPortfolios — AI access", () => {
     }
   })
 
-  it("offers the AI Summary to a preview user", () => {
+  it("offers the Briefing to a preview user", () => {
     mockPermissions = { ai: false, preview: true, admin: false, canUseAi: true }
     mockShares([makeShare("1", "alice@example.com", "AAA")])
 
     render(<ManagedPortfolios />)
 
-    expect(screen.getByLabelText("AI Summary")).toBeInTheDocument()
+    expect(screen.getByLabelText("Briefing")).toBeInTheDocument()
   })
 
-  it("hides the AI Summary from a user without AI access", () => {
+  it("hides the Briefing from a user without AI access", () => {
     mockShares([makeShare("1", "alice@example.com", "AAA")])
 
     render(<ManagedPortfolios />)
 
-    expect(screen.queryByLabelText("AI Summary")).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Briefing")).not.toBeInTheDocument()
   })
 })
