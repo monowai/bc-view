@@ -13,6 +13,12 @@ import StatementTab from "../StatementTab"
 import type { SpendSheetRow, StatementProposal } from "types/independence"
 import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 
+// jsdom has no Web Crypto: every file dropped hashes to this.
+const mockFileHash = "f".repeat(64)
+jest.mock("@lib/fileHash", () => ({
+  fileHash: () => Promise.resolve(mockFileHash),
+}))
+
 const line = (
   date: string,
   merchantKey: string,
@@ -68,6 +74,7 @@ let sheetCurrency = "SGD"
 let noBudget = false
 let foodCard: number | null = null
 let listed: unknown[] = []
+let listing: () => Promise<unknown>
 let continued: () => Promise<unknown>
 
 /** The month's form: the labels, then Housing, a category only the budget holds. */
@@ -106,6 +113,7 @@ beforeEach(() => {
   noBudget = false
   foodCard = null
   listed = []
+  listing = () => ok({ data: listed })
   continued = () =>
     ok({
       issuer: "Example Bank",
@@ -141,7 +149,7 @@ beforeEach(() => {
           : ok({ data: categories })
       if (url === "/api/agent/statement") return read()
       if (url === "/api/independence/spend/statements")
-        return init?.method === "POST" ? record() : ok({ data: listed })
+        return init?.method === "POST" ? record() : listing()
       if (url === "/api/independence/spend/statements/recorded") return lookup()
       if (url === "/api/independence/spend/statements/s1") return continued()
       const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
@@ -693,6 +701,95 @@ describe("StatementTab", () => {
         url === "/api/independence/spend/statements" && sent?.method === "POST",
     )
     expect(JSON.parse(recorded.body).statementId).toBe("s1")
+    expect(JSON.parse(recorded.body).fileHash).toBeUndefined()
+  })
+
+  it("reads no file recorded before, asking for its statement to be deleted first", async () => {
+    listed = [
+      {
+        id: "s1",
+        kind: "CARD",
+        issuer: "Example Bank",
+        statementDate: "2026-11-15",
+        currency: "SGD",
+        createdAt: "2026-12-01T00:00:00Z",
+        lines: 2,
+        total: 25,
+        months: ["2026-11"],
+        fileHash: mockFileHash,
+      },
+    ]
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab />
+      </SWRConfig>,
+    )
+    await screen.findByRole("button", {
+      name: "Continue statement Example Bank · 2026-11-15",
+    })
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: {
+        files: [
+          new File(["%PDF-"], "statement.pdf", { type: "application/pdf" }),
+        ],
+      },
+    })
+    const readButton = await screen.findByRole("button", {
+      name: "Read statement",
+    })
+    await waitFor(() => expect(readButton).toBeEnabled())
+    fireEvent.click(readButton)
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This statement is already recorded: Example Bank · 2026-11-15. Delete it below to read it again.",
+    )
+    expect(
+      (global.fetch as jest.Mock).mock.calls.some(
+        ([url]) => url === "/api/agent/statement",
+      ),
+    ).toBe(false)
+  })
+
+  it("reads nothing until the recorded statements are known, so a recorded file is not read", async () => {
+    let release: (body: unknown) => void = () => undefined
+    listing = () =>
+      new Promise((resolve) => {
+        release = (body) =>
+          resolve({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve(body),
+          })
+      })
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab />
+      </SWRConfig>,
+    )
+    fireEvent.change(screen.getByLabelText(/card statement/i), {
+      target: {
+        files: [
+          new File(["%PDF-"], "statement.pdf", { type: "application/pdf" }),
+        ],
+      },
+    })
+    const readButton = await screen.findByRole("button", {
+      name: "Read statement",
+    })
+    await waitFor(() =>
+      expect(
+        (global.fetch as jest.Mock).mock.calls.some(([url]) =>
+          /spend\/\d{4}-\d{2}\/sheet$/.test(url),
+        ),
+      ).toBe(true),
+    )
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(readButton).toBeDisabled()
+
+    act(() => release({ data: [] }))
+    await waitFor(() => expect(readButton).toBeEnabled())
   })
 
   it("reviews no statement already recorded, asking for that one to be deleted first", async () => {
@@ -840,6 +937,7 @@ describe("StatementTab", () => {
     )
     const body = JSON.parse(init.body)
     expect(body.statementId).toBeUndefined()
+    expect(body.fileHash).toBe(mockFileHash)
     expect(body.kind).toBe("CARD")
     expect(body.currency).toBe("SGD")
     expect(body.lines).toContainEqual({
