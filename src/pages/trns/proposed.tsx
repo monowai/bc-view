@@ -46,6 +46,7 @@ import {
 import { brokersKey } from "@utils/api/client/brokers"
 import dynamic from "next/dynamic"
 import { ChartModalPlaceholder } from "@components/ui/ChartPlaceholder"
+import AssetBrokersPopup from "@components/features/transactions/AssetBrokersPopup"
 
 const PriceChartPopup = dynamic(
   () => import("@components/features/assets/PriceChartPopup"),
@@ -127,6 +128,9 @@ function ProposedTransactions(): React.JSX.Element {
     limitLabel: string
     currencySymbol: string
   } | null>(null)
+  // Dividend row whose brokerage holdings popup is open.
+  const [brokersTarget, setBrokersTarget] =
+    useState<ProposedTransaction | null>(null)
   const [sessionInitialized, setSessionInitialized] = useState(false)
 
   // Initialize filter states from session storage on mount. This must run
@@ -1160,6 +1164,7 @@ function ProposedTransactions(): React.JSX.Element {
                   onEdit={handleEdit}
                   onDelete={setDeleteTargetId}
                   onShowChart={handleShowChart}
+                  onShowBrokers={setBrokersTarget}
                 />
               </div>
             )}
@@ -1205,6 +1210,13 @@ function ProposedTransactions(): React.JSX.Element {
           variant="red"
           onConfirm={handleDeleteConfirm}
           onCancel={() => setDeleteTargetId(null)}
+        />
+      )}
+      {brokersTarget && (
+        <AssetBrokersPopup
+          asset={brokersTarget.asset}
+          portfolioId={brokersTarget.portfolio.id}
+          onClose={() => setBrokersTarget(null)}
         />
       )}
       {chartTarget && (

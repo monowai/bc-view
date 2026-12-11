@@ -101,3 +101,37 @@ describe("DetailedTransactionsTable amount", () => {
     expect(screen.getByText("42.50")).toBeInTheDocument()
   })
 })
+
+describe("DetailedTransactionsTable dividend quantity", () => {
+  it("invokes onShowBrokers with a DIVI row when its quantity is clicked", () => {
+    const trn = makeProposedTrn({ trnType: "DIVI" })
+    const onShowBrokers = jest.fn()
+
+    render(
+      <DetailedTransactionsTable
+        {...noopProps}
+        transactions={[trn]}
+        onShowBrokers={onShowBrokers}
+      />,
+    )
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /brokerage holdings for MSFT/i }),
+    )
+    expect(onShowBrokers).toHaveBeenCalledWith(trn)
+  })
+
+  it("shows a BUY row's quantity as plain text", () => {
+    render(
+      <DetailedTransactionsTable
+        {...noopProps}
+        transactions={[makeProposedTrn()]}
+        onShowBrokers={jest.fn()}
+      />,
+    )
+
+    expect(
+      screen.queryByRole("button", { name: /brokerage holdings/i }),
+    ).not.toBeInTheDocument()
+  })
+})
