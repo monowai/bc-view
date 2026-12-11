@@ -13,7 +13,7 @@ interface AssetReviewButtonProps {
 }
 
 /**
- * AI review sparkle beside an asset's label. Same gate as AssetNewsButton:
+ * Asset Review sparkle beside an asset's label. Same gate as AssetNewsButton:
  * AI or preview access, and an asset the server says has news
  * (`asset.hasNews`). Click stops propagation so it doesn't trigger the
  * surrounding row or link.
@@ -37,8 +37,8 @@ const AssetReviewButton: React.FC<AssetReviewButtonProps> = ({
         onShow()
       }}
       className={`${buttonClassName} hover:text-purple-700`}
-      title={`AI review of ${ticker}`}
-      aria-label={`AI review ${ticker}`}
+      title={`Asset Review of ${ticker}`}
+      aria-label={`Asset Review ${ticker}`}
     >
       <i
         aria-hidden="true"

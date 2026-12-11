@@ -149,13 +149,13 @@ describe("HeaderBrand", () => {
     )
   })
 
-  it("Admin dropdown links to AI Reviews for an admin", () => {
+  it("Admin dropdown links to Reviews and Briefings for an admin", () => {
     mockPermissions = { ...mockPermissions, admin: true }
     try {
       render(<HeaderBrand />)
       fireEvent.click(screen.getByRole("button", { name: /^Admin/i }))
       expect(
-        screen.getByRole("link", { name: /^AI Reviews$/i }),
+        screen.getByRole("link", { name: /^Reviews and Briefings$/i }),
       ).toHaveAttribute("href", "/admin/ai-quota")
     } finally {
       mockPermissions = { ...mockPermissions, admin: false }

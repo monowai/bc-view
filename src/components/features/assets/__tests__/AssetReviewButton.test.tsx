@@ -23,7 +23,7 @@ describe("AssetReviewButton", () => {
     const onShow = jest.fn()
     render(<AssetReviewButton asset={makeAsset()} onShow={onShow} />)
 
-    fireEvent.click(screen.getByRole("button", { name: "AI review AAPL" }))
+    fireEvent.click(screen.getByRole("button", { name: "Asset Review AAPL" }))
 
     expect(onShow).toHaveBeenCalledTimes(1)
   })
@@ -37,7 +37,7 @@ describe("AssetReviewButton", () => {
     render(<AssetReviewButton asset={pair} onShow={jest.fn()} />)
 
     expect(
-      screen.getByRole("button", { name: "AI review NZDSGD" }),
+      screen.getByRole("button", { name: "Asset Review NZDSGD" }),
     ).toBeInTheDocument()
   })
 
@@ -46,7 +46,7 @@ describe("AssetReviewButton", () => {
     render(<AssetReviewButton asset={makeAsset()} onShow={jest.fn()} />)
 
     expect(
-      screen.getByRole("button", { name: /AI review/ }),
+      screen.getByRole("button", { name: /Asset Review/ }),
     ).toBeInTheDocument()
   })
 
@@ -82,7 +82,7 @@ describe("AssetReviewButton", () => {
         <AssetReviewButton asset={makeAsset()} onShow={jest.fn()} />
       </div>,
     )
-    fireEvent.click(screen.getByRole("button", { name: /AI review/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Asset Review/ }))
     expect(outer).not.toHaveBeenCalled()
   })
 })

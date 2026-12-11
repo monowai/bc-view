@@ -96,11 +96,11 @@ afterEach(() => window.localStorage.clear())
 describe.each([
   ["rows", renderRow],
   ["cards", renderCard],
-])("holding %s AI review", (_view, renderView) => {
-  it("offers the AI review sparkle, and no News, for an equity", () => {
+])("holding %s Asset Review", (_view, renderView) => {
+  it("offers the Asset Review sparkle, and no News, for an equity", () => {
     renderView(makeAsset({ code: "AAPL", name: "Apple Inc" }))
 
-    const review = screen.getByRole("button", { name: "AI review AAPL" })
+    const review = screen.getByRole("button", { name: "Asset Review AAPL" })
     expect(review.querySelector(".fa-wand-magic-sparkles")).not.toBeNull()
     expect(
       screen.queryByRole("button", { name: /^News / }),
@@ -112,17 +112,17 @@ describe.each([
     renderView(makeAsset({ code: "AAPL", name: "Apple Inc" }))
 
     expect(screen.queryByTestId("asset-review-popup")).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "AI review AAPL" }))
+    fireEvent.click(screen.getByRole("button", { name: "Asset Review AAPL" }))
     expect(screen.getByTestId("asset-review-popup")).toHaveTextContent(
       "AAPL|NASDAQ|Apple Inc",
     )
   })
 
-  it("shows no AI review for cash", () => {
+  it("shows no Asset Review for cash", () => {
     renderView(makeCashAsset())
 
     expect(
-      screen.queryByRole("button", { name: /AI review/i }),
+      screen.queryByRole("button", { name: /Asset Review/i }),
     ).not.toBeInTheDocument()
   })
 })

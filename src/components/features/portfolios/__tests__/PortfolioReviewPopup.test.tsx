@@ -103,7 +103,7 @@ describe("PortfolioReviewPopup", () => {
         onClose={jest.fn()}
       />,
     )
-    expect(screen.getByText("AI Summary — Test Portfolio")).toBeInTheDocument()
+    expect(screen.getByText("Briefing — Test Portfolio")).toBeInTheDocument()
     await screen.findByText("Hi")
   })
 
@@ -121,7 +121,7 @@ describe("PortfolioReviewPopup", () => {
     expect(body.context.portfolioCodes).toEqual(["A", "B"])
     expect(body.context.portfolioId).toBeUndefined()
     expect(
-      screen.getByText("AI Summary — Aggregated — 2 portfolios"),
+      screen.getByText("Briefing — Aggregated — 2 portfolios"),
     ).toBeInTheDocument()
   })
 
@@ -159,7 +159,9 @@ describe("PortfolioReviewPopup", () => {
         onClose={jest.fn()}
       />,
     )
-    expect(await screen.findByText("Generating summary...")).toBeInTheDocument()
+    expect(
+      await screen.findByText("Generating briefing..."),
+    ).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: /cancel/i }))
     expect(mockFetch).toHaveBeenCalledTimes(1)
     const [, init] = mockFetch.mock.calls[0]
@@ -170,7 +172,7 @@ describe("PortfolioReviewPopup", () => {
         screen.queryByRole("button", { name: /cancel/i }),
       ).not.toBeInTheDocument(),
     )
-    expect(screen.queryByText("Generating summary...")).not.toBeInTheDocument()
+    expect(screen.queryByText("Generating briefing...")).not.toBeInTheDocument()
   })
 
   it("surfaces stream-level error events", async () => {

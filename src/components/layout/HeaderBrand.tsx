@@ -157,7 +157,7 @@ const navSections: NavSection[] = [
       },
       {
         href: "/admin/ai-quota",
-        label: "AI Reviews",
+        label: "Reviews and Briefings",
         icon: "fa-robot",
         adminOnly: true,
       },

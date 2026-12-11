@@ -635,14 +635,14 @@ function AssetLookupPage(): React.ReactElement {
                 type="button"
                 onClick={() => showReview(selectedAsset)}
                 className={`${toolButton} ${fillOnPhone}`}
-                aria-label={`Open AI Asset Review for ${selectedAsset.symbol}`}
-                title="AI Asset Review"
+                aria-label={`Open Asset Review for ${selectedAsset.symbol}`}
+                title="Asset Review"
               >
                 <i
                   aria-hidden="true"
                   className="fas fa-microscope text-gray-400"
                 ></i>
-                <span>{"AI Review"}</span>
+                <span>{"Asset Review"}</span>
               </button>
             )}
             {selectedAsset.symbol &&

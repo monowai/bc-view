@@ -94,7 +94,7 @@ jest.mock("@components/features/rebalance/execution/InvestCashDialog", () => {
   }
 })
 
-// Permissions: a preview-only user (no `ai`) still gets the AI Summary
+// Permissions: a preview-only user (no `ai`) still gets the Briefing
 // button — preview users may use every agent page, metered by svc-agent.
 // Mobile-visibility tests don't care about the chat bus side-effect, only the
 // DOM placement. `admin: false` keeps the admin paths gated.
@@ -222,7 +222,7 @@ describe("HoldingActions Mobile Portrait Tests (TDD)", () => {
       }
     })
 
-    it("should keep the AI Summary button visible (not in a mobile-portrait:hidden ancestor)", () => {
+    it("should keep the Briefing button visible (not in a mobile-portrait:hidden ancestor)", () => {
       render(
         <HoldingActions
           holdingResults={mockHoldingResults}
@@ -233,7 +233,7 @@ describe("HoldingActions Mobile Portrait Tests (TDD)", () => {
 
       // Button uses two labels for breakpoints; on portrait it renders both
       // children but only "AI" is visible. Locate by aria-label which is stable.
-      const aiButton = screen.getByLabelText("AI summary of this portfolio")
+      const aiButton = screen.getByLabelText("Briefing for this portfolio")
       expect(aiButton).toBeInTheDocument()
       // Walk ancestors and assert none carry the hide-on-portrait class.
       let node: HTMLElement | null = aiButton

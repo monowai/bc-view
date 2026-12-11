@@ -39,8 +39,8 @@ export default function PortfolioRowActions({
             onReview(portfolio)
           }}
           className={`${buttonCls} hover:text-purple-600`}
-          title={"AI Summary"}
-          aria-label={"AI Summary"}
+          title={"Briefing"}
+          aria-label={"Briefing"}
         >
           <i className="fas fa-wand-magic-sparkles text-sm"></i>
         </button>
