@@ -272,7 +272,7 @@ describe("Watchlist page", () => {
       .map((b) => b.getAttribute("aria-label"))
     expect(names).toEqual([
       "News AAA",
-      "AI review AAA",
+      "Asset Review AAA",
       "Show price chart for AAA",
       "Trade AAA",
       "Edit AAA",
@@ -286,7 +286,7 @@ describe("Watchlist page", () => {
       within(assetIcons)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["News AAA", "AI review AAA", "Show price chart for AAA"])
+    ).toEqual(["News AAA", "Asset Review AAA", "Show price chart for AAA"])
     // The actions sit under the asset's name, in the asset cell.
     const assetCell = within(row("wi-1"))
       .getByRole("link", { name: "AAA" })
@@ -594,13 +594,13 @@ describe("Watchlist page", () => {
     expect(screen.getByTestId("watchlist-item-wi-1")).toBeInTheDocument()
   })
 
-  it("offers an AI review beside each eligible asset, for that asset", async () => {
+  it("offers an Asset Review beside each eligible asset, for that asset", async () => {
     mockCanRunAi = true
     renderPage()
     await screen.findByTestId("watchlist-item-wi-1")
 
     fireEvent.click(
-      within(row("wi-1")).getByRole("button", { name: "AI review AAA" }),
+      within(row("wi-1")).getByRole("button", { name: "Asset Review AAA" }),
     )
 
     expect(
@@ -608,14 +608,14 @@ describe("Watchlist page", () => {
     ).toBeInTheDocument()
   })
 
-  it("offers an AI review of a currency pair on the FX market", async () => {
+  it("offers an Asset Review of a currency pair on the FX market", async () => {
     mockCanRunAi = true
     watchlist = makeWatchlist({ items: [priced, fxPair] })
     renderPage()
     await screen.findByTestId("watchlist-item-wi-3")
 
     fireEvent.click(
-      within(row("wi-3")).getByRole("button", { name: "AI review NZDSGD" }),
+      within(row("wi-3")).getByRole("button", { name: "Asset Review NZDSGD" }),
     )
 
     expect(
@@ -623,22 +623,22 @@ describe("Watchlist page", () => {
     ).toBeInTheDocument()
   })
 
-  it("offers no AI review of a private asset", async () => {
+  it("offers no Asset Review of a private asset", async () => {
     mockCanRunAi = true
     renderPage()
     await screen.findByTestId("watchlist-item-wi-1")
 
     expect(
-      within(row("wi-2")).queryByRole("button", { name: /AI review/ }),
+      within(row("wi-2")).queryByRole("button", { name: /Asset Review/ }),
     ).not.toBeInTheDocument()
   })
 
-  it("offers no AI review without AI access", async () => {
+  it("offers no Asset Review without AI access", async () => {
     renderPage()
     await screen.findByTestId("watchlist-item-wi-1")
 
     expect(
-      screen.queryByRole("button", { name: /AI review/ }),
+      screen.queryByRole("button", { name: /Asset Review/ }),
     ).not.toBeInTheDocument()
   })
 

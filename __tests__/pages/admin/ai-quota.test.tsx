@@ -114,7 +114,7 @@ function saveCalls(): [string, RequestInit][] {
   )
 }
 
-describe("admin AI Reviews page", () => {
+describe("admin Reviews and Briefings page", () => {
   it("denies a non-admin", () => {
     mockAdmin = false
     renderPage()

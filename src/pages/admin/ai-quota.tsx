@@ -251,7 +251,9 @@ export default withPageAuthRequired(
     return (
       <div className="max-w-5xl mx-auto py-6 px-4">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-gray-900">{"AI Reviews"}</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            {"Reviews and Briefings"}
+          </h1>
           <p className="text-gray-600 mt-1">
             {"See each user's AI use this week and set their weekly allowance."}
           </p>

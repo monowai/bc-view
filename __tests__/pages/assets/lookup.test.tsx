@@ -54,7 +54,11 @@ jest.mock("@contexts/UserPreferencesContext", () => ({
 
 let mockPermissions = { ai: false, preview: false, admin: false }
 jest.mock("@hooks/usePermissions", () => ({
-  usePermissions: () => ({ ...mockPermissions, isLoading: false }),
+  usePermissions: () => ({
+    ...mockPermissions,
+    canUseAi: mockPermissions.ai || mockPermissions.preview,
+    isLoading: false,
+  }),
 }))
 
 let capturedNewsProps: Record<string, unknown> | null = null
@@ -831,6 +835,36 @@ describe("Asset Lookup Page — news", () => {
     act(() => (capturedNewsProps?.onClose as () => void)())
 
     expect(screen.queryByTestId("news-popup")).not.toBeInTheDocument()
+  })
+})
+
+describe("Asset Lookup Page — Asset Review", () => {
+  beforeEach(() => {
+    mockQuery = defaultQuery
+    mockSwrData()
+  })
+
+  afterEach(() => {
+    mockPermissions = { ai: false, preview: false, admin: false }
+  })
+
+  it("offers an Asset Review of the selected asset to an AI user", () => {
+    mockPermissions = { ai: true, preview: false, admin: false }
+    render(<AssetLookupPage />)
+
+    const review = screen.getByRole("button", {
+      name: "Open Asset Review for AAPL",
+    })
+    expect(review).toHaveTextContent("Asset Review")
+    expect(review).toHaveAttribute("title", "Asset Review")
+  })
+
+  it("offers no Asset Review without AI access", () => {
+    render(<AssetLookupPage />)
+
+    expect(
+      screen.queryByRole("button", { name: /Asset Review/ }),
+    ).not.toBeInTheDocument()
   })
 })
 

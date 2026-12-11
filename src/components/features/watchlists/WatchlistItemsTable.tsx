@@ -27,7 +27,7 @@ interface WatchlistItemsTableProps {
   items: WatchlistItem[]
   onEdit: (item: WatchlistItem) => void
   onRemove: (item: WatchlistItem) => void
-  /** Open the AI review of this item's asset. */
+  /** Open the Asset Review of this item's asset. */
   onReview: (item: WatchlistItem) => void
   /** Open the chart of this item's asset. */
   onChart: (item: WatchlistItem) => void
