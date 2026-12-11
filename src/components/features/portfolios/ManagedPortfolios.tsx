@@ -178,8 +178,8 @@ export default function ManagedPortfolios({
                             })
                           }
                           className="p-1 text-purple-500 hover:text-purple-700"
-                          title={"AI Summary"}
-                          aria-label={"AI Summary"}
+                          title={"Briefing"}
+                          aria-label={"Briefing"}
                         >
                           <i className="fas fa-wand-magic-sparkles"></i>
                         </button>

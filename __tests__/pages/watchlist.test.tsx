@@ -642,13 +642,13 @@ describe("Watchlist page", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("no longer offers an AI summary of the whole watchlist", async () => {
+  it("no longer offers a briefing of the whole watchlist", async () => {
     mockCanRunAi = true
     renderPage()
     await screen.findByTestId("watchlist-item-wi-1")
 
     expect(
-      screen.queryByRole("button", { name: "AI Summary" }),
+      screen.queryByRole("button", { name: "Briefing" }),
     ).not.toBeInTheDocument()
   })
 

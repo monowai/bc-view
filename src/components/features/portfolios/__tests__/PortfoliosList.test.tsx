@@ -88,16 +88,16 @@ describe("PortfoliosList AI access", () => {
     }
   })
 
-  it("offers the AI Summary to a preview user", () => {
+  it("offers the Briefing to a preview user", () => {
     mockPermissions = { ai: false, preview: true, admin: false, canUseAi: true }
     renderList({ USD: 1, NZD: 0.6 })
 
-    expect(screen.getAllByLabelText("AI Summary").length).toBeGreaterThan(0)
+    expect(screen.getAllByLabelText("Briefing").length).toBeGreaterThan(0)
   })
 
-  it("hides the AI Summary from a user without AI access", () => {
+  it("hides the Briefing from a user without AI access", () => {
     renderList({ USD: 1, NZD: 0.6 })
 
-    expect(screen.queryAllByLabelText("AI Summary")).toHaveLength(0)
+    expect(screen.queryAllByLabelText("Briefing")).toHaveLength(0)
   })
 })
