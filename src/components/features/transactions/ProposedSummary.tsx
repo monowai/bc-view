@@ -14,32 +14,27 @@ export default function ProposedSummary({
   transactionCount,
   aggregated,
   totals,
-}: ProposedSummaryProps): React.ReactElement {
+}: ProposedSummaryProps): React.ReactElement | null {
+  if (!aggregated && totals.length === 0) return null
   return (
     <div className="mt-4 bg-gray-50 p-3 sm:p-4 rounded-lg text-sm">
-      <div className="flex flex-wrap gap-x-8 gap-y-3">
-        <div>
-          <div className="text-gray-500">
-            {aggregated ? "Aggregated Groups" : "Total Transactions"}
-          </div>
-          <div className="font-semibold">
-            {aggregated ? aggregated.groups : transactionCount}
-          </div>
-          {aggregated && (
+      {aggregated && (
+        <div className="flex flex-wrap gap-x-8 gap-y-3">
+          <div>
+            <div className="text-gray-500">Aggregated Groups</div>
+            <div className="font-semibold">{aggregated.groups}</div>
             <div className="text-xs text-gray-500">
               ({transactionCount} underlying)
             </div>
-          )}
-        </div>
-        {aggregated && (
+          </div>
           <div>
             <div className="text-gray-500">Unique Assets</div>
             <div className="font-semibold">{aggregated.uniqueAssets}</div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {totals.length > 0 && (
-        <table className="mt-3 w-full max-w-2xl">
+        <table className={`${aggregated ? "mt-3 " : ""}w-full max-w-2xl`}>
           <thead>
             <tr className="text-gray-500 text-left">
               <th className="font-normal pr-4">Currency</th>
