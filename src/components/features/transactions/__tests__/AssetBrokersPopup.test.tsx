@@ -55,20 +55,18 @@ const response: AssetBrokerHoldingsResponse = {
 
 const asset = makeAsset({ id: "nvda", code: "NVDA", name: "Nvidia" })
 
+const renderPopup = (swr: Record<string, unknown>): void => {
+  ;(useSWR as jest.Mock).mockReturnValue({ isLoading: false, ...swr })
+  render(
+    <AssetBrokersPopup asset={asset} portfolioId="pf-1" onClose={jest.fn()} />,
+  )
+}
+
 describe("AssetBrokersPopup", () => {
   it("lists each brokerage with the portfolio's quantity and the total held", () => {
-    ;(useSWR as jest.Mock).mockReturnValue({
+    renderPopup({
       data: response,
-      isLoading: false,
     })
-
-    render(
-      <AssetBrokersPopup
-        asset={asset}
-        portfolioId="pf-1"
-        onClose={jest.fn()}
-      />,
-    )
 
     const ibrk = screen.getByRole("row", { name: /IBRK/ })
     expect(within(ibrk).getByText("100")).toBeInTheDocument()
@@ -79,18 +77,9 @@ describe("AssetBrokersPopup", () => {
   })
 
   it("says when no brokerage holds the asset", () => {
-    ;(useSWR as jest.Mock).mockReturnValue({
+    renderPopup({
       data: { data: [] },
-      isLoading: false,
     })
-
-    render(
-      <AssetBrokersPopup
-        asset={asset}
-        portfolioId="pf-1"
-        onClose={jest.fn()}
-      />,
-    )
 
     expect(
       screen.getByText(/not held at any brokerage account/i),
@@ -98,19 +87,10 @@ describe("AssetBrokersPopup", () => {
   })
 
   it("says the holdings failed to load when the fetch errors", () => {
-    ;(useSWR as jest.Mock).mockReturnValue({
+    renderPopup({
       data: undefined,
       error: new Error("500"),
-      isLoading: false,
     })
-
-    render(
-      <AssetBrokersPopup
-        asset={asset}
-        portfolioId="pf-1"
-        onClose={jest.fn()}
-      />,
-    )
 
     expect(
       screen.getByText(/could not load brokerage holdings/i),
@@ -121,7 +101,7 @@ describe("AssetBrokersPopup", () => {
   })
 
   it("shows a dash for the portfolio when a brokerage has no portfolio groups", () => {
-    ;(useSWR as jest.Mock).mockReturnValue({
+    renderPopup({
       data: {
         data: [
           {
@@ -136,16 +116,7 @@ describe("AssetBrokersPopup", () => {
           },
         ],
       },
-      isLoading: false,
     })
-
-    render(
-      <AssetBrokersPopup
-        asset={asset}
-        portfolioId="pf-1"
-        onClose={jest.fn()}
-      />,
-    )
 
     const ibrk = screen.getByRole("row", { name: /IBRK/ })
     expect(within(ibrk).getByText("-")).toBeInTheDocument()
