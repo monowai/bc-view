@@ -299,8 +299,8 @@ const HoldingActions: React.FC<HoldingActionsProps> = ({
                   name: holdingResults.portfolio.name,
                 })
               }
-              aria-label="AI summary of this portfolio"
-              title="AI summary: headwinds, tailwinds, key news on winners and losers"
+              aria-label="Briefing for this portfolio"
+              title="Briefing: headwinds, tailwinds, key news on winners and losers"
             >
               <i className="fas fa-robot text-xs text-blue-600"></i>
             </button>

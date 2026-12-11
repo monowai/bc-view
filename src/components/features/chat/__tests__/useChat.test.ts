@@ -974,7 +974,7 @@ describe("useChat with persisted conversations", () => {
     )
 
     await act(async () => {
-      await result.current.sendMessage("", false, false, "AI Summary — ALPHA")
+      await result.current.sendMessage("", false, false, "Briefing — ALPHA")
     })
 
     expect(createBodies()).toEqual([
