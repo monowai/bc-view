@@ -19,6 +19,9 @@ jest.mock("@lib/fileHash", () => ({
   fileHash: () => Promise.resolve(mockFileHash),
 }))
 
+/** The button that records the review: it saves progress until every line is confirmed. */
+const RECORD = /^(Record statement|Save progress)$/
+
 const line = (
   date: string,
   merchantKey: string,
@@ -106,7 +109,13 @@ const sheetRows = (month: string): SpendSheetRow[] =>
 beforeEach(() => {
   read = () => ok(proposal)
   record = () =>
-    ok({ recorded: 3, updated: 0, skipped: 0, months: ["2026-10", "2026-11"] })
+    ok({
+      recorded: 3,
+      updated: 0,
+      skipped: 0,
+      months: ["2026-10", "2026-11"],
+      unconfirmed: 0,
+    })
   lookup = () => ok({ data: [] })
   sheetCurrency = "SGD"
   categoriesFail = false
@@ -390,9 +399,7 @@ describe("StatementTab", () => {
     expect(screen.queryByText(/the larger of/)).toBeNull()
     const transactions = screen.getByRole("region", { name: "Transactions" })
     const november = screen.getByRole("region", { name: "November 2026" })
-    const recordButton = screen.getByRole("button", {
-      name: "Record statement",
-    })
+    const recordButton = screen.getByRole("button", { name: RECORD })
     const follows = (a: Element, b: Element): boolean =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
     expect(follows(transactions, november)).toBe(true)
@@ -694,7 +701,7 @@ describe("StatementTab", () => {
     })
     expect(JSON.parse(init.body).statementId).toBe("s1")
 
-    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+    fireEvent.click(screen.getByRole("button", { name: RECORD }))
     await screen.findByRole("status")
     const [, recorded] = (global.fetch as jest.Mock).mock.calls.find(
       ([url, sent]) =>
@@ -801,9 +808,7 @@ describe("StatementTab", () => {
       "This statement is already recorded: Example Bank · 2026-11-15. Delete it below to read it again.",
     )
     expect(screen.queryByText("November 2026")).toBeNull()
-    expect(
-      screen.queryByRole("button", { name: "Record statement" }),
-    ).toBeNull()
+    expect(screen.queryByRole("button", { name: RECORD })).toBeNull()
   })
 
   it("keeps a statement read after a continue was asked for, when the continue lands late", async () => {
@@ -926,7 +931,7 @@ describe("StatementTab", () => {
       target: { value: "Housing" },
     })
 
-    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+    fireEvent.click(screen.getByRole("button", { name: RECORD }))
 
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Recorded 3 new lines.",
@@ -949,22 +954,125 @@ describe("StatementTab", () => {
       categoryLabelId: "housing",
       categoryName: "Housing",
       ignored: false,
+      confirmed: false,
     })
+  })
+
+  const group = (name: string): HTMLElement =>
+    screen.getByRole("group", { name })
+  const sentLines = (): Array<{ description: string; confirmed: boolean }> => {
+    const [, init] = (global.fetch as jest.Mock).mock.calls.find(
+      ([url, sent]) =>
+        url === "/api/independence/spend/statements" && sent?.method === "POST",
+    )
+    return JSON.parse(init.body).lines
+  }
+
+  it("confirms a group whole or a line at a time, its heading saying which", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+    expect(group("Food")).toHaveTextContent("Not confirmed")
+
+    fireEvent.click(screen.getByLabelText("Confirm CAFE 0001 of 2026-11-02"))
+    expect(group("Food")).toHaveTextContent("1 of 2 confirmed")
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm all Food" }))
+    expect(within(group("Food")).getByText("Confirmed")).toBeInTheDocument()
+    expect(
+      screen.getByLabelText("Confirm CAFE 0001 of 2026-10-14"),
+    ).toBeChecked()
+
+    fireEvent.click(screen.getByRole("button", { name: "Unconfirm all Food" }))
+    expect(group("Food")).toHaveTextContent("Not confirmed")
+    expect(
+      screen.getByLabelText("Confirm CAFE 0001 of 2026-11-02"),
+    ).not.toBeChecked()
+  })
+
+  it("offers no confirming for unplaced or ignored lines", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+    fireEvent.click(screen.getByLabelText("Ignore CAFE 0001 of 2026-11-02"))
+
+    for (const name of ["Not placed", "Ignored"]) {
+      expect(within(group(name)).queryByLabelText(/^Confirm/)).toBeNull()
+      expect(within(group(name)).queryByRole("button")).toBeNull()
+    }
+  })
+
+  it("saves progress until every line is confirmed, saying how many are left, then records", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+    expect(
+      screen.getByText(
+        "3 lines left to confirm. This statement's spend counts once every line is confirmed and recorded.",
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Save progress" }),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
+      target: { value: "Housing" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Confirm all Food" }))
+    fireEvent.click(screen.getByRole("button", { name: "Confirm all Housing" }))
+    expect(screen.queryByText(/left to confirm/)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+
+    await screen.findByRole("status")
+    expect(sentLines().map((l) => l.confirmed)).toEqual([true, true, true])
+  })
+
+  it("starts from the lines confirmed before", async () => {
+    const asRecorded = (confirmed: boolean): object => ({
+      recorded: true,
+      categoryLabelId: "food",
+      categoryName: "Food",
+      ignored: false,
+      confirmed,
+    })
+    lookup = () =>
+      ok({ data: [asRecorded(true), asRecorded(false), asRecorded(true)] })
+    await readStatement()
+    await screen.findByText("November 2026")
+
+    expect(group("Food")).toHaveTextContent("2 of 3 confirmed")
+  })
+
+  it.each([
+    [
+      { recorded: 3, updated: 0, months: [], unconfirmed: 2 },
+      "Recorded 3 new lines. 2 lines left to confirm: its spend is not counted yet.",
+    ],
+    [
+      { recorded: 0, updated: 0, months: [], unconfirmed: 1 },
+      "Progress saved. 1 line left to confirm: its spend is not counted yet.",
+    ],
+    [
+      { recorded: 0, updated: 0, months: ["2026-11"], unconfirmed: 0 },
+      "Every line confirmed: its spend now counts.",
+    ],
+  ])("says what saving did to the count: %j", async (done, said) => {
+    record = () => ok({ skipped: 0, ...done })
+    await readStatement()
+    await screen.findByText("November 2026")
+    fireEvent.click(screen.getByRole("button", { name: RECORD }))
+
+    expect(await screen.findByRole("status")).toHaveTextContent(said)
   })
 
   it("returns to the first screen once recorded, the file shown as recorded", async () => {
     await readStatement()
     await screen.findByText("November 2026")
 
-    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+    fireEvent.click(screen.getByRole("button", { name: RECORD }))
 
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Recorded 3 new lines.",
     )
     expect(screen.queryByText("November 2026")).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole("button", { name: "Record statement" }),
-    ).toBeNull()
+    expect(screen.queryByRole("button", { name: RECORD })).toBeNull()
     expect(
       await screen.findByRole("heading", { name: "Recorded statements" }),
     ).toBeInTheDocument()
@@ -988,10 +1096,16 @@ describe("StatementTab", () => {
 
   it("says how many lines changed category", async () => {
     record = () =>
-      ok({ recorded: 0, updated: 1, skipped: 2, months: ["2026-11"] })
+      ok({
+        recorded: 0,
+        updated: 1,
+        skipped: 2,
+        months: ["2026-11"],
+        unconfirmed: 0,
+      })
     await readStatement()
     await screen.findByText("November 2026")
-    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+    fireEvent.click(screen.getByRole("button", { name: RECORD }))
 
     expect(
       await screen.findByText("1 line changed category."),
@@ -1000,17 +1114,24 @@ describe("StatementTab", () => {
 
   it("says what recording did in a few words, unchanged lines unsaid", async () => {
     record = () =>
-      ok({ recorded: 1, updated: 2, skipped: 4, months: ["2026-11"] })
+      ok({
+        recorded: 1,
+        updated: 2,
+        skipped: 4,
+        months: ["2026-11"],
+        unconfirmed: 0,
+      })
     await readStatement()
     await screen.findByText("November 2026")
-    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+    fireEvent.click(screen.getByRole("button", { name: RECORD }))
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Recorded 1 new line, 2 lines changed category.",
     )
   })
 
   it("says there is nothing to save when every line is recorded as shown", async () => {
-    record = () => ok({ recorded: 0, updated: 0, skipped: 3, months: [] })
+    record = () =>
+      ok({ recorded: 0, updated: 0, skipped: 3, months: [], unconfirmed: 0 })
     read = () =>
       ok({
         ...proposal,
@@ -1026,7 +1147,7 @@ describe("StatementTab", () => {
       })
     await readStatement()
     await screen.findByText("November 2026")
-    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+    fireEvent.click(screen.getByRole("button", { name: RECORD }))
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Nothing to save: every line is recorded as shown; 1 line without a date or amount left out.",
     )
@@ -1048,7 +1169,7 @@ describe("StatementTab", () => {
     await readStatement()
     await screen.findByText("November 2026")
 
-    fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
+    fireEvent.click(screen.getByRole("button", { name: RECORD }))
 
     expect(
       await screen.findByText(/Spend is recorded in NZD/),

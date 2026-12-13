@@ -1,9 +1,16 @@
-import type { SpendSheetRow, StatementProposal } from "types/independence"
+import type {
+  SpendSheetRow,
+  StatementLineRecord,
+  StatementProposal,
+} from "types/independence"
 import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 import {
   compareMonth,
   comparisonTotal,
+  confirmLines,
   lineId,
+  linesToConfirm,
+  placeMerchant,
   proposalOf,
   statementCategories,
   recordedReview,
@@ -11,12 +18,18 @@ import {
   type StatementReview,
   statementGroups,
   statementMonths,
+  toggleIgnored,
 } from "./statementSpend"
 
 const review = (
   choices: StatementReview["choices"] = {},
   ignored: string[] = [],
-): StatementReview => ({ choices, ignored: new Set(ignored) })
+  confirmed: string[] = [],
+): StatementReview => ({
+  choices,
+  ignored: new Set(ignored),
+  confirmed: new Set(confirmed),
+})
 
 const line = (
   date: string | null,
@@ -258,6 +271,63 @@ describe("statementGroups", () => {
   })
 })
 
+describe("confirming", () => {
+  const order = ["Transport", "Food", "Travel"]
+  const all = [lineId(0, 0), lineId(0, 1), lineId(0, 2), lineId(1, 0)]
+  const group = (r: StatementReview, label: string): object | undefined =>
+    statementGroups(proposal, r, order).find((g) => g.label === label)
+
+  it("counts a group's lines left to confirm; a line without a date has nothing to confirm", () => {
+    expect(group(review(), "Food")).toMatchObject({ toConfirm: 3 })
+
+    const some = review({}, [], [lineId(0, 0)])
+    expect(group(some, "Food")).toMatchObject({ toConfirm: 2 })
+    expect(
+      statementGroups(proposal, some, order)
+        .find((g) => g.label === "Food")
+        ?.lines.map((l) => l.confirmed),
+    ).toEqual([true, false, false, null])
+  })
+
+  it("needs an unplaced line placed or ignored before nothing is left", () => {
+    const left = (r: StatementReview): number =>
+      linesToConfirm(statementGroups(proposal, r, order))
+
+    expect(left(review())).toBe(5)
+    expect(left(review({}, [], all))).toBe(1)
+    expect(left(review({}, [lineId(1, 1)], all))).toBe(0)
+    expect(left(review({ MYSTERY: "Food" }, [], [...all, lineId(1, 1)]))).toBe(
+      0,
+    )
+  })
+
+  it("confirms and unconfirms the lines given, leaving the others", () => {
+    const some = confirmLines(review({}, [], [all[0]]), [all[1], all[2]], true)
+    expect([...some.confirmed]).toEqual([all[0], all[1], all[2]])
+    expect([...confirmLines(some, [all[0]], false).confirmed]).toEqual([
+      all[1],
+      all[2],
+    ])
+  })
+
+  it("asks again for every line of a merchant moved to another category, and no other", () => {
+    const moved = placeMerchant(proposal, review({}, [], all), "CAFE", "Travel")
+
+    expect(moved.choices).toEqual({ CAFE: "Travel" })
+    expect([...moved.confirmed]).toEqual([lineId(0, 1)])
+  })
+
+  it("asks again for a line ignored and then restored", () => {
+    const ignored = toggleIgnored(review({}, [], all), all[1])
+    expect([...ignored.ignored]).toEqual([all[1]])
+
+    const restored = toggleIgnored(ignored, all[1])
+    expect(restored.ignored.size).toBe(0)
+    expect(restored.confirmed.has(all[1])).toBe(false)
+    expect(restored.confirmed.has(all[0])).toBe(true)
+  })
+})
+
 describe("compareMonth", () => {
   const sheetOf = (rows: SpendSheetRow[]): ReturnType<typeof makeSpendSheet> =>
     makeSpendSheet({ currency: "SGD", rows })
@@ -427,23 +497,55 @@ describe("recordedReview", () => {
         categoryLabelId: "housing",
         categoryName: "Housing",
         ignored: false,
+        confirmed: true,
       },
       {
         recorded: true,
         categoryLabelId: "transport",
         categoryName: "Transport",
         ignored: true,
+        confirmed: true,
       },
       {
         recorded: false,
         categoryLabelId: null,
         categoryName: null,
         ignored: false,
+        confirmed: false,
       },
     ])
 
     expect(review.choices).toEqual({ CAFE: "Housing", RIDE: "Transport" })
     expect([...review.ignored]).toEqual([lineId(0, 2)])
+    expect([...review.confirmed]).toEqual([lineId(0, 0)])
+  })
+
+  it("asks again for a confirmed line whose merchant was recorded in another category since", () => {
+    const read: StatementProposal = {
+      ...proposal,
+      cards: [
+        {
+          lastFour: "1111",
+          subTotal: null,
+          lines: [
+            line("2026-11-02", "CAFE", 40, "Food"),
+            line("2026-11-03", "CAFE", 5, "Food"),
+          ],
+        },
+      ],
+    }
+    const recordedIn = (name: string): StatementLineRecord => ({
+      recorded: true,
+      categoryLabelId: name,
+      categoryName: name,
+      ignored: false,
+      confirmed: true,
+    })
+
+    const start = recordedReview(read, [recordedIn("Food"), recordedIn("Gym")])
+
+    expect(start.choices).toEqual({ CAFE: "Gym" })
+    expect([...start.confirmed]).toEqual([lineId(0, 1)])
   })
 })
 
@@ -482,7 +584,12 @@ describe("statementRecord", () => {
   it("sends each dated line with an amount as reviewed: spend signed, its category's id, ignored marked", () => {
     const { request, unrecordable } = statementRecord(
       proposal,
-      review({ MYSTERY: "Gym", TRANSIT: null }, [lineId(0, 2)]),
+      review(
+        { MYSTERY: "Gym", TRANSIT: null },
+        [lineId(0, 2)],
+        // An unplaced line is never sent as confirmed, whatever it was marked.
+        [lineId(0, 0), lineId(0, 1)],
+      ),
       rows,
     )
 
@@ -502,6 +609,7 @@ describe("statementRecord", () => {
           categoryLabelId: "food-id",
           categoryName: "Food",
           ignored: false,
+          confirmed: true,
         },
         {
           lastFour: "1111",
@@ -512,6 +620,7 @@ describe("statementRecord", () => {
           categoryLabelId: null,
           categoryName: null,
           ignored: false,
+          confirmed: false,
         },
         {
           lastFour: "1111",
@@ -522,6 +631,7 @@ describe("statementRecord", () => {
           categoryLabelId: "food-id",
           categoryName: "Food",
           ignored: true,
+          confirmed: false,
         },
         {
           lastFour: "2222",
@@ -532,6 +642,7 @@ describe("statementRecord", () => {
           categoryLabelId: "food-id",
           categoryName: "Food",
           ignored: false,
+          confirmed: false,
         },
         {
           lastFour: "2222",
@@ -542,6 +653,7 @@ describe("statementRecord", () => {
           categoryLabelId: "gym-id",
           categoryName: "Gym",
           ignored: false,
+          confirmed: false,
         },
       ],
     })

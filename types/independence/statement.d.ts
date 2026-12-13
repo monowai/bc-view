@@ -59,6 +59,8 @@ export interface StatementRecordLine {
   categoryName: string | null
   /** Counts nowhere, such as a charge the user did not make. */
   ignored: boolean
+  /** The user checked the line; svc-retire refuses it for an unplaced one. */
+  confirmed: boolean
 }
 
 /** What a statement is of: a card's charges, or a bank account's movements. */
@@ -77,12 +79,17 @@ export interface StatementRecordRequest {
   fileHash?: string
 }
 
-/** Lines recorded, lines skipped as recorded before, and the months whose card spend changed. */
+/**
+ * Lines recorded, lines skipped as recorded before, and the months whose card spend changed.
+ * The statement's spend counts once none is [unconfirmed].
+ */
 export interface StatementRecordResponse {
   recorded: number
   updated: number
   skipped: number
   months: string[]
+  /** The statement's lines still to confirm. */
+  unconfirmed: number
 }
 
 /** How a statement line was recorded before; not [recorded] when it is new. */
@@ -91,6 +98,7 @@ export interface StatementLineRecord {
   categoryLabelId: string | null
   categoryName: string | null
   ignored: boolean
+  confirmed: boolean
 }
 
 /** One record per line asked about, and the recorded statement the one asked about already is. */
@@ -101,7 +109,7 @@ export interface StatementLineRecords {
 
 /**
  * A statement the user recorded: the lines it printed, the total of those counted,
- * and the months they fall in.
+ * and the months they fall in. Nothing is counted while any line is [unconfirmed].
  */
 export interface RecordedStatement {
   id: string
@@ -115,6 +123,8 @@ export interface RecordedStatement {
   months: string[]
   /** The SHA-256 of the file it was read from; none for a statement recorded before hashes were kept. */
   fileHash?: string | null
+  /** Its lines still to confirm. */
+  unconfirmed: number
 }
 
 /** A recorded statement's lines, to continue its review (svc-retire GET /spend/statements/{id}). */

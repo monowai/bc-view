@@ -22,6 +22,7 @@ const statement = (
   lines: 12,
   total: 1234.5,
   months: ["2026-10", "2026-11"],
+  unconfirmed: 0,
   ...more,
 })
 
@@ -81,6 +82,37 @@ describe("RecordedStatements", () => {
     expect(row).toHaveTextContent("SGD 1,234.50")
     expect(row).toHaveTextContent("October 2026")
     expect(row).toHaveTextContent("November 2026")
+  })
+
+  it("says a statement with lines left to confirm is not counted, in place of a total", async () => {
+    listed = [statement({ total: 0, unconfirmed: 5 })]
+    renderList()
+
+    const row = await screen.findByRole("listitem")
+    expect(row).toHaveTextContent("7 of 12 lines confirmed · not counted yet")
+    expect(row).not.toHaveTextContent("SGD")
+  })
+
+  it("deletes a statement not yet counted, offering no spend to keep", async () => {
+    listed = [statement({ total: 0, unconfirmed: 5 })]
+    deleteResponse = () => ok({ lines: 0, months: [] })
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Delete statement/ }),
+    )
+
+    const ask = screen.getByRole("group", { name: "Delete this statement?" })
+    expect(ask).toHaveTextContent(
+      "Its spend is not counted yet, so no total changes.",
+    )
+    expect(
+      within(ask).queryByRole("button", { name: "Keep spend in budget" }),
+    ).toBeNull()
+    fireEvent.click(within(ask).getByRole("button", { name: "Delete" }))
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Deleted. No total changed.",
+    )
   })
 
   it("says when no statement is recorded", async () => {
@@ -181,7 +213,7 @@ describe("RecordedStatements", () => {
     ])
   })
 
-  it("says no total changed when another statement holds every line", async () => {
+  it("says no total changed when no line came out of one", async () => {
     deleteResponse = () => ok({ lines: 0, months: [] })
     renderList()
     fireEvent.click(
@@ -190,7 +222,7 @@ describe("RecordedStatements", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove its spend" }))
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Its lines are all held by another statement, so no total changed.",
+      "Deleted. No total changed.",
     )
   })
 
