@@ -30,8 +30,7 @@ type Deleted = StatementDeleteResponse & { keptSpend: boolean }
 
 function deletedSummary(deleted: Deleted): string {
   if (deleted.keptSpend) return "Deleted. Its spend stays in the budget."
-  if (deleted.lines === 0)
-    return "Deleted. Its lines are all held by another statement, so no total changed."
+  if (deleted.lines === 0) return "Deleted. No total changed."
   return `Deleted: ${countOf(deleted.lines, "line")} taken out of ${months(deleted.months)}.`
 }
 
@@ -40,7 +39,8 @@ function deletedSummary(deleted: Deleted): string {
  * add up across statements, each line counted once; deleting one takes out the lines
  * no other recorded statement holds, leaving the manual spend. Continuing one opens its
  * lines for review again through [onContinue]. A statement can instead be deleted with
- * its spend kept in the budget.
+ * its spend kept in the budget. One with lines left to confirm is not counted: it shows
+ * how far it is confirmed in place of a total, and has no spend to keep.
  */
 export default function RecordedStatements({
   onContinue,
@@ -125,8 +125,17 @@ export default function RecordedStatements({
                     {titleOf(s)}
                   </span>
                   <span className="text-gray-600">
-                    {countOf(s.lines, "line")} · {s.currency}{" "}
-                    {formatCurrency(s.total)}
+                    {!s.counted ? (
+                      <span className="text-amber-700">
+                        {s.lines - s.unconfirmed} of {countOf(s.lines, "line")}{" "}
+                        confirmed · not counted yet
+                      </span>
+                    ) : (
+                      <>
+                        {countOf(s.lines, "line")} · {s.currency}{" "}
+                        {formatCurrency(s.total)}
+                      </>
+                    )}
                     {s.months.length > 0 && ` · ${months(s.months)}`}
                   </span>
                 </div>
@@ -165,16 +174,22 @@ export default function RecordedStatements({
                   <p className="font-medium text-gray-900">
                     Delete this statement?
                   </p>
-                  <p>
-                    Remove its spend: its lines come out of{" "}
-                    {months(s.months) || "the months they fell in"}, except
-                    those another recorded statement also holds. Manual spend
-                    stays.
-                  </p>
-                  <p>
-                    Keep spend in budget: the statement goes, its card spend
-                    stays counted.
-                  </p>
+                  {!s.counted ? (
+                    <p>Its spend is not counted yet, so no total changes.</p>
+                  ) : (
+                    <>
+                      <p>
+                        Remove its spend: its lines come out of{" "}
+                        {months(s.months) || "the months they fell in"}, except
+                        those another recorded statement also holds. Manual
+                        spend stays.
+                      </p>
+                      <p>
+                        Keep spend in budget: the statement goes, its card spend
+                        stays counted.
+                      </p>
+                    </>
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
@@ -182,16 +197,18 @@ export default function RecordedStatements({
                       disabled={deleting}
                       className="rounded bg-red-600 px-3 py-1 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                     >
-                      Remove its spend
+                      {!s.counted ? "Delete" : "Remove its spend"}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void remove(s.id, true)}
-                      disabled={deleting}
-                      className="rounded border border-red-600 px-3 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                    >
-                      Keep spend in budget
-                    </button>
+                    {s.counted && (
+                      <button
+                        type="button"
+                        onClick={() => void remove(s.id, true)}
+                        disabled={deleting}
+                        className="rounded border border-red-600 px-3 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Keep spend in budget
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setAsking(null)}

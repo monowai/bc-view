@@ -20,11 +20,13 @@ import { roundMoney } from "@utils/money"
 /** The user's category for a merchant key; null takes it out of every category. */
 export type MerchantChoices = Record<string, string | null>
 
-/** What the user made of a read: a category per merchant, and the lines left out. */
+/** What the user made of a read: a category per merchant, the lines left out, and those checked. */
 export interface StatementReview {
   choices: MerchantChoices
   /** [lineId]s of lines that count nowhere, such as a fraudulent charge. */
   ignored: ReadonlySet<string>
+  /** [lineId]s of lines the user confirmed in the category they are in now. */
+  confirmed: ReadonlySet<string>
 }
 
 /** A line's identity within one read: its card's place and its own. */
@@ -54,6 +56,8 @@ export interface ReviewLine {
   /** Spend: a refund is negative. Null when the reader found no amount. */
   amount: number | null
   lastFour: string | null
+  /** Null when it cannot be confirmed: unplaced, ignored, or never recorded for want of a date or amount. */
+  confirmed: boolean | null
 }
 
 /** The lines in one category, unplaced, or ignored. */
@@ -66,6 +70,10 @@ export interface ReviewGroup {
   lines: ReviewLine[]
   /** Net spend of the group's lines; the ignored group's counts in no other total. */
   total: number
+  /** Lines not yet confirmed. An unplaced line is one until it is placed or ignored. */
+  toConfirm: number
+  /** [lineId]s of the lines that can be confirmed, done or not; none when unplaced or ignored. */
+  confirmable: string[]
 }
 
 export interface CategoryComparison {
@@ -112,6 +120,14 @@ const cents = (n: number): number => Math.round(roundMoney(n) * 100)
 /** A line's spend in cents: a credit takes spend away. Null when no amount was read. */
 const spendCents = (line: Line): number | null =>
   line.amount === null ? null : (line.credit ? -1 : 1) * cents(line.amount)
+
+/** The date and spend in cents a line is recorded with; null when it lacks either. */
+const datedSpend = (line: Line): { date: string; spend: number } | null => {
+  const spend = spendCents(line)
+  return line.date === null || spend === null
+    ? null
+    : { date: line.date, spend }
+}
 
 const categoryOf = (line: Line, choices: MerchantChoices): string | null =>
   Object.hasOwn(choices, line.merchantKey)
@@ -199,7 +215,12 @@ export function statementGroups(
 ): ReviewGroup[] {
   const groups = new Map<
     string,
-    { category: string | null; lines: ReviewLine[]; cents: number }
+    {
+      category: string | null
+      lines: ReviewLine[]
+      cents: number
+      toConfirm: number
+    }
   >()
   for (const { id, line, lastFour } of entries(proposal)) {
     const ignored = review.ignored.has(id)
@@ -210,9 +231,18 @@ export function statementGroups(
       : category === null
         ? UNPLACED
         : `category:${category}`
-    const group = groups.get(key) ?? { category, lines: [], cents: 0 }
+    const group = groups.get(key) ?? {
+      category,
+      lines: [],
+      cents: 0,
+      toConfirm: 0,
+    }
     groups.set(key, group)
     const spend = spendCents(line)
+    const open = !ignored && datedSpend(line) !== null
+    const confirmed =
+      open && category !== null ? review.confirmed.has(id) : null
+    if (open && !confirmed) group.toConfirm += 1
     group.lines.push({
       id,
       date: line.date,
@@ -221,6 +251,7 @@ export function statementGroups(
       merchantKey: line.merchantKey,
       amount: spend === null ? null : spend / 100,
       lastFour,
+      confirmed,
     })
     group.cents += spend ?? 0
   }
@@ -236,7 +267,7 @@ export function statementGroups(
       ([a, ga], [b, gb]) =>
         rank(a, ga.category) - rank(b, gb.category) || a.localeCompare(b),
     )
-    .map(([key, { category, lines, cents: total }]) => {
+    .map(([key, { category, lines, cents: total, toConfirm }]) => {
       // Stable: equal dates keep the statement's order.
       const sorted = [...lines].sort(
         (a, b) =>
@@ -250,8 +281,56 @@ export function statementGroups(
         category,
         lines: sorted,
         total: total / 100,
+        toConfirm,
+        confirmable: sorted
+          .filter((l) => l.confirmed !== null)
+          .map((l) => l.id),
       }
     })
+}
+
+/** The lines left to confirm across the [groups]: the statement counts once there are none. */
+export const linesToConfirm = (groups: ReviewGroup[]): number =>
+  groups.reduce((sum, group) => sum + group.toConfirm, 0)
+
+/** The review with the lines [ids] confirmed, or not. */
+export function confirmLines(
+  review: StatementReview,
+  ids: string[],
+  confirmed: boolean,
+): StatementReview {
+  const next = new Set(review.confirmed)
+  for (const id of ids) {
+    if (confirmed) next.add(id)
+    else next.delete(id)
+  }
+  return { ...review, confirmed: next }
+}
+
+/** The review with a merchant's every line moved to [category], each to be confirmed there. */
+export function placeMerchant(
+  proposal: StatementProposal,
+  review: StatementReview,
+  merchantKey: string,
+  category: string | null,
+): StatementReview {
+  const moved = entries(proposal)
+    .filter(({ line }) => line.merchantKey === merchantKey)
+    .map(({ id }) => id)
+  return {
+    ...confirmLines(review, moved, false),
+    choices: { ...review.choices, [merchantKey]: category },
+  }
+}
+
+/** The review with a line ignored, or restored and to be confirmed. */
+export function toggleIgnored(
+  review: StatementReview,
+  id: string,
+): StatementReview {
+  const ignored = new Set(review.ignored)
+  if (!ignored.delete(id)) ignored.add(id)
+  return { ...confirmLines(review, [id], false), ignored }
 }
 
 /**
@@ -319,30 +398,43 @@ const recordable = (
   proposal: StatementProposal,
 ): Array<Entry & { date: string; spend: number }> =>
   entries(proposal).flatMap((entry) => {
-    const spend = spendCents(entry.line)
-    return entry.line.date === null || spend === null
-      ? []
-      : [{ ...entry, date: entry.line.date, spend }]
+    const dated = datedSpend(entry.line)
+    return dated ? [{ ...entry, ...dated }] : []
   })
 
 /**
  * A read's review started from how its lines were recorded before ([records], one per
  * recordable line in order): each recorded merchant in the category it was recorded with,
- * and the lines recorded as ignored. Recording again then changes only what the user changes.
+ * the lines recorded as ignored, and those confirmed in the category the review puts them in.
+ * Recording again then changes only what the user changes. A category no longer among the
+ * user's [categories] leaves its lines unplaced, to be placed again.
  */
 export function recordedReview(
   proposal: StatementProposal,
   records: StatementLineRecord[],
+  categories: string[],
 ): StatementReview {
   const choices: MerchantChoices = {}
   const ignored = new Set<string>()
-  recordable(proposal).forEach((entry, i) => {
+  const lines = recordable(proposal)
+  lines.forEach((entry, i) => {
     const record = records[i]
     if (!record?.recorded) return
-    choices[entry.line.merchantKey] = record.categoryName
+    choices[entry.line.merchantKey] =
+      categories.find((name) => name === record.categoryName) ?? null
     if (record.ignored) ignored.add(entry.id)
   })
-  return { choices, ignored }
+  const confirmed = new Set(
+    lines
+      .filter(
+        ({ line, id }, i) =>
+          records[i]?.confirmed &&
+          !ignored.has(id) &&
+          records[i].categoryName === choices[line.merchantKey],
+      )
+      .map(({ id }) => id),
+  )
+  return { choices, ignored, confirmed }
 }
 
 /**
@@ -372,6 +464,7 @@ export function statementRecord(
         categoryLabelId,
         categoryName: categoryLabelId === null ? null : name,
         ignored: review.ignored.has(id),
+        confirmed: categoryLabelId !== null && review.confirmed.has(id),
       }
     },
   )

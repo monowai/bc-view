@@ -31,6 +31,9 @@ import { monthLabel, monthOf } from "@lib/independence/spendSummary"
 import {
   compareMonth,
   comparisonTotal,
+  confirmLines,
+  linesToConfirm,
+  placeMerchant,
   proposalOf,
   type ReviewGroup,
   type StatementMonth,
@@ -40,6 +43,7 @@ import {
   statementMonths,
   recordedReview,
   statementRecord,
+  toggleIgnored,
 } from "@lib/independence/statementSpend"
 import Spinner from "@components/ui/Spinner"
 import RecordedStatements, { titleOf } from "./RecordedStatements"
@@ -54,7 +58,11 @@ const ACCEPTED: Record<string, string[]> = {
 
 const NOT_PLACED = ""
 
-const NO_REVIEW: StatementReview = { choices: {}, ignored: new Set() }
+const NO_REVIEW: StatementReview = {
+  choices: {},
+  ignored: new Set(),
+  confirmed: new Set(),
+}
 
 /**
  * Where a review starts: its choices, whether any line is not yet recorded, and the
@@ -101,7 +109,8 @@ function days(month: StatementMonth): string {
  * Read a card statement, or continue one recorded before, and record its lines into
  * the spend log. The lines are grouped by category for the user to check first: a
  * merchant can be moved to another category, and a line ignored (a fraudulent charge
- * counts nowhere). Then each month the lines fall in shows, per category, the manual
+ * counts nowhere). Each line is confirmed, alone or with its category, and the statement's
+ * spend counts only once every line is; until then recording saves progress. Then each month the lines fall in shows, per category, the manual
  * spend, the card total recorded, and what of the budget is left. Recording adds each
  * line to its month's card total, each line counted once; recording again applies a
  * changed category or ignore. Once recorded, the first screen comes back, saying what
@@ -306,7 +315,11 @@ export default function StatementTab(): React.ReactElement {
       return {
         recordedAs: recordedAs ?? null,
         review: data.some((r) => r.recorded)
-          ? recordedReview(next, data)
+          ? recordedReview(
+              next,
+              data,
+              form.rows.map((r) => r.categoryName),
+            )
           : NO_REVIEW,
         dirty: request.lines.some((_, i) => !data[i]?.recorded),
       }
@@ -368,24 +381,20 @@ export default function StatementTab(): React.ReactElement {
   const groups = proposal
     ? statementGroups(proposal, review, categoryNames)
     : []
+  const toConfirm = linesToConfirm(groups)
   /** A change to the review is not yet recorded. */
   const change = (next: (prev: StatementReview) => StatementReview): void => {
     setReview(next)
     setDirty(true)
     setRecorded(null)
   }
-  const choose = (merchantKey: string, category: string | null): void =>
-    change((prev) => ({
-      ...prev,
-      choices: { ...prev.choices, [merchantKey]: category },
-    }))
-  const ignore = (id: string): void =>
-    change((prev) => {
-      const ignored = new Set(prev.ignored)
-      if (ignored.has(id)) ignored.delete(id)
-      else ignored.add(id)
-      return { ...prev, ignored }
-    })
+  const choose = (merchantKey: string, category: string | null): void => {
+    if (proposal)
+      change((prev) => placeMerchant(proposal, prev, merchantKey, category))
+  }
+  const ignore = (id: string): void => change((prev) => toggleIgnored(prev, id))
+  const confirm = (ids: string[], confirmed: boolean): void =>
+    change((prev) => confirmLines(prev, ids, confirmed))
 
   return (
     <div className="flex flex-col gap-4">
@@ -497,7 +506,8 @@ export default function StatementTab(): React.ReactElement {
             </h3>
             <p className="text-xs text-gray-600">
               A category applies to every line from that merchant. Ignore a
-              line, such as a charge you did not make, to leave it out.
+              line, such as a charge you did not make, to leave it out. Confirm
+              each category, or a line at a time, once it is right.
             </p>
             {groups.map((group) => (
               <TransactionGroup
@@ -507,10 +517,11 @@ export default function StatementTab(): React.ReactElement {
                 categories={categoryNames}
                 onChoose={choose}
                 onIgnore={ignore}
+                onConfirm={confirm}
               />
             ))}
           </section>
-          {dirty && (
+          {dirty && toConfirm === 0 && (
             <p className="text-sm text-gray-700">
               Card shows what is recorded. Record to bring this statement&apos;s
               changes in.
@@ -523,6 +534,13 @@ export default function StatementTab(): React.ReactElement {
               currency={currency}
             />
           ))}
+          {toConfirm > 0 && (
+            <p className="text-sm text-amber-700">
+              {countOf(toConfirm, "line")} left to confirm. This
+              statement&apos;s spend counts once every line is confirmed and
+              recorded.
+            </p>
+          )}
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -530,7 +548,7 @@ export default function StatementTab(): React.ReactElement {
               disabled={recording || !recordable}
               className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
             >
-              Record statement
+              {toConfirm > 0 ? "Save progress" : "Record statement"}
             </button>
             {recording && <Spinner label="Recording…" />}
           </div>
@@ -554,24 +572,32 @@ export default function StatementTab(): React.ReactElement {
 
 /**
  * `Recorded 3 new lines, 1 line changed category; 1 line without a date or amount left out.`
- * Lines recorded before and unchanged go unsaid.
+ * Lines recorded before and unchanged go unsaid. Then, while any is, the lines left to confirm.
  */
 function recordedSummary({
   recorded,
   updated,
+  months,
+  unconfirmed,
   unrecordable,
 }: StatementRecordResponse & { unrecordable: number }): string {
   const said = [
     recorded > 0 && `Recorded ${countOf(recorded, "new line")}`,
     updated > 0 && `${countOf(updated, "line")} changed category`,
   ].filter(Boolean)
+  const headline = (): string => {
+    if (said.length > 0) return said.join(", ")
+    if (unconfirmed > 0) return "Progress saved"
+    if (months.length > 0) return "Every line confirmed: its spend now counts"
+    return "Up to date: every line is recorded as shown"
+  }
   return [
-    said.length > 0
-      ? said.join(", ")
-      : "Nothing to save: every line is recorded as shown",
+    headline(),
     unrecordable > 0 &&
       `; ${countOf(unrecordable, "line")} without a date or amount left out`,
     ".",
+    unconfirmed > 0 &&
+      ` ${countOf(unconfirmed, "line")} left to confirm: its spend is not counted yet.`,
   ]
     .filter(Boolean)
     .join("")
@@ -725,21 +751,48 @@ function shortDate(iso: string | null): string {
   return formatDate(iso, { day: "numeric", month: "short" })
 }
 
-/** One category's transactions, to be checked; or the unplaced, or the ignored. */
+/** Whether a category's lines are confirmed: all, some or none of them. */
+function ConfirmedStatus({
+  group,
+}: {
+  group: ReviewGroup
+}): React.ReactElement | null {
+  const of = group.confirmable.length
+  if (of === 0) return null
+  if (group.toConfirm === 0)
+    return (
+      <span className="text-xs text-gain">
+        <i className="fas fa-check mr-1" aria-hidden="true" />
+        Confirmed
+      </span>
+    )
+  return (
+    <span className="text-xs text-amber-700">
+      {group.toConfirm === of
+        ? "Not confirmed"
+        : `${of - group.toConfirm} of ${of} confirmed`}
+    </span>
+  )
+}
+
+/** One category's transactions, to be checked and confirmed; or the unplaced, or the ignored. */
 function TransactionGroup({
   group,
   currency,
   categories,
   onChoose,
   onIgnore,
+  onConfirm,
 }: {
   group: ReviewGroup
   currency: string
   categories: string[]
   onChoose: (merchantKey: string, category: string | null) => void
   onIgnore: (id: string) => void
+  onConfirm: (ids: string[], confirmed: boolean) => void
 }): React.ReactElement {
   const unplaced = group.kind === "unplaced"
+  const confirmAll = group.toConfirm > 0
   const ignored = group.kind === "ignored"
   return (
     <details
@@ -756,6 +809,7 @@ function TransactionGroup({
           </span>
         </span>
         <span className="flex items-center gap-3">
+          <ConfirmedStatus group={group} />
           <span
             className={`font-mono tabular-nums ${ignored ? "text-gray-500" : "text-gray-900"}`}
           >
@@ -812,6 +866,19 @@ function TransactionGroup({
                     </select>
                   )}
                 </td>
+                <td className="py-1 pr-2 text-xs">
+                  {line.confirmed !== null && (
+                    <label className="flex items-center gap-1 text-gray-600">
+                      <input
+                        type="checkbox"
+                        checked={line.confirmed}
+                        onChange={(e) => onConfirm([line.id], e.target.checked)}
+                        aria-label={`Confirm ${label}`}
+                      />
+                      Confirm
+                    </label>
+                  )}
+                </td>
                 <td className="py-1 pr-3 text-xs">
                   <label className="flex items-center gap-1 text-gray-600">
                     <input
@@ -828,6 +895,18 @@ function TransactionGroup({
           })}
         </tbody>
       </table>
+      {group.confirmable.length > 0 && (
+        <div className="flex justify-end px-3 py-2">
+          <button
+            type="button"
+            onClick={() => onConfirm(group.confirmable, confirmAll)}
+            aria-label={`${confirmAll ? "Confirm" : "Unconfirm"} all ${group.label}`}
+            className="rounded border border-independence-500 px-2 py-0.5 text-xs font-medium text-independence-700 hover:bg-independence-50"
+          >
+            {confirmAll ? "Confirm all" : "Unconfirm all"}
+          </button>
+        </div>
+      )}
     </details>
   )
 }
