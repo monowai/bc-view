@@ -521,7 +521,7 @@ export default function StatementTab(): React.ReactElement {
               />
             ))}
           </section>
-          {dirty && (
+          {dirty && toConfirm === 0 && (
             <p className="text-sm text-gray-700">
               Card shows what is recorded. Record to bring this statement&apos;s
               changes in.

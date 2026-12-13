@@ -367,18 +367,25 @@ describe("StatementTab", () => {
     expect(screen.queryByText(/Card shows what is recorded/)).toBeNull()
   })
 
-  it("says the card total is behind the review until it is recorded", async () => {
+  it("says the card total is behind the review once recording would bring it in", async () => {
+    const confirmed = asRecorded({ confirmed: true })
+    lookup = () => ok({ data: [confirmed, confirmed, asRecorded(housing)] })
     await readStatement()
+    await screen.findByText("November 2026")
+    expect(screen.queryByText(/Card shows what is recorded/)).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm all Housing" }))
 
     expect(
-      await screen.findByText(
+      screen.getByText(
         "Card shows what is recorded. Record to bring this statement's changes in.",
       ),
     ).toBeInTheDocument()
   })
 
   it("says nothing is behind when every line is recorded, until the review changes", async () => {
-    lookup = () => ok({ data: [asRecorded(), asRecorded(), asRecorded()] })
+    const confirmed = asRecorded({ confirmed: true })
+    lookup = () => ok({ data: [confirmed, confirmed, confirmed] })
     await readStatement()
     await screen.findByText("November 2026")
     expect(screen.queryByText(/Card shows what is recorded/)).toBeNull()
@@ -984,6 +991,7 @@ describe("StatementTab", () => {
     expect(
       screen.getByRole("button", { name: "Save progress" }),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/Card shows what is recorded/)).toBeNull()
 
     fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
       target: { value: "Housing" },
