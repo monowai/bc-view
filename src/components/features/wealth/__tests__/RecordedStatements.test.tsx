@@ -23,6 +23,7 @@ const statement = (
   total: 1234.5,
   months: ["2026-10", "2026-11"],
   unconfirmed: 0,
+  counted: true,
   ...more,
 })
 
@@ -85,7 +86,7 @@ describe("RecordedStatements", () => {
   })
 
   it("says a statement with lines left to confirm is not counted, in place of a total", async () => {
-    listed = [statement({ total: 0, unconfirmed: 5 })]
+    listed = [statement({ total: 0, unconfirmed: 5, counted: false })]
     renderList()
 
     const row = await screen.findByRole("listitem")
@@ -94,7 +95,7 @@ describe("RecordedStatements", () => {
   })
 
   it("deletes a statement not yet counted, offering no spend to keep", async () => {
-    listed = [statement({ total: 0, unconfirmed: 5 })]
+    listed = [statement({ total: 0, unconfirmed: 5, counted: false })]
     deleteResponse = () => ok({ lines: 0, months: [] })
     renderList()
     fireEvent.click(

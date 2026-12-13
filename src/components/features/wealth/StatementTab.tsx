@@ -315,7 +315,11 @@ export default function StatementTab(): React.ReactElement {
       return {
         recordedAs: recordedAs ?? null,
         review: data.some((r) => r.recorded)
-          ? recordedReview(next, data)
+          ? recordedReview(
+              next,
+              data,
+              form.rows.map((r) => r.categoryName),
+            )
           : NO_REVIEW,
         dirty: request.lines.some((_, i) => !data[i]?.recorded),
       }
@@ -581,16 +585,14 @@ function recordedSummary({
     recorded > 0 && `Recorded ${countOf(recorded, "new line")}`,
     updated > 0 && `${countOf(updated, "line")} changed category`,
   ].filter(Boolean)
-  const unchanged =
-    months.length > 0
-      ? "Every line confirmed: its spend now counts"
-      : "Nothing to save: every line is recorded as shown"
+  const headline = (): string => {
+    if (said.length > 0) return said.join(", ")
+    if (unconfirmed > 0) return "Progress saved"
+    if (months.length > 0) return "Every line confirmed: its spend now counts"
+    return "Up to date: every line is recorded as shown"
+  }
   return [
-    said.length > 0
-      ? said.join(", ")
-      : unconfirmed > 0
-        ? "Progress saved"
-        : unchanged,
+    headline(),
     unrecordable > 0 &&
       `; ${countOf(unrecordable, "line")} without a date or amount left out`,
     ".",
@@ -755,8 +757,8 @@ function ConfirmedStatus({
 }: {
   group: ReviewGroup
 }): React.ReactElement | null {
-  const of = group.lines.filter((l) => l.confirmed !== null).length
-  if (group.kind !== "category" || of === 0) return null
+  const of = group.confirmable.length
+  if (of === 0) return null
   if (group.toConfirm === 0)
     return (
       <span className="text-xs text-gain">
@@ -790,10 +792,6 @@ function TransactionGroup({
   onConfirm: (ids: string[], confirmed: boolean) => void
 }): React.ReactElement {
   const unplaced = group.kind === "unplaced"
-  const confirmable =
-    group.kind === "category"
-      ? group.lines.filter((l) => l.confirmed !== null).map((l) => l.id)
-      : []
   const confirmAll = group.toConfirm > 0
   const ignored = group.kind === "ignored"
   return (
@@ -869,11 +867,11 @@ function TransactionGroup({
                   )}
                 </td>
                 <td className="py-1 pr-2 text-xs">
-                  {confirmable.includes(line.id) && (
+                  {line.confirmed !== null && (
                     <label className="flex items-center gap-1 text-gray-600">
                       <input
                         type="checkbox"
-                        checked={line.confirmed === true}
+                        checked={line.confirmed}
                         onChange={(e) => onConfirm([line.id], e.target.checked)}
                         aria-label={`Confirm ${label}`}
                       />
@@ -897,11 +895,11 @@ function TransactionGroup({
           })}
         </tbody>
       </table>
-      {confirmable.length > 0 && (
+      {group.confirmable.length > 0 && (
         <div className="flex justify-end px-3 py-2">
           <button
             type="button"
-            onClick={() => onConfirm(confirmable, confirmAll)}
+            onClick={() => onConfirm(group.confirmable, confirmAll)}
             aria-label={`${confirmAll ? "Confirm" : "Unconfirm"} all ${group.label}`}
             className="rounded border border-independence-500 px-2 py-0.5 text-xs font-medium text-independence-700 hover:bg-independence-50"
           >

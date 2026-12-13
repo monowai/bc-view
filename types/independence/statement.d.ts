@@ -109,7 +109,7 @@ export interface StatementLineRecords {
 
 /**
  * A statement the user recorded: the lines it printed, the total of those counted,
- * and the months they fall in. Nothing is counted while any line is [unconfirmed].
+ * and the months they fall in. It is [counted] once no line is [unconfirmed].
  */
 export interface RecordedStatement {
   id: string
@@ -125,6 +125,7 @@ export interface RecordedStatement {
   fileHash?: string | null
   /** Its lines still to confirm. */
   unconfirmed: number
+  counted: boolean
 }
 
 /** A recorded statement's lines, to continue its review (svc-retire GET /spend/statements/{id}). */

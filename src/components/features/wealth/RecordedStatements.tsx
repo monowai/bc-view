@@ -125,7 +125,7 @@ export default function RecordedStatements({
                     {titleOf(s)}
                   </span>
                   <span className="text-gray-600">
-                    {s.unconfirmed > 0 ? (
+                    {!s.counted ? (
                       <span className="text-amber-700">
                         {s.lines - s.unconfirmed} of {countOf(s.lines, "line")}{" "}
                         confirmed · not counted yet
@@ -174,7 +174,7 @@ export default function RecordedStatements({
                   <p className="font-medium text-gray-900">
                     Delete this statement?
                   </p>
-                  {s.unconfirmed > 0 ? (
+                  {!s.counted ? (
                     <p>Its spend is not counted yet, so no total changes.</p>
                   ) : (
                     <>
@@ -197,9 +197,9 @@ export default function RecordedStatements({
                       disabled={deleting}
                       className="rounded bg-red-600 px-3 py-1 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                     >
-                      {s.unconfirmed > 0 ? "Delete" : "Remove its spend"}
+                      {!s.counted ? "Delete" : "Remove its spend"}
                     </button>
-                    {s.unconfirmed === 0 && (
+                    {s.counted && (
                       <button
                         type="button"
                         onClick={() => void remove(s.id, true)}

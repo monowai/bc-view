@@ -15,6 +15,7 @@ import {
   statementCategories,
   recordedReview,
   statementRecord,
+  type ReviewGroup,
   type StatementReview,
   statementGroups,
   statementMonths,
@@ -274,7 +275,7 @@ describe("statementGroups", () => {
 describe("confirming", () => {
   const order = ["Transport", "Food", "Travel"]
   const all = [lineId(0, 0), lineId(0, 1), lineId(0, 2), lineId(1, 0)]
-  const group = (r: StatementReview, label: string): object | undefined =>
+  const group = (r: StatementReview, label: string): ReviewGroup | undefined =>
     statementGroups(proposal, r, order).find((g) => g.label === label)
 
   it("counts a group's lines left to confirm; a line without a date has nothing to confirm", () => {
@@ -282,11 +283,12 @@ describe("confirming", () => {
 
     const some = review({}, [], [lineId(0, 0)])
     expect(group(some, "Food")).toMatchObject({ toConfirm: 2 })
-    expect(
-      statementGroups(proposal, some, order)
-        .find((g) => g.label === "Food")
-        ?.lines.map((l) => l.confirmed),
-    ).toEqual([true, false, false, null])
+    expect(group(some, "Food")?.lines.map((l) => l.confirmed)).toEqual([
+      true,
+      false,
+      false,
+      null,
+    ])
   })
 
   it("needs an unplaced line placed or ignored before nothing is left", () => {
@@ -491,29 +493,33 @@ describe("recordedReview", () => {
       ],
     }
 
-    const review = recordedReview(read, [
-      {
-        recorded: true,
-        categoryLabelId: "housing",
-        categoryName: "Housing",
-        ignored: false,
-        confirmed: true,
-      },
-      {
-        recorded: true,
-        categoryLabelId: "transport",
-        categoryName: "Transport",
-        ignored: true,
-        confirmed: true,
-      },
-      {
-        recorded: false,
-        categoryLabelId: null,
-        categoryName: null,
-        ignored: false,
-        confirmed: false,
-      },
-    ])
+    const review = recordedReview(
+      read,
+      [
+        {
+          recorded: true,
+          categoryLabelId: "housing",
+          categoryName: "Housing",
+          ignored: false,
+          confirmed: true,
+        },
+        {
+          recorded: true,
+          categoryLabelId: "transport",
+          categoryName: "Transport",
+          ignored: true,
+          confirmed: true,
+        },
+        {
+          recorded: false,
+          categoryLabelId: null,
+          categoryName: null,
+          ignored: false,
+          confirmed: false,
+        },
+      ],
+      ["Housing", "Transport"],
+    )
 
     expect(review.choices).toEqual({ CAFE: "Housing", RIDE: "Transport" })
     expect([...review.ignored]).toEqual([lineId(0, 2)])
@@ -542,10 +548,47 @@ describe("recordedReview", () => {
       confirmed: true,
     })
 
-    const start = recordedReview(read, [recordedIn("Food"), recordedIn("Gym")])
+    const start = recordedReview(
+      read,
+      [recordedIn("Food"), recordedIn("Gym")],
+      ["Food", "Gym"],
+    )
 
     expect(start.choices).toEqual({ CAFE: "Gym" })
     expect([...start.confirmed]).toEqual([lineId(0, 1)])
+  })
+
+  it("leaves a line unplaced and to confirm when its recorded category is gone", () => {
+    const read: StatementProposal = {
+      ...proposal,
+      cards: [
+        {
+          ...proposal.cards[0],
+          lines: [line("2026-11-02", "CAFE", 40, "Food")],
+        },
+      ],
+    }
+    const start = recordedReview(
+      read,
+      [
+        {
+          recorded: true,
+          categoryLabelId: "old",
+          categoryName: "Old name",
+          ignored: false,
+          confirmed: true,
+        },
+      ],
+      ["Food"],
+    )
+
+    expect(start.choices).toEqual({ CAFE: null })
+    const [group] = statementGroups(read, start, ["Food"])
+    expect(group).toMatchObject({
+      kind: "unplaced",
+      toConfirm: 1,
+      confirmable: [],
+    })
   })
 })
 

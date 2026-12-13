@@ -10,7 +10,12 @@ import {
 import { SWRConfig } from "swr"
 import "@testing-library/jest-dom"
 import StatementTab from "../StatementTab"
-import type { SpendSheetRow, StatementProposal } from "types/independence"
+import type {
+  SpendSheetRow,
+  StatementLineRecord,
+  StatementProposal,
+  StatementRecordRequest,
+} from "types/independence"
 import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 
 // jsdom has no Web Crypto: every file dropped hashes to this.
@@ -192,6 +197,28 @@ const sent = (): FormData =>
     ([url]) => url === "/api/agent/statement",
   )[1].body
 
+/** What the review was recorded with. */
+const recordedBody = (): StatementRecordRequest => {
+  const [, init] = (global.fetch as jest.Mock).mock.calls.find(
+    ([url, sent]) =>
+      url === "/api/independence/spend/statements" && sent?.method === "POST",
+  )
+  return JSON.parse(init.body)
+}
+
+/** A line recorded before in a category. */
+const asRecorded = (
+  more: Partial<StatementLineRecord> = {},
+): StatementLineRecord => ({
+  recorded: true,
+  categoryLabelId: "food",
+  categoryName: "Food",
+  ignored: false,
+  confirmed: false,
+  ...more,
+})
+const housing = { categoryLabelId: "housing", categoryName: "Housing" }
+
 const textOf = (blob: Blob): Promise<string> =>
   new Promise((resolve) => {
     const reader = new FileReader()
@@ -329,26 +356,7 @@ describe("StatementTab", () => {
   it("starts a read from how its lines were recorded before", async () => {
     lookup = () =>
       ok({
-        data: [
-          {
-            recorded: true,
-            categoryLabelId: "food",
-            categoryName: "Food",
-            ignored: false,
-          },
-          {
-            recorded: true,
-            categoryLabelId: "food",
-            categoryName: "Food",
-            ignored: false,
-          },
-          {
-            recorded: true,
-            categoryLabelId: "housing",
-            categoryName: "Housing",
-            ignored: false,
-          },
-        ],
+        data: [asRecorded(), asRecorded(), asRecorded(housing)],
       })
     await readStatement()
 
@@ -370,13 +378,7 @@ describe("StatementTab", () => {
   })
 
   it("says nothing is behind when every line is recorded, until the review changes", async () => {
-    const asRecorded = {
-      recorded: true,
-      categoryLabelId: "food",
-      categoryName: "Food",
-      ignored: false,
-    }
-    lookup = () => ok({ data: [asRecorded, asRecorded, asRecorded] })
+    lookup = () => ok({ data: [asRecorded(), asRecorded(), asRecorded()] })
     await readStatement()
     await screen.findByText("November 2026")
     expect(screen.queryByText(/Card shows what is recorded/)).toBeNull()
@@ -652,20 +654,7 @@ describe("StatementTab", () => {
     ]
     lookup = () =>
       ok({
-        data: [
-          {
-            recorded: true,
-            categoryLabelId: "food",
-            categoryName: "Food",
-            ignored: false,
-          },
-          {
-            recorded: true,
-            categoryLabelId: "housing",
-            categoryName: "Housing",
-            ignored: false,
-          },
-        ],
+        data: [asRecorded(), asRecorded(housing)],
       })
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
@@ -703,12 +692,8 @@ describe("StatementTab", () => {
 
     fireEvent.click(screen.getByRole("button", { name: RECORD }))
     await screen.findByRole("status")
-    const [, recorded] = (global.fetch as jest.Mock).mock.calls.find(
-      ([url, sent]) =>
-        url === "/api/independence/spend/statements" && sent?.method === "POST",
-    )
-    expect(JSON.parse(recorded.body).statementId).toBe("s1")
-    expect(JSON.parse(recorded.body).fileHash).toBeUndefined()
+    expect(recordedBody().statementId).toBe("s1")
+    expect(recordedBody().fileHash).toBeUndefined()
   })
 
   it("reads no file recorded before, asking for its statement to be deleted first", async () => {
@@ -936,11 +921,7 @@ describe("StatementTab", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Recorded 3 new lines.",
     )
-    const [, init] = (global.fetch as jest.Mock).mock.calls.find(
-      ([url, sent]) =>
-        url === "/api/independence/spend/statements" && sent?.method === "POST",
-    )
-    const body = JSON.parse(init.body)
+    const body = recordedBody()
     expect(body.statementId).toBeUndefined()
     expect(body.fileHash).toBe(mockFileHash)
     expect(body.kind).toBe("CARD")
@@ -960,14 +941,6 @@ describe("StatementTab", () => {
 
   const group = (name: string): HTMLElement =>
     screen.getByRole("group", { name })
-  const sentLines = (): Array<{ description: string; confirmed: boolean }> => {
-    const [, init] = (global.fetch as jest.Mock).mock.calls.find(
-      ([url, sent]) =>
-        url === "/api/independence/spend/statements" && sent?.method === "POST",
-    )
-    return JSON.parse(init.body).lines
-  }
-
   it("confirms a group whole or a line at a time, its heading saying which", async () => {
     await readStatement()
     await screen.findByText("November 2026")
@@ -1021,19 +994,22 @@ describe("StatementTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
 
     await screen.findByRole("status")
-    expect(sentLines().map((l) => l.confirmed)).toEqual([true, true, true])
+    expect(recordedBody().lines.map((l) => l.confirmed)).toEqual([
+      true,
+      true,
+      true,
+    ])
   })
 
   it("starts from the lines confirmed before", async () => {
-    const asRecorded = (confirmed: boolean): object => ({
-      recorded: true,
-      categoryLabelId: "food",
-      categoryName: "Food",
-      ignored: false,
-      confirmed,
-    })
     lookup = () =>
-      ok({ data: [asRecorded(true), asRecorded(false), asRecorded(true)] })
+      ok({
+        data: [
+          asRecorded({ confirmed: true }),
+          asRecorded(),
+          asRecorded({ confirmed: true }),
+        ],
+      })
     await readStatement()
     await screen.findByText("November 2026")
 
@@ -1129,7 +1105,7 @@ describe("StatementTab", () => {
     )
   })
 
-  it("says there is nothing to save when every line is recorded as shown", async () => {
+  it("says it is up to date when every line is recorded as shown", async () => {
     record = () =>
       ok({ recorded: 0, updated: 0, skipped: 3, months: [], unconfirmed: 0 })
     read = () =>
@@ -1149,7 +1125,7 @@ describe("StatementTab", () => {
     await screen.findByText("November 2026")
     fireEvent.click(screen.getByRole("button", { name: RECORD }))
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Nothing to save: every line is recorded as shown; 1 line without a date or amount left out.",
+      "Up to date: every line is recorded as shown; 1 line without a date or amount left out.",
     )
   })
 
