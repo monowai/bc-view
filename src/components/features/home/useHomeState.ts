@@ -34,9 +34,13 @@ export interface HomeState {
 /**
  * Gathers what the services know about the user and asks {@link homeView} what
  * the home page says. It decides nothing itself. The portfolio count comes from
- * the page, which already loads the portfolios; undefined while it does.
+ * the page, which already loads the portfolios; undefined while it does, and
+ * for good when that request failed, which `portfoliosFailed` says.
  */
-export function useHomeState(portfolioCount: number | undefined): HomeState {
+export function useHomeState(
+  portfolioCount: number | undefined,
+  portfoliosFailed: boolean,
+): HomeState {
   const payslips = usePayslips()
   const spend = useSpendLog()
   const plans = useIndependencePlans()
@@ -56,6 +60,7 @@ export function useHomeState(portfolioCount: number | undefined): HomeState {
   )
 
   const unavailable =
+    portfoliosFailed ||
     Boolean(payslips.error) ||
     spend.spendUnavailable ||
     Boolean(plans.error) ||

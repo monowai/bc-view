@@ -76,7 +76,9 @@ export default function Home(): React.ReactElement {
     useRegistration()
 
   // Pre-fetch portfolios so they're cached for subsequent pages
-  const { data: portfoliosData } = useSwr<{ data: Portfolio[] }>(
+  const { data: portfoliosData, error: portfoliosError } = useSwr<{
+    data: Portfolio[]
+  }>(
     // Only fetch portfolios once registered
     isRegistered ? portfoliosKey : null,
     simpleFetcher(portfoliosKey),
@@ -137,6 +139,7 @@ export default function Home(): React.ReactElement {
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 pt-8 pb-10 sm:px-6 lg:px-8">
       <HomeNextStep
         portfolioCount={portfolioCount}
+        portfoliosFailed={Boolean(portfoliosError) && !portfoliosData}
         greeting={displayName ? `Welcome back, ${displayName}` : "Welcome back"}
       />
       <RecentMilestones />

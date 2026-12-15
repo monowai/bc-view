@@ -378,6 +378,18 @@ describe("/ — the path, while setting up", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Loading")
   })
 
+  it("says so when the portfolios could not be loaded, rather than wait for ever", () => {
+    mockRegistration.isOnboardingComplete = true
+    mockApi({ ...NEW_USER, [portfoliosKey]: undefined }, [portfoliosKey])
+
+    render(<Home />)
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not load where you are up to. Try again later.",
+    )
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+  })
+
   it("says so when progress could not be loaded, and claims no step", () => {
     mockApi({ ...NEW_USER, [workScenariosKey]: undefined }, [workScenariosKey])
 

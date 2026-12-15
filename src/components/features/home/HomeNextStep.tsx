@@ -14,13 +14,16 @@ import { useHomeState } from "./useHomeState"
  */
 export default function HomeNextStep({
   portfolioCount,
+  portfoliosFailed,
   greeting,
 }: {
   /** Undefined while the portfolios are loading: not loaded is not none. */
   portfolioCount: number | undefined
+  /** The portfolios request failed, so the count will never arrive. */
+  portfoliosFailed: boolean
   greeting: string
 }): React.ReactElement {
-  const { view, unavailable } = useHomeState(portfolioCount)
+  const { view, unavailable } = useHomeState(portfolioCount, portfoliosFailed)
   const [dialog, setDialog] = useState<HomeDialog | null>(null)
   const close = (): void => setDialog(null)
 
