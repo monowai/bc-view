@@ -98,6 +98,11 @@ export type HomeView =
 
 const link = (href: string): HomeTarget => ({ kind: "link", href })
 
+const ADD_PORTFOLIO: HomeLink = {
+  label: "Add a portfolio",
+  target: link("/portfolios/__NEW__"),
+}
+
 const PLAN_PATH = "/independence"
 /** The plan as read, where its stress test (Monte Carlo) runs. */
 const PLAN_VIEW_PATH = `${PLAN_PATH}?view=plan`
@@ -178,7 +183,7 @@ function portfoliosStep(facts: HomeFacts): StepDraft {
     parts: [],
     currentLinks: [
       { label: "Start guided setup", target: link("/onboarding") },
-      { label: "Add a portfolio", target: link("/portfolios/__NEW__") },
+      ADD_PORTFOLIO,
       { label: "Import a broker statement", target: link(IMAGE_IMPORT_PATH) },
       {
         label: "Open a brokerage account",
@@ -187,7 +192,7 @@ function portfoliosStep(facts: HomeFacts): StepDraft {
     ],
     doneLinks: [
       { label: "Open net worth", target: link("/wealth") },
-      { label: "Add a portfolio", target: link("/portfolios/__NEW__") },
+      ADD_PORTFOLIO,
     ],
   }
 }
