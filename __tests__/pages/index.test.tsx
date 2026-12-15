@@ -508,6 +508,19 @@ describe("/ — the path, while setting up", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument()
   })
 
+  it("keeps the page when a refresh fails over facts already loaded", () => {
+    mockApi(SET_UP, [
+      payslipsKey,
+      independencePlansKey,
+      independenceSettingsKey,
+    ])
+
+    render(<Home />)
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Wealth" })).toBeInTheDocument()
+  })
+
   it("says so when progress could not be loaded, and claims no step", () => {
     mockApi({ ...NEW_USER, [workScenariosKey]: undefined }, [workScenariosKey])
 

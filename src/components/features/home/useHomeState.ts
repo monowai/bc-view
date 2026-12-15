@@ -1,23 +1,24 @@
 import useSwr from "swr"
-import type { Portfolio } from "types/beancounter"
+import type { PayslipsResponse, Portfolio } from "types/beancounter"
 import type {
+  IndependencePlansResponse,
   RecordedStatement,
   WorkScenariosResponse,
 } from "types/independence"
 import { portfoliosKey, simpleFetcher } from "@utils/api/fetchHelper"
 import {
+  independencePlansKey,
   spendStatementsKey,
   workScenariosKey,
 } from "@utils/api/client/independence"
 import {
+  payslipsKey,
   recurringPayslipKey,
   type RecurringPayslipResponse,
 } from "@utils/api/client/payslips"
-import { usePayslips } from "@components/features/independence/usePayslips"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { useSpendSheets } from "@components/features/wealth/useSpendLog"
 import { useRegistration } from "@contexts/RegistrationContext"
-import { useIndependencePlans } from "@hooks/useIndependencePlans"
 import { useProposedCountResult } from "@hooks/useProposedCount"
 import { isProfileIncomplete } from "@lib/independence/age"
 import {
@@ -51,9 +52,15 @@ export function useHomeState(): HomeState {
     isRegistered ? portfoliosKey : null,
     simpleFetcher(portfoliosKey),
   )
-  const payslips = usePayslips()
+  const payslips = useSwr<PayslipsResponse>(
+    payslipsKey,
+    simpleFetcher(payslipsKey),
+  )
   const spend = useSpendSheets()
-  const plans = useIndependencePlans()
+  const plans = useSwr<IndependencePlansResponse>(
+    independencePlansKey,
+    simpleFetcher(independencePlansKey),
+  )
   const settings = useIndependenceSettings()
   const proposed = useProposedCountResult()
   const scenarios = useSwr<WorkScenariosResponse>(
@@ -69,13 +76,13 @@ export function useHomeState(): HomeState {
     simpleFetcher(spendStatementsKey),
   )
 
+  // A failed refresh keeps what was already loaded: only a fact never
+  // loaded makes the page unavailable.
   const unavailable =
-    Boolean(payslips.error) ||
     spend.spendUnavailable ||
-    Boolean(plans.error) ||
-    Boolean(settings.settingsError) ||
+    (Boolean(settings.settingsError) && !settings.settings) ||
     (Boolean(proposed.error) && proposed.count === undefined) ||
-    [portfolios, scenarios, recurring, statements].some(
+    [portfolios, payslips, plans, scenarios, recurring, statements].some(
       (s) => s.error && !s.data,
     )
   // Not loaded is not none: no count until the portfolios have arrived.
@@ -83,9 +90,9 @@ export function useHomeState(): HomeState {
   if (
     unavailable ||
     portfolioCount === undefined ||
-    payslips.isLoading ||
+    !payslips.data ||
     spend.isLoading ||
-    plans.isLoading ||
+    !plans.data ||
     !settings.settings ||
     !scenarios.data ||
     !recurring.data ||
@@ -98,13 +105,13 @@ export function useHomeState(): HomeState {
     unavailable: false,
     view: homeView({
       portfolioCount,
-      payslipDates: payslips.payslips.map((p) => p.payDate),
+      payslipDates: payslips.data.data.map((p) => p.payDate),
       payslipTemplate: currentPayslipTemplate(scenarios.data.data),
       hasRecurringPayslip: payslipRecurs(recurring.data.data),
       spendMonthCount: loggedSpendMonths(spend.sheets),
       profileComplete: !isProfileIncomplete(settings.settings),
       workScenarioCount: scenarios.data.data.length,
-      journeyPhased: isJourneyPhased(primaryJourney(plans.plans)),
+      journeyPhased: isJourneyPhased(primaryJourney(plans.data.data)),
       statements: statements.data.data,
       proposedCount: proposed.count,
     }),
