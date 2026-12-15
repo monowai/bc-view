@@ -132,6 +132,9 @@ export function wealthAnswer({
   }
 }
 
+/** A stage of no years still shows, as its legend entry does. */
+const MIN_STAGE_YEARS = 1
+
 /** The plan's stages in age order, each as wide as its years. */
 export function stageBar(
   phases: Pick<CompositePhaseInfo, "planName" | "fromAge" | "toAge">[],
@@ -148,7 +151,7 @@ export function stageBar(
     })),
     segments: ordered.map((phase) => ({
       name: phase.planName,
-      weight: Math.max(phase.toAge - phase.fromAge, 0),
+      weight: Math.max(phase.toAge - phase.fromAge, MIN_STAGE_YEARS),
     })),
   }
 }

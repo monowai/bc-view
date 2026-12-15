@@ -252,6 +252,18 @@ describe("stageBar", () => {
     ])
   })
 
+  it("keeps a stage of no years visible, as its legend is", () => {
+    expect(
+      stageBar([
+        { planName: "Go-Go", fromAge: 60, toAge: 60 },
+        { planName: "Slow-Go", fromAge: 60, toAge: 90 },
+      ])?.segments,
+    ).toEqual([
+      { name: "Go-Go", weight: 1 },
+      { name: "Slow-Go", weight: 30 },
+    ])
+  })
+
   it("labels the bar in words", () => {
     expect(stageBar(WORKING.phases)?.label).toBe(
       "Plan stages: Go-Go to 70, Slow-Go to 95",

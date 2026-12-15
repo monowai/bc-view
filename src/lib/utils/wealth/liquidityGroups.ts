@@ -85,4 +85,4 @@ export const LIQUIDITY_COLORS: Record<string, string> = {
 
 /** A liquidity group's colour; gray for one the palette does not name. */
 export const liquidityColor = (classification: string): string =>
-  LIQUIDITY_COLORS[classification] || "#6B7280"
+  LIQUIDITY_COLORS[classification] ?? LIQUIDITY_COLORS.Other

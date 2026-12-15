@@ -16,7 +16,7 @@ import { usePayslips } from "@components/features/independence/usePayslips"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { useSpendLog } from "@components/features/wealth/useSpendLog"
 import { useIndependencePlans } from "@hooks/useIndependencePlans"
-import { useProposedCount } from "@hooks/useProposedCount"
+import { useProposedCountResult } from "@hooks/useProposedCount"
 import { isProfileIncomplete } from "@lib/independence/age"
 import {
   isJourneyPhased,
@@ -45,7 +45,7 @@ export function useHomeState(
   const spend = useSpendLog()
   const plans = useIndependencePlans()
   const settings = useIndependenceSettings()
-  const proposedCount = useProposedCount()
+  const proposed = useProposedCountResult()
   const scenarios = useSwr<WorkScenariosResponse>(
     workScenariosKey,
     simpleFetcher(workScenariosKey),
@@ -65,6 +65,7 @@ export function useHomeState(
     spend.spendUnavailable ||
     Boolean(plans.error) ||
     Boolean(settings.settingsError) ||
+    (Boolean(proposed.error) && proposed.count === undefined) ||
     [scenarios, recurring, statements].some((s) => s.error && !s.data)
   if (
     unavailable ||
@@ -75,7 +76,8 @@ export function useHomeState(
     !settings.settings ||
     !scenarios.data ||
     !recurring.data ||
-    !statements.data
+    !statements.data ||
+    proposed.count === undefined
   )
     return { view: undefined, unavailable }
 
@@ -92,7 +94,7 @@ export function useHomeState(
       workScenarioCount: scenarios.data.data.length,
       journeyPhased: isJourneyPhased(primaryJourney(plans.plans)),
       statements: statements.data.data,
-      proposedCount,
+      proposedCount: proposed.count,
     }),
   }
 }

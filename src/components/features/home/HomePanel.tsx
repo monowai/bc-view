@@ -63,7 +63,7 @@ export function ProportionLine({
 }: {
   label: string
   /** Each as wide as its `weight`, tinted by a class or a colour value. */
-  segments: { weight: number; className?: string; color?: string }[]
+  segments: ({ weight: number } & ({ className: string } | { color: string }))[]
   legend: LegendEntry[]
   testId: string
 }): React.ReactElement {
@@ -77,8 +77,11 @@ export function ProportionLine({
         {segments.map((segment, i) => (
           <span
             key={i}
-            className={`basis-0 ${segment.className ?? ""}`}
-            style={{ flexGrow: segment.weight, backgroundColor: segment.color }}
+            className={`basis-0 ${"className" in segment ? segment.className : ""}`}
+            style={{
+              flexGrow: segment.weight,
+              backgroundColor: "color" in segment ? segment.color : undefined,
+            }}
           ></span>
         ))}
       </div>

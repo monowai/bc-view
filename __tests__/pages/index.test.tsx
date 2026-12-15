@@ -435,6 +435,25 @@ describe("/ — the path, while setting up", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Loading")
   })
 
+  it("waits for the proposed count rather than say nothing is waiting", () => {
+    mockApi({ ...SET_UP, [proposedCountKey]: undefined })
+
+    render(<Home />)
+
+    expect(screen.queryByText("Nothing needed here.")).not.toBeInTheDocument()
+    expect(screen.getByRole("status")).toHaveTextContent("Loading")
+  })
+
+  it("says so when the proposed count could not be loaded", () => {
+    mockApi({ ...SET_UP, [proposedCountKey]: undefined }, [proposedCountKey])
+
+    render(<Home />)
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not load where you are up to. Try again later.",
+    )
+  })
+
   it("waits for the portfolios of a user past onboarding, rather than call them none", () => {
     mockRegistration.isOnboardingComplete = true
     mockPortfolios(undefined)
