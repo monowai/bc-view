@@ -8,6 +8,7 @@ import {
   holdingKey,
 } from "@utils/api/fetchHelper"
 import { useFxRates } from "@hooks/useFxRates"
+import { portfolioCurrencyCodes } from "@lib/wealth/displayCurrency"
 import { aggregatedHoldingsQueryUrl } from "@utils/api/client/holdings"
 
 export interface UseNetWorthDataResult {
@@ -98,10 +99,7 @@ export function useNetWorthData(
   )
 
   const sourceCurrencyCodes = useMemo(
-    () => [
-      ...portfolios.map((p) => p.base.code),
-      ...portfolios.map((p) => p.currency.code),
-    ],
+    () => portfolioCurrencyCodes(portfolios),
     [portfolios],
   )
 

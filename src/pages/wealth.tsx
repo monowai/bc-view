@@ -32,6 +32,7 @@ import {
   EMPTY_WEALTH_SUMMARY,
   toWealthSummary,
 } from "@lib/wealth/wealthSummary"
+import { portfolioCurrencyCodes } from "@lib/wealth/displayCurrency"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { deriveZenModeFromPreferences } from "@lib/user/zenMode"
 import { investmentsMonthlyKey } from "@utils/api/client/trns"
@@ -138,10 +139,7 @@ function WealthDashboard(): React.ReactElement {
   // FX rates for the allocation chart slices (the headline arrives already
   // converted by svc-position)
   const sourceCurrencyCodes = useMemo(
-    () => [
-      ...portfolios.map((p) => p.base.code),
-      ...portfolios.map((p) => p.currency.code),
-    ],
+    () => portfolioCurrencyCodes(portfolios),
     [portfolios],
   )
   const { displayCurrency, setDisplayCurrency, fxRates, fxReady } = useFxRates(

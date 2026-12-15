@@ -1,7 +1,8 @@
 /**
  * What the signed-in home page says: a four-step path while the user sets up,
- * then the list of what needs them today. Every rule is here, as pure
- * functions of {@link HomeFacts}; the components only draw the answer.
+ * then two questions, each with what it needs from them. The rules of the
+ * path and of what needs the user are here, as pure functions of
+ * {@link HomeFacts}; the components only draw the answer.
  */
 import type { RecordedStatement, SpendMonthSummary } from "types/independence"
 import { countOf } from "@utils/formatters"
@@ -85,16 +86,29 @@ export interface HomeStep {
   actions: HomeAction[]
 }
 
+/** The two questions the page asks once set up; each has a panel. */
+export type HomeArea = "wealth" | "independence"
+
 export interface TodayItem {
   id: string
+  /** The panel the item is shown in. */
+  area: HomeArea
   title: string
   text: string
+  /** Primary for the first item of its panel only. */
   action: HomeAction
+}
+
+/** What one panel needs from the user. */
+export interface PanelNeeds {
+  items: TodayItem[]
+  /** Said in place of the items when there are none. */
+  quiet: string | null
 }
 
 export type HomeView =
   | { kind: "path"; heading: string; progressLabel: string; steps: HomeStep[] }
-  | { kind: "today"; heading: string; items: TodayItem[] }
+  | { kind: "today"; needs: Record<HomeArea, PanelNeeds> }
 
 const link = (href: string): HomeTarget => ({ kind: "link", href })
 
@@ -112,49 +126,56 @@ function planSection(view: "profile" | "work" | "stages"): string {
   return `${PLAN_PATH}?view=${view}`
 }
 
-export const WHERE_YOU_STAND: readonly HomeLink[] = [
-  { label: "Open net worth", target: link("/wealth") },
-  { label: "Open your plan", target: link(PLAN_PATH) },
-  {
-    label: "Test your plan against bad markets",
-    target: link(PLAN_VIEW_PATH),
-  },
-]
+/** A way on from a panel: where it goes, and a hint of what is there. */
+export interface PanelLink {
+  label: string
+  hint: string
+  href: string
+}
 
-/** Everything the menus hold, by what the user wants to do. */
-export const SOMETHING_ELSE: readonly {
-  title: string
-  links: readonly HomeLink[]
-}[] = [
-  {
-    title: "Record what happened",
-    links: [
-      { label: "A trade or cash movement", target: link("/portfolios") },
-      { label: "A payslip", target: { kind: "payslip" } },
-      { label: "This month's spending", target: { kind: "spend" } },
-      { label: "A card statement", target: { kind: "statement" } },
-      { label: "A broker statement", target: link(IMAGE_IMPORT_PATH) },
-    ],
-  },
-  {
-    title: "Look something up",
-    links: [
-      { label: "Holdings and income", target: link("/holdings/aggregated") },
-      { label: "How your wealth is spread", target: link("/allocation") },
-      { label: "Your path, year by year", target: link(PLAN_VIEW_PATH) },
-    ],
-  },
-  {
-    title: "Change the plan",
-    links: [
-      {
-        label: "Change your retirement age",
-        target: link(planSection("profile")),
-      },
-      { label: "Rebalance to your model", target: link("/rebalance/models") },
-    ],
-  },
-]
+export const PANEL_LINKS: Record<HomeArea, readonly PanelLink[]> = {
+  wealth: [
+    {
+      label: "Holdings and income",
+      hint: "what you own, what it pays",
+      href: "/holdings/aggregated",
+    },
+    {
+      label: "Add or import",
+      hint: "a broker statement",
+      href: IMAGE_IMPORT_PATH,
+    },
+    {
+      label: "Rebalance",
+      hint: "back to the mix you chose",
+      href: "/rebalance/models",
+    },
+  ],
+  independence: [
+    {
+      label: "Your path",
+      hint: "wealth year by year, by stage",
+      href: PLAN_VIEW_PATH,
+    },
+    {
+      label: "Payslips and spending",
+      hint: "what you earn, what you spend",
+      href: "/records",
+    },
+    {
+      label: "Change your retirement age",
+      hint: "retire earlier or later",
+      href: planSection("profile"),
+    },
+  ],
+}
+
+/** The third capability, under the two questions. */
+export const INVEST_STRIP = {
+  question: "Am I invested the way I meant to be?",
+  text: "Your models, and rebalancing back to them.",
+  action: { label: "Open Invest", href: "/rebalance/models" },
+} as const
 
 /** A step before its status is known: what it holds, and whether it is done. */
 interface StepDraft {
@@ -341,19 +362,23 @@ function payslipDue(facts: HomeFacts): string | null {
   return facts.payslipDates.includes(payDate) ? null : payDate
 }
 
-function todayItems(facts: HomeFacts): TodayItem[] {
-  const items: Array<Omit<TodayItem, "action"> & { action: HomeLink }> =
-    facts.statements
-      .filter((s) => s.unconfirmed > 0)
-      .map((s) => ({
-        id: `statement:${s.id}`,
-        title: `Finish confirming your ${statementName(s)}`,
-        text: `${s.lines - s.unconfirmed} of ${s.lines} lines confirmed. None of its spend counts in your plan until the last line is confirmed.`,
-        action: { label: "Continue", target: { kind: "statement" } },
-      }))
+/** An item before its panel decides whether its button is the primary one. */
+type ItemDraft = Omit<TodayItem, "action"> & { action: HomeLink }
+
+function todayItems(facts: HomeFacts): ItemDraft[] {
+  const items: ItemDraft[] = facts.statements
+    .filter((s) => s.unconfirmed > 0)
+    .map((s) => ({
+      id: `statement:${s.id}`,
+      area: "independence",
+      title: `Finish confirming your ${statementName(s)}`,
+      text: `${s.lines - s.unconfirmed} of ${s.lines} lines confirmed. None of its spend counts in your plan until the last line is confirmed.`,
+      action: { label: "Continue", target: { kind: "statement" } },
+    }))
   if (facts.proposedCount > 0)
     items.push({
       id: "proposed",
+      area: "wealth",
       title: `Review ${countOf(facts.proposedCount, "transaction")} we found for you`,
       text: "They stay out of your totals until you accept them.",
       action: { label: "Review", target: link(PROPOSED_PATH) },
@@ -362,24 +387,28 @@ function todayItems(facts: HomeFacts): TodayItem[] {
   if (payDate)
     items.push({
       id: "payslip",
+      area: "independence",
       title: `Enter your payslip for ${dayAndMonth(payDate)}`,
       text: "Payslips set the savings your plan assumes.",
       action: { label: "Enter payslip", target: { kind: "payslip" } },
     })
-  return items.map((item, i) => ({
-    ...item,
-    action: { ...item.action, primary: i === 0 },
-  }))
+  return items
 }
 
-function todayHeading(count: number): string {
-  if (count === 0) return "You're up to date"
-  return count === 1 ? "1 thing needs you" : `${count} things need you`
+/** A panel's items, the first with the panel's one primary button. */
+function panelNeeds(items: ItemDraft[], area: HomeArea): PanelNeeds {
+  const own = items
+    .filter((item) => item.area === area)
+    .map((item, i) => ({
+      ...item,
+      action: { ...item.action, primary: i === 0 },
+    }))
+  return { items: own, quiet: own.length === 0 ? "Nothing needed here." : null }
 }
 
 /**
- * The path until steps 1 to 3 are done, then today's list. Step 4 is never
- * done, so it does not hold the list back.
+ * The path until steps 1 to 3 are done, then the two questions. Step 4 is
+ * never done, so it does not hold them back.
  */
 export function homeView(facts: HomeFacts): HomeView {
   const setUp = [
@@ -389,7 +418,13 @@ export function homeView(facts: HomeFacts): HomeView {
   ]
   if (setUp.every((step) => step.done)) {
     const items = todayItems(facts)
-    return { kind: "today", heading: todayHeading(items.length), items }
+    return {
+      kind: "today",
+      needs: {
+        wealth: panelNeeds(items, "wealth"),
+        independence: panelNeeds(items, "independence"),
+      },
+    }
   }
   const steps = pathSteps([...setUp, stressTestStep()])
   const current = steps.findIndex((s) => s.status === "current") + 1

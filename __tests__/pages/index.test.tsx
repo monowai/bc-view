@@ -61,17 +61,32 @@ jest.mock("@components/features/wealth/SpendLogDialog", () => ({
   ),
 }))
 
+// The eye toggle in the header; off unless a test turns it on.
+let mockHideValues = false
+
+jest.mock("@hooks/usePrivacyMode", () => ({
+  usePrivacyMode: () => ({
+    hideValues: mockHideValues,
+    toggleHideValues: jest.fn(),
+  }),
+}))
+
 import Home from "@pages/index"
-import { portfoliosKey } from "@utils/api/fetchHelper"
+import { ccyKey, portfoliosKey } from "@utils/api/fetchHelper"
 import { payslipsKey, recurringPayslipKey } from "@utils/api/client/payslips"
 import {
+  compositeMonteCarloUrl,
+  compositeProjectionUrl,
   independencePlansKey,
   independenceSettingsKey,
+  plansKey,
   spendStatementsKey,
   workScenariosKey,
 } from "@utils/api/client/independence"
 import { proposedCountKey } from "@utils/api/client/trns"
+import { netWorthUrl } from "@utils/api/client/holdings"
 import {
+  makeCompositeProjection,
   makeIndependenceSettings,
   makeJourney,
   makePayslipTemplate,
@@ -79,6 +94,8 @@ import {
   makeWorkScenario,
 } from "@test-fixtures/independence"
 import { makePayslip } from "@test-fixtures/payslip"
+import { makeNetWorth, makePortfolio } from "@test-fixtures/portfolio"
+import { SGD, USD } from "@test-fixtures/asset"
 
 const mockReplace = jest.fn()
 
@@ -100,10 +117,54 @@ const NEW_USER: Api = {
   [proposedCountKey]: { count: 0 },
 }
 
+const NET_WORTH = "/api/net-worth"
+
+/** The journey as svc-retire projects it: still working, and the money lasts. */
+const PROJECTION = makeCompositeProjection({
+  isSustainable: true,
+  currentAge: 46,
+  retirementAge: 60,
+  yearlyProjections: [{ age: 90 }] as never,
+  phases: [
+    {
+      planId: "plan-1",
+      planName: "Go-Go",
+      fromAge: 60,
+      toAge: 75,
+      expensesCurrency: "SGD",
+    },
+    {
+      planId: "plan-2",
+      planName: "Slow-Go",
+      fromAge: 75,
+      toAge: 90,
+      expensesCurrency: "SGD",
+    },
+  ],
+})
+
 /** Steps 1 to 3 done and nothing waiting. */
 const SET_UP: Api = {
   ...NEW_USER,
-  [portfoliosKey]: { data: [{ id: "pf-0" }] },
+  [portfoliosKey]: { data: [makePortfolio({ id: "pf-0", base: SGD })] },
+  [ccyKey]: { data: [USD, SGD] },
+  [NET_WORTH]: {
+    data: makeNetWorth({
+      currency: "SGD",
+      totalValue: 1284300,
+      monthChange: 18420,
+      monthChangePercent: 1.46,
+      portfolioCount: 4,
+      classificationBreakdown: [
+        { classification: "Investment", value: 744894, percentage: 58 },
+        { classification: "Property", value: 346761, percentage: 27 },
+        { classification: "Cash", value: 192645, percentage: 15 },
+      ],
+    }),
+  },
+  [plansKey]: { data: [] },
+  [compositeProjectionUrl]: PROJECTION,
+  [compositeMonteCarloUrl]: { successRate: 86.3 },
   [payslipsKey]: { data: [makePayslip({ payDate: "2026-11-25" })] },
   [workScenariosKey]: { data: [makeWorkScenario()] },
   [SPEND_SHEETS]: { currency: "SGD", data: [makeSpendMonthSummary()] },
@@ -137,11 +198,16 @@ const UNCONFIRMED_STATEMENT = {
 }
 
 function mockApi(api: Api, failing: string[] = []): void {
-  ;(useSwr as jest.Mock).mockImplementation((key: string | null) => {
-    const path = key?.split("?from=")[0] ?? ""
+  ;(useSwr as jest.Mock).mockImplementation((key: unknown) => {
+    // A request is keyed by its URL, or by a list that starts with it; an
+    // answer is given for the URL with or without its query.
+    const url = String((Array.isArray(key) ? key[0] : key) ?? "")
+    const path = url.split("?")[0]
     return {
-      data: api[key ?? ""] ?? api[path],
-      error: failing.includes(path) ? new Error("down") : undefined,
+      data: api[url] ?? api[path],
+      error: [url, path].some((u) => failing.includes(u))
+        ? new Error("down")
+        : undefined,
       isLoading: false,
       mutate: jest.fn(),
     }
@@ -163,6 +229,7 @@ function mockPortfolios(count: number | undefined): void {
 
 function resetPage(): void {
   jest.clearAllMocks()
+  mockHideValues = false
   ;(useRouter as jest.Mock).mockReturnValue({
     replace: mockReplace,
     push: jest.fn(),
@@ -402,160 +469,469 @@ describe("/ — the path, while setting up", () => {
   })
 })
 
-describe("/ — today's list, once set up", () => {
+const NEEDS_EVERYTHING: Api = {
+  ...SET_UP,
+  [spendStatementsKey]: { data: [UNCONFIRMED_STATEMENT] },
+  [proposedCountKey]: { count: 4 },
+  [workScenariosKey]: {
+    data: [
+      makeWorkScenario({
+        payslipTemplate: makePayslipTemplate({ payDate: "2026-12-25" }),
+      }),
+    ],
+  },
+}
+
+const panel = (name: string): ReturnType<typeof within> =>
+  within(screen.getByRole("region", { name }))
+
+describe("/ — two questions, once set up", () => {
   beforeEach(resetPage)
 
-  it("is up to date with nothing waiting, and shows no path", () => {
+  it("greets the user and shows no path", () => {
     mockApi(SET_UP)
 
     render(<Home />)
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "You're up to date" }),
+      screen.getByRole("heading", { level: 1, name: "Welcome back, Sam" }),
     ).toBeInTheDocument()
     expect(screen.queryByText(/You are on step/)).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("list", { name: "What needs you" }),
-    ).not.toBeInTheDocument()
-    expect(primaryActions()).toEqual([])
+      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    ).toEqual(["What do I have?", "Can I stop working?"])
   })
 
-  it("lists what needs the user, the first item alone with the primary button", () => {
-    mockApi({
-      ...SET_UP,
-      [spendStatementsKey]: { data: [UNCONFIRMED_STATEMENT] },
-      [proposedCountKey]: { count: 4 },
-      [workScenariosKey]: {
-        data: [
-          makeWorkScenario({
-            payslipTemplate: makePayslipTemplate({ payDate: "2026-12-25" }),
-          }),
-        ],
-      },
-    })
-
-    render(<Home />)
-
-    expect(
-      screen.getByRole("heading", { level: 1, name: "3 things need you" }),
-    ).toBeInTheDocument()
-    const list = within(screen.getByRole("list", { name: "What needs you" }))
-    expect(
-      list.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
-    ).toEqual([
-      "Finish confirming your DBS November 2026 card statement",
-      "Review 4 transactions we found for you",
-      "Enter your payslip for 25 December",
-    ])
-    expect(
-      screen.getByText(
-        "36 of 48 lines confirmed. None of its spend counts in your plan until the last line is confirmed.",
-      ),
-    ).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
-      "href",
-      "/trns/proposed",
-    )
-    expect(primaryActions().map((el) => el.textContent)).toEqual(["Continue"])
-  })
-
-  it("opens the spend dialog on its Statement tab to continue a statement", () => {
-    mockApi({
-      ...SET_UP,
-      [spendStatementsKey]: { data: [UNCONFIRMED_STATEMENT] },
-    })
-
-    render(<Home />)
-
-    expect(
-      screen.getByRole("heading", { level: 1, name: "1 thing needs you" }),
-    ).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }))
-
-    expect(
-      screen.getByRole("dialog", { name: "Statement" }),
-    ).toBeInTheDocument()
-  })
-
-  it("opens the payslip dialog when a payslip is due", () => {
-    mockApi({
-      ...SET_UP,
-      [workScenariosKey]: {
-        data: [
-          makeWorkScenario({
-            payslipTemplate: makePayslipTemplate({ payDate: "2026-12-25" }),
-          }),
-        ],
-      },
-    })
-
-    render(<Home />)
-    fireEvent.click(screen.getByRole("button", { name: "Enter payslip" }))
-
-    expect(screen.getByRole("dialog", { name: "Payslip" })).toBeInTheDocument()
-  })
-
-  it("asks for no payslip a recurring payslip will post", () => {
-    mockApi({
-      ...SET_UP,
-      [recurringPayslipKey]: { data: { id: "rp-1", dayOfMonth: 25 } },
-      [workScenariosKey]: {
-        data: [
-          makeWorkScenario({
-            payslipTemplate: makePayslipTemplate({ payDate: "2026-12-25" }),
-          }),
-        ],
-      },
-    })
-
-    render(<Home />)
-
-    expect(
-      screen.getByRole("heading", { level: 1, name: "You're up to date" }),
-    ).toBeInTheDocument()
-  })
-
-  it("says where the user stands with links, and no figure", () => {
+  it("no longer lists where you stand or something else", () => {
     mockApi(SET_UP)
 
     render(<Home />)
 
-    const standing = within(
-      screen.getByRole("region", { name: "Where you stand" }),
-    )
-    expect(
-      standing.getByRole("link", { name: "Open net worth" }),
-    ).toHaveAttribute("href", "/wealth")
-    expect(
-      standing.getByRole("link", { name: "Open your plan" }),
-    ).toHaveAttribute("href", "/independence")
-    expect(
-      standing.getByRole("link", {
-        name: "Test your plan against bad markets",
-      }),
-    ).toHaveAttribute("href", "/independence?view=plan")
-    expect(standing.queryByText(/\d/)).not.toBeInTheDocument()
+    expect(screen.queryByText("Where you stand")).not.toBeInTheDocument()
+    expect(screen.queryByText("Something else?")).not.toBeInTheDocument()
   })
 
-  it("groups everything else by what the user wants to do", () => {
+  describe("wealth", () => {
+    it("shows the backend's total in the display currency, and its 30-day change", () => {
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      expect(useSwr).toHaveBeenCalledWith(
+        netWorthUrl("asAt=today&currency=SGD"),
+        expect.anything(),
+        expect.anything(),
+      )
+      const wealth = screen.getByRole("region", { name: "Wealth" })
+      expect(wealth).toHaveTextContent("S$1,284,300")
+      expect(wealth).toHaveTextContent(
+        "Up ▲ S$18,420 in the last 30 days, across 4 portfolios",
+      )
+      expect(screen.getByTestId("home-change")).toHaveClass("text-gain")
+    })
+
+    it("shows a loss with a down arrow and the loss colour", () => {
+      mockApi({
+        ...SET_UP,
+        [NET_WORTH]: {
+          data: makeNetWorth({ monthChange: -5300, portfolioCount: 1 }),
+        },
+      })
+
+      render(<Home />)
+
+      expect(screen.getByRole("region", { name: "Wealth" })).toHaveTextContent(
+        "Down ▼ S$5,300 in the last 30 days, across 1 portfolio",
+      )
+      expect(screen.getByTestId("home-change")).toHaveClass("text-loss")
+    })
+
+    it("leaves the change out when the backend does not know it", () => {
+      mockApi({
+        ...SET_UP,
+        [NET_WORTH]: { data: makeNetWorth({ monthChange: null }) },
+      })
+
+      render(<Home />)
+
+      const wealth = panel("Wealth")
+      expect(wealth.getByText("Across 2 portfolios")).toBeInTheDocument()
+      expect(wealth.queryByText(/last 30 days/)).not.toBeInTheDocument()
+    })
+
+    it("shows how the total is split, as a labelled bar and in words", () => {
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      const wealth = panel("Wealth")
+      expect(
+        wealth.getByRole("img", {
+          name: "Investment 58 percent, Property 27 percent, Cash 15 percent",
+        }),
+      ).toBeInTheDocument()
+      expect(wealth.getByTestId("home-split")).toHaveTextContent(
+        "Investment 58% · Property 27% · Cash 15%",
+      )
+    })
+
+    it("hides every money figure in hide-values mode", () => {
+      mockHideValues = true
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      const wealth = screen.getByRole("region", { name: "Wealth" })
+      expect(wealth).not.toHaveTextContent("1,284,300")
+      expect(wealth).not.toHaveTextContent("18,420")
+      expect(wealth).toHaveTextContent("****")
+      expect(screen.queryByTestId("home-change")).not.toBeInTheDocument()
+      expect(wealth).toHaveTextContent("Across 4 portfolios")
+    })
+
+    it("shows the panel before the total arrives", () => {
+      mockApi({ ...SET_UP, [NET_WORTH]: undefined })
+
+      render(<Home />)
+
+      const wealth = panel("Wealth")
+      expect(
+        wealth.getByRole("heading", { name: "What do I have?" }),
+      ).toBeInTheDocument()
+      expect(wealth.getByRole("status")).toHaveTextContent(
+        "Adding up what you have…",
+      )
+      expect(
+        screen.getByRole("heading", { name: "Can I stop working?" }),
+      ).toBeInTheDocument()
+    })
+
+    it("says so when the total could not be read, and keeps the rest", () => {
+      mockApi({ ...SET_UP, [NET_WORTH]: undefined }, [NET_WORTH])
+
+      render(<Home />)
+
+      const wealth = panel("Wealth")
+      expect(
+        wealth.getByText("Your total could not be worked out just now."),
+      ).toBeInTheDocument()
+      expect(
+        wealth.getByRole("link", { name: /Holdings and income/ }),
+      ).toBeInTheDocument()
+      expect(panel("Independence").getByText("Yes, at 60")).toBeInTheDocument()
+    })
+
+    it("links on to holdings, import and rebalance", () => {
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      const wealth = panel("Wealth")
+      expect(
+        wealth.getByRole("link", { name: /Holdings and income/ }),
+      ).toHaveAttribute("href", "/holdings/aggregated")
+      expect(
+        wealth.getByRole("link", { name: /Add or import/ }),
+      ).toHaveAttribute("href", "/brokers/import")
+      expect(wealth.getByRole("link", { name: /Rebalance/ })).toHaveAttribute(
+        "href",
+        "/rebalance/models",
+      )
+    })
+  })
+
+  describe("independence", () => {
+    it("answers with the projection's verdict and the sentence under it", () => {
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      const plan = panel("Independence")
+      expect(plan.getByText("Yes, at 60")).toBeInTheDocument()
+      expect(plan.getByText("Your money lasts to age 90.")).toBeInTheDocument()
+    })
+
+    it("says not yet when the money runs out", () => {
+      mockApi({
+        ...SET_UP,
+        [compositeProjectionUrl]: {
+          ...PROJECTION,
+          isSustainable: false,
+          depletionAge: 78,
+        },
+      })
+
+      render(<Home />)
+
+      const plan = panel("Independence")
+      expect(plan.getByText("Not yet")).toBeInTheDocument()
+      expect(
+        plan.getByText("Your money runs out at age 78."),
+      ).toBeInTheDocument()
+    })
+
+    it("asks a retired user whether the money will last", () => {
+      mockApi({
+        ...SET_UP,
+        [compositeProjectionUrl]: { ...PROJECTION, currentAge: 63 },
+      })
+
+      render(<Home />)
+
+      const plan = panel("Independence")
+      expect(
+        plan.getByRole("heading", { level: 2, name: "Will my money last?" }),
+      ).toBeInTheDocument()
+      expect(plan.getByText("Yes")).toBeInTheDocument()
+    })
+
+    it("says how many tested markets the money lasts in, toned by the odds", () => {
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      const odds = panel("Independence").getByText(
+        "Lasts in 86 of 100 tested markets",
+      )
+      expect(odds).toHaveClass("text-gain")
+    })
+
+    it("says the markets are being tested while they are", () => {
+      mockApi({ ...SET_UP, [compositeMonteCarloUrl]: undefined })
+
+      render(<Home />)
+
+      const plan = panel("Independence")
+      expect(plan.getByText("Testing against bad markets…")).toBeInTheDocument()
+      expect(plan.getByText("Yes, at 60")).toBeInTheDocument()
+    })
+
+    it("says nothing of the odds when the test failed; the verdict stands", () => {
+      mockApi({ ...SET_UP, [compositeMonteCarloUrl]: undefined }, [
+        compositeMonteCarloUrl,
+      ])
+
+      render(<Home />)
+
+      const plan = panel("Independence")
+      expect(plan.queryByText(/tested markets/)).not.toBeInTheDocument()
+      expect(plan.queryByText(/Testing against/)).not.toBeInTheDocument()
+      expect(plan.getByText("Yes, at 60")).toBeInTheDocument()
+    })
+
+    it("tests the markets only once the projection has arrived", () => {
+      mockApi({ ...SET_UP, [compositeProjectionUrl]: undefined })
+
+      render(<Home />)
+
+      const keys = (useSwr as jest.Mock).mock.calls.map(([key]) => key)
+      expect(keys.flat()).not.toContain(compositeMonteCarloUrl)
+      expect(panel("Independence").getByRole("status")).toHaveTextContent(
+        "Working out your plan…",
+      )
+      expect(screen.getByRole("region", { name: "Wealth" })).toHaveTextContent(
+        "$1,284,300",
+      )
+    })
+
+    it("shows the plan's stages, as a labelled bar and in words", () => {
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      const plan = panel("Independence")
+      expect(
+        plan.getByRole("img", {
+          name: "Plan stages: Go-Go to 75, Slow-Go to 90",
+        }),
+      ).toBeInTheDocument()
+      expect(plan.getByTestId("home-stages")).toHaveTextContent(
+        "Go-Go to 75 · Slow-Go to 90",
+      )
+    })
+
+    it("hides the verdict and its ages in hide-values mode", () => {
+      mockHideValues = true
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      const plan = panel("Independence")
+      expect(plan.getByText("Your plan is hidden.")).toBeInTheDocument()
+      expect(plan.queryByText("Yes, at 60")).not.toBeInTheDocument()
+      expect(plan.queryByText(/age 90/)).not.toBeInTheDocument()
+      expect(plan.queryByTestId("home-stages")).not.toBeInTheDocument()
+    })
+
+    it("says so when the plan could not be projected, and leaves wealth working", () => {
+      mockApi({ ...SET_UP, [compositeProjectionUrl]: undefined }, [
+        compositeProjectionUrl,
+      ])
+
+      render(<Home />)
+
+      const plan = panel("Independence")
+      expect(
+        plan.getByRole("heading", { level: 2, name: "Can I stop working?" }),
+      ).toBeInTheDocument()
+      expect(
+        plan.getByText("Your plan could not be worked out just now."),
+      ).toBeInTheDocument()
+      expect(plan.getByRole("link", { name: /Your path/ })).toHaveAttribute(
+        "href",
+        "/independence?view=plan",
+      )
+      expect(screen.getByRole("region", { name: "Wealth" })).toHaveTextContent(
+        "$1,284,300",
+      )
+    })
+
+    it("links on to the path, the records and the retirement age", () => {
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      const plan = panel("Independence")
+      expect(plan.getByRole("link", { name: /Your path/ })).toHaveAttribute(
+        "href",
+        "/independence?view=plan",
+      )
+      expect(
+        plan.getByRole("link", { name: /Payslips and spending/ }),
+      ).toHaveAttribute("href", "/records")
+      expect(
+        plan.getByRole("link", { name: /Change your retirement age/ }),
+      ).toHaveAttribute("href", "/independence?view=profile")
+    })
+  })
+
+  describe("what needs the user", () => {
+    it("says nothing is needed in a panel with nothing waiting", () => {
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      expect(
+        panel("Wealth").getByText("Nothing needed here."),
+      ).toBeInTheDocument()
+      expect(
+        panel("Independence").getByText("Nothing needed here."),
+      ).toBeInTheDocument()
+      expect(primaryActions()).toEqual([])
+    })
+
+    it("puts proposed transactions under wealth", () => {
+      mockApi(NEEDS_EVERYTHING)
+
+      render(<Home />)
+
+      const wealth = panel("Wealth")
+      expect(
+        wealth.getByText("Review 4 transactions we found for you"),
+      ).toBeInTheDocument()
+      expect(wealth.getByRole("link", { name: "Review" })).toHaveAttribute(
+        "href",
+        "/trns/proposed",
+      )
+      expect(wealth.queryByText(/Finish confirming/)).not.toBeInTheDocument()
+      expect(wealth.queryByText("Nothing needed here.")).not.toBeInTheDocument()
+    })
+
+    it("puts statements and the payslip under independence", () => {
+      mockApi(NEEDS_EVERYTHING)
+
+      render(<Home />)
+
+      const plan = panel("Independence")
+      expect(
+        plan.getByText(
+          "Finish confirming your DBS November 2026 card statement",
+        ),
+      ).toBeInTheDocument()
+      expect(
+        plan.getByText(
+          "36 of 48 lines confirmed. None of its spend counts in your plan until the last line is confirmed.",
+        ),
+      ).toBeInTheDocument()
+      expect(
+        plan.getByText("Enter your payslip for 25 December"),
+      ).toBeInTheDocument()
+      expect(plan.queryByText(/transactions we found/)).not.toBeInTheDocument()
+    })
+
+    it("makes only the first button of each panel primary", () => {
+      mockApi(NEEDS_EVERYTHING)
+
+      render(<Home />)
+
+      expect(primaryActions().map((el) => el.textContent)).toEqual([
+        "Review",
+        "Continue",
+      ])
+    })
+
+    it("opens the spend dialog on its Statement tab to continue a statement", () => {
+      mockApi({
+        ...SET_UP,
+        [spendStatementsKey]: { data: [UNCONFIRMED_STATEMENT] },
+      })
+
+      render(<Home />)
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+
+      expect(
+        screen.getByRole("dialog", { name: "Statement" }),
+      ).toBeInTheDocument()
+    })
+
+    it("opens the payslip dialog when a payslip is due", () => {
+      mockApi({
+        ...SET_UP,
+        [workScenariosKey]: {
+          data: [
+            makeWorkScenario({
+              payslipTemplate: makePayslipTemplate({ payDate: "2026-12-25" }),
+            }),
+          ],
+        },
+      })
+
+      render(<Home />)
+      fireEvent.click(screen.getByRole("button", { name: "Enter payslip" }))
+
+      expect(
+        screen.getByRole("dialog", { name: "Payslip" }),
+      ).toBeInTheDocument()
+    })
+
+    it("asks for no payslip a recurring payslip will post", () => {
+      mockApi({
+        ...SET_UP,
+        [recurringPayslipKey]: { data: { id: "rp-1", dayOfMonth: 25 } },
+        [workScenariosKey]: {
+          data: [
+            makeWorkScenario({
+              payslipTemplate: makePayslipTemplate({ payDate: "2026-12-25" }),
+            }),
+          ],
+        },
+      })
+
+      render(<Home />)
+
+      expect(
+        panel("Independence").getByText("Nothing needed here."),
+      ).toBeInTheDocument()
+    })
+  })
+
+  it("offers Invest in a strip under the panels", () => {
     mockApi(SET_UP)
 
     render(<Home />)
 
-    const other = within(
-      screen.getByRole("region", { name: "Something else?" }),
-    )
     expect(
-      other.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
-    ).toEqual(["Record what happened", "Look something up", "Change the plan"])
-    expect(
-      other.getByRole("link", { name: "A broker statement" }),
-    ).toHaveAttribute("href", "/brokers/import")
-
-    fireEvent.click(other.getByRole("button", { name: "A card statement" }))
-
-    expect(
-      screen.getByRole("dialog", { name: "Statement" }),
-    ).toBeInTheDocument()
+      panel("Invest").getByRole("link", { name: "Open Invest" }),
+    ).toHaveAttribute("href", "/rebalance/models")
   })
 })

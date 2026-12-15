@@ -10,7 +10,7 @@ import {
   zenSolePortfolio,
 } from "@lib/user/zenMode"
 import { holdingsHref } from "@lib/holdings/holdingsHref"
-import { WealthSummary, LIQUIDITY_COLORS } from "@lib/wealth/liquidityGroups"
+import { WealthSummary, liquidityColor } from "@lib/wealth/liquidityGroups"
 import { formatSignedNumber, signClass, signOf } from "@lib/formatters"
 
 interface WealthHeroSectionProps {
@@ -289,8 +289,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
                 key={item.classification}
                 style={{
                   width: `${Math.max(item.percentage, 1)}%`,
-                  backgroundColor:
-                    LIQUIDITY_COLORS[item.classification] || "#6B7280",
+                  backgroundColor: liquidityColor(item.classification),
                 }}
                 title={`${item.classification}: ${item.percentage.toFixed(1)}%`}
               />
@@ -305,8 +304,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
                 <div
                   className="h-2 w-2 rounded-full"
                   style={{
-                    backgroundColor:
-                      LIQUIDITY_COLORS[item.classification] || "#6B7280",
+                    backgroundColor: liquidityColor(item.classification),
                   }}
                 />
                 <span className="text-gray-600">{item.classification}</span>

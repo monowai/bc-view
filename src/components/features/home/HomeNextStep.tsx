@@ -5,12 +5,12 @@ import PayslipModal from "@components/features/independence/PayslipModal"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
 import type { HomeDialog } from "./HomeActionControl"
 import HomePath from "./HomePath"
-import HomeToday from "./HomeToday"
+import HomeTwoQuestions from "./HomeTwoQuestions"
 import { useHomeState } from "./useHomeState"
 
 /**
  * The signed-in home page's answer to "what do I do next?": the path while
- * setting up, then today's list. It owns only which dialog is open.
+ * setting up, then the two questions. It owns only which dialog is open.
  */
 export default function HomeNextStep({
   portfolioCount,
@@ -40,7 +40,7 @@ export default function HomeNextStep({
       {view.kind === "path" ? (
         <HomePath view={view} greeting={greeting} onOpen={setDialog} />
       ) : (
-        <HomeToday view={view} greeting={greeting} onOpen={setDialog} />
+        <HomeTwoQuestions view={view} greeting={greeting} onOpen={setDialog} />
       )}
       <PayslipModal modalOpen={dialog === "payslip"} onClose={close} />
       {(dialog === "spend" || dialog === "statement") && (

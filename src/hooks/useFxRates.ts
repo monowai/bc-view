@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Currency, FxResponse } from "types/beancounter"
-import { useUserPreferences } from "@contexts/UserPreferencesContext"
+import { useDefaultDisplayCurrency } from "@hooks/useDefaultDisplayCurrency"
 import { postFxRates } from "@utils/api/client/fx"
 
 interface UseFxRatesResult {
@@ -33,26 +33,10 @@ export function useFxRates(
   currencies: Currency[],
   sourceCurrencyCodes: string[],
 ): UseFxRatesResult {
-  const { preferences } = useUserPreferences()
-
-  // Default display currency derived from currencies + user prefs. Compiler
-  // memoizes this — no manual useMemo (whose optional-chain dep would bail
-  // the compiler from optimizing the rest of the hook).
-  const baseCurrencyCode = preferences?.baseCurrencyCode
-  const defaultDisplayCurrency = ((): Currency | null => {
-    if (currencies.length === 0) return null
-    if (baseCurrencyCode) {
-      const preferred = currencies.find((c) => c.code === baseCurrencyCode)
-      if (preferred) return preferred
-    }
-    // Fall back to the user's actual money: the first source (portfolio base)
-    // currency that we have a Currency entry for. Never hardcode USD — a
-    // wholly-SGD user must default to SGD, not USD.
-    const sourcePreferred = sourceCurrencyCodes
-      .map((code) => currencies.find((c) => c.code === code))
-      .find((c): c is Currency => Boolean(c))
-    return sourcePreferred || currencies[0]
-  })()
+  const defaultDisplayCurrency = useDefaultDisplayCurrency(
+    currencies,
+    sourceCurrencyCodes,
+  )
 
   // User can override the default; null means "follow default".
   const [overrideCurrency, setOverrideCurrency] = useState<Currency | null>(

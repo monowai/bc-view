@@ -96,6 +96,14 @@ export interface NetWorth {
   flowsOutOnDay?: number
   /** flowsInOnDay + flowsOutOnDay. */
   flowsOnDay?: number
+  /**
+   * Rolling 30-day move of the current holdings: their value now against
+   * their prices 30 days ago, flows excluded. Null when svc-position could
+   * not tell; absent from an older svc-position.
+   */
+  monthChange?: number | null
+  /** monthChange in percentage points, against totalValue less monthChange. Null when monthChange is. */
+  monthChangePercent?: number | null
   portfolioCount: number
   /** Sorted by value, descending. */
   classificationBreakdown: NetWorthClassification[]

@@ -1,9 +1,10 @@
 import useSwr from "swr"
-import type { MonteCarloResponse, MonteCarloResult } from "types/independence"
+import type { MonteCarloResult } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { investmentsKey, investmentsMonthlyKey } from "@utils/api/client/trns"
 import { usePlanExpenses } from "@components/features/independence/usePlanExpenses"
 import { useSpendHistory } from "@components/features/wealth/useSpendHistory"
+import { useSeededMonteCarlo } from "@components/features/wealth/useSeededMonteCarlo"
 import type { RetiredBasis } from "@lib/independence/retiredBasis"
 import {
   MONTHS_PER_YEAR,
@@ -11,9 +12,6 @@ import {
   retirementBudgets,
   spendSummary,
 } from "@lib/independence/spendSummary"
-
-/** Fixed seed: the dashboard figure must not wobble between page loads. */
-export const DASHBOARD_SEED = 20261119
 
 interface InvestmentWindow {
   totalInvested: number
@@ -61,19 +59,13 @@ export function useRetiredMetricsData(basis: RetiredBasis): RetiredMetricsData {
   )
 
   const {
-    data: monteCarlo,
+    monteCarlo,
     isLoading: monteCarloLoading,
     error: monteCarloError,
-  } = useSwr<MonteCarloResult | null>(
-    basis.monteCarloKey,
-    async () => {
-      const res = await basis.runMonteCarlo(DASHBOARD_SEED)
-      if (!res.ok) throw new Error("Failed to run Monte Carlo simulation")
-      const body: MonteCarloResponse = await res.json()
-      return body.data
-    },
-    { revalidateOnFocus: false },
-  )
+  } = useSeededMonteCarlo({
+    key: basis.monteCarloKey,
+    run: basis.runMonteCarlo,
+  })
 
   const history = useSpendHistory()
   const window = history.historyMonths.slice(-MONTHS_PER_YEAR)
@@ -101,7 +93,7 @@ export function useRetiredMetricsData(basis: RetiredBasis): RetiredMetricsData {
     // log has loaded, or the card shows sales and then flips to spend.
     drawnLastMonth: history.isLoading ? undefined : drawn(month),
     drawnLastYear: history.isLoading ? undefined : drawn(year),
-    monteCarlo: monteCarlo ?? null,
+    monteCarlo,
     monteCarloLoading,
     monteCarloUnavailable: monteCarloError !== undefined,
   }

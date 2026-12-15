@@ -82,3 +82,7 @@ export const LIQUIDITY_COLORS: Record<string, string> = {
   Retirement: "#8B5CF6", // violet
   Other: "#6B7280", // gray
 }
+
+/** A liquidity group's colour; gray for one the palette does not name. */
+export const liquidityColor = (classification: string): string =>
+  LIQUIDITY_COLORS[classification] || "#6B7280"

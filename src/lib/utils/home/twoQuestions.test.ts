@@ -1,0 +1,288 @@
+import {
+  independenceAnswer,
+  oddsLine,
+  stageBar,
+  wealthAnswer,
+  wealthSplit,
+  type IndependenceAnswer,
+  type WealthAnswer,
+} from "./twoQuestions"
+import { makeNetWorth } from "@test-fixtures/portfolio"
+import { makeCompositeProjection } from "@test-fixtures/independence"
+
+function readyWealth(
+  answer: WealthAnswer,
+): Extract<WealthAnswer, { kind: "ready" }> {
+  if (answer.kind !== "ready") throw new Error("expected a wealth answer")
+  return answer
+}
+
+function readyPlan(
+  answer: IndependenceAnswer,
+): Extract<IndependenceAnswer, { kind: "ready" }> {
+  if (answer.kind !== "ready") throw new Error("expected a plan answer")
+  return answer
+}
+
+const wealthOf = (
+  overrides: Parameters<typeof makeNetWorth>[0],
+  hidden = false,
+): Extract<WealthAnswer, { kind: "ready" }> =>
+  readyWealth(
+    wealthAnswer({ netWorth: makeNetWorth(overrides), failed: false, hidden }),
+  )
+
+describe("wealthAnswer", () => {
+  it("is loading until the net worth arrives", () => {
+    expect(
+      wealthAnswer({ netWorth: undefined, failed: false, hidden: false }),
+    ).toEqual({ kind: "loading" })
+  })
+
+  it("says so when the net worth could not be read", () => {
+    expect(
+      wealthAnswer({ netWorth: undefined, failed: true, hidden: false }),
+    ).toEqual({
+      kind: "unavailable",
+      message: "Your total could not be worked out just now.",
+    })
+  })
+
+  it("carries the backend's total as it came", () => {
+    expect(wealthOf({ totalValue: 1284300.42 }).total).toBe(1284300.42)
+  })
+
+  it("shows a gain with an up arrow and the gain colour", () => {
+    expect(wealthOf({ monthChange: 18420 }).change).toEqual({
+      arrow: "▲",
+      word: "Up",
+      amount: 18420,
+      tone: "text-gain",
+    })
+  })
+
+  it("shows a loss with a down arrow, the loss colour and an unsigned amount", () => {
+    expect(wealthOf({ monthChange: -5300.5 }).change).toEqual({
+      arrow: "▼",
+      word: "Down",
+      amount: 5300.5,
+      tone: "text-loss",
+    })
+  })
+
+  it("leaves the change out when the backend does not know it", () => {
+    expect(wealthOf({ monthChange: null }).change).toBeNull()
+    expect(wealthOf({}).change).toBeNull()
+  })
+
+  it("leaves the change out in hide-values mode: its arrow and colour tell", () => {
+    expect(wealthOf({ monthChange: 18420 }, true).change).toBeNull()
+  })
+
+  it("counts the portfolios after the change", () => {
+    expect(wealthOf({ monthChange: 18420, portfolioCount: 4 }).spread).toBe(
+      "in the last 30 days, across 4 portfolios",
+    )
+  })
+
+  it("counts the portfolios alone without a change, singular for one", () => {
+    expect(wealthOf({ monthChange: null, portfolioCount: 1 }).spread).toBe(
+      "Across 1 portfolio",
+    )
+  })
+})
+
+describe("wealthSplit", () => {
+  const breakdown = [
+    { classification: "Investment", value: 580, percentage: 57.6 },
+    { classification: "Property", value: 270, percentage: 27.2 },
+    { classification: "Mystery", value: 3, percentage: 0.3 },
+  ]
+
+  it("is nothing without a breakdown", () => {
+    expect(wealthSplit([])).toBeNull()
+  })
+
+  it("draws a segment per group, in the wealth page's colours", () => {
+    expect(wealthSplit(breakdown)?.segments).toEqual([
+      { name: "Investment", weight: 57.6, color: "#3B82F6" },
+      { name: "Property", weight: 27.2, color: "#F59E0B" },
+      // An unknown group is gray; a sliver keeps a visible width.
+      { name: "Mystery", weight: 1, color: "#6B7280" },
+    ])
+  })
+
+  it("names each group with its whole percentage", () => {
+    expect(wealthSplit(breakdown)?.legend).toEqual([
+      { text: "Investment", figure: "58%" },
+      { text: "Property", figure: "27%" },
+      { text: "Mystery", figure: "0%" },
+    ])
+  })
+
+  it("labels the bar in words", () => {
+    expect(wealthSplit(breakdown)?.label).toBe(
+      "Investment 58 percent, Property 27 percent, Mystery 0 percent",
+    )
+  })
+})
+
+const WORKING = makeCompositeProjection({
+  isSustainable: true,
+  currentAge: 49,
+  retirementAge: 58,
+  yearlyProjections: [{ age: 95 }] as never,
+  phases: [
+    {
+      planId: "p-2",
+      planName: "Slow-Go",
+      fromAge: 70,
+      toAge: 95,
+      expensesCurrency: "SGD",
+    },
+    {
+      planId: "p-1",
+      planName: "Go-Go",
+      fromAge: 58,
+      toAge: 70,
+      expensesCurrency: "SGD",
+    },
+  ],
+})
+const RETIRED = { ...WORKING, currentAge: 61 }
+
+const planOf = (
+  projection: typeof WORKING,
+  hidden = false,
+): Extract<IndependenceAnswer, { kind: "ready" }> =>
+  readyPlan(independenceAnswer({ projection, failed: false, hidden }))
+
+describe("independenceAnswer", () => {
+  it("is loading until the projection arrives", () => {
+    expect(
+      independenceAnswer({ projection: null, failed: false, hidden: false }),
+    ).toEqual({ kind: "loading" })
+  })
+
+  it("keeps the question and says so when the plan could not be projected", () => {
+    expect(
+      independenceAnswer({ projection: null, failed: true, hidden: false }),
+    ).toEqual({
+      kind: "unavailable",
+      question: "Can I stop working?",
+      message: "Your plan could not be worked out just now.",
+    })
+  })
+
+  it("answers a working user whose money lasts with the retirement age", () => {
+    const answer = planOf(WORKING)
+    expect(answer.question).toBe("Can I stop working?")
+    expect(answer.headline).toBe("Yes, at 58")
+    expect(answer.sentence).toBe("Your money lasts to age 95.")
+  })
+
+  it("answers yes alone when the retirement age is not known", () => {
+    expect(planOf({ ...WORKING, retirementAge: undefined }).headline).toBe(
+      "Yes",
+    )
+  })
+
+  it("answers a working user whose money runs out with not yet", () => {
+    const answer = planOf({
+      ...WORKING,
+      isSustainable: false,
+      depletionAge: 81,
+    })
+    expect(answer.headline).toBe("Not yet")
+    expect(answer.sentence).toBe("Your money runs out at age 81.")
+  })
+
+  it("uses the no-age sentences when the ages are not known", () => {
+    expect(planOf({ ...WORKING, yearlyProjections: [] }).sentence).toBe(
+      "Your money lasts the whole plan.",
+    )
+    expect(planOf({ ...WORKING, isSustainable: false }).sentence).toBe(
+      "Your money runs out before the plan ends.",
+    )
+  })
+
+  it("asks a retired user whether the money lasts, and answers yes", () => {
+    const answer = planOf(RETIRED)
+    expect(answer.question).toBe("Will my money last?")
+    expect(answer.headline).toBe("Yes")
+  })
+
+  it("tells a retired user whose money runs out: not as planned", () => {
+    const answer = planOf({
+      ...RETIRED,
+      isSustainable: false,
+      depletionAge: 81,
+    })
+    expect(answer.question).toBe("Will my money last?")
+    expect(answer.headline).toBe("Not as planned")
+  })
+
+  it("carries the stages of the plan", () => {
+    expect(planOf(WORKING).stages?.legend).toEqual([
+      { text: "Go-Go to", figure: "70" },
+      { text: "Slow-Go to", figure: "95" },
+    ])
+  })
+
+  it("hides the verdict, its ages and the stages in hide-values mode", () => {
+    expect(planOf(WORKING, true)).toEqual({
+      kind: "ready",
+      question: "Can I stop working?",
+      headline: "Your plan is hidden.",
+      sentence: "Turn off privacy mode to see where this plan lands.",
+      stages: null,
+    })
+  })
+})
+
+describe("stageBar", () => {
+  it("is nothing for a plan with no stages", () => {
+    expect(stageBar([])).toBeNull()
+  })
+
+  it("sizes each stage by its years, in age order", () => {
+    expect(stageBar(WORKING.phases)?.segments).toEqual([
+      { name: "Go-Go", weight: 12 },
+      { name: "Slow-Go", weight: 25 },
+    ])
+  })
+
+  it("labels the bar in words", () => {
+    expect(stageBar(WORKING.phases)?.label).toBe(
+      "Plan stages: Go-Go to 70, Slow-Go to 95",
+    )
+  })
+})
+
+describe("oddsLine", () => {
+  it("is nothing before the test has anything to run on", () => {
+    expect(oddsLine(null)).toBeNull()
+  })
+
+  it("says the test is running", () => {
+    expect(oddsLine({ successRate: undefined, failed: false })).toEqual({
+      text: "Testing against bad markets…",
+      tone: null,
+    })
+  })
+
+  it("is nothing when the test failed: the verdict stands alone", () => {
+    expect(oddsLine({ successRate: undefined, failed: true })).toBeNull()
+  })
+
+  it.each([
+    [86.4, "Lasts in 86 of 100 tested markets", "positive"],
+    [80, "Lasts in 80 of 100 tested markets", "positive"],
+    [79.4, "Lasts in 79 of 100 tested markets", "warning"],
+    [60, "Lasts in 60 of 100 tested markets", "warning"],
+    [59.4, "Lasts in 59 of 100 tested markets", "negative"],
+    [0, "Lasts in 0 of 100 tested markets", "negative"],
+  ])("reads a success rate of %s as %s (%s)", (successRate, text, tone) => {
+    expect(oddsLine({ successRate, failed: false })).toEqual({ text, tone })
+  })
+})

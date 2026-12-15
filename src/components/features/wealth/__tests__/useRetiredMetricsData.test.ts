@@ -1,5 +1,6 @@
 import { renderHook } from "@testing-library/react"
-import { DASHBOARD_SEED, useRetiredMetricsData } from "../useRetiredMetricsData"
+import { useRetiredMetricsData } from "../useRetiredMetricsData"
+import { DASHBOARD_SEED } from "../useSeededMonteCarlo"
 import type {
   CompositeYearlyProjection,
   RetirementProjection,
