@@ -1,10 +1,12 @@
 import { formatDate } from "@utils/formatters"
 import {
+  currentPayslipTemplate,
   homeView,
   INVEST_STRIP,
   loggedSpendMonths,
   NOTHING_NEEDED,
   PANEL_LINKS,
+  payslipRecurs,
   type HomeFacts,
   type HomeStep,
   type HomeView,
@@ -526,5 +528,42 @@ describe("loggedSpendMonths", () => {
     ).toBe(2)
     expect(loggedSpendMonths([{ estimated: true }])).toBe(0)
     expect(loggedSpendMonths([])).toBe(0)
+  })
+})
+
+describe("currentPayslipTemplate", () => {
+  const template = { payDate: "2026-12-25" }
+
+  it("is the current work scenario's template", () => {
+    expect(
+      currentPayslipTemplate([
+        { isCurrent: false, payslipTemplate: { payDate: "2026-11-25" } },
+        { isCurrent: true, payslipTemplate: template },
+      ]),
+    ).toBe(template)
+  })
+
+  it("ignores a template on a scenario that is not the current one", () => {
+    expect(
+      currentPayslipTemplate([{ isCurrent: false, payslipTemplate: template }]),
+    ).toBeNull()
+  })
+
+  it("is null when the current scenario has none, or there is no scenario", () => {
+    expect(currentPayslipTemplate([{ isCurrent: true }])).toBeNull()
+    expect(
+      currentPayslipTemplate([{ isCurrent: true, payslipTemplate: null }]),
+    ).toBeNull()
+    expect(currentPayslipTemplate([])).toBeNull()
+  })
+})
+
+describe("payslipRecurs", () => {
+  it("is true once a recurring payslip is set, whatever it holds", () => {
+    expect(payslipRecurs({ nextPayDate: "2026-12-25" })).toBe(true)
+  })
+
+  it("is false when the service has none", () => {
+    expect(payslipRecurs(null)).toBe(false)
   })
 })

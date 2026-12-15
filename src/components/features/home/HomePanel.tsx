@@ -7,12 +7,12 @@ import {
   type HomeArea,
   type PanelItem,
 } from "@lib/home/homeState"
-import type { LegendEntry } from "@lib/home/twoQuestions"
+import type { ProportionBar } from "@lib/home/twoQuestions"
 import HomeActionControl, { FOCUS, type HomeDialog } from "./HomeActionControl"
 
-/** The capability each panel belongs to: its name, hue and icon. */
+/** A capability a region of the page belongs to: its name, hue and icon. */
 const CAPABILITY: Record<
-  HomeArea,
+  HomeArea | "invest",
   { name: string; icon: string; label: string; mark: string }
 > = {
   wealth: {
@@ -27,22 +27,23 @@ const CAPABILITY: Record<
     label: "text-independence-800",
     mark: "text-independence-500",
   },
+  invest: {
+    name: "Invest",
+    icon: "fa-balance-scale",
+    label: "text-invest-700",
+    mark: "text-invest-500",
+  },
 }
 
 /** The small capital label that names a region by its capability. */
 export function CapabilityLabel({
   id,
-  name,
-  icon,
-  label,
-  mark,
+  capability,
 }: {
   id: string
-  name: string
-  icon: string
-  label: string
-  mark: string
+  capability: keyof typeof CAPABILITY
 }): React.ReactElement {
+  const { name, icon, label, mark } = CAPABILITY[capability]
   return (
     <p
       id={id}
@@ -58,15 +59,13 @@ export function CapabilityLabel({
 
 /** A one-line bar of proportions, and the same thing in words under it. */
 export function ProportionLine({
-  label,
-  segments,
-  legend,
+  bar: { label, segments, legend },
+  shades,
   testId,
 }: {
-  label: string
-  /** Each as wide as its `weight`, tinted by a class or a colour value. */
-  segments: ({ weight: number } & ({ className: string } | { color: string }))[]
-  legend: LegendEntry[]
+  bar: ProportionBar
+  /** Classes that tint the segments in turn, for a bar without colours. */
+  shades?: readonly string[]
   testId: string
 }): React.ReactElement {
   return (
@@ -79,10 +78,10 @@ export function ProportionLine({
         {segments.map((segment, i) => (
           <span
             key={i}
-            className={`basis-0 ${"className" in segment ? segment.className : ""}`}
+            className={`basis-0 ${shades ? shades[i % shades.length] : ""}`}
             style={{
               flexGrow: segment.weight,
-              backgroundColor: "color" in segment ? segment.color : undefined,
+              backgroundColor: segment.color,
             }}
           ></span>
         ))}
@@ -154,7 +153,7 @@ export default function HomePanel({
       className="flex min-w-0 flex-col rounded-lg border border-gray-200 bg-white"
     >
       <div className="px-5 pb-5 pt-5 sm:px-6 sm:pt-6">
-        <CapabilityLabel id={labelId} {...CAPABILITY[area]} />
+        <CapabilityLabel id={labelId} capability={area} />
         {children}
       </div>
       {items.map((item, i) => (

@@ -70,12 +70,8 @@ export default function HomeIndependencePanel({
           )}
           {answer.stages && (
             <ProportionLine
-              label={answer.stages.label}
-              segments={answer.stages.segments.map((stage, i) => ({
-                weight: stage.weight,
-                className: STAGE_SHADES[i % STAGE_SHADES.length],
-              }))}
-              legend={answer.stages.legend}
+              bar={answer.stages}
+              shades={STAGE_SHADES}
               testId="home-stages"
             />
           )}

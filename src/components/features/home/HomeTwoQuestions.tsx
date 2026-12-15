@@ -37,13 +37,7 @@ export default function HomeTwoQuestions({
         aria-labelledby="home-invest"
         className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-gray-200 bg-white px-5 py-4 sm:px-6"
       >
-        <CapabilityLabel
-          id="home-invest"
-          name="Invest"
-          icon="fa-balance-scale"
-          label="text-invest-700"
-          mark="text-invest-500"
-        />
+        <CapabilityLabel id="home-invest" capability="invest" />
         <p className="min-w-0 flex-[1_1_18rem] text-sm text-gray-600">
           <strong className="font-semibold text-gray-900">
             {INVEST_STRIP.question}

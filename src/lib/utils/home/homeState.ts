@@ -36,6 +36,21 @@ export interface HomeFacts {
   proposedCount: number
 }
 
+/** The current work scenario's payslip template; null without one. */
+export function currentPayslipTemplate(
+  scenarios: {
+    isCurrent: boolean
+    payslipTemplate?: { payDate: string } | null
+  }[],
+): { payDate: string } | null {
+  return scenarios.find((s) => s.isCurrent)?.payslipTemplate ?? null
+}
+
+/** A recurring payslip is set when the service holds one, whatever its day. */
+export function payslipRecurs(recurring: object | null): boolean {
+  return recurring !== null
+}
+
 /**
  * The months the user logged spend in. A month svc-retire filled in from the
  * budget alone is its estimate, not something the user told it.
@@ -177,13 +192,15 @@ interface StepDraft {
   title: string
   done: boolean
   description: string
-  summary: string
+  /** Said once the step is done; a step that is never done has none. */
+  summary?: string
   outcome: string | null
-  parts: StepPart[]
+  /** None when the step has one part only. */
+  parts?: StepPart[]
   /** Offered while the step is the current one; the first is the primary. */
-  currentLinks: HomeLink[]
+  currentLinks?: HomeLink[]
   /** Offered once the step is done. */
-  doneLinks: HomeLink[]
+  doneLinks?: HomeLink[]
 }
 
 const allDone = (parts: StepPart[]): boolean => parts.every((p) => p.done)
@@ -293,11 +310,7 @@ function stressTestStep(): StepDraft {
     done: false,
     description:
       "Runs your plan through many possible futures and says how often the money lasts.",
-    summary: "",
     outcome: null,
-    parts: [],
-    currentLinks: [],
-    doneLinks: [],
   }
 }
 
@@ -313,15 +326,15 @@ function pathSteps(drafts: StepDraft[], current: number): HomeStep[] {
       number: i + 1,
       title: draft.title,
       status,
-      text: draft.done ? draft.summary : draft.description,
+      text: draft.done ? (draft.summary ?? "") : draft.description,
       outcome: draft.outcome,
-      parts: draft.parts,
+      parts: draft.parts ?? [],
       actions:
-        status === "current"
+        (status === "current"
           ? draft.currentLinks
           : status === "done"
             ? draft.doneLinks
-            : [],
+            : undefined) ?? [],
     }
   })
 }

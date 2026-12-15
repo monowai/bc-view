@@ -70,6 +70,15 @@ describe("wealthAnswer", () => {
     })
   })
 
+  it("shows no move with no arrow, no word and the flat colour", () => {
+    expect(wealthOf({ monthChange: 0 }).change).toEqual({
+      arrow: "",
+      word: "",
+      amount: 0,
+      tone: "text-gray-900",
+    })
+  })
+
   it("leaves the change out when the backend does not know it", () => {
     expect(wealthOf({ monthChange: null }).change).toBeNull()
     expect(wealthOf({}).change).toBeNull()
@@ -105,10 +114,10 @@ describe("wealthSplit", () => {
 
   it("draws a segment per group, in the wealth page's colours", () => {
     expect(wealthSplit(breakdown)?.segments).toEqual([
-      { name: "Investment", weight: 57.6, color: "#3B82F6" },
-      { name: "Property", weight: 27.2, color: "#F59E0B" },
+      { weight: 57.6, color: "#3B82F6" },
+      { weight: 27.2, color: "#F59E0B" },
       // An unknown group is gray; a sliver keeps a visible width.
-      { name: "Mystery", weight: 1, color: "#6B7280" },
+      { weight: 1, color: "#6B7280" },
     ])
   })
 
@@ -247,8 +256,8 @@ describe("stageBar", () => {
 
   it("sizes each stage by its years, in age order", () => {
     expect(stageBar(WORKING.phases)?.segments).toEqual([
-      { name: "Go-Go", weight: 12 },
-      { name: "Slow-Go", weight: 25 },
+      { weight: 12 },
+      { weight: 25 },
     ])
   })
 
@@ -258,10 +267,7 @@ describe("stageBar", () => {
         { planName: "Go-Go", fromAge: 60, toAge: 60 },
         { planName: "Slow-Go", fromAge: 60, toAge: 90 },
       ])?.segments,
-    ).toEqual([
-      { name: "Go-Go", weight: 1 },
-      { name: "Slow-Go", weight: 30 },
-    ])
+    ).toEqual([{ weight: 1 }, { weight: 30 }])
   })
 
   it("labels the bar in words", () => {

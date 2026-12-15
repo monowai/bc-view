@@ -9,7 +9,7 @@ import type {
   CompositePhaseInfo,
   CompositeProjectionResult,
 } from "types/independence"
-import { countOf, signClass } from "@utils/formatters"
+import { countOf, signClass, signOf } from "@utils/formatters"
 import { liquidityColor } from "@lib/wealth/liquidityGroups"
 import { compositeOutlook } from "@lib/independence/compositeOutlook"
 import { isJourneyRetired } from "@lib/independence/retiredMetrics"
@@ -21,21 +21,20 @@ export interface LegendEntry {
   figure: string
 }
 
+/** One stretch of a bar, as wide as its weight. */
+export interface BarSegment {
+  weight: number
+  /** A colour value; without one the bar shades the segment by its place. */
+  color?: string
+}
+
 /** A one-line bar of proportions, with the words that say the same thing. */
-export interface ProportionBar<Segment> {
+export interface ProportionBar {
   /** The bar read aloud. */
   label: string
   legend: LegendEntry[]
-  segments: Segment[]
+  segments: BarSegment[]
 }
-
-export type WealthSplit = ProportionBar<{
-  name: string
-  weight: number
-  color: string
-}>
-
-export type StageBar = ProportionBar<{ name: string; weight: number }>
 
 /** The 30-day move: an arrow and a word as well as a colour, never colour alone. */
 export interface WealthChange {
@@ -56,7 +55,7 @@ export type WealthAnswer =
       change: WealthChange | null
       /** What follows the change, or stands alone without one. */
       spread: string
-      split: WealthSplit | null
+      split: ProportionBar | null
     }
 
 export const WEALTH_QUESTION = "What do I have?"
@@ -67,7 +66,7 @@ const MIN_SEGMENT = 1
 /** How the total splits by liquidity group, percentages as the backend sent them. */
 export function wealthSplit(
   breakdown: NetWorthClassification[],
-): WealthSplit | null {
+): ProportionBar | null {
   if (breakdown.length === 0) return null
   const legend = breakdown.map((group) => ({
     text: group.classification,
@@ -79,17 +78,22 @@ export function wealthSplit(
       .join(", "),
     legend,
     segments: breakdown.map((group) => ({
-      name: group.classification,
       weight: Math.max(group.percentage, MIN_SEGMENT),
       color: liquidityColor(group.classification),
     })),
   }
 }
 
+/** The arrow and word of a move, by its {@link signOf}. */
+const DIRECTION: Record<string, Pick<WealthChange, "arrow" | "word">> = {
+  "+": { arrow: "▲", word: "Up" },
+  "-": { arrow: "▼", word: "Down" },
+  "": { arrow: "", word: "" },
+}
+
 function wealthChange(monthChange: number): WealthChange {
   return {
-    arrow: monthChange > 0 ? "▲" : monthChange < 0 ? "▼" : "",
-    word: monthChange > 0 ? "Up" : monthChange < 0 ? "Down" : "",
+    ...DIRECTION[signOf(monthChange)],
     amount: Math.abs(monthChange),
     tone: signClass(monthChange),
   }
@@ -138,7 +142,7 @@ const MIN_STAGE_YEARS = 1
 /** The plan's stages in age order, each as wide as its years. */
 export function stageBar(
   phases: Pick<CompositePhaseInfo, "planName" | "fromAge" | "toAge">[],
-): StageBar | null {
+): ProportionBar | null {
   if (phases.length === 0) return null
   const ordered = [...phases].sort((a, b) => a.fromAge - b.fromAge)
   return {
@@ -150,7 +154,6 @@ export function stageBar(
       figure: String(phase.toAge),
     })),
     segments: ordered.map((phase) => ({
-      name: phase.planName,
       weight: Math.max(phase.toAge - phase.fromAge, MIN_STAGE_YEARS),
     })),
   }
@@ -164,7 +167,7 @@ export type IndependenceAnswer =
       question: string
       headline: string
       sentence: string
-      stages: StageBar | null
+      stages: ProportionBar | null
     }
 
 const WORKING_QUESTION = "Can I stop working?"

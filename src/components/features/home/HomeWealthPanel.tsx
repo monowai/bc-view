@@ -53,12 +53,7 @@ export default function HomeWealthPanel({
             {answer.spread}
           </p>
           {answer.split && (
-            <ProportionLine
-              label={answer.split.label}
-              segments={answer.split.segments}
-              legend={answer.split.legend}
-              testId="home-split"
-            />
+            <ProportionLine bar={answer.split} testId="home-split" />
           )}
         </>
       )}

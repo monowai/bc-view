@@ -24,7 +24,13 @@ import {
   isJourneyPhased,
   primaryJourney,
 } from "@lib/independence/journeyPhases"
-import { homeView, loggedSpendMonths, type HomeView } from "@lib/home/homeState"
+import {
+  currentPayslipTemplate,
+  homeView,
+  loggedSpendMonths,
+  payslipRecurs,
+  type HomeView,
+} from "@lib/home/homeState"
 
 export interface HomeState {
   /** Undefined until every fact is known: a step is never guessed at. */
@@ -93,9 +99,8 @@ export function useHomeState(): HomeState {
     view: homeView({
       portfolioCount,
       payslipDates: payslips.payslips.map((p) => p.payDate),
-      payslipTemplate:
-        scenarios.data.data.find((s) => s.isCurrent)?.payslipTemplate ?? null,
-      hasRecurringPayslip: recurring.data.data !== null,
+      payslipTemplate: currentPayslipTemplate(scenarios.data.data),
+      hasRecurringPayslip: payslipRecurs(recurring.data.data),
       spendMonthCount: loggedSpendMonths(spend.sheets),
       profileComplete: !isProfileIncomplete(settings.settings),
       workScenarioCount: scenarios.data.data.length,
