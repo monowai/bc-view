@@ -165,6 +165,21 @@ describe("header menu", () => {
     )
   })
 
+  it("keeps zen-hidden entries out of the account menu, which ignores zen mode", () => {
+    const account = ACCOUNT_SECTIONS.flatMap((s) => s.items)
+    expect(account.filter((item) => item.zenHidden)).toEqual([])
+  })
+
+  it.each([null, "ZEN"])(
+    "gives every entry of a list its own href (zen %s)",
+    (zenCode) => {
+      for (const s of allSections(zenCode)) {
+        const own = hrefs(s.items)
+        expect(new Set(own).size).toBe(own.length)
+      }
+    },
+  )
+
   it.each(ROUTES_FOR_EVERYONE)("still offers %s to every user", (href) => {
     expect(hrefs(offered(EVERYONE))).toContain(href)
   })

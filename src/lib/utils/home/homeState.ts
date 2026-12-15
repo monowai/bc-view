@@ -125,7 +125,9 @@ const ADD_PORTFOLIO: HomeLink = {
 
 const PLAN_PATH = "/independence"
 /** The plan as read, where its stress test (Monte Carlo) runs. */
-const PLAN_VIEW_PATH = `${PLAN_PATH}?view=plan`
+export const PLAN_VIEW_PATH = `${PLAN_PATH}?view=plan`
+/** Every portfolio's holdings in one view, with what they pay. */
+export const AGGREGATED_HOLDINGS_PATH = "/holdings/aggregated"
 
 /** A Set up section of the independence page, by its `?view=` value. */
 function planSection(view: "profile" | "work" | "stages"): string {
@@ -144,7 +146,7 @@ export const PANEL_LINKS: Record<HomeArea, readonly PanelLink[]> = {
     {
       label: "Holdings and income",
       hint: "what you own, what it pays",
-      href: "/holdings/aggregated",
+      href: AGGREGATED_HOLDINGS_PATH,
     },
     {
       label: "Add or import",

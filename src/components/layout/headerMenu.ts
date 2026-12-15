@@ -1,6 +1,6 @@
 import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
-import { PANEL_LINKS, type HomeArea } from "@lib/home/homeState"
+import { AGGREGATED_HOLDINGS_PATH, PLAN_VIEW_PATH } from "@lib/home/homeState"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 
 // Nav entries that show a count of items waiting on the user.
@@ -37,15 +37,8 @@ export interface NavViewer {
   zenMode: boolean
 }
 
-// Where the home page sends a link of this name, so the menu and the home
-// page cannot drift apart.
-function homeHref(area: HomeArea, label: string): string {
-  const found = PANEL_LINKS[area].find((link) => link.label === label)
-  if (!found) throw new Error(`The home page has no "${label}" link`)
-  return found.href
-}
-
-// The bar's three lists: places to look, in the home page's words.
+// The bar's three lists: places to look, in the home page's words. Links the
+// home page also offers share its path constants, so the two cannot drift.
 export const PLACE_SECTIONS: NavSection[] = [
   {
     title: "Wealth",
@@ -58,7 +51,7 @@ export const PLACE_SECTIONS: NavSection[] = [
         zenHidden: true,
       },
       {
-        href: homeHref("wealth", "Holdings and income"),
+        href: AGGREGATED_HOLDINGS_PATH,
         label: "Holdings and income",
         icon: "fa-sack-dollar",
       },
@@ -79,7 +72,7 @@ export const PLACE_SECTIONS: NavSection[] = [
     items: [
       { href: "/independence", label: "Your plan", icon: "fa-umbrella-beach" },
       {
-        href: homeHref("independence", "Your path"),
+        href: PLAN_VIEW_PATH,
         label: "Your path",
         icon: "fa-route",
       },

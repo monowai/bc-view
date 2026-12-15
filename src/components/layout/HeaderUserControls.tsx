@@ -198,6 +198,9 @@ export default function HeaderUserControls(): React.ReactElement {
               items={filterNavItems(section.items, {
                 isAdmin,
                 canRunAi,
+                // No account-menu entry is zenHidden: zen mode only drops
+                // portfolio lists, which live in the bar's places. A
+                // headerMenu test keeps ACCOUNT_SECTIONS free of zenHidden.
                 zenMode: false,
               })}
               pathname={pathname}

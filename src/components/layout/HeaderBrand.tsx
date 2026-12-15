@@ -248,7 +248,7 @@ function DesktopDropdown({
           >
             {items.map((item) => (
               <NavItemRow
-                key={item.label}
+                key={item.href}
                 item={item}
                 active={currentItem(pathname, items) === item}
                 colors={sectionColors[title] || defaultSectionColor}
@@ -441,7 +441,7 @@ function HeaderBrand(): React.ReactElement {
                         </p>
                         {items.map((item) => (
                           <NavItemRow
-                            key={item.label}
+                            key={item.href}
                             item={item}
                             active={
                               currentItem(router.pathname, items) === item
