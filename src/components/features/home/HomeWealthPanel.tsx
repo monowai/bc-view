@@ -1,36 +1,36 @@
 import React from "react"
-import Spinner from "@components/ui/Spinner"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
-import type { PanelNeeds } from "@lib/home/homeState"
+import type { PanelItem } from "@lib/home/homeState"
 import { WEALTH_QUESTION, wealthAnswer } from "@lib/home/twoQuestions"
 import type { HomeDialog } from "./HomeActionControl"
-import HomePanel, { ProportionLine } from "./HomePanel"
+import HomePanel, {
+  PanelLoading,
+  PanelQuestion,
+  PanelUnavailable,
+  ProportionLine,
+} from "./HomePanel"
 import { useHomeWealth } from "./useHomeWealth"
 
 /** "What do I have?": the total, its 30-day move and how it is split. */
 export default function HomeWealthPanel({
-  needs,
+  items,
   onOpen,
 }: {
-  needs: PanelNeeds
+  items: PanelItem[]
   onOpen: (dialog: HomeDialog) => void
 }): React.ReactElement {
   const { netWorth, failed, symbol } = useHomeWealth()
   const { hideValues } = usePrivacyMode()
   const answer = wealthAnswer({ netWorth, failed, hidden: hideValues })
   return (
-    <HomePanel area="wealth" needs={needs} onOpen={onOpen}>
-      <h2 className="mt-2 text-2xl font-semibold tracking-tight text-gray-900">
-        {WEALTH_QUESTION}
-      </h2>
+    <HomePanel area="wealth" items={items} onOpen={onOpen}>
+      <PanelQuestion>{WEALTH_QUESTION}</PanelQuestion>
       {answer.kind === "loading" && (
-        <p role="status" className="mt-3 text-sm text-gray-600">
-          <Spinner label="Adding up what you have…" />
-        </p>
+        <PanelLoading label="Adding up what you have…" />
       )}
       {answer.kind === "unavailable" && (
-        <p className="mt-3 text-sm text-gray-700">{answer.message}</p>
+        <PanelUnavailable message={answer.message} />
       )}
       {answer.kind === "ready" && (
         <>

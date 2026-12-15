@@ -1,12 +1,14 @@
+import { formatDate } from "@utils/formatters"
 import {
   homeView,
   INVEST_STRIP,
   loggedSpendMonths,
+  NOTHING_NEEDED,
   PANEL_LINKS,
   type HomeFacts,
   type HomeStep,
   type HomeView,
-  type TodayItem,
+  type PanelItem,
 } from "./homeState"
 
 /** A user who signed up and has done nothing yet. */
@@ -44,23 +46,23 @@ function pathOf(view: HomeView): Extract<HomeView, { kind: "path" }> {
   return view
 }
 
-function todayOf(view: HomeView): Extract<HomeView, { kind: "today" }> {
-  if (view.kind !== "today") throw new Error("expected today's list")
+function questionsOf(view: HomeView): Extract<HomeView, { kind: "questions" }> {
+  if (view.kind !== "questions") throw new Error("expected the two questions")
   return view
 }
 
 const stepsOf = (overrides: Partial<HomeFacts>, from = NEW_USER): HomeStep[] =>
   pathOf(homeView(facts(overrides, from))).steps
 
-const needsOf = (
+const panelsOf = (
   overrides: Partial<HomeFacts>,
-): Extract<HomeView, { kind: "today" }>["needs"] =>
-  todayOf(homeView(facts(overrides, SET_UP))).needs
+): Extract<HomeView, { kind: "questions" }>["items"] =>
+  questionsOf(homeView(facts(overrides, SET_UP))).items
 
 /** Everything that needs the user, the wealth panel's items first. */
-const itemsOf = (overrides: Partial<HomeFacts>): TodayItem[] => {
-  const needs = needsOf(overrides)
-  return [...needs.wealth.items, ...needs.independence.items]
+const itemsOf = (overrides: Partial<HomeFacts>): PanelItem[] => {
+  const panels = panelsOf(overrides)
+  return [...panels.wealth, ...panels.independence]
 }
 
 const statement = {
@@ -145,34 +147,30 @@ describe("homeView: the path", () => {
       ).toBe("done")
     })
 
-    it("offers both dialogs with nothing recorded, the payslip as primary", () => {
+    it("offers both dialogs with nothing recorded, the payslip first", () => {
       expect(step2({}).actions).toEqual([
         {
           label: "Enter a payslip",
           target: { kind: "payslip" },
-          primary: true,
         },
         {
           label: "Log this month's spending",
           target: { kind: "spend" },
-          primary: false,
         },
       ])
     })
 
-    it("offers only the missing part, as primary", () => {
+    it("offers only the missing part", () => {
       expect(step2({ hasRecurringPayslip: true }).actions).toEqual([
         {
           label: "Log this month's spending",
           target: { kind: "spend" },
-          primary: true,
         },
       ])
       expect(step2({ spendMonthCount: 1 }).actions).toEqual([
         {
           label: "Enter a payslip",
           target: { kind: "payslip" },
-          primary: true,
         },
       ])
     })
@@ -242,11 +240,10 @@ describe("homeView: the path", () => {
       "continues with the first unfinished part (%#)",
       (overrides, label, href) => {
         expect(step3(overrides).actions).toEqual([
-          { label, target: { kind: "link", href }, primary: true },
+          { label, target: { kind: "link", href } },
           {
             label: "Use the guided setup",
             target: { kind: "link", href: "/independence/setup" },
-            primary: false,
           },
         ])
       },
@@ -282,44 +279,37 @@ describe("homeView: the path", () => {
     ).toEqual(["current", "done", "next", "next"])
   })
 
-  it("gives step 1 its four ways in, guided setup as primary", () => {
+  it("gives step 1 its four ways in, guided setup first", () => {
     expect(stepsOf({})[0].actions).toEqual([
       {
         label: "Start guided setup",
         target: { kind: "link", href: "/onboarding" },
-        primary: true,
       },
       {
         label: "Add a portfolio",
         target: { kind: "link", href: "/portfolios/__NEW__" },
-        primary: false,
       },
       {
         label: "Import a broker statement",
         target: { kind: "link", href: "/brokers/import" },
-        primary: false,
       },
       {
         label: "Open a brokerage account",
         target: { kind: "link", href: "/tools/open-brokerage" },
-        primary: false,
       },
     ])
   })
 
-  it("has exactly one primary action on the whole path", () => {
-    const cases: Partial<HomeFacts>[] = [
-      {},
-      { portfolioCount: 1 },
-      { portfolioCount: 1, spendMonthCount: 1 },
-      { portfolioCount: 1, spendMonthCount: 1, hasRecurringPayslip: true },
-    ]
-    for (const overrides of cases) {
-      const primaries = stepsOf(overrides)
-        .flatMap((s) => s.actions)
-        .filter((a) => a.primary)
-      expect(primaries).toHaveLength(1)
-    }
+  it("offers a done step its own links, and the current step its own", () => {
+    const [done, current] = stepsOf({ portfolioCount: 1 })
+    expect(done.actions.map((a) => a.label)).toEqual([
+      "Open net worth",
+      "Add a portfolio",
+    ])
+    expect(current.actions.map((a) => a.label)).toEqual([
+      "Enter a payslip",
+      "Log this month's spending",
+    ])
   })
 
   it("gives steps after the current one no actions", () => {
@@ -353,23 +343,18 @@ describe("homeView: the path", () => {
   })
 })
 
-describe("homeView: today's list", () => {
+describe("homeView: the two questions", () => {
   it("replaces the path once steps 1, 2 and 3 are done", () => {
-    expect(homeView(SET_UP).kind).toBe("today")
+    expect(homeView(SET_UP).kind).toBe("questions")
     expect(homeView(facts({ journeyPhased: false }, SET_UP)).kind).toBe("path")
   })
 
-  it("says nothing is needed in a panel with nothing waiting", () => {
-    expect(needsOf({})).toEqual({
-      wealth: { items: [], quiet: "Nothing needed here." },
-      independence: { items: [], quiet: "Nothing needed here." },
-    })
+  it("gives a panel with nothing waiting no items", () => {
+    expect(panelsOf({})).toEqual({ wealth: [], independence: [] })
   })
 
-  it("drops the quiet line from a panel that has an item", () => {
-    const needs = needsOf({ proposedCount: 2 })
-    expect(needs.wealth.quiet).toBeNull()
-    expect(needs.independence.quiet).toBe("Nothing needed here.")
+  it("words the line a panel shows in place of its items", () => {
+    expect(NOTHING_NEEDED).toBe("Nothing needed here.")
   })
 
   describe("card statements", () => {
@@ -377,13 +362,11 @@ describe("homeView: today's list", () => {
       expect(itemsOf({ statements: [statement] })).toEqual([
         {
           id: "statement:st-1",
-          area: "independence",
           title: "Finish confirming your DBS November 2026 card statement",
           text: "36 of 48 lines confirmed. None of its spend counts in your plan until the last line is confirmed.",
           action: {
             label: "Continue",
-            target: { kind: "statement" },
-            primary: true,
+            target: { kind: "spend", tab: "statement" },
           },
         },
       ])
@@ -426,13 +409,11 @@ describe("homeView: today's list", () => {
       expect(itemsOf({ proposedCount: 4 })).toEqual([
         {
           id: "proposed",
-          area: "wealth",
           title: "Review 4 transactions we found for you",
           text: "They stay out of your totals until you accept them.",
           action: {
             label: "Review",
             target: { kind: "link", href: "/trns/proposed" },
-            primary: true,
           },
         },
       ])
@@ -460,13 +441,11 @@ describe("homeView: today's list", () => {
       expect(itemsOf(due)).toEqual([
         {
           id: "payslip",
-          area: "independence",
-          title: "Enter your payslip for 25 December",
+          title: `Enter your payslip for ${formatDate("2026-12-25", { day: "numeric", month: "long" })}`,
           text: "Payslips set the savings your plan assumes.",
           action: {
             label: "Enter payslip",
             target: { kind: "payslip" },
-            primary: true,
           },
         },
       ])
@@ -494,34 +473,14 @@ describe("homeView: today's list", () => {
   }
 
   it("puts proposed transactions under wealth", () => {
-    expect(needsOf(everything).wealth.items.map((i) => i.id)).toEqual([
-      "proposed",
-    ])
+    expect(panelsOf(everything).wealth.map((i) => i.id)).toEqual(["proposed"])
   })
 
   it("puts statements, then the payslip, under independence", () => {
-    expect(needsOf(everything).independence.items.map((i) => i.id)).toEqual([
+    expect(panelsOf(everything).independence.map((i) => i.id)).toEqual([
       "statement:st-1",
       "statement:st-2",
       "payslip",
-    ])
-  })
-
-  it("gives every item the area of the panel it is in", () => {
-    const needs = needsOf(everything)
-    expect(needs.wealth.items.every((i) => i.area === "wealth")).toBe(true)
-    expect(
-      needs.independence.items.every((i) => i.area === "independence"),
-    ).toBe(true)
-  })
-
-  it("makes only the first item's action primary, in each panel", () => {
-    const needs = needsOf(everything)
-    expect(needs.wealth.items.map((i) => i.action.primary)).toEqual([true])
-    expect(needs.independence.items.map((i) => i.action.primary)).toEqual([
-      true,
-      false,
-      false,
     ])
   })
 })
@@ -551,7 +510,7 @@ describe("the fixed links", () => {
   it("opens Invest on the models", () => {
     expect(INVEST_STRIP.action).toEqual({
       label: "Open Invest",
-      href: "/rebalance/models",
+      target: { kind: "link", href: "/rebalance/models" },
     })
   })
 })

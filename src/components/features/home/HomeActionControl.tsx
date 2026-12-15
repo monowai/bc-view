@@ -3,7 +3,7 @@ import Link from "next/link"
 import type { HomeLink, HomeTarget } from "@lib/home/homeState"
 
 /** A dialog the home page opens: every {@link HomeTarget} that is not a route. */
-export type HomeDialog = Exclude<HomeTarget["kind"], "link">
+export type HomeDialog = Exclude<HomeTarget, { kind: "link" }>
 
 /** How an action looks: `primary` is the one blue button of its region. */
 export type HomeActionLook = "primary" | "secondary" | "plain"
@@ -38,7 +38,7 @@ export default function HomeActionControl({
   return (
     <button
       type="button"
-      onClick={() => onOpen(target.kind)}
+      onClick={() => onOpen(target)}
       className={LOOKS[look]}
     >
       {label}

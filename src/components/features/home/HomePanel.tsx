@@ -1,9 +1,11 @@
 import React from "react"
 import Link from "next/link"
+import Spinner from "@components/ui/Spinner"
 import {
+  NOTHING_NEEDED,
   PANEL_LINKS,
   type HomeArea,
-  type PanelNeeds,
+  type PanelItem,
 } from "@lib/home/homeState"
 import type { LegendEntry } from "@lib/home/twoQuestions"
 import HomeActionControl, { FOCUS, type HomeDialog } from "./HomeActionControl"
@@ -98,18 +100,50 @@ export function ProportionLine({
   )
 }
 
+/** The question a panel answers. */
+export function PanelQuestion({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <h2 className="mt-2 text-2xl font-semibold tracking-tight text-gray-900">
+      {children}
+    </h2>
+  )
+}
+
+/** Said while a panel's answer is on its way. */
+export function PanelLoading({ label }: { label: string }): React.ReactElement {
+  return (
+    <p role="status" className="mt-3 text-sm text-gray-600">
+      <Spinner label={label} />
+    </p>
+  )
+}
+
+/** Said when a panel's answer will not arrive. */
+export function PanelUnavailable({
+  message,
+}: {
+  message: string
+}): React.ReactElement {
+  return <p className="mt-3 text-sm text-gray-700">{message}</p>
+}
+
 /**
  * One question's panel: its answer (the children), what it needs from the
- * user, and the ways on from it.
+ * user, and the ways on from it. The first thing it needs has the panel's one
+ * primary button.
  */
 export default function HomePanel({
   area,
-  needs,
+  items,
   onOpen,
   children,
 }: {
   area: HomeArea
-  needs: PanelNeeds
+  items: PanelItem[]
   onOpen: (dialog: HomeDialog) => void
   children: React.ReactNode
 }): React.ReactElement {
@@ -123,7 +157,7 @@ export default function HomePanel({
         <CapabilityLabel id={labelId} {...CAPABILITY[area]} />
         {children}
       </div>
-      {needs.items.map((item) => (
+      {items.map((item, i) => (
         <div
           key={item.id}
           className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-gray-200 bg-warning-bg px-5 py-4 sm:px-6"
@@ -134,14 +168,14 @@ export default function HomePanel({
           </div>
           <HomeActionControl
             action={item.action}
-            look={item.action.primary ? "primary" : "secondary"}
+            look={i === 0 ? "primary" : "secondary"}
             onOpen={onOpen}
           />
         </div>
       ))}
-      {needs.quiet && (
+      {items.length === 0 && (
         <p className="border-t border-gray-200 px-5 py-3 text-sm text-gray-600 sm:px-6">
-          {needs.quiet}
+          {NOTHING_NEEDED}
         </p>
       )}
       <ul className="mt-auto border-t border-gray-200 px-5 pb-2 sm:px-6">

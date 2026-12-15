@@ -13,17 +13,11 @@ import { useHomeState } from "./useHomeState"
  * setting up, then the two questions. It owns only which dialog is open.
  */
 export default function HomeNextStep({
-  portfolioCount,
-  portfoliosFailed,
   greeting,
 }: {
-  /** Undefined while the portfolios are loading: not loaded is not none. */
-  portfolioCount: number | undefined
-  /** The portfolios request failed, so the count will never arrive. */
-  portfoliosFailed: boolean
   greeting: string
 }): React.ReactElement {
-  const { view, unavailable } = useHomeState(portfolioCount, portfoliosFailed)
+  const { view, unavailable } = useHomeState()
   const [dialog, setDialog] = useState<HomeDialog | null>(null)
   const close = (): void => setDialog(null)
 
@@ -42,12 +36,10 @@ export default function HomeNextStep({
       ) : (
         <HomeTwoQuestions view={view} greeting={greeting} onOpen={setDialog} />
       )}
-      <PayslipModal modalOpen={dialog === "payslip"} onClose={close} />
-      {(dialog === "spend" || dialog === "statement") && (
-        <SpendLogDialog
-          onClose={close}
-          initialTab={dialog === "statement" ? "statement" : undefined}
-        />
+      {/* Each dialog loads its own data, so it is mounted only while open. */}
+      {dialog?.kind === "payslip" && <PayslipModal modalOpen onClose={close} />}
+      {dialog?.kind === "spend" && (
+        <SpendLogDialog onClose={close} initialTab={dialog.tab} />
       )}
     </>
   )

@@ -1,12 +1,11 @@
 import React from "react"
-import Link from "next/link"
 import { INVEST_STRIP, type HomeView } from "@lib/home/homeState"
-import { FOCUS, type HomeDialog } from "./HomeActionControl"
+import HomeActionControl, { type HomeDialog } from "./HomeActionControl"
 import { CapabilityLabel } from "./HomePanel"
 import HomeWealthPanel from "./HomeWealthPanel"
 import HomeIndependencePanel from "./HomeIndependencePanel"
 
-type TodayView = Extract<HomeView, { kind: "today" }>
+type QuestionsView = Extract<HomeView, { kind: "questions" }>
 
 /**
  * The home page once set up: what the user has and whether they can stop
@@ -18,7 +17,7 @@ export default function HomeTwoQuestions({
   greeting,
   onOpen,
 }: {
-  view: TodayView
+  view: QuestionsView
   greeting: string
   onOpen: (dialog: HomeDialog) => void
 }): React.ReactElement {
@@ -28,9 +27,9 @@ export default function HomeTwoQuestions({
         {greeting}
       </h1>
       <div className="grid gap-6 md:grid-cols-2">
-        <HomeWealthPanel needs={view.needs.wealth} onOpen={onOpen} />
+        <HomeWealthPanel items={view.items.wealth} onOpen={onOpen} />
         <HomeIndependencePanel
-          needs={view.needs.independence}
+          items={view.items.independence}
           onOpen={onOpen}
         />
       </div>
@@ -51,12 +50,11 @@ export default function HomeTwoQuestions({
           </strong>{" "}
           {INVEST_STRIP.text}
         </p>
-        <Link
-          href={INVEST_STRIP.action.href}
-          className={`rounded py-2.5 text-sm font-semibold text-blue-700 hover:text-blue-800 hover:underline ${FOCUS}`}
-        >
-          {INVEST_STRIP.action.label}
-        </Link>
+        <HomeActionControl
+          action={INVEST_STRIP.action}
+          look="plain"
+          onOpen={onOpen}
+        />
       </section>
     </>
   )

@@ -44,11 +44,16 @@ jest.mock("@components/features/landing/MarketingLanding", () => ({
   default: () => <div data-testid="marketing" />,
 }))
 
-// The dialogs load their own data; here only whether one opened matters.
+// The dialogs load their own data; here only whether one opened matters, and
+// that a closed one is not mounted at all.
 jest.mock("@components/features/independence/PayslipModal", () => ({
   __esModule: true,
   default: ({ modalOpen }: { modalOpen: boolean }) =>
-    modalOpen ? <div role="dialog" aria-label="Payslip" /> : null,
+    modalOpen ? (
+      <div role="dialog" aria-label="Payslip" />
+    ) : (
+      <div data-testid="payslip-closed" />
+    ),
 }))
 
 jest.mock("@components/features/wealth/SpendLogDialog", () => ({
@@ -73,6 +78,8 @@ jest.mock("@hooks/usePrivacyMode", () => ({
 
 import Home from "@pages/index"
 import { ccyKey, portfoliosKey } from "@utils/api/fetchHelper"
+import { accountsKey } from "@utils/api/client/assets"
+import { formatDate } from "@utils/formatters"
 import { payslipsKey, recurringPayslipKey } from "@utils/api/client/payslips"
 import {
   compositeMonteCarloUrl,
@@ -378,6 +385,10 @@ describe("/ — the path, while setting up", () => {
     ).toBeInTheDocument()
     expect(screen.getByText("You have 1 portfolio.")).toBeInTheDocument()
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("payslip-closed")).not.toBeInTheDocument()
+    expect(primaryActions().map((el) => el.textContent)).toEqual([
+      "Enter a payslip",
+    ])
 
     fireEvent.click(screen.getByRole("button", { name: "Enter a payslip" }))
 
@@ -420,6 +431,27 @@ describe("/ — the path, while setting up", () => {
     expect(primaryActions().map((el) => el.textContent)).toEqual([
       "Continue with stages",
     ])
+  })
+
+  it("reads the spend months without asking for the bank accounts", () => {
+    mockApi(NEW_USER)
+
+    render(<Home />)
+
+    const keys = (useSwr as jest.Mock).mock.calls.map(([key]) => key)
+    expect(keys).toContainEqual(expect.stringContaining(SPEND_SHEETS))
+    expect(keys).not.toContain(accountsKey)
+  })
+
+  it("reads the portfolios under the page's own key, so they are asked for once", () => {
+    mockApi(NEW_USER)
+
+    render(<Home />)
+
+    const keys = (useSwr as jest.Mock).mock.calls.map(([key]) => key)
+    expect(
+      new Set(keys.filter((k) => String(k).includes("portfolios"))),
+    ).toEqual(new Set([portfoliosKey]))
   })
 
   it("waits for every answer rather than show a step that may be done", () => {
@@ -873,7 +905,9 @@ describe("/ — two questions, once set up", () => {
         ),
       ).toBeInTheDocument()
       expect(
-        plan.getByText("Enter your payslip for 25 December"),
+        plan.getByText(
+          `Enter your payslip for ${formatDate("2026-12-25", { day: "numeric", month: "long" })}`,
+        ),
       ).toBeInTheDocument()
       expect(plan.queryByText(/transactions we found/)).not.toBeInTheDocument()
     })

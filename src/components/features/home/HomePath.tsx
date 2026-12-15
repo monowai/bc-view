@@ -116,11 +116,11 @@ function CurrentStep({
             </ul>
           )}
           <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
-            {step.actions.map((action) => (
+            {step.actions.map((action, i) => (
               <HomeActionControl
                 key={action.label}
                 action={action}
-                look={action.primary ? "primary" : "plain"}
+                look={i === 0 ? "primary" : "plain"}
                 onOpen={onOpen}
               />
             ))}

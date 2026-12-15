@@ -5,7 +5,7 @@
  * {@link HomeFacts}; the components only draw the answer.
  */
 import type { RecordedStatement, SpendMonthSummary } from "types/independence"
-import { countOf } from "@utils/formatters"
+import { countOf, formatDate } from "@utils/formatters"
 import { monthLabel } from "@lib/independence/spendSummary"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
@@ -50,18 +50,12 @@ export function loggedSpendMonths(
 export type HomeTarget =
   | { kind: "link"; href: string }
   | { kind: "payslip" }
-  | { kind: "spend" }
-  /** The spend dialog, on its Statement view. */
-  | { kind: "statement" }
+  /** The spend dialog; `tab` opens it on that view, not its first. */
+  | { kind: "spend"; tab?: "statement" }
 
 export interface HomeLink {
   label: string
   target: HomeTarget
-}
-
-export interface HomeAction extends HomeLink {
-  /** The page's one primary button. */
-  primary: boolean
 }
 
 export interface StepPart {
@@ -82,33 +76,30 @@ export interface HomeStep {
   outcome: string | null
   /** The step's checklist; empty when it has one part only. */
   parts: StepPart[]
-  /** None for a step after the current one. */
-  actions: HomeAction[]
+  /**
+   * None for a step after the current one. The current step's first is the
+   * page's one primary button.
+   */
+  actions: HomeLink[]
 }
 
 /** The two questions the page asks once set up; each has a panel. */
 export type HomeArea = "wealth" | "independence"
 
-export interface TodayItem {
+/** One thing a panel needs from the user; its first is the panel's primary. */
+export interface PanelItem {
   id: string
-  /** The panel the item is shown in. */
-  area: HomeArea
   title: string
   text: string
-  /** Primary for the first item of its panel only. */
-  action: HomeAction
+  action: HomeLink
 }
 
-/** What one panel needs from the user. */
-export interface PanelNeeds {
-  items: TodayItem[]
-  /** Said in place of the items when there are none. */
-  quiet: string | null
-}
+/** Said in a panel in place of its items when it has none. */
+export const NOTHING_NEEDED = "Nothing needed here."
 
 export type HomeView =
   | { kind: "path"; heading: string; progressLabel: string; steps: HomeStep[] }
-  | { kind: "today"; needs: Record<HomeArea, PanelNeeds> }
+  | { kind: "questions"; items: Record<HomeArea, PanelItem[]> }
 
 const link = (href: string): HomeTarget => ({ kind: "link", href })
 
@@ -171,11 +162,15 @@ export const PANEL_LINKS: Record<HomeArea, readonly PanelLink[]> = {
 }
 
 /** The third capability, under the two questions. */
-export const INVEST_STRIP = {
+export const INVEST_STRIP: {
+  question: string
+  text: string
+  action: HomeLink
+} = {
   question: "Am I invested the way I meant to be?",
   text: "Your models, and rebalancing back to them.",
-  action: { label: "Open Invest", href: "/rebalance/models" },
-} as const
+  action: { label: "Open Invest", target: link("/rebalance/models") },
+}
 
 /** A step before its status is known: what it holds, and whether it is done. */
 interface StepDraft {
@@ -306,16 +301,8 @@ function stressTestStep(): StepDraft {
   }
 }
 
-function stepActions(draft: StepDraft, status: StepStatus): HomeAction[] {
-  if (status === "current")
-    return draft.currentLinks.map((l, i) => ({ ...l, primary: i === 0 }))
-  if (status === "done")
-    return draft.doneLinks.map((l) => ({ ...l, primary: false }))
-  return []
-}
-
-function pathSteps(drafts: StepDraft[]): HomeStep[] {
-  const current = drafts.findIndex((d) => !d.done)
+/** The steps as shown; `current` is the index of the first one not done. */
+function pathSteps(drafts: StepDraft[], current: number): HomeStep[] {
   return drafts.map((draft, i) => {
     const status: StepStatus = draft.done
       ? "done"
@@ -329,17 +316,13 @@ function pathSteps(drafts: StepDraft[]): HomeStep[] {
       text: draft.done ? draft.summary : draft.description,
       outcome: draft.outcome,
       parts: draft.parts,
-      actions: stepActions(draft, status),
+      actions:
+        status === "current"
+          ? draft.currentLinks
+          : status === "done"
+            ? draft.doneLinks
+            : [],
     }
-  })
-}
-
-/** "25 December" for a `yyyy-MM-dd` date, whatever the browser's zone. */
-function dayAndMonth(isoDate: string): string {
-  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
   })
 }
 
@@ -362,48 +345,39 @@ function payslipDue(facts: HomeFacts): string | null {
   return facts.payslipDates.includes(payDate) ? null : payDate
 }
 
-/** An item before its panel decides whether its button is the primary one. */
-type ItemDraft = Omit<TodayItem, "action"> & { action: HomeLink }
-
-function todayItems(facts: HomeFacts): ItemDraft[] {
-  const items: ItemDraft[] = facts.statements
+/** What each panel needs from the user, in the order it is shown. */
+function panelItems(facts: HomeFacts): Record<HomeArea, PanelItem[]> {
+  const independence: PanelItem[] = facts.statements
     .filter((s) => s.unconfirmed > 0)
     .map((s) => ({
       id: `statement:${s.id}`,
-      area: "independence",
       title: `Finish confirming your ${statementName(s)}`,
       text: `${s.lines - s.unconfirmed} of ${s.lines} lines confirmed. None of its spend counts in your plan until the last line is confirmed.`,
-      action: { label: "Continue", target: { kind: "statement" } },
+      action: {
+        label: "Continue",
+        target: { kind: "spend", tab: "statement" },
+      },
     }))
-  if (facts.proposedCount > 0)
-    items.push({
-      id: "proposed",
-      area: "wealth",
-      title: `Review ${countOf(facts.proposedCount, "transaction")} we found for you`,
-      text: "They stay out of your totals until you accept them.",
-      action: { label: "Review", target: link(PROPOSED_PATH) },
-    })
   const payDate = payslipDue(facts)
   if (payDate)
-    items.push({
+    independence.push({
       id: "payslip",
-      area: "independence",
-      title: `Enter your payslip for ${dayAndMonth(payDate)}`,
+      title: `Enter your payslip for ${formatDate(payDate, { day: "numeric", month: "long" })}`,
       text: "Payslips set the savings your plan assumes.",
       action: { label: "Enter payslip", target: { kind: "payslip" } },
     })
-  return items
-}
-
-/** A panel's items, the first with the panel's one primary button. */
-function panelNeeds(items: ItemDraft[], area: HomeArea): PanelNeeds {
-  const own = items
-    .filter((item) => item.area === area)
-    .map((item, i) => ({
-      ...item,
-      action: { ...item.action, primary: i === 0 },
-    }))
-  return { items: own, quiet: own.length === 0 ? "Nothing needed here." : null }
+  const wealth: PanelItem[] =
+    facts.proposedCount > 0
+      ? [
+          {
+            id: "proposed",
+            title: `Review ${countOf(facts.proposedCount, "transaction")} we found for you`,
+            text: "They stay out of your totals until you accept them.",
+            action: { label: "Review", target: link(PROPOSED_PATH) },
+          },
+        ]
+      : []
+  return { wealth, independence }
 }
 
 /**
@@ -416,23 +390,15 @@ export function homeView(facts: HomeFacts): HomeView {
     earnAndSpendStep(facts),
     planStep(facts),
   ]
-  if (setUp.every((step) => step.done)) {
-    const items = todayItems(facts)
-    return {
-      kind: "today",
-      needs: {
-        wealth: panelNeeds(items, "wealth"),
-        independence: panelNeeds(items, "independence"),
-      },
-    }
-  }
-  const steps = pathSteps([...setUp, stressTestStep()])
-  const current = steps.findIndex((s) => s.status === "current") + 1
-  const done = steps.filter((s) => s.status === "done").length
+  if (setUp.every((step) => step.done))
+    return { kind: "questions", items: panelItems(facts) }
+  const drafts = [...setUp, stressTestStep()]
+  const current = drafts.findIndex((d) => !d.done)
+  const done = drafts.filter((d) => d.done).length
   return {
     kind: "path",
-    heading: `You are on step ${current} of ${steps.length}`,
-    progressLabel: `${done} of ${steps.length} steps done`,
-    steps,
+    heading: `You are on step ${current + 1} of ${drafts.length}`,
+    progressLabel: `${done} of ${drafts.length} steps done`,
+    steps: pathSteps(drafts, current),
   }
 }

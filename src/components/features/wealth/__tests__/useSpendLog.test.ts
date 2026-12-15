@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react"
-import { useSpendLog } from "../useSpendLog"
+import { useSpendLog, useSpendSheets } from "../useSpendLog"
 import type { SpendMonthSummary } from "types/independence"
 import { makeSpendMonthSummary } from "@test-fixtures/independence"
 
@@ -9,6 +9,7 @@ let sheetsError: Error | undefined
 let sheetsUrl: string | undefined
 let accountsLoading = false
 let accountRows: unknown
+let accountsAsked = false
 
 jest.mock("swr", () => ({
   __esModule: true,
@@ -22,6 +23,7 @@ jest.mock("swr", () => ({
       }
     }
     if (typeof key === "string" && key.includes("category=ACCOUNT")) {
+      accountsAsked = true
       return {
         data: accountRows && { data: accountRows },
         isLoading: accountsLoading,
@@ -44,6 +46,7 @@ describe("useSpendLog", () => {
     sheetsUrl = undefined
     accountsLoading = false
     accountRows = undefined
+    accountsAsked = false
   })
 
   it("asks svc-retire for the recorded months from two years back, with no upper bound", () => {
@@ -126,5 +129,42 @@ describe("useSpendLog", () => {
     const { result } = renderHook(() => useSpendLog())
     expect(result.current.spendUnavailable).toBe(false)
     expect(result.current.sheets).toHaveLength(1)
+  })
+})
+
+describe("useSpendSheets", () => {
+  beforeEach(() => {
+    sheetRows = [makeSpendMonthSummary()]
+    sheetsCurrency = "SGD"
+    sheetsError = undefined
+    sheetsUrl = undefined
+    accountsLoading = false
+    accountRows = undefined
+    accountsAsked = false
+  })
+
+  it("gives the recorded months, currency and history of the spend log", () => {
+    const { result } = renderHook(() => useSpendSheets())
+    expect(result.current.sheets).toEqual(sheetRows)
+    expect(result.current.currency).toBe("SGD")
+    expect(result.current.historyMonths).toHaveLength(24)
+    expect(sheetsUrl).toBe(
+      `/api/independence/spend/sheets?from=${result.current.historyMonths[0]}`,
+    )
+  })
+
+  it("asks for no bank accounts and does not wait on them", () => {
+    accountsLoading = true
+    const { result } = renderHook(() => useSpendSheets())
+    expect(accountsAsked).toBe(false)
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current).not.toHaveProperty("accounts")
+  })
+
+  it("reports the spend log unavailable when it fails to load", () => {
+    sheetRows = undefined
+    sheetsError = new Error("HTTP 500")
+    const { result } = renderHook(() => useSpendSheets())
+    expect(result.current.spendUnavailable).toBe(true)
   })
 })

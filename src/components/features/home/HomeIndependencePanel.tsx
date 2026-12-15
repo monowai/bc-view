@@ -1,11 +1,15 @@
 import React from "react"
-import Spinner from "@components/ui/Spinner"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
-import type { PanelNeeds } from "@lib/home/homeState"
+import type { PanelItem } from "@lib/home/homeState"
 import { independenceAnswer, oddsLine } from "@lib/home/twoQuestions"
 import type { SurvivalTone } from "@lib/independence/survivalTone"
 import type { HomeDialog } from "./HomeActionControl"
-import HomePanel, { ProportionLine } from "./HomePanel"
+import HomePanel, {
+  PanelLoading,
+  PanelQuestion,
+  PanelUnavailable,
+  ProportionLine,
+} from "./HomePanel"
 import { useHomeIndependence } from "./useHomeIndependence"
 
 const ODDS_TONE: Record<SurvivalTone, string> = {
@@ -27,10 +31,10 @@ const STAGE_SHADES = [
  * it back.
  */
 export default function HomeIndependencePanel({
-  needs,
+  items,
   onOpen,
 }: {
-  needs: PanelNeeds
+  items: PanelItem[]
   onOpen: (dialog: HomeDialog) => void
 }): React.ReactElement {
   const { projection, failed, test } = useHomeIndependence()
@@ -38,18 +42,14 @@ export default function HomeIndependencePanel({
   const answer = independenceAnswer({ projection, failed, hidden: hideValues })
   const odds = oddsLine(test)
   return (
-    <HomePanel area="independence" needs={needs} onOpen={onOpen}>
+    <HomePanel area="independence" items={items} onOpen={onOpen}>
       {answer.kind === "loading" ? (
-        <p role="status" className="mt-3 text-sm text-gray-600">
-          <Spinner label="Working out your plan…" />
-        </p>
+        <PanelLoading label="Working out your plan…" />
       ) : (
-        <h2 className="mt-2 text-2xl font-semibold tracking-tight text-gray-900">
-          {answer.question}
-        </h2>
+        <PanelQuestion>{answer.question}</PanelQuestion>
       )}
       {answer.kind === "unavailable" && (
-        <p className="mt-3 text-sm text-gray-700">{answer.message}</p>
+        <PanelUnavailable message={answer.message} />
       )}
       {answer.kind === "ready" && (
         <>
