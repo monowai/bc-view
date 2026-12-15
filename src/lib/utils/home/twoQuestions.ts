@@ -230,6 +230,15 @@ export interface OddsLine {
   tone: SurvivalTone | null
 }
 
+const ALMOST_ALL = 99
+
+/** The rate as markets in 100: all 100 only when every run lasted. */
+function marketsLasted(successRate: number): number {
+  return successRate >= 100
+    ? 100
+    : Math.min(ALMOST_ALL, Math.round(successRate))
+}
+
 /**
  * How the plan fared against simulated markets. `test` is null until there is
  * a projection to test. A failed test says nothing: the verdict stands alone.
@@ -241,7 +250,7 @@ export function oddsLine(
   if (test.successRate === undefined)
     return { text: "Testing against bad markets…", tone: null }
   return {
-    text: `Lasts in ${Math.round(test.successRate)} of 100 tested markets`,
+    text: `Lasts in ${marketsLasted(test.successRate)} of 100 simulated markets`,
     tone: survivalTone(test.successRate),
   }
 }

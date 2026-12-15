@@ -24,14 +24,9 @@ export default function HomeTwoQuestions({
 }): React.ReactElement {
   return (
     <>
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900">
-          {greeting}
-        </h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Two questions, and what each one needs from you.
-        </p>
-      </div>
+      <h1 className="text-3xl font-bold tracking-tight text-gray-900">
+        {greeting}
+      </h1>
       <div className="grid gap-6 md:grid-cols-2">
         <HomeWealthPanel needs={view.needs.wealth} onOpen={onOpen} />
         <HomeIndependencePanel

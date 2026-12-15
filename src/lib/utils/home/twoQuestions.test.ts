@@ -288,12 +288,15 @@ describe("oddsLine", () => {
   })
 
   it.each([
-    [86.4, "Lasts in 86 of 100 tested markets", "positive"],
-    [80, "Lasts in 80 of 100 tested markets", "positive"],
-    [79.4, "Lasts in 79 of 100 tested markets", "warning"],
-    [60, "Lasts in 60 of 100 tested markets", "warning"],
-    [59.4, "Lasts in 59 of 100 tested markets", "negative"],
-    [0, "Lasts in 0 of 100 tested markets", "negative"],
+    [100, "Lasts in 100 of 100 simulated markets", "positive"],
+    [99.9, "Lasts in 99 of 100 simulated markets", "positive"],
+    [99.4, "Lasts in 99 of 100 simulated markets", "positive"],
+    [86.4, "Lasts in 86 of 100 simulated markets", "positive"],
+    [80, "Lasts in 80 of 100 simulated markets", "positive"],
+    [79.4, "Lasts in 79 of 100 simulated markets", "warning"],
+    [60, "Lasts in 60 of 100 simulated markets", "warning"],
+    [59.4, "Lasts in 59 of 100 simulated markets", "negative"],
+    [0, "Lasts in 0 of 100 simulated markets", "negative"],
   ])("reads a success rate of %s as %s (%s)", (successRate, text, tone) => {
     expect(oddsLine({ successRate, failed: false })).toEqual({ text, tone })
   })

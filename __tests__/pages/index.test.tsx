@@ -704,13 +704,13 @@ describe("/ — two questions, once set up", () => {
       expect(plan.getByText("Yes")).toBeInTheDocument()
     })
 
-    it("says how many tested markets the money lasts in, toned by the odds", () => {
+    it("says how many simulated markets the money lasts in, toned by the odds", () => {
       mockApi(SET_UP)
 
       render(<Home />)
 
       const odds = panel("Independence").getByText(
-        "Lasts in 86 of 100 tested markets",
+        "Lasts in 86 of 100 simulated markets",
       )
       expect(odds).toHaveClass("text-gain")
     })
@@ -733,7 +733,7 @@ describe("/ — two questions, once set up", () => {
       render(<Home />)
 
       const plan = panel("Independence")
-      expect(plan.queryByText(/tested markets/)).not.toBeInTheDocument()
+      expect(plan.queryByText(/simulated markets/)).not.toBeInTheDocument()
       expect(plan.queryByText(/Testing against/)).not.toBeInTheDocument()
       expect(plan.getByText("Yes, at 60")).toBeInTheDocument()
     })
