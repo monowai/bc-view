@@ -1,5 +1,6 @@
 import {
   currentAgeFromSettings,
+  isProfileIncomplete,
   planRetirementAge,
   resolveDisplayAges,
 } from "../age"
@@ -99,5 +100,43 @@ describe("planRetirementAge", () => {
       }),
     ).toBe(60)
     expect(planRetirementAge(undefined)).toBeUndefined()
+  })
+})
+
+describe("isProfileIncomplete", () => {
+  const complete = {
+    yearOfBirth: 1980,
+    monthOfBirth: 6,
+    targetIndependenceAge: 60,
+    lifeExpectancy: 90,
+  }
+
+  it("is complete with a birth year and month, a retirement age and a life expectancy", () => {
+    expect(isProfileIncomplete(complete)).toBe(false)
+  })
+
+  it.each(["yearOfBirth", "monthOfBirth", "lifeExpectancy"] as const)(
+    "is incomplete without %s",
+    (field) => {
+      expect(isProfileIncomplete({ ...complete, [field]: undefined })).toBe(
+        true,
+      )
+    },
+  )
+
+  it("is incomplete with neither a target age nor a retired date", () => {
+    expect(
+      isProfileIncomplete({ ...complete, targetIndependenceAge: undefined }),
+    ).toBe(true)
+  })
+
+  it("takes the retirement age from the date a retired user stopped", () => {
+    expect(
+      isProfileIncomplete({
+        ...complete,
+        targetIndependenceAge: undefined,
+        retiredOn: "2024-01-31",
+      }),
+    ).toBe(false)
   })
 })

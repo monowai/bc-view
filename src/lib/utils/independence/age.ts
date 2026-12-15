@@ -65,6 +65,23 @@ export function planRetirementAge(
   return settings?.targetIndependenceAge
 }
 
+/**
+ * Whether the profile lacks something a projection needs: the birth year and
+ * month, a retirement age (a target, or the date retired) or a life
+ * expectancy. None is seeded with a made-up value, so one missing means the
+ * user has not chosen it yet.
+ */
+export function isProfileIncomplete(
+  settings: RetirementDemographics & { lifeExpectancy?: number },
+): boolean {
+  return (
+    !settings.yearOfBirth ||
+    !settings.monthOfBirth ||
+    !planRetirementAge(settings) ||
+    !settings.lifeExpectancy
+  )
+}
+
 /** Parse yyyy-MM-dd as a local date (no UTC shift); undefined when absent or malformed. */
 function parseIsoDate(value: string | null | undefined): Date | undefined {
   const match = value ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null

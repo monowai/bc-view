@@ -29,7 +29,7 @@ import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { useActiveIndependencePlan } from "@hooks/useIndependencePlans"
 import { sortPlansByCompositeOrder } from "@lib/independence/planOrdering"
-import { planRetirementAge } from "@lib/independence/age"
+import { isProfileIncomplete } from "@lib/independence/age"
 import {
   isJourneyPhased,
   journeyPhasePlans,
@@ -446,11 +446,7 @@ function RetirementPlanning(): React.ReactElement {
   // None are seeded with a fake value, so "missing" means the user hasn't
   // chosen one yet — flag the Profile tab red until they have.
   const profileIncomplete =
-    settings !== undefined &&
-    (!settings.yearOfBirth ||
-      !settings.monthOfBirth ||
-      !planRetirementAge(settings) ||
-      !settings.lifeExpectancy)
+    settings !== undefined && isProfileIncomplete(settings)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // Deep links keep working after the collapse from five views to two
   // destinations: everything that used to be its own tab is now a section of
