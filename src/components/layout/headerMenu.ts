@@ -109,7 +109,7 @@ export const PLACE_SECTIONS: NavSection[] = [
     items: [
       { href: "/rebalance/models", label: "Models", icon: "fa-balance-scale" },
       {
-        href: homeHref("wealth", "Rebalance"),
+        href: "/rebalance",
         label: "Rebalance",
         icon: "fa-arrows-rotate",
       },

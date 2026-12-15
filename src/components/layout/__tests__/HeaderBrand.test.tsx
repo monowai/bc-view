@@ -188,7 +188,7 @@ describe("HeaderBrand", () => {
     open(/^Invest/)
     const targets: [string, string][] = [
       ["Models", "/rebalance/models"],
-      ["Rebalance", "/rebalance/models"],
+      ["Rebalance", "/rebalance"],
       ["Watchlist", "/watchlist"],
       ["Custom assets", "/accounts"],
       ["Asset lookup", "/assets/lookup"],

@@ -16,6 +16,7 @@ import {
   ACCOUNT_SECTIONS,
   RECORD_SECTION,
   filterNavItems,
+  currentItem,
   isActiveRoute,
   placeSectionsFor,
   type NavAction,
@@ -249,7 +250,7 @@ function DesktopDropdown({
               <NavItemRow
                 key={item.label}
                 item={item}
-                active={isActiveRoute(pathname, item.href)}
+                active={currentItem(pathname, items) === item}
                 colors={sectionColors[title] || defaultSectionColor}
                 dense
                 pending={countOf(item)}
@@ -442,7 +443,9 @@ function HeaderBrand(): React.ReactElement {
                           <NavItemRow
                             key={item.label}
                             item={item}
-                            active={isActiveRoute(router.pathname, item.href)}
+                            active={
+                              currentItem(router.pathname, items) === item
+                            }
                             colors={
                               sectionColors[section.title] ||
                               defaultSectionColor

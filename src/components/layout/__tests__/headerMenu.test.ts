@@ -1,4 +1,5 @@
 import {
+  currentItem,
   ACCOUNT_SECTIONS,
   PLACE_SECTIONS,
   RECORD_SECTION,
@@ -138,10 +139,22 @@ describe("header menu", () => {
     ])
   })
 
+  it("sends Rebalance to the rebalance plans, not to Models again", () => {
+    const menu = offered(EVERYONE)
+    expect(menu.find((i) => i.label === "Rebalance")?.href).toBe("/rebalance")
+    expect(menu.filter((i) => i.href === "/rebalance/models")).toHaveLength(1)
+  })
+
+  it("marks only Models as current on the models page", () => {
+    const invest = section("Invest").items
+    expect(currentItem("/rebalance/models", invest)?.label).toBe("Models")
+    expect(currentItem("/rebalance", invest)?.label).toBe("Rebalance")
+  })
+
   it("goes where the home page goes for the links it shares", () => {
     const home = [...PANEL_LINKS.wealth, ...PANEL_LINKS.independence]
     const menu = offered(EVERYONE)
-    for (const label of ["Holdings and income", "Your path", "Rebalance"]) {
+    for (const label of ["Holdings and income", "Your path"]) {
       const homeLink = home.find((link) => link.label === label)
       const menuItem = menu.find((item) => item.label === label)
       expect(homeLink).toBeDefined()
