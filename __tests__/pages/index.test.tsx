@@ -486,6 +486,21 @@ describe("/ — the path, while setting up", () => {
     )
   })
 
+  it("asks for nothing until registration has finished", () => {
+    mockRegistration.isChecking = true
+    mockRegistration.isRegistered = false
+    mockRegistration.isOnboardingComplete = true
+    mockApi(SET_UP)
+
+    render(<Home />)
+
+    const keys = (useSwr as jest.Mock).mock.calls
+      .map(([key]) => key)
+      .filter((key) => key !== null)
+    expect(keys).toEqual([])
+    expect(screen.getByRole("status")).toHaveTextContent("Loading")
+  })
+
   it("waits for the portfolios of a user past onboarding, rather than call them none", () => {
     mockRegistration.isOnboardingComplete = true
     mockPortfolios(undefined)
