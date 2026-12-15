@@ -340,6 +340,22 @@ describe("SpendDialog", () => {
     ])
   })
 
+  it("opens on the Month view unless told to open on another", async () => {
+    await renderDialog()
+    expect(screen.getByRole("tab", { name: "Month" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+  })
+
+  it("opens on the Statement view when asked to", async () => {
+    await renderDialog(jest.fn(), { initialTab: "statement" })
+    expect(screen.getByRole("tab", { name: "Statement" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+  })
+
   it("has no projected column", async () => {
     await renderDialog()
     expect(

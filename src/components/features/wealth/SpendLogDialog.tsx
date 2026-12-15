@@ -5,7 +5,9 @@ import { isHoldingsKey, isNetWorthKey } from "@utils/api/client/holdings"
 import { isSpendKey } from "@utils/api/client/independence"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
-import SpendDialog from "@components/features/wealth/SpendDialog"
+import SpendDialog, {
+  type SpendTab,
+} from "@components/features/wealth/SpendDialog"
 import { useSpendLog } from "@components/features/wealth/useSpendLog"
 import { monthOf } from "@lib/independence/spendSummary"
 
@@ -18,10 +20,13 @@ import { monthOf } from "@lib/independence/spendSummary"
 export default function SpendLogDialog({
   onClose,
   initialMonth,
+  initialTab,
 }: {
   onClose: () => void
   /** `YYYY-MM` to open on; defaults to the current month. */
   initialMonth?: string
+  /** The view to open on; the month's form when not given. */
+  initialTab?: SpendTab
 }): React.ReactElement {
   const log = useSpendLog()
   const { mutate } = useSWRConfig()
@@ -46,6 +51,7 @@ export default function SpendLogDialog({
   return (
     <SpendDialog
       initialMonth={initialMonth ?? monthOf(new Date())}
+      initialTab={initialTab}
       sheets={log.sheets}
       historyMonths={log.historyMonths}
       accounts={log.accounts}

@@ -1,7 +1,7 @@
 import Home from "@pages/index"
 import React from "react"
 import { render, screen, waitFor } from "@testing-library/react"
-import { registrationSuccess, portfolioResult } from "../fixtures"
+import { portfolioResult } from "../fixtures"
 import { enableFetchMocks } from "jest-fetch-mock"
 import simpleGit from "../../__mocks__/simple-git"
 import { useUser } from "@auth0/nextjs-auth0/client"
@@ -54,35 +54,36 @@ describe("<Home />", () => {
     const git = simpleGit()
     expect(git)
 
-    // Mock the fetch calls in order:
-    // 1. /api/me - registration check (called by useAutoRegister, but mocked)
-    // 2. /api/portfolios - portfolio list (called by useSwr)
-    fetchMock.mockResponseOnce(JSON.stringify(registrationSuccess))
-    fetchMock.mockResponseOnce(JSON.stringify(portfolioResult))
+    // Real SWR against the BFF routes: one portfolio, nothing else recorded.
+    const answers: Array<[string, unknown]> = [
+      ["/api/portfolios", portfolioResult],
+      ["/api/payslips/recurring", { data: null }],
+      ["/api/independence/settings", { id: "settings-1", lifeExpectancy: 0 }],
+      ["/api/independence/spend/sheets", { currency: null, data: [] }],
+      ["/count", { count: 0 }],
+    ]
+    fetchMock.mockResponse((req) =>
+      Promise.resolve(
+        JSON.stringify(
+          answers.find(([path]) => req.url.includes(path))?.[1] ?? { data: [] },
+        ),
+      ),
+    )
 
     render(<Home />)
 
-    // Use waitFor for elements that will appear due to async operations
-    await waitFor(() => {
-      expect(screen.getByText("Welcome!")).toBeInTheDocument()
-    })
-
-    // Check for the three domain cards on the landing page
-    expect(screen.getByText("Manage Wealth")).toBeInTheDocument()
-    expect(screen.getByText("Plan Independence")).toBeInTheDocument()
-    expect(screen.getByText("Investment Strategy")).toBeInTheDocument()
-
-    // Auth'd cards point to functional routes
+    // With a portfolio and nothing else, the path is on its second step.
     expect(
-      screen.getByRole("link", { name: /View Net Worth/i }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "You are on step 2 of 4",
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText("Welcome back, Test User")).toBeInTheDocument()
+    expect(screen.getByText("You have 1 portfolio.")).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Open net worth" }),
     ).toHaveAttribute("href", "/wealth")
-    expect(
-      screen.getByRole("link", { name: /Independence Plans/i }),
-    ).toHaveAttribute("href", "/independence")
-    expect(screen.getByRole("link", { name: /View Models/i })).toHaveAttribute(
-      "href",
-      "/rebalance/models",
-    )
   })
 
   test("renders unauth landing with Sign In CTA when no user", async () => {
@@ -118,6 +119,6 @@ describe("<Home />", () => {
 
     // No authed-only chrome on the marketing landing.
     expect(screen.queryByText(/Let's Get You Started/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Welcome!/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Welcome back/i)).not.toBeInTheDocument()
   })
 })

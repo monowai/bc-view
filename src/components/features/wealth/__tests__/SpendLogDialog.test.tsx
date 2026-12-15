@@ -19,8 +19,16 @@ jest.mock("swr", () => ({
 }))
 jest.mock("../SpendDialog", () => ({
   __esModule: true,
-  default: ({ onSaved }: { onSaved: () => void }) => (
-    <button onClick={onSaved}>spend form</button>
+  default: ({
+    onSaved,
+    initialTab,
+  }: {
+    onSaved: () => void
+    initialTab?: string
+  }) => (
+    <button onClick={onSaved} data-tab={initialTab}>
+      spend form
+    </button>
   ),
 }))
 
@@ -39,6 +47,14 @@ describe("SpendLogDialog", () => {
   it("opens the form once the spend log has loaded", () => {
     render(<SpendLogDialog onClose={jest.fn()} />)
     expect(screen.getByText("spend form")).toBeInTheDocument()
+  })
+
+  it("opens the form on the view it was asked for", () => {
+    render(<SpendLogDialog onClose={jest.fn()} initialTab="statement" />)
+    expect(screen.getByText("spend form")).toHaveAttribute(
+      "data-tab",
+      "statement",
+    )
   })
 
   it("refreshes every view of the spend log after a save: the sheets, the month and the history", () => {

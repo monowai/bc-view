@@ -18,7 +18,10 @@ export interface PayslipTemplateRequest {
 
 /** A stored payslip template, with the pay date svc-retire resolved for it. */
 export interface PayslipTemplate extends PayslipTemplateRequest {
-  /** `payDay` in the current month, clamped to its last day (ISO date). */
+  /**
+   * The latest pay date on or before today (ISO date): `payDay` this month once
+   * it has come, else last month's, clamped to the month's last day.
+   */
   readonly payDate: string
 }
 

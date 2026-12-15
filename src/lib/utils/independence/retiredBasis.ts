@@ -44,6 +44,47 @@ export interface RetiredBasis {
   runMonteCarlo: (seed: number) => Promise<Response>
 }
 
+/** A Monte Carlo simulation: what identifies it, and how to run it. */
+export interface MonteCarloRun {
+  /** A new key is a new run. */
+  key: readonly unknown[]
+  run: (seed: number) => Promise<Response>
+}
+
+/**
+ * The journey's simulation, in the currency and from the liquid pot svc-retire
+ * projected it with. The same request whether the owner works or has retired.
+ */
+export function journeyMonteCarlo(
+  journey: IndependencePlan,
+  projection: Pick<
+    CompositeProjectionResult,
+    "displayCurrency" | "liquidAssets"
+  >,
+): MonteCarloRun {
+  const phases = parseJourneyPhases(journey)
+  const { displayCurrency, liquidAssets } = projection
+  return {
+    key: [
+      compositeMonteCarloUrl,
+      journey.id,
+      journey.phases,
+      displayCurrency,
+      journey.workScenarioId,
+      liquidAssets,
+    ],
+    run: (seed) =>
+      runCompositeMonteCarlo({
+        displayCurrency,
+        phases,
+        ...(journey.workScenarioId
+          ? { workScenarioId: journey.workScenarioId }
+          : {}),
+        seed,
+      }),
+  }
+}
+
 /** One phase, projected alone for the whole horizon. */
 export function phaseRetiredBasis(
   projection: RetirementProjection,
@@ -101,6 +142,7 @@ export function journeyRetiredBasis(
 ): RetiredBasis {
   const phases = parseJourneyPhases(journey)
   const { displayCurrency, liquidAssets, currentAge } = projection
+  const monteCarlo = journeyMonteCarlo(journey, projection)
   const currentRow = projection.yearlyProjections.find(
     (row) => row.age === currentAge,
   )
@@ -119,22 +161,7 @@ export function journeyRetiredBasis(
     lifeExpectancy,
     budgetPlanId,
     budgetCurrency,
-    monteCarloKey: [
-      compositeMonteCarloUrl,
-      journey.id,
-      journey.phases,
-      displayCurrency,
-      journey.workScenarioId,
-      liquidAssets,
-    ],
-    runMonteCarlo: (seed) =>
-      runCompositeMonteCarlo({
-        displayCurrency,
-        phases,
-        ...(journey.workScenarioId
-          ? { workScenarioId: journey.workScenarioId }
-          : {}),
-        seed,
-      }),
+    monteCarloKey: monteCarlo.key,
+    runMonteCarlo: monteCarlo.run,
   }
 }

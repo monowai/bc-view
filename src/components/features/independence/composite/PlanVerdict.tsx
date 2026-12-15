@@ -7,6 +7,7 @@ import {
   trajectoryStatement,
 } from "@lib/independence/compositeOutlook"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
+import { survivalTone } from "@lib/independence/survivalTone"
 import { formatCompact, formatWholePercent } from "@lib/formatters"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
 
@@ -216,15 +217,7 @@ export default function PlanVerdict(): React.ReactElement | null {
         <KpiCard
           label="Survives bad markets"
           value={successRate != null ? formatWholePercent(successRate) : "—"}
-          tone={
-            successRate == null
-              ? "default"
-              : successRate >= 80
-                ? "positive"
-                : successRate >= 60
-                  ? "warning"
-                  : "negative"
-          }
+          tone={successRate == null ? "default" : survivalTone(successRate)}
           sub={
             successRate != null
               ? "of simulated markets"

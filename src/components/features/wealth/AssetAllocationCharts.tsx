@@ -8,7 +8,7 @@ import {
   Tooltip,
   Legend,
 } from "recharts"
-import { WealthSummary, LIQUIDITY_COLORS } from "@lib/wealth/liquidityGroups"
+import { WealthSummary, liquidityColor } from "@lib/wealth/liquidityGroups"
 import {
   transformFxAllocationSlices,
   GroupingMode,
@@ -208,8 +208,7 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                     className="transition-all"
                     style={{
                       width: `${Math.max(item.percentage, 1)}%`,
-                      backgroundColor:
-                        LIQUIDITY_COLORS[item.classification] || "#6B7280",
+                      backgroundColor: liquidityColor(item.classification),
                     }}
                     title={`${item.classification}: ${item.percentage.toFixed(1)}%`}
                   />
@@ -227,8 +226,7 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                       <div
                         className="w-3 h-3 rounded-full shrink-0"
                         style={{
-                          backgroundColor:
-                            LIQUIDITY_COLORS[item.classification] || "#6B7280",
+                          backgroundColor: liquidityColor(item.classification),
                         }}
                       />
                       <span className="text-sm text-gray-700">

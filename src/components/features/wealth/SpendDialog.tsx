@@ -45,6 +45,8 @@ interface SpendDialogProps {
   accounts: SpendAccount[]
   onClose: () => void
   onSaved: () => void
+  /** The view to open on; the month's form when not given. */
+  initialTab?: SpendTab
 }
 
 interface RowValues {
@@ -141,7 +143,7 @@ function gridColumns(hasCard: boolean): string {
     .join(" ")
 }
 
-type SpendTab = "month" | "history" | "statement"
+export type SpendTab = "month" | "history" | "statement"
 
 const SPEND_TABS: readonly TabItem<SpendTab>[] = [
   { id: "month", label: "Month", icon: "fa-calendar-days" },
@@ -163,7 +165,7 @@ export default function SpendDialog(
   props: SpendDialogProps,
 ): React.ReactElement {
   const [month, setMonth] = useState(props.initialMonth)
-  const [tab, setTab] = useState<SpendTab>("month")
+  const [tab, setTab] = useState<SpendTab>(props.initialTab ?? "month")
   // An account changed to here debits the month it was changed on; other
   // months follow the user's spend account, or their own debit.
   const [changed, setChanged] = useState<{

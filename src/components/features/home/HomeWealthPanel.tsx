@@ -1,0 +1,62 @@
+import React from "react"
+import { FormatValue } from "@components/ui/MoneyUtils"
+import { usePrivacyMode } from "@hooks/usePrivacyMode"
+import type { PanelItem } from "@lib/home/homeState"
+import { WEALTH_QUESTION, wealthAnswer } from "@lib/home/twoQuestions"
+import type { HomeDialog } from "./HomeActionControl"
+import HomePanel, {
+  PanelLoading,
+  PanelQuestion,
+  PanelUnavailable,
+  ProportionLine,
+} from "./HomePanel"
+import { useHomeWealth } from "./useHomeWealth"
+
+/** "What do I have?": the total, its 30-day move and how it is split. */
+export default function HomeWealthPanel({
+  items,
+  onOpen,
+}: {
+  items: PanelItem[]
+  onOpen: (dialog: HomeDialog) => void
+}): React.ReactElement {
+  const { netWorth, failed, symbol } = useHomeWealth()
+  const { hideValues } = usePrivacyMode()
+  const answer = wealthAnswer({ netWorth, failed, hidden: hideValues })
+  return (
+    <HomePanel area="wealth" items={items} onOpen={onOpen}>
+      <PanelQuestion>{WEALTH_QUESTION}</PanelQuestion>
+      {answer.kind === "loading" && (
+        <PanelLoading label="Adding up what you have…" />
+      )}
+      {answer.kind === "unavailable" && (
+        <PanelUnavailable message={answer.message} />
+      )}
+      {answer.kind === "ready" && (
+        <>
+          {/* FormatValue hides each amount in hide-values mode. */}
+          <p className="mt-3 font-mono text-4xl font-semibold tabular-nums text-gray-900">
+            {symbol}
+            <FormatValue value={answer.total} scale={0} />
+          </p>
+          <p className="mt-1 text-sm text-gray-600">
+            {answer.change && (
+              <span
+                data-testid="home-change"
+                className={`font-mono font-medium tabular-nums ${answer.change.tone}`}
+              >
+                <span className="sr-only">{answer.change.word} </span>
+                <span aria-hidden="true">{answer.change.arrow}</span> {symbol}
+                <FormatValue value={answer.change.amount} scale={0} />{" "}
+              </span>
+            )}
+            {answer.spread}
+          </p>
+          {answer.split && (
+            <ProportionLine bar={answer.split} testId="home-split" />
+          )}
+        </>
+      )}
+    </HomePanel>
+  )
+}

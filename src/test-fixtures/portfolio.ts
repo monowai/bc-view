@@ -23,6 +23,8 @@ export function makeNetWorth(overrides: Partial<NetWorth> = {}): NetWorth {
     standaloneCompositeValue: 0,
     healthcareReserve: 0,
     gainOnDay: 0,
+    monthChange: null,
+    monthChangePercent: null,
     portfolioCount: 2,
     classificationBreakdown: [
       { classification: "Investment", value: 100000, percentage: 66.67 },

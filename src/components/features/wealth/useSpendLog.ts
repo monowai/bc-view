@@ -17,13 +17,11 @@ export interface SpendAccount {
   currency: string
 }
 
-interface SpendLog {
+interface SpendSheets {
   /** svc-retire's recorded months in the window, newest first. */
   sheets: SpendMonthSummary[]
   /** The log's currency, as svc-retire resolves it; null with none anywhere. */
   currency: string | null
-  /** Private bank accounts, each with its currency: a month debits only its own. */
-  accounts: SpendAccount[]
   /** `YYYY-MM`, oldest first: the last two years, then any month saved ahead. */
   historyMonths: string[]
   isLoading: boolean
@@ -31,12 +29,17 @@ interface SpendLog {
   spendUnavailable: boolean
 }
 
+interface SpendLog extends SpendSheets {
+  /** Private bank accounts, each with its currency: a month debits only its own. */
+  accounts: SpendAccount[]
+}
+
 /**
  * The spend log from two years back, months saved ahead included, as
- * svc-retire totals it, and the bank accounts it may debit. A month's form, with its categories and budget,
- * is the month's own sheet: see SpendDialog.
+ * svc-retire totals it. For a reader of the months alone: it asks for no
+ * accounts and waits on none.
  */
-export function useSpendLog(): SpendLog {
+export function useSpendSheets(): SpendSheets {
   // Fixed at mount: the window must not shift between renders.
   const [trailing] = useState(() => trailingMonths(new Date(), HISTORY_MONTHS))
   // No upper bound: svc-retire lists a month saved ahead, never one only viewed.
@@ -47,6 +50,23 @@ export function useSpendLog(): SpendLog {
   )
   // Newest first, so the first is the latest month recorded.
   const historyMonths = monthsThrough(trailing, data?.data[0]?.month)
+  return {
+    sheets: data?.data ?? [],
+    currency: data?.currency ?? null,
+    historyMonths,
+    isLoading: Boolean(isLoading),
+    // A failed refresh keeps the log already loaded.
+    spendUnavailable: error !== undefined && data === undefined,
+  }
+}
+
+/**
+ * The spend log of {@link useSpendSheets}, and the bank accounts it may debit.
+ * A month's form, with its categories and budget, is the month's own sheet:
+ * see SpendDialog.
+ */
+export function useSpendLog(): SpendLog {
+  const log = useSpendSheets()
   const { data: accountData, isLoading: accountsLoading } = useSwr<{
     data: unknown
   }>(accountsKey, simpleFetcher(accountsKey))
@@ -60,13 +80,9 @@ export function useSpendLog(): SpendLog {
   }))
 
   return {
-    sheets: data?.data ?? [],
-    currency: data?.currency ?? null,
+    ...log,
     accounts,
-    historyMonths,
     // The remembered account is chosen once, at open, from this list.
-    isLoading: Boolean(isLoading) || Boolean(accountsLoading),
-    // A failed refresh keeps the log already loaded.
-    spendUnavailable: error !== undefined && data === undefined,
+    isLoading: log.isLoading || Boolean(accountsLoading),
   }
 }

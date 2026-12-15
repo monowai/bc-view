@@ -8,13 +8,16 @@ interface ProposedCountResponse {
 }
 
 /**
- * Count of proposed transactions waiting for the user's review. Shared by the
- * header bell and the nav's To Review entry: one SWR key, one request.
- * Zero until the user is registered or while the count is unknown.
+ * Count of proposed transactions waiting for the user's review, undefined
+ * until it is known. Shared by the header bell, the nav's To Review entry and
+ * the home page: one SWR key, one request.
  */
-export function useProposedCount(): number {
+export function useProposedCountResult(): {
+  count: number | undefined
+  error: Error | undefined
+} {
   const { isRegistered } = useRegistration()
-  const { data } = useSwr<ProposedCountResponse>(
+  const { data, error } = useSwr<ProposedCountResponse, Error>(
     isRegistered ? proposedCountKey : null,
     fetcher,
     {
@@ -23,5 +26,10 @@ export function useProposedCount(): number {
       dedupingInterval: 30_000,
     },
   )
-  return data?.count ?? 0
+  return { count: data?.count, error }
+}
+
+/** The count for a badge: zero until the user is registered or while unknown. */
+export function useProposedCount(): number {
+  return useProposedCountResult().count ?? 0
 }
