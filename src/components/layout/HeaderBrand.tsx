@@ -9,211 +9,21 @@ import {
   deriveZenModeFromPreferences,
   zenSolePortfolio,
 } from "@lib/user/zenMode"
-import { holdingsHref } from "@lib/holdings/holdingsHref"
-import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
-import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 import { useProposedCount } from "@hooks/useProposedCount"
-import PayslipModal from "@components/features/independence/PayslipModal"
-import PayslipTemplateDialog from "@components/features/independence/PayslipTemplateDialog"
-import BudgetDialog from "@components/features/independence/BudgetDialog"
-import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
 import CountBadge from "@components/ui/CountBadge"
-
-// Nav entries that show a count of items waiting on the user.
-type NavBadge = "proposed"
-
-// Sentinel `action` values for nav items that open a modal instead of
-// navigating. The href is kept (as a hash) so existing rendering still works.
-type NavAction = "payslip" | "payslipSetup" | "spend" | "budget"
-
-interface NavItem {
-  href: string
-  label: string
-  icon: string
-  description?: string
-  adminOnly?: boolean
-  aiOnly?: boolean
-  // Hidden in zen mode (single portfolio) — there's no list to browse.
-  zenHidden?: boolean
-  action?: NavAction
-  // Set apart from the entries above it by a divider.
-  dividerBefore?: boolean
-  badge?: NavBadge
-}
-
-interface NavSection {
-  title: string
-  items: NavItem[]
-}
-
-// Main nav: core domain actions only.
-// Settings and Admin live in the user menu (HeaderUserControls).
-// Brokers (incl. Open Brokerage, reachable from /brokers) lives under Tools.
-const navSections: NavSection[] = [
-  {
-    title: "Wealth",
-    items: [
-      { href: "/wealth", label: "Net Worth", icon: "fa-coins" },
-      {
-        href: "/portfolios",
-        label: "Portfolios",
-        icon: "fa-chart-pie",
-        zenHidden: true,
-      },
-      // Proposals (corporate actions, rebalance trades, planned spends) change
-      // holdings once settled, so their review sits beside the portfolios.
-      {
-        href: PROPOSED_PATH,
-        label: "To Review",
-        icon: "fa-inbox",
-        badge: "proposed",
-      },
-      { href: "/watchlist", label: "Watchlist", icon: "fa-eye" },
-      { href: IMAGE_IMPORT_PATH, label: "Import", icon: "fa-file-import" },
-      { href: "/allocation", label: "Allocation", icon: "fa-chart-bar" },
-    ],
-  },
-  {
-    title: "Plan",
-    items: [
-      {
-        href: "/independence",
-        label: "Independence",
-        icon: "fa-umbrella-beach",
-      },
-      {
-        href: "#enter-payslip",
-        label: "Enter Payslip",
-        icon: "fa-money-check-dollar",
-        action: "payslip",
-      },
-      {
-        href: "#enter-spend",
-        label: "Enter Spend",
-        icon: "fa-basket-shopping",
-        action: "spend",
-      },
-      {
-        href: "/records",
-        label: "Payslips & Expenses",
-        icon: "fa-folder-open",
-      },
-      {
-        href: "#set-up-payslip",
-        label: "Payslip",
-        icon: "fa-sliders",
-        action: "payslipSetup",
-        dividerBefore: true,
-      },
-      {
-        href: "#budget",
-        label: "Budget",
-        icon: "fa-wallet",
-        action: "budget",
-      },
-    ],
-  },
-  {
-    title: "Invest",
-    items: [
-      { href: "/rebalance/models", label: "Models", icon: "fa-balance-scale" },
-      { href: "/accounts", label: "Assets", icon: "fa-gem" },
-      { href: "/assets/lookup", label: "Asset Lookup", icon: "fa-search" },
-      { href: "/news", label: "News", icon: "fa-newspaper" },
-    ],
-  },
-  {
-    title: "Tools",
-    items: [
-      { href: "/chat", label: "Chat", icon: "fa-comments", aiOnly: true },
-      { href: "/brokers", label: "Brokerage Accounts", icon: "fa-building" },
-      {
-        href: "/tools/cost-stack",
-        label: "Cost Stack",
-        icon: "fa-layer-group",
-      },
-      { href: "/fx", label: "FX Rates", icon: "fa-exchange-alt" },
-      { href: "/fx/calculator", label: "FX Calculator", icon: "fa-calculator" },
-      { href: "/tax-rates", label: "Tax Rates", icon: "fa-percent" },
-    ],
-  },
-  // Admin is a top-level section; every item is adminOnly so the whole
-  // section hides for non-admins (NavDropdown returns null on no items).
-  {
-    title: "Admin",
-    items: [
-      { href: "/admin", label: "Overview", icon: "fa-gauge", adminOnly: true },
-      {
-        href: "/admin/services",
-        label: "Services",
-        icon: "fa-server",
-        adminOnly: true,
-      },
-      {
-        href: "/admin/tasks",
-        label: "Tasks",
-        icon: "fa-list-check",
-        adminOnly: true,
-      },
-      {
-        href: "/admin/ai-quota",
-        label: "Reviews and Briefings",
-        icon: "fa-robot",
-        adminOnly: true,
-      },
-      {
-        href: "/admin/metrics",
-        label: "Metrics",
-        icon: "fa-chart-line",
-        adminOnly: true,
-      },
-      {
-        href: "/admin/loggers",
-        label: "Loggers",
-        icon: "fa-file-lines",
-        adminOnly: true,
-      },
-      {
-        href: "/admin/assets",
-        label: "Assets",
-        icon: "fa-gem",
-        adminOnly: true,
-      },
-      {
-        href: "/admin/accounting-types",
-        label: "Accounting Types",
-        icon: "fa-list",
-        adminOnly: true,
-      },
-      {
-        href: "/admin/scenarios",
-        label: "Scenarios",
-        icon: "fa-diagram-project",
-        adminOnly: true,
-      },
-    ],
-  },
-]
-
-// In zen mode the sole portfolio's holdings take the Portfolios entry's place.
-function sectionsFor(zenCode: string | null): NavSection[] {
-  if (zenCode === null) return navSections
-  const holdings: NavItem = {
-    href: holdingsHref(zenCode),
-    label: "Holdings",
-    icon: "fa-table-list",
-  }
-  return navSections.map((section) => ({
-    ...section,
-    items: section.items.map((item) =>
-      item.href === "/portfolios" ? holdings : item,
-    ),
-  }))
-}
-
-function isActiveRoute(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(href + "/")
-}
+import { useHeaderDialogs } from "./HeaderDialogs"
+import {
+  ACCOUNT_SECTIONS,
+  RECORD_SECTION,
+  filterNavItems,
+  isActiveRoute,
+  placeSectionsFor,
+  type NavAction,
+  type NavBadge,
+  type NavItem,
+  type NavSection,
+  type NavViewer,
+} from "./headerMenu"
 
 // Active-item colors. Text uses the 700 tier so it clears 4.5:1 on the matching
 // -50 background (600 fails for independence/invest). No left-stripe accent —
@@ -223,27 +33,11 @@ const sectionColors: Record<string, { bg: string; text: string }> = {
   Wealth: { bg: "bg-wealth-50", text: "text-wealth-700" },
   Invest: { bg: "bg-invest-50", text: "text-invest-700" },
   Plan: { bg: "bg-independence-50", text: "text-independence-700" },
-  Tools: { bg: "bg-gray-50", text: "text-gray-700" },
-  Admin: { bg: "bg-gray-50", text: "text-gray-700" },
 }
 
 const defaultSectionColor = {
   bg: "bg-gray-50",
   text: "text-gray-700",
-}
-
-function filterNavItems(
-  items: NavItem[],
-  isAdmin: boolean,
-  canRunAi: boolean,
-  zenMode: boolean,
-): NavItem[] {
-  return items.filter(
-    (item) =>
-      (!item.adminOnly || isAdmin) &&
-      (!item.aiOnly || canRunAi) &&
-      (!item.zenHidden || !zenMode),
-  )
 }
 
 // One nav entry — shared by the desktop dropdowns and the mobile drawer so
@@ -312,21 +106,39 @@ function NavItemRow({
   )
 }
 
-// Desktop dropdown — opens on hover with a close delay, click also toggles
+// The bar's two looks for a dropdown trigger: a list of places is quiet text
+// that marks the list the current page is in; Record is the bar's one Action
+// Blue control (DESIGN.md: one per region) and marks nothing.
+type DropdownLook = "place" | "record"
+
+const BAR_FOCUS =
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+
+// A bar entry for a place: white once it is the current one, or open.
+function barEntryClass(lit: boolean, current: boolean): string {
+  return `relative flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-colors duration-150 ${BAR_FOCUS} ${
+    lit ? "text-white" : "text-gray-400 hover:text-white"
+  } ${
+    current
+      ? "after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-blue-400 after:content-['']"
+      : ""
+  }`
+}
+
+// Desktop dropdown — opens on hover with a close delay, click also toggles.
+// `items` are the entries this user is offered; with none, nothing renders.
 function DesktopDropdown({
-  section,
-  isAdmin,
-  canRunAi,
-  zenMode,
-  router,
+  title,
+  items,
+  look = "place",
+  pathname,
   countOf,
   onAction,
 }: {
-  section: NavSection
-  isAdmin: boolean
-  canRunAi: boolean
-  zenMode: boolean
-  router: ReturnType<typeof useRouter>
+  title: string
+  items: NavItem[]
+  look?: DropdownLook
+  pathname: string
   countOf: (item: NavItem) => number
   onAction: (action: NavAction) => void
 }): React.ReactElement | null {
@@ -365,21 +177,12 @@ function DesktopDropdown({
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [isOpen])
 
-  const filteredItems = filterNavItems(
-    section.items,
-    isAdmin,
-    canRunAi,
-    zenMode,
-  )
-  const isActive = filteredItems.some((item) =>
-    isActiveRoute(router.pathname, item.href),
-  )
+  const isActive =
+    look === "place" && items.some((item) => isActiveRoute(pathname, item.href))
 
-  const pending = filteredItems.reduce((sum, item) => sum + countOf(item), 0)
+  const pending = items.reduce((sum, item) => sum + countOf(item), 0)
 
-  // Hide a section with nothing visible (e.g. the Admin section for
-  // non-admins) so we don't render an empty dropdown button.
-  if (filteredItems.length === 0) return null
+  if (items.length === 0) return null
 
   return (
     <div
@@ -406,15 +209,18 @@ function DesktopDropdown({
         onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
         aria-haspopup="true"
-        className={`relative flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-          isActive || isOpen ? "text-white" : "text-gray-400 hover:text-white"
-        } ${isOpen ? "bg-white/10" : "hover:bg-white/[0.06]"} ${
-          isActive
-            ? "after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-blue-400 after:content-['']"
-            : ""
-        }`}
+        className={
+          look === "record"
+            ? `btn-primary btn-primary--sm gap-1.5 ${BAR_FOCUS} focus-visible:ring-offset-2 focus-visible:ring-offset-gray-800`
+            : `${barEntryClass(isActive || isOpen, isActive)} ${
+                isOpen ? "bg-white/10" : "hover:bg-white/[0.06]"
+              }`
+        }
       >
-        {section.title}
+        {look === "record" && (
+          <i aria-hidden="true" className="fas fa-plus text-[11px]"></i>
+        )}
+        {title}
         {pending > 0 && (
           <>
             <span className="sr-only">{`, ${pending} to review`}</span>
@@ -433,14 +239,18 @@ function DesktopDropdown({
       {isOpen && (
         // pt-1.5 instead of a margin: the gap stays inside the hover region,
         // so crossing from trigger to panel never starts the close timer.
-        <div className="absolute left-0 top-full z-50 pt-1.5">
-          <div className="menu-panel w-56 origin-top-left animate-menu-in">
-            {filteredItems.map((item) => (
+        <div
+          className={`absolute top-full z-50 pt-1.5 ${look === "record" ? "right-0" : "left-0"}`}
+        >
+          <div
+            className={`menu-panel w-56 animate-menu-in ${look === "record" ? "origin-top-right" : "origin-top-left"}`}
+          >
+            {items.map((item) => (
               <NavItemRow
-                key={item.href}
+                key={item.label}
                 item={item}
-                active={isActiveRoute(router.pathname, item.href)}
-                colors={sectionColors[section.title] || defaultSectionColor}
+                active={isActiveRoute(pathname, item.href)}
+                colors={sectionColors[title] || defaultSectionColor}
                 dense
                 pending={countOf(item)}
                 onNavigate={() => setIsOpen(false)}
@@ -454,38 +264,59 @@ function DesktopDropdown({
   )
 }
 
-function HeaderBrand(): React.ReactElement {
-  const router = useRouter()
-  const { user } = useUser()
+// Who is looking, and the lists of places they are offered.
+function useNavViewer(): { viewer: NavViewer; places: NavSection[] } {
   const { admin: isAdmin, canUseAi: canRunAi } = usePermissions()
   const { portfolios } = usePortfolios()
   const { preferences } = useUserPreferences()
   // Zen mode (single portfolio) drops portfolio-list nav entries — nothing to
   // browse. Shared helper so it tracks the rest of bc-view's zen behaviour.
   const zenMode = deriveZenModeFromPreferences(portfolios.length, preferences)
-  const sections = sectionsFor(
+  const places = placeSectionsFor(
     zenSolePortfolio(portfolios, preferences)?.code ?? null,
   )
+  return { viewer: { isAdmin, canRunAi, zenMode }, places }
+}
+
+const noCount = (): number => 0
+
+/**
+ * The bar's Record button: one list of things to enter, with the dropdown
+ * mechanics of the lists of places. Below `lg` it is a group of the drawer.
+ */
+export function HeaderRecord(): React.ReactElement | null {
+  const { pathname } = useRouter()
+  const { user } = useUser()
+  const openAction = useHeaderDialogs()
+  if (!user) return null
+  return (
+    <div className="hidden lg:block">
+      <DesktopDropdown
+        title={RECORD_SECTION.title}
+        items={RECORD_SECTION.items}
+        look="record"
+        pathname={pathname}
+        countOf={noCount}
+        onAction={openAction}
+      />
+    </div>
+  )
+}
+
+function HeaderBrand(): React.ReactElement {
+  const router = useRouter()
+  const { user } = useUser()
+  const { viewer, places } = useNavViewer()
+  const offered = (section: NavSection): NavItem[] =>
+    filterNavItems(section.items, viewer)
   const proposedCount = useProposedCount()
   const badgeCounts: Record<NavBadge, number> = { proposed: proposedCount }
   const countOf = (item: NavItem): number =>
     item.badge ? badgeCounts[item.badge] : 0
+  const onHome = router.pathname === "/"
+  const openAction = useHeaderDialogs()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [payslipOpen, setPayslipOpen] = useState(false)
-  const [payslipSetupOpen, setPayslipSetupOpen] = useState(false)
-  const [spendOpen, setSpendOpen] = useState(false)
-  const [budgetOpen, setBudgetOpen] = useState(false)
   const isAuthed = !!user
-
-  const openAction = useCallback(
-    (action: NavAction): void => {
-      if (action === "payslip") setPayslipOpen(true)
-      if (action === "payslipSetup") setPayslipSetupOpen(true)
-      if (action === "spend") setSpendOpen(true)
-      if (action === "budget") setBudgetOpen(true)
-    },
-    [setPayslipOpen, setPayslipSetupOpen, setSpendOpen, setBudgetOpen],
-  )
 
   const closeMobileMenu = useCallback((): void => {
     setMobileMenuOpen(false)
@@ -588,35 +419,43 @@ function HeaderBrand(): React.ReactElement {
                 </button>
               </div>
               <nav className="flex-1 overflow-y-auto overscroll-contain px-2 pb-4 pt-1">
-                {sections.map((section) => {
-                  const filteredItems = filterNavItems(
-                    section.items,
-                    isAdmin,
-                    canRunAi,
-                    zenMode,
-                  )
-                  if (filteredItems.length === 0) return null
-                  return (
-                    <div key={section.title}>
-                      <p className="px-2.5 pb-1 pt-4 text-xs font-semibold text-gray-500">
-                        {section.title}
-                      </p>
-                      {filteredItems.map((item) => (
-                        <NavItemRow
-                          key={item.href}
-                          item={item}
-                          active={isActiveRoute(router.pathname, item.href)}
-                          colors={
-                            sectionColors[section.title] || defaultSectionColor
-                          }
-                          pending={countOf(item)}
-                          onNavigate={closeMobileMenu}
-                          onAction={openAction}
-                        />
-                      ))}
-                    </div>
-                  )
-                })}
+                <Link
+                  href="/"
+                  onClick={closeMobileMenu}
+                  aria-current={onHome ? "page" : undefined}
+                  className={`menu-row mt-2 py-2.5 ${onHome ? "bg-gray-50 font-medium text-gray-900" : ""}`}
+                >
+                  <i aria-hidden="true" className="fas fa-house menu-icon"></i>
+                  Home
+                </Link>
+                {/* The bar's lists, then Record, then the account menu's groups. */}
+                {[...places, RECORD_SECTION, ...ACCOUNT_SECTIONS].map(
+                  (section) => {
+                    const items = offered(section)
+                    if (items.length === 0) return null
+                    return (
+                      <div key={section.title}>
+                        <p className="px-2.5 pb-1 pt-4 text-xs font-semibold text-gray-500">
+                          {section.title}
+                        </p>
+                        {items.map((item) => (
+                          <NavItemRow
+                            key={item.label}
+                            item={item}
+                            active={isActiveRoute(router.pathname, item.href)}
+                            colors={
+                              sectionColors[section.title] ||
+                              defaultSectionColor
+                            }
+                            pending={countOf(item)}
+                            onNavigate={closeMobileMenu}
+                            onAction={openAction}
+                          />
+                        ))}
+                      </div>
+                    )
+                  },
+                )}
               </nav>
             </div>
           )}
@@ -648,36 +487,24 @@ function HeaderBrand(): React.ReactElement {
       {/* Desktop Navigation — hidden when unauthenticated */}
       {isAuthed && (
         <nav className="hidden lg:flex items-center ml-8 space-x-1">
-          {sections.map((section) => (
+          <Link
+            href="/"
+            aria-current={onHome ? "page" : undefined}
+            className={`${barEntryClass(onHome, onHome)} hover:bg-white/[0.06]`}
+          >
+            Home
+          </Link>
+          {places.map((section) => (
             <DesktopDropdown
               key={section.title}
-              section={section}
-              isAdmin={isAdmin}
-              canRunAi={canRunAi}
-              zenMode={zenMode}
-              router={router}
+              title={section.title}
+              items={offered(section)}
+              pathname={router.pathname}
               countOf={countOf}
               onAction={openAction}
             />
           ))}
         </nav>
-      )}
-
-      {/* Plan → Enter Payslip, Set Up Payslip, Enter Spend and Budget, rendered once for the whole header. */}
-      {isAuthed && (
-        <PayslipModal
-          modalOpen={payslipOpen}
-          onClose={() => setPayslipOpen(false)}
-        />
-      )}
-      {isAuthed && payslipSetupOpen && (
-        <PayslipTemplateDialog onClose={() => setPayslipSetupOpen(false)} />
-      )}
-      {isAuthed && spendOpen && (
-        <SpendLogDialog onClose={() => setSpendOpen(false)} />
-      )}
-      {isAuthed && budgetOpen && (
-        <BudgetDialog onClose={() => setBudgetOpen(false)} />
       )}
     </div>
   )
