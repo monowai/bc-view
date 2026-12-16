@@ -42,6 +42,11 @@ export function deriveZenModeFromPreferences(
   return deriveZenMode(portfolioCount, preferences?.zenMode)
 }
 
+/** The portfolios in use: an archived one is not offered. */
+export function activePortfolios(portfolios: Portfolio[]): Portfolio[] {
+  return portfolios.filter((p) => p.active !== false)
+}
+
 /**
  * The user's sole *active* portfolio, or null when there is anything other
  * than exactly one to target. Archived portfolios (`active === false`) are
@@ -51,7 +56,7 @@ export function deriveZenModeFromPreferences(
  * proposed transactions).
  */
 export function solePortfolio(portfolios: Portfolio[]): Portfolio | null {
-  const active = portfolios.filter((p) => p.active !== false)
+  const active = activePortfolios(portfolios)
   return active.length === 1 ? active[0] : null
 }
 

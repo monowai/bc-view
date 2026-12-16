@@ -18,6 +18,19 @@ interface UsePortfoliosResult {
   deletePortfolio: (id: string) => Promise<void>
 }
 
+/**
+ * The user's portfolios and nothing else: no currencies, no FX rates. For a
+ * caller that only needs to know which portfolios there are.
+ */
+export function usePortfolioList(): {
+  portfolios: Portfolio[]
+  error: Error | undefined
+  isLoading: boolean
+} {
+  const { data, error } = useSwr(portfoliosKey, simpleFetcher(portfoliosKey))
+  return { portfolios: data?.data || [], error, isLoading: !data && !error }
+}
+
 export function usePortfolios(): UsePortfoliosResult {
   const { data, mutate, error } = useSwr(
     portfoliosKey,

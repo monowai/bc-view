@@ -36,6 +36,7 @@ import { portfolioCurrencyCodes } from "@lib/wealth/displayCurrency"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { deriveZenModeFromPreferences } from "@lib/user/zenMode"
 import { investmentsMonthlyKey } from "@utils/api/client/trns"
+import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
 type SortConfig = {
   key: string | null
@@ -265,7 +266,7 @@ function WealthDashboard(): React.ReactElement {
                     </p>
                   </Link>
                   <Link
-                    href="/portfolios/__NEW__"
+                    href={NEW_PORTFOLIO_PATH}
                     className="border border-gray-200 rounded-lg p-5 text-center hover:border-wealth-200 transition-colors"
                   >
                     <div className="w-12 h-12 bg-wealth-100 rounded-full flex items-center justify-center mx-auto mb-3">

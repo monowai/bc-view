@@ -885,6 +885,118 @@ describe("StatementTab", () => {
     expect(screen.getByLabelText(/card statement/i)).toBeInTheDocument()
   })
 
+  describe("opened on a recorded statement", () => {
+    const recordedOne = {
+      id: "s1",
+      kind: "BANK",
+      issuer: "Example Bank",
+      statementDate: "2026-11-15",
+      currency: "SGD",
+      createdAt: "2026-12-01T00:00:00Z",
+      lines: 2,
+      total: 25,
+      months: ["2026-11"],
+    }
+    const opens = (): number =>
+      (global.fetch as jest.Mock).mock.calls.filter(
+        ([url]) => url === "/api/independence/spend/statements/s1",
+      ).length
+    const renderOn = (): ReturnType<typeof render> =>
+      render(
+        <React.StrictMode>
+          <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+            <StatementTab initialStatement={{ id: "s1", kind: "BANK" }} />
+          </SWRConfig>
+        </React.StrictMode>,
+      )
+
+    it("opens on that statement's review, from its recorded lines, asking for it once", async () => {
+      listed = [recordedOne]
+      lookup = () => ok({ data: [asRecorded(), asRecorded(housing)] })
+      renderOn()
+
+      expect(
+        await screen.findByLabelText("Category for MYSTERY 0001"),
+      ).toHaveValue("Housing")
+      expect(screen.getByTitle("Bank statement")).toBeInTheDocument()
+      expect(screen.queryByLabelText(/card statement/i)).toBeNull()
+      expect(opens()).toBe(1)
+      const [, init] = (global.fetch as jest.Mock).mock.calls.find(
+        ([url]) => url === "/api/independence/spend/statements/recorded",
+      )
+      expect(JSON.parse(init.body).statementId).toBe("s1")
+    })
+
+    it("says the statement is opened only once it has been, so a remount meanwhile is still given it", async () => {
+      listed = [recordedOne]
+      let answer: (value: unknown) => void = () => undefined
+      const pending = continued
+      continued = () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+      const opened = jest.fn()
+      render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <StatementTab
+            initialStatement={{ id: "s1", kind: "BANK" }}
+            onInitialStatementOpened={opened}
+          />
+        </SWRConfig>,
+      )
+
+      await waitFor(() => expect(opens()).toBe(1))
+      expect(opened).not.toHaveBeenCalled()
+
+      await act(async () => answer(await pending()))
+      await screen.findByRole("button", { name: /Back/ })
+      expect(opened).toHaveBeenCalledTimes(1)
+    })
+
+    it("shows neither the drop zone nor the list while the statement opens", async () => {
+      listed = [recordedOne]
+      renderOn()
+
+      expect(screen.queryByLabelText(/card statement/i)).toBeNull()
+      expect(
+        screen.queryByRole("button", { name: /Continue statement/ }),
+      ).toBeNull()
+      await screen.findByRole("button", { name: /Back/ })
+    })
+
+    it("goes back to the statement list, and does not open the statement again", async () => {
+      listed = [recordedOne]
+      renderOn()
+
+      fireEvent.click(await screen.findByRole("button", { name: /Back/ }))
+
+      expect(screen.getByLabelText(/card statement/i)).toBeInTheDocument()
+      expect(
+        await screen.findByRole("button", { name: /Continue statement/ }),
+      ).toBeInTheDocument()
+      expect(opens()).toBe(1)
+    })
+
+    it("says why the statement could not be opened, and shows the list", async () => {
+      listed = [recordedOne]
+      continued = () =>
+        Promise.resolve({
+          ok: false,
+          status: 404,
+          text: () =>
+            Promise.resolve(JSON.stringify({ message: "Statement not found" })),
+        })
+      renderOn()
+
+      expect(await screen.findByText(/Statement not found/)).toBeInTheDocument()
+      expect(screen.getByLabelText(/card statement/i)).toBeInTheDocument()
+      expect(
+        await screen.findByRole("button", { name: /Continue statement/ }),
+      ).toBeInTheDocument()
+      expect(opens()).toBe(1)
+    })
+  })
+
   it("shows each line's merchant key beside its name, so two of one name can be told apart", async () => {
     read = () =>
       ok({

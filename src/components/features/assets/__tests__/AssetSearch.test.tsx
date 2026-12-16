@@ -385,6 +385,144 @@ describe("AssetSearch", () => {
     })
   })
 
+  describe("extra options", () => {
+    const PLACES = [
+      {
+        extra: true as const,
+        value: "p:/fx",
+        label: "FX rates",
+        hint: "Tools",
+      },
+      { extra: true as const, value: "p:/tax", label: "Tax rates" },
+    ]
+    const onExtra = jest.fn()
+    const extraOptions = {
+      label: "Pages",
+      optionsFor: (input: string) =>
+        PLACES.filter((p) => p.label.toUpperCase().includes(input)),
+      onSelect: onExtra,
+    }
+    const typeInto = async (text: string): Promise<void> => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      await user.type(screen.getByRole("combobox"), text)
+    }
+
+    it("shows the extras for what is typed in a group of their own, before any asset is searched for", async () => {
+      render(
+        <AssetSearch onSelect={mockOnSelect} extraOptions={extraOptions} />,
+      )
+      await typeInto("fx")
+
+      expect(screen.getByText("Pages")).toBeInTheDocument()
+      expect(
+        screen.getByText("FX rates").closest('[role="option"]'),
+      ).toHaveTextContent("FX rates · Tools")
+      expect(screen.queryByText("Tax rates")).not.toBeInTheDocument()
+      expect(mockFetch).not.toHaveBeenCalled()
+    })
+
+    it("shows the extras for input too short to search assets with", async () => {
+      render(
+        <AssetSearch onSelect={mockOnSelect} extraOptions={extraOptions} />,
+      )
+      await typeInto("t")
+      await flushAsync()
+
+      expect(screen.getByText("FX rates")).toBeInTheDocument()
+      expect(screen.getByText("Tax rates")).toBeInTheDocument()
+      expect(mockFetch).not.toHaveBeenCalled()
+    })
+
+    it("puts the extras above the assets found", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            data: [{ symbol: "FXI", name: "China ETF", market: "US" }],
+          }),
+      })
+      render(
+        <AssetSearch onSelect={mockOnSelect} extraOptions={extraOptions} />,
+      )
+      await typeInto("fx")
+      await flushAsync()
+
+      const asset = await screen.findByText("FXI - China ETF (US)")
+      const page = screen.getByText("FX rates")
+      expect(
+        page.compareDocumentPosition(asset) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      expect(
+        screen.getAllByRole("option").map((option) => option.textContent),
+      ).toEqual(["FX rates · Tools", "FXI - China ETF (US)"])
+    })
+
+    it("keeps the extras when the asset search fails or finds nothing", async () => {
+      mockFetch.mockRejectedValueOnce(new Error("down"))
+      render(
+        <AssetSearch onSelect={mockOnSelect} extraOptions={extraOptions} />,
+      )
+      await typeInto("fx")
+      await flushAsync()
+
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(screen.getByText("FX rates")).toBeInTheDocument()
+      expect(screen.queryByText("No assets found")).not.toBeInTheDocument()
+    })
+
+    it("shows no group when nothing typed matches an extra", async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ data: [] }),
+      })
+      render(
+        <AssetSearch onSelect={mockOnSelect} extraOptions={extraOptions} />,
+      )
+      await typeInto("zzz")
+      await flushAsync()
+
+      expect(screen.queryByText("Pages")).not.toBeInTheDocument()
+      expect(await screen.findByText("No assets found")).toBeInTheDocument()
+    })
+
+    it("hands a picked extra to its own handler, not to the asset one", async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(
+        <AssetSearch onSelect={mockOnSelect} extraOptions={extraOptions} />,
+      )
+      await typeInto("fx")
+      await user.click(screen.getByText("FX rates"))
+
+      expect(onExtra).toHaveBeenCalledWith(PLACES[0])
+      expect(mockOnSelect).not.toHaveBeenCalled()
+      expect(screen.getByRole("combobox")).toHaveValue("")
+    })
+
+    it("gives an extra no option action", async () => {
+      render(
+        <AssetSearch
+          onSelect={mockOnSelect}
+          extraOptions={extraOptions}
+          optionAction={() => <button type="button">act</button>}
+        />,
+      )
+      await typeInto("fx")
+
+      expect(screen.getByText("FX rates")).toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: "act" })).toBeNull()
+    })
+
+    it("asks for two characters, as before, when no extras are given", async () => {
+      render(<AssetSearch onSelect={mockOnSelect} />)
+      await typeInto("f")
+      await flushAsync()
+
+      expect(screen.getByText("Type at least 2 characters")).toBeInTheDocument()
+      expect(screen.queryByText("Pages")).not.toBeInTheDocument()
+      expect(mockFetch).not.toHaveBeenCalled()
+    })
+  })
+
   describe("market grouping", () => {
     it("groups results under a market heading when no market filter is set", async () => {
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })

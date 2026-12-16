@@ -9,7 +9,13 @@ export type NavBadge = "proposed"
 
 // The dialogs a nav entry can open instead of navigating.
 export type NavAction =
-  "payslip" | "payslipSetup" | "spend" | "statement" | "budget"
+  | "trade"
+  | "cash"
+  | "payslip"
+  | "payslipSetup"
+  | "spend"
+  | "statement"
+  | "budget"
 
 interface NavEntry {
   label: string
@@ -142,6 +148,13 @@ export const PLACE_SECTIONS: NavSection[] = [
 export const RECORD_SECTION: NavSection = {
   title: "Record",
   items: [
+    // Both ask which portfolio first, when there is more than one to choose.
+    { label: "A trade", icon: "fa-right-left", action: "trade" },
+    {
+      label: "A cash movement",
+      icon: "fa-money-bill-transfer",
+      action: "cash",
+    },
     {
       label: "A payslip",
       icon: "fa-money-check-dollar",
@@ -259,6 +272,8 @@ export function placeSectionsFor(
   }))
 }
 
+const isLink = (item: NavItem): item is NavLink => item.href !== undefined
+
 export function filterNavItems<T extends NavItem>(
   items: T[],
   viewer: NavViewer,
@@ -267,6 +282,40 @@ export function filterNavItems<T extends NavItem>(
     (item) =>
       (!item.adminOnly || viewer.isAdmin) && (!item.aiOnly || viewer.canRunAi),
   )
+}
+
+/** A page a search can answer with: its name, where it is, and the list it is in. */
+export interface NavPage {
+  label: string
+  href: string
+  /** The title of the list it belongs to; null for Home, which is in none. */
+  list: string | null
+}
+
+const HOME_PAGE: NavPage = { label: "Home", href: "/", list: null }
+
+/**
+ * Every page the menus offer this viewer, Home first: the links of their
+ * lists of places (as {@link placeSectionsFor} gave them), of Record and of
+ * the account menu. An entry that opens a dialog is not a page.
+ */
+export function pagesFor(
+  viewer: NavViewer,
+  places: NavSection[] = PLACE_SECTIONS,
+): NavPage[] {
+  const sections: NavSection[] = [
+    ...places,
+    RECORD_SECTION,
+    ...ACCOUNT_SECTIONS,
+  ]
+  return [
+    HOME_PAGE,
+    ...sections.flatMap((section) =>
+      filterNavItems(section.items, viewer)
+        .filter(isLink)
+        .map(({ label, href }) => ({ label, href, list: section.title })),
+    ),
+  ]
 }
 
 /** What tells one entry of a list from the others: where it goes or what it opens. */
@@ -298,8 +347,6 @@ export function isActiveRoute(here: string, href: string): boolean {
   )
 }
 
-const isLink = (item: NavItem): item is NavLink => item.href !== undefined
-
 /** The one link of a list that is the current page: its closest match. */
 export function currentItem(
   here: string,
@@ -309,4 +356,11 @@ export function currentItem(
     .filter(isLink)
     .filter((item) => isActiveRoute(here, item.href))
     .sort((a, b) => b.href.length - a.href.length)[0]
+}
+
+/** The pages whose name holds what was typed, whatever its case. */
+export function pagesMatching(pages: NavPage[], input: string): NavPage[] {
+  const typed = input.trim().toLowerCase()
+  if (!typed) return []
+  return pages.filter((page) => page.label.toLowerCase().includes(typed))
 }
