@@ -5,9 +5,12 @@ import { useUser } from "@auth0/nextjs-auth0/client"
 
 const mockUseUser = useUser as jest.MockedFunction<typeof useUser>
 
+let mockPreferences: { preferredName: string; zenMode?: boolean } = {
+  preferredName: "Test User",
+}
 jest.mock("@contexts/UserPreferencesContext", () => ({
   useUserPreferences: () => ({
-    preferences: { preferredName: "Test User" },
+    preferences: mockPreferences,
     isLoading: false,
     error: null,
   }),
@@ -54,6 +57,7 @@ describe("HeaderUserControls", () => {
     jest.clearAllMocks()
     mockPathname = "/"
     mockPermissions = { ...mockPermissions, admin: false, canUseAi: false }
+    mockPreferences = { preferredName: "Test User" }
   })
 
   it("keeps what the account menu already held", () => {
@@ -102,6 +106,27 @@ describe("HeaderUserControls", () => {
       "Accounting Types /admin/accounting-types",
       "Scenarios /admin/scenarios",
     ])
+  })
+
+  it("holds the same entries in zen mode and out of it", () => {
+    mockPermissions = { ...mockPermissions, admin: true, canUseAi: true }
+    const entries = (zenMode: boolean): string[] => {
+      mockPreferences = { preferredName: "Test User", zenMode }
+      const { unmount } = render(<HeaderUserControls />)
+      openAccountMenu()
+      const shown = screen
+        .getAllByRole("link")
+        .map(
+          (link) => `${link.textContent?.trim()} ${link.getAttribute("href")}`,
+        )
+      unmount()
+      return shown
+    }
+    const outOfZen = entries(false)
+    expect(outOfZen).toEqual(
+      expect.arrayContaining(["Chat /chat", "Scenarios /admin/scenarios"]),
+    )
+    expect(entries(true)).toEqual(outOfZen)
   })
 
   it("has no Admin group for anyone else", () => {

@@ -1,6 +1,7 @@
 import React from "react"
 import { render, screen, fireEvent, within } from "@testing-library/react"
-import HeaderBrand, { HeaderRecord } from "../HeaderBrand"
+import HeaderBrand from "../HeaderBrand"
+import HeaderRecord from "../HeaderRecord"
 import { HeaderDialogsProvider } from "../HeaderDialogs"
 import { useUser } from "@auth0/nextjs-auth0/client"
 
@@ -337,6 +338,31 @@ describe("HeaderBrand", () => {
     expect(screen.getByRole("link", { name: "Net worth" })).not.toHaveClass(
       "bg-wealth-50",
     )
+  })
+
+  it.each([
+    ["/independence", /^Plan/, "Your plan", "independence"],
+    ["/watchlist", /^Invest/, "Watchlist", "invest"],
+  ])("tints the current entry on %s with its list's colour", (...args) => {
+    const [pathname, list, entry, tone] = args
+    mockPathname = pathname
+    renderBar()
+    open(list)
+    expect(screen.getByRole("link", { name: entry })).toHaveClass(
+      `bg-${tone}-50`,
+      `text-${tone}-700`,
+    )
+  })
+
+  it("marks the current entry of Record in grey, and not the button", () => {
+    mockPathname = "/brokers/import"
+    renderBar()
+    const record = screen.getByRole("button", { name: /^Record$/ })
+    expect(record.className).not.toContain("after:bg-blue-400")
+    fireEvent.click(record)
+    expect(
+      screen.getByRole("link", { name: "A broker statement" }),
+    ).toHaveClass("bg-gray-50", "text-gray-700")
   })
 
   it("marks Home on the home page only", () => {

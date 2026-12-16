@@ -1,40 +1,59 @@
+import { AGGREGATED_HOLDINGS_PATH } from "@lib/holdings/aggregatedPath"
 import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
-import { AGGREGATED_HOLDINGS_PATH, PLAN_VIEW_PATH } from "@lib/home/homeState"
+import { PLAN_PATH, PLAN_VIEW_PATH } from "@lib/independence/planPath"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 
 // Nav entries that show a count of items waiting on the user.
 export type NavBadge = "proposed"
 
-// Sentinel `action` values for nav items that open a dialog instead of
-// navigating. The href is kept (as a hash) so existing rendering still works.
+// The dialogs a nav entry can open instead of navigating.
 export type NavAction =
   "payslip" | "payslipSetup" | "spend" | "statement" | "budget"
 
-export interface NavItem {
-  href: string
+interface NavEntry {
   label: string
   icon: string
   adminOnly?: boolean
   aiOnly?: boolean
-  // Hidden in zen mode (single portfolio) — there's no list to browse.
-  zenHidden?: boolean
-  action?: NavAction
   // Set apart from the entries above it by a divider.
   dividerBefore?: boolean
-  badge?: NavBadge
 }
 
-export interface NavSection {
+/** An entry that goes to a page. */
+export interface NavLink extends NavEntry {
+  href: string
+  action?: never
+  badge?: NavBadge
+  // In zen mode (single portfolio) this entry gives way to the one built here
+  // from the sole portfolio's code, or to nothing when there is no such
+  // portfolio.
+  zenSwap?: (portfolioCode: string) => NavLink
+}
+
+/** An entry that opens a dialog. */
+export interface NavActionItem extends NavEntry {
+  action: NavAction
+  href?: never
+  badge?: never
+  zenSwap?: never
+}
+
+export type NavItem = NavLink | NavActionItem
+
+// The colour family a list's current entry is tinted with.
+export type NavTone = "wealth" | "independence" | "invest"
+
+export interface NavSection<T extends NavItem = NavItem> {
   title: string
-  items: NavItem[]
+  tone?: NavTone
+  items: T[]
 }
 
 /** Who is looking at the menu; decides which entries they are offered. */
 export interface NavViewer {
   isAdmin: boolean
   canRunAi: boolean
-  zenMode: boolean
 }
 
 // The bar's three lists: places to look, in the home page's words. Links the
@@ -42,13 +61,18 @@ export interface NavViewer {
 export const PLACE_SECTIONS: NavSection[] = [
   {
     title: "Wealth",
+    tone: "wealth",
     items: [
       { href: "/wealth", label: "Net worth", icon: "fa-coins" },
       {
         href: "/portfolios",
         label: "Portfolios",
         icon: "fa-chart-pie",
-        zenHidden: true,
+        zenSwap: (portfolioCode) => ({
+          href: holdingsHref(portfolioCode),
+          label: "Holdings",
+          icon: "fa-table-list",
+        }),
       },
       {
         href: AGGREGATED_HOLDINGS_PATH,
@@ -69,8 +93,9 @@ export const PLACE_SECTIONS: NavSection[] = [
   },
   {
     title: "Plan",
+    tone: "independence",
     items: [
-      { href: "/independence", label: "Your plan", icon: "fa-umbrella-beach" },
+      { href: PLAN_PATH, label: "Your plan", icon: "fa-umbrella-beach" },
       {
         href: PLAN_VIEW_PATH,
         label: "Your path",
@@ -83,14 +108,12 @@ export const PLACE_SECTIONS: NavSection[] = [
       },
       // What the plan is measured against: set up once, not a place to read.
       {
-        href: "#budget",
         label: "Budget",
         icon: "fa-wallet",
         action: "budget",
         dividerBefore: true,
       },
       {
-        href: "#set-up-payslip",
         label: "Payslip template",
         icon: "fa-sliders",
         action: "payslipSetup",
@@ -99,6 +122,7 @@ export const PLACE_SECTIONS: NavSection[] = [
   },
   {
     title: "Invest",
+    tone: "invest",
     items: [
       { href: "/rebalance/models", label: "Models", icon: "fa-balance-scale" },
       {
@@ -119,19 +143,16 @@ export const RECORD_SECTION: NavSection = {
   title: "Record",
   items: [
     {
-      href: "#enter-payslip",
       label: "A payslip",
       icon: "fa-money-check-dollar",
       action: "payslip",
     },
     {
-      href: "#enter-spend",
       label: "This month's spending",
       icon: "fa-basket-shopping",
       action: "spend",
     },
     {
-      href: "#enter-statement",
       label: "A card statement",
       icon: "fa-credit-card",
       action: "statement",
@@ -147,7 +168,7 @@ export const RECORD_SECTION: NavSection = {
 // Groups of the account menu (HeaderUserControls), under its own links, and
 // the trailing groups of the mobile drawer. Every Admin item is adminOnly, so
 // the whole group hides for anyone else.
-export const ACCOUNT_SECTIONS: NavSection[] = [
+export const ACCOUNT_SECTIONS: NavSection<NavLink>[] = [
   {
     title: "Tools",
     items: [
@@ -219,42 +240,62 @@ export const ACCOUNT_SECTIONS: NavSection[] = [
   },
 ]
 
-// In zen mode the sole portfolio's holdings take the Portfolios entry's place.
-export function placeSectionsFor(zenCode: string | null): NavSection[] {
-  if (zenCode === null) return PLACE_SECTIONS
-  const holdings: NavItem = {
-    href: holdingsHref(zenCode),
-    label: "Holdings",
-    icon: "fa-table-list",
-  }
+/**
+ * The bar's lists for this user. In zen mode an entry with a `zenSwap` gives
+ * way to the sole portfolio's version of it, or is dropped when there is no
+ * sole portfolio to stand in.
+ */
+export function placeSectionsFor(
+  zenCode: string | null,
+  zenMode: boolean = zenCode !== null,
+): NavSection[] {
+  if (!zenMode) return PLACE_SECTIONS
   return PLACE_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.map((item) =>
-      item.href === "/portfolios" ? holdings : item,
-    ),
+    items: section.items.flatMap((item) => {
+      if (!item.zenSwap) return [item]
+      return zenCode === null ? [] : [item.zenSwap(zenCode)]
+    }),
   }))
 }
 
-export function filterNavItems(items: NavItem[], viewer: NavViewer): NavItem[] {
+export function filterNavItems<T extends NavItem>(
+  items: T[],
+  viewer: NavViewer,
+): T[] {
   return items.filter(
     (item) =>
-      (!item.adminOnly || viewer.isAdmin) &&
-      (!item.aiOnly || viewer.canRunAi) &&
-      (!item.zenHidden || !viewer.zenMode),
+      (!item.adminOnly || viewer.isAdmin) && (!item.aiOnly || viewer.canRunAi),
   )
 }
 
-// An entry is active on the page it names and on any page under it.
+/** What tells one entry of a list from the others: where it goes or what it opens. */
+export function navKey(item: NavItem): string {
+  return item.href ?? item.action
+}
+
+/** What each badge counts right now. */
+export type BadgeCounts = Record<NavBadge, number>
+
+/** How many items wait behind an entry: its badge's count, or none. */
+export function pendingOf(item: NavItem, counts?: BadgeCounts): number {
+  return (item.badge && counts?.[item.badge]) || 0
+}
+
+// A link is active on the page it names and on any page under it.
 export function isActiveRoute(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(href + "/")
 }
 
-/** The one entry of a list that is the current page: its closest match. */
+const isLink = (item: NavItem): item is NavLink => item.href !== undefined
+
+/** The one link of a list that is the current page: its closest match. */
 export function currentItem(
   pathname: string,
   items: NavItem[],
-): NavItem | undefined {
+): NavLink | undefined {
   return items
+    .filter(isLink)
     .filter((item) => isActiveRoute(pathname, item.href))
     .sort((a, b) => b.href.length - a.href.length)[0]
 }

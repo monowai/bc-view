@@ -4,6 +4,8 @@ import {
   PLACE_SECTIONS,
   RECORD_SECTION,
   filterNavItems,
+  navKey,
+  pendingOf,
   placeSectionsFor,
   type NavItem,
   type NavSection,
@@ -13,10 +15,9 @@ import { PANEL_LINKS } from "@lib/home/homeState"
 interface Viewer {
   isAdmin: boolean
   canRunAi: boolean
-  zenMode: boolean
 }
 
-const EVERYONE: Viewer = { isAdmin: false, canRunAi: false, zenMode: false }
+const EVERYONE: Viewer = { isAdmin: false, canRunAi: false }
 
 const allSections = (zenCode: string | null = null): NavSection[] => [
   ...placeSectionsFor(zenCode),
@@ -31,7 +32,9 @@ function offered(viewer: Viewer, zenCode: string | null = null): NavItem[] {
   )
 }
 
-const hrefs = (items: NavItem[]): string[] => items.map((item) => item.href)
+/** Where the links among these entries go; a dialog entry goes nowhere. */
+const hrefs = (items: NavItem[]): string[] =>
+  items.flatMap((item) => item.href ?? [])
 const labels = (section: NavSection, viewer: Viewer = EVERYONE): string[] =>
   filterNavItems(section.items, viewer).map((item) => item.label)
 
@@ -165,20 +168,61 @@ describe("header menu", () => {
     )
   })
 
-  it("keeps zen-hidden entries out of the account menu, which ignores zen mode", () => {
+  it("keeps zen swaps out of the account menu, which is the same in zen mode", () => {
     const account = ACCOUNT_SECTIONS.flatMap((s) => s.items)
-    expect(account.filter((item) => item.zenHidden)).toEqual([])
+    expect(account.filter((item) => item.zenSwap)).toEqual([])
   })
 
   it.each([null, "ZEN"])(
-    "gives every entry of a list its own href (zen %s)",
+    "gives every entry of a list its own key (zen %s)",
     (zenCode) => {
       for (const s of allSections(zenCode)) {
-        const own = hrefs(s.items)
+        const own = s.items.map(navKey)
         expect(new Set(own).size).toBe(own.length)
       }
     },
   )
+
+  it("makes every entry a link or a dialog, never both", () => {
+    for (const item of allSections("ZEN").flatMap((s) => s.items)) {
+      expect([typeof item.href, typeof item.action].sort()).toEqual([
+        "string",
+        "undefined",
+      ])
+      expect(navKey(item)).toBe(item.href ?? item.action)
+    }
+  })
+
+  it("never marks a dialog entry as the current page", () => {
+    const plan = section("Plan").items
+    expect(currentItem("/independence", plan)?.label).toBe("Your plan")
+    for (const pathname of ["/", "budget", "#budget", "/budget"]) {
+      expect(currentItem(pathname, plan)).toBeUndefined()
+    }
+  })
+
+  it("tints the three lists of places and nothing else", () => {
+    expect(allSections().map((s) => [s.title, s.tone])).toEqual([
+      ["Wealth", "wealth"],
+      ["Plan", "independence"],
+      ["Invest", "invest"],
+      ["Record", undefined],
+      ["Tools", undefined],
+      ["Admin", undefined],
+    ])
+  })
+
+  it("counts what waits behind a badged entry, and nothing elsewhere", () => {
+    const wealth = section("Wealth").items
+    const pending = (counts?: { proposed: number }): [string, number][] =>
+      wealth
+        .map((item): [string, number] => [item.label, pendingOf(item, counts)])
+        .filter(([, count]) => count > 0)
+    expect(pending({ proposed: 3 })).toEqual([["To review", 3]])
+    expect(pending({ proposed: 0 })).toEqual([])
+    expect(pending()).toEqual([])
+    expect(pendingOf(RECORD_SECTION.items[0], { proposed: 3 })).toBe(0)
+  })
 
   it.each(ROUTES_FOR_EVERYONE)("still offers %s to every user", (href) => {
     expect(hrefs(offered(EVERYONE))).toContain(href)
@@ -204,10 +248,40 @@ describe("header menu", () => {
   })
 
   it("swaps Portfolios for the sole portfolio's holdings in zen mode", () => {
-    const zen = offered({ ...EVERYONE, zenMode: true }, "MY PF")
+    const zen = offered(EVERYONE, "MY PF")
     expect(hrefs(zen)).not.toContain("/portfolios")
     expect(zen.find((item) => item.label === "Holdings")?.href).toBe(
       "/holdings/MY%20PF",
+    )
+    const wealth = placeSectionsFor("MY PF")[0].items.map((i) => i.label)
+    expect(wealth.slice(0, 3)).toEqual([
+      "Net worth",
+      "Holdings",
+      "Holdings and income",
+    ])
+  })
+
+  it("drops Portfolios in zen mode when no sole portfolio stands in", () => {
+    const wealth = placeSectionsFor(null, true)[0].items.map((i) => i.label)
+    expect(wealth).toEqual([
+      "Net worth",
+      "Holdings and income",
+      "How it is spread",
+      "To review",
+      "Brokerage accounts",
+    ])
+  })
+
+  it("changes only the Portfolios entry in zen mode", () => {
+    const labelsOf = (sections: NavSection[]): string[] =>
+      sections.flatMap((s) => s.items.map((item) => item.label))
+    const master = labelsOf(PLACE_SECTIONS)
+    expect(placeSectionsFor(null)).toBe(PLACE_SECTIONS)
+    expect(labelsOf(placeSectionsFor("ZEN"))).toEqual(
+      master.map((label) => (label === "Portfolios" ? "Holdings" : label)),
+    )
+    expect(labelsOf(placeSectionsFor(null, true))).toEqual(
+      master.filter((label) => label !== "Portfolios"),
     )
   })
 

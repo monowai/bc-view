@@ -11,7 +11,7 @@ import {
   ACCOUNT_SECTIONS,
   filterNavItems,
   currentItem,
-  type NavItem,
+  type NavLink,
 } from "./headerMenu"
 
 function Avatar({
@@ -47,7 +47,7 @@ function MenuGroup({
   onNavigate,
 }: {
   title: string
-  items: NavItem[]
+  items: NavLink[]
   pathname: string
   onNavigate: () => void
 }): React.ReactElement | null {
@@ -195,14 +195,7 @@ export default function HeaderUserControls(): React.ReactElement {
             <MenuGroup
               key={section.title}
               title={section.title}
-              items={filterNavItems(section.items, {
-                isAdmin,
-                canRunAi,
-                // No account-menu entry is zenHidden: zen mode only drops
-                // portfolio lists, which live in the bar's places. A
-                // headerMenu test keeps ACCOUNT_SECTIONS free of zenHidden.
-                zenMode: false,
-              })}
+              items={filterNavItems(section.items, { isAdmin, canRunAi })}
               pathname={pathname}
               onNavigate={() => setDropdownOpen(false)}
             />
