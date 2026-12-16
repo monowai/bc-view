@@ -186,7 +186,7 @@ function HeaderBrand(): React.ReactElement {
                   (section) => {
                     const items = offered(section)
                     if (items.length === 0) return null
-                    const current = currentItem(router.pathname, items)
+                    const current = currentItem(router.asPath, items)
                     return (
                       <div key={section.title}>
                         <p className="px-2.5 pb-1 pt-4 text-xs font-semibold text-gray-500">
@@ -251,7 +251,7 @@ function HeaderBrand(): React.ReactElement {
               title={section.title}
               items={offered(section)}
               tone={section.tone}
-              pathname={router.pathname}
+              here={router.asPath}
               counts={badgeCounts}
               triggerClass={placeTriggerClass}
               onAction={openAction}

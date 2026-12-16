@@ -29,7 +29,7 @@ jest.mock("@hooks/usePermissions", () => ({
 
 let mockPathname = "/"
 jest.mock("next/router", () => ({
-  useRouter: () => ({ pathname: mockPathname }),
+  useRouter: () => ({ pathname: mockPathname, asPath: mockPathname }),
 }))
 
 // next/image needs a configured loader; the avatar is not under test.

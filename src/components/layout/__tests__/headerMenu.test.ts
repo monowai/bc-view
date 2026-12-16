@@ -154,6 +154,25 @@ describe("header menu", () => {
     expect(currentItem("/rebalance", invest)?.label).toBe("Rebalance")
   })
 
+  it("tells the plan's two links apart by the view they name", () => {
+    const plan = section("Plan").items
+    expect(currentItem("/independence?view=plan", plan)?.label).toBe(
+      "Your path",
+    )
+    expect(currentItem("/independence", plan)?.label).toBe("Your plan")
+    expect(currentItem("/independence?view=setup", plan)?.label).toBe(
+      "Your plan",
+    )
+  })
+
+  it("matches a page by its path, whatever query or fragment it carries", () => {
+    const wealth = section("Wealth").items
+    expect(currentItem("/wealth?tab=x", wealth)?.label).toBe("Net worth")
+    expect(currentItem("/brokers#top", wealth)?.label).toBe(
+      "Brokerage accounts",
+    )
+  })
+
   it("goes where the home page goes for the links it shares", () => {
     const home = [...PANEL_LINKS.wealth, ...PANEL_LINKS.independence]
     const menu = offered(EVERYONE)

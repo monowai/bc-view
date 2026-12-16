@@ -282,20 +282,31 @@ export function pendingOf(item: NavItem, counts?: BadgeCounts): number {
   return (item.badge && counts?.[item.badge]) || 0
 }
 
-// A link is active on the page it names and on any page under it.
-export function isActiveRoute(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(href + "/")
+// A link is active on the page it names and on any page under it. `here` is
+// the browser's path (router.asPath), query included: a link that names a
+// query, such as a view of a page, is active only where that query holds.
+export function isActiveRoute(here: string, href: string): boolean {
+  const at = new URL(here, "http://nav")
+  const to = new URL(href, "http://nav")
+  const onPath =
+    at.pathname === to.pathname || at.pathname.startsWith(to.pathname + "/")
+  return (
+    onPath &&
+    [...to.searchParams].every(
+      ([key, value]) => at.searchParams.get(key) === value,
+    )
+  )
 }
 
 const isLink = (item: NavItem): item is NavLink => item.href !== undefined
 
 /** The one link of a list that is the current page: its closest match. */
 export function currentItem(
-  pathname: string,
+  here: string,
   items: NavItem[],
 ): NavLink | undefined {
   return items
     .filter(isLink)
-    .filter((item) => isActiveRoute(pathname, item.href))
+    .filter((item) => isActiveRoute(here, item.href))
     .sort((a, b) => b.href.length - a.href.length)[0]
 }

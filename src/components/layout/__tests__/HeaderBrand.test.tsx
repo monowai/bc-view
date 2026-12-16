@@ -11,6 +11,7 @@ let mockPathname = "/"
 jest.mock("next/router", () => ({
   useRouter: () => ({
     pathname: mockPathname,
+    asPath: mockPathname,
     events: { on: jest.fn(), off: jest.fn() },
     push: jest.fn(),
   }),
@@ -342,6 +343,7 @@ describe("HeaderBrand", () => {
 
   it.each([
     ["/independence", /^Plan/, "Your plan", "independence"],
+    ["/independence?view=plan", /^Plan/, "Your path", "independence"],
     ["/watchlist", /^Invest/, "Watchlist", "invest"],
   ])("tints the current entry on %s with its list's colour", (...args) => {
     const [pathname, list, entry, tone] = args

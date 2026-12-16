@@ -15,7 +15,7 @@ const recordTriggerClass = (): string =>
  * mechanics of the lists of places. Below `lg` it is a group of the drawer.
  */
 export default function HeaderRecord(): React.ReactElement | null {
-  const { pathname } = useRouter()
+  const { asPath } = useRouter()
   const { user } = useUser()
   const openAction = useHeaderDialogs()
   if (!user) return null
@@ -24,7 +24,7 @@ export default function HeaderRecord(): React.ReactElement | null {
       <HeaderDropdown
         title={RECORD_SECTION.title}
         items={RECORD_SECTION.items}
-        pathname={pathname}
+        here={asPath}
         triggerClass={recordTriggerClass}
         leadingIcon={
           <i aria-hidden="true" className="fas fa-plus text-[11px]"></i>

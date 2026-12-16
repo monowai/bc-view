@@ -109,7 +109,7 @@ export default function HeaderDropdown({
   title,
   items,
   tone,
-  pathname,
+  here,
   counts,
   triggerClass,
   leadingIcon,
@@ -119,7 +119,8 @@ export default function HeaderDropdown({
   title: string
   items: NavItem[]
   tone?: NavTone
-  pathname: string
+  // The browser's path, query included (router.asPath).
+  here: string
   counts?: BadgeCounts
   triggerClass: (open: boolean, current: boolean) => string
   leadingIcon?: React.ReactNode
@@ -164,7 +165,7 @@ export default function HeaderDropdown({
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [isOpen])
 
-  const current = currentItem(pathname, items)
+  const current = currentItem(here, items)
   const pending = items.reduce((sum, item) => sum + pendingOf(item, counts), 0)
   const side = PANEL_SIDE[align]
 

@@ -43,16 +43,16 @@ const userMenuLinks: { href: string; label: string; icon: string }[] = [
 function MenuGroup({
   title,
   items,
-  pathname,
+  here,
   onNavigate,
 }: {
   title: string
   items: NavLink[]
-  pathname: string
+  here: string
   onNavigate: () => void
 }): React.ReactElement | null {
   if (items.length === 0) return null
-  const current = currentItem(pathname, items)
+  const current = currentItem(here, items)
   return (
     <>
       <div role="separator" className="menu-sep" />
@@ -94,7 +94,7 @@ export default function HeaderUserControls(): React.ReactElement {
   const { preferences } = useUserPreferences()
   const { hideValues, toggleHideValues } = usePrivacyMode()
   const { admin: isAdmin, canUseAi: canRunAi } = usePermissions()
-  const { pathname } = useRouter()
+  const { asPath } = useRouter()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
@@ -196,7 +196,7 @@ export default function HeaderUserControls(): React.ReactElement {
               key={section.title}
               title={section.title}
               items={filterNavItems(section.items, { isAdmin, canRunAi })}
-              pathname={pathname}
+              here={asPath}
               onNavigate={() => setDropdownOpen(false)}
             />
           ))}

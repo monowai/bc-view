@@ -8,6 +8,18 @@ import type { NavAction } from "./headerMenu"
 
 type OpenDialog = (action: NavAction) => void
 
+// Every action a nav entry can name has its dialog here: a new NavAction that
+// is not added fails to compile rather than opening nothing.
+const DIALOGS: Record<NavAction, (close: () => void) => React.ReactElement> = {
+  payslip: (close) => <PayslipModal modalOpen onClose={close} />,
+  payslipSetup: (close) => <PayslipTemplateDialog onClose={close} />,
+  spend: (close) => <SpendLogDialog onClose={close} />,
+  statement: (close) => (
+    <SpendLogDialog onClose={close} initialTab="statement" />
+  ),
+  budget: (close) => <BudgetDialog onClose={close} />,
+}
+
 const HeaderDialogsContext = createContext<OpenDialog | null>(null)
 
 /** Opens one of the header's dialogs, from anywhere in the bar. */
@@ -35,13 +47,10 @@ export function HeaderDialogsProvider({
   return (
     <HeaderDialogsContext.Provider value={setDialog}>
       {children}
-      {shown === "payslip" && <PayslipModal modalOpen onClose={close} />}
-      {shown === "payslipSetup" && <PayslipTemplateDialog onClose={close} />}
-      {shown === "spend" && <SpendLogDialog onClose={close} />}
-      {shown === "statement" && (
-        <SpendLogDialog onClose={close} initialTab="statement" />
+      {/* Keyed by action, so spend and statement never share one mount. */}
+      {shown && (
+        <React.Fragment key={shown}>{DIALOGS[shown](close)}</React.Fragment>
       )}
-      {shown === "budget" && <BudgetDialog onClose={close} />}
     </HeaderDialogsContext.Provider>
   )
 }
