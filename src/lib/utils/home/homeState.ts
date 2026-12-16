@@ -14,6 +14,10 @@ import { monthLabel } from "@lib/independence/spendSummary"
 import { AGGREGATED_HOLDINGS_PATH } from "@lib/holdings/aggregatedPath"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
 import { PLAN_PATH, PLAN_VIEW_PATH } from "@lib/independence/planPath"
+import {
+  NEW_PORTFOLIO_LABEL,
+  NEW_PORTFOLIO_PATH,
+} from "@lib/portfolio/newPortfolioPath"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 
 /** A recorded statement, as far as the home page reads it. */
@@ -133,12 +137,9 @@ export type HomeView =
 
 const link = (href: string): HomeTarget => ({ kind: "link", href })
 
-/** Where a portfolio is added; `href` says it without the union. */
-export const ADD_PORTFOLIO_PATH = "/portfolios/__NEW__"
-
 export const ADD_PORTFOLIO: HomeLink = {
-  label: "Add a portfolio",
-  target: link(ADD_PORTFOLIO_PATH),
+  label: NEW_PORTFOLIO_LABEL,
+  target: link(NEW_PORTFOLIO_PATH),
 }
 
 /** A Set up section of the independence page, by its `?view=` value. */

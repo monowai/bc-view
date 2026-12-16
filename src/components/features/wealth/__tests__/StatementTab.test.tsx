@@ -927,6 +927,32 @@ describe("StatementTab", () => {
       expect(JSON.parse(init.body).statementId).toBe("s1")
     })
 
+    it("says the statement is opened only once it has been, so a remount meanwhile is still given it", async () => {
+      listed = [recordedOne]
+      let answer: (value: unknown) => void = () => undefined
+      const pending = continued
+      continued = () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+      const opened = jest.fn()
+      render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <StatementTab
+            initialStatement={{ id: "s1", kind: "BANK" }}
+            onInitialStatementOpened={opened}
+          />
+        </SWRConfig>,
+      )
+
+      await waitFor(() => expect(opens()).toBe(1))
+      expect(opened).not.toHaveBeenCalled()
+
+      await act(async () => answer(await pending()))
+      await screen.findByRole("button", { name: /Back/ })
+      expect(opened).toHaveBeenCalledTimes(1)
+    })
+
     it("shows neither the drop zone nor the list while the statement opens", async () => {
       listed = [recordedOne]
       renderOn()

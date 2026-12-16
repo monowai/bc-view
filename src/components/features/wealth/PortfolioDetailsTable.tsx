@@ -7,6 +7,7 @@ import { WealthSummary } from "@lib/wealth/liquidityGroups"
 import { getSortIcon, SortConfig } from "@lib/sortIcon"
 import { gainLossClass } from "@lib/formatters"
 import WealthSection from "@components/features/wealth/WealthSection"
+import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
 const ARIA_SORT = { asc: "ascending", desc: "descending" } as const
 
@@ -69,7 +70,7 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
             </Link>
             {/* Direct Add */}
             <Link
-              href="/portfolios/__NEW__"
+              href={NEW_PORTFOLIO_PATH}
               className="border border-gray-200 rounded-lg p-4 text-center hover:border-wealth-200 transition-colors"
             >
               <div className="w-10 h-10 bg-wealth-100 rounded-full flex items-center justify-center mx-auto mb-3">

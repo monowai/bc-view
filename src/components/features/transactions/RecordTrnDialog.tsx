@@ -3,7 +3,10 @@ import Link from "next/link"
 import type { Portfolio } from "types/beancounter"
 import { usePortfolioList } from "@hooks/usePortfolios"
 import { activePortfolios, solePortfolio } from "@lib/user/zenMode"
-import { ADD_PORTFOLIO, ADD_PORTFOLIO_PATH } from "@lib/home/homeState"
+import {
+  NEW_PORTFOLIO_LABEL,
+  NEW_PORTFOLIO_PATH,
+} from "@lib/portfolio/newPortfolioPath"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
 import PortfolioPickerDialog from "@components/features/portfolios/PortfolioPickerDialog"
@@ -82,11 +85,11 @@ export default function RecordTrnDialog({
             You have no portfolio yet. {noPortfolio}
           </p>
           <Link
-            href={ADD_PORTFOLIO_PATH}
+            href={NEW_PORTFOLIO_PATH}
             onClick={onClose}
             className="btn-primary btn-primary--sm"
           >
-            {ADD_PORTFOLIO.label}
+            {NEW_PORTFOLIO_LABEL}
           </Link>
         </>
       )}

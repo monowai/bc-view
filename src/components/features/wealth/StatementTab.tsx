@@ -124,7 +124,7 @@ export default function StatementTab({
 }: {
   /** A recorded statement to open on the review of, as if continued from the list. */
   initialStatement?: StatementRef
-  /** Told once `initialStatement` is asked for, so a later mount is not given it again. */
+  /** Told once `initialStatement` has been opened, so a later mount is not given it again. */
   onInitialStatementOpened?: () => void
 } = {}): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
@@ -350,9 +350,12 @@ export default function StatementTab({
   useEffect(() => {
     if (!initialStatement || !formSettled || openedInitial.current) return
     openedInitial.current = true
-    onInitialStatementOpened?.()
+    // The parent forgets it only once it is open: a remount before then opens it again.
     void continueStatement(initialStatement.id, initialStatement.kind).finally(
-      () => setOpeningInitial(false),
+      () => {
+        setOpeningInitial(false)
+        onInitialStatementOpened?.()
+      },
     )
   })
 
