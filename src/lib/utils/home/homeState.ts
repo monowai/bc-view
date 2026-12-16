@@ -7,7 +7,9 @@
 import type { RecordedStatement, SpendMonthSummary } from "types/independence"
 import { countOf, formatDate } from "@utils/formatters"
 import { monthLabel } from "@lib/independence/spendSummary"
+import { AGGREGATED_HOLDINGS_PATH } from "@lib/holdings/aggregatedPath"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
+import { PLAN_PATH, PLAN_VIEW_PATH } from "@lib/independence/planPath"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 
 /** A recorded statement, as far as the home page reads it. */
@@ -123,10 +125,6 @@ const ADD_PORTFOLIO: HomeLink = {
   target: link("/portfolios/__NEW__"),
 }
 
-const PLAN_PATH = "/independence"
-/** The plan as read, where its stress test (Monte Carlo) runs. */
-const PLAN_VIEW_PATH = `${PLAN_PATH}?view=plan`
-
 /** A Set up section of the independence page, by its `?view=` value. */
 function planSection(view: "profile" | "work" | "stages"): string {
   return `${PLAN_PATH}?view=${view}`
@@ -144,7 +142,7 @@ export const PANEL_LINKS: Record<HomeArea, readonly PanelLink[]> = {
     {
       label: "Holdings and income",
       hint: "what you own, what it pays",
-      href: "/holdings/aggregated",
+      href: AGGREGATED_HOLDINGS_PATH,
     },
     {
       label: "Add or import",

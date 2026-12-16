@@ -2,9 +2,17 @@ import React, { useState, useRef, useEffect } from "react"
 import { useUser } from "@auth0/nextjs-auth0/client"
 import type { User } from "@auth0/nextjs-auth0/types"
 import Link from "next/link"
+import { useRouter } from "next/router"
 import Image from "next/image"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
+import { usePermissions } from "@hooks/usePermissions"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
+import {
+  ACCOUNT_SECTIONS,
+  filterNavItems,
+  currentItem,
+  type NavLink,
+} from "./headerMenu"
 
 function Avatar({
   user,
@@ -30,6 +38,54 @@ const userMenuLinks: { href: string; label: string; icon: string }[] = [
   { href: "/shares", label: "Shares", icon: "fa-share-alt" },
 ]
 
+// A titled group of the account menu: the tools, and the admin pages. Nothing
+// renders for a group this user is offered none of.
+function MenuGroup({
+  title,
+  items,
+  here,
+  onNavigate,
+}: {
+  title: string
+  items: NavLink[]
+  here: string
+  onNavigate: () => void
+}): React.ReactElement | null {
+  if (items.length === 0) return null
+  const current = currentItem(here, items)
+  return (
+    <>
+      <div role="separator" className="menu-sep" />
+      <div role="group" aria-label={title}>
+        <p
+          aria-hidden="true"
+          className="px-2.5 pb-1 pt-2 text-xs font-semibold text-gray-500"
+        >
+          {title}
+        </p>
+        {items.map((item) => {
+          const active = item === current
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={`menu-row ${active ? "bg-gray-50 font-medium text-gray-900" : ""}`}
+              onClick={onNavigate}
+            >
+              <i
+                aria-hidden="true"
+                className={`fas ${item.icon} menu-icon`}
+              ></i>
+              {item.label}
+            </Link>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
 export default function HeaderUserControls(): React.ReactElement {
   // Auth0 v4 surfaces 401 from /auth/profile as `error` rather than a clean
   // `user: undefined` — for header UX, treat error the same as unauthenticated
@@ -37,6 +93,8 @@ export default function HeaderUserControls(): React.ReactElement {
   const { user, isLoading } = useUser()
   const { preferences } = useUserPreferences()
   const { hideValues, toggleHideValues } = usePrivacyMode()
+  const { admin: isAdmin, canUseAi: canRunAi } = usePermissions()
+  const { asPath } = useRouter()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
@@ -105,7 +163,7 @@ export default function HeaderUserControls(): React.ReactElement {
         </button>
       </div>
       {dropdownOpen && (
-        <div className="menu-panel absolute right-0 top-full z-50 mt-1.5 w-60 origin-top-right animate-menu-in">
+        <div className="menu-panel absolute right-0 top-full z-50 mt-1.5 max-h-[calc(100vh-4rem)] w-60 origin-top-right overflow-y-auto animate-menu-in">
           {/* Who is signed in — the trigger hides the name below sm. */}
           <div className="flex items-center gap-2.5 px-2.5 pb-2.5 pt-2">
             <Avatar user={user} size={32} />
@@ -132,6 +190,15 @@ export default function HeaderUserControls(): React.ReactElement {
               ></i>
               {link.label}
             </Link>
+          ))}
+          {ACCOUNT_SECTIONS.map((section) => (
+            <MenuGroup
+              key={section.title}
+              title={section.title}
+              items={filterNavItems(section.items, { isAdmin, canRunAi })}
+              here={asPath}
+              onNavigate={() => setDropdownOpen(false)}
+            />
           ))}
           <div role="separator" className="menu-sep" />
           <a href="/auth/logout" className="menu-row menu-row--danger">

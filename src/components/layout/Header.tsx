@@ -1,7 +1,9 @@
 import React from "react"
 import HeaderAssetSearch from "@components/layout/HeaderAssetSearch"
 import HeaderBrand from "@components/layout/HeaderBrand"
+import { HeaderDialogsProvider } from "@components/layout/HeaderDialogs"
 import HeaderChatButton from "@components/layout/HeaderChatButton"
+import HeaderRecord from "@components/layout/HeaderRecord"
 import HeaderUserControls from "@components/layout/HeaderUserControls"
 import ProposedBadge from "@components/layout/ProposedBadge"
 import SharesBadge from "@components/layout/SharesBadge"
@@ -22,15 +24,18 @@ export default function Header(): React.ReactElement {
         </div>
       )}
       <nav className="flex items-center justify-between gap-3 px-2 py-2 sm:px-3 bg-gray-800 text-white">
-        <HeaderBrand />
-        <HeaderAssetSearch />
-        <div className="flex items-center gap-2">
-          <SharesBadge />
-          <WatchlistAlertsBadge />
-          <ProposedBadge />
-          <HeaderChatButton />
-          <HeaderUserControls />
-        </div>
+        <HeaderDialogsProvider>
+          <HeaderBrand />
+          <HeaderAssetSearch />
+          <div className="flex items-center gap-2">
+            <HeaderRecord />
+            <SharesBadge />
+            <WatchlistAlertsBadge />
+            <ProposedBadge />
+            <HeaderChatButton />
+            <HeaderUserControls />
+          </div>
+        </HeaderDialogsProvider>
       </nav>
     </header>
   )
