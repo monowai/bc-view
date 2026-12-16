@@ -32,6 +32,8 @@ let mockSheets = {
       actual: number
       budget: number | null
       estimated: boolean
+      typed: number | null
+      cardTotal: number | null
     }>
   }>,
   currency: "SGD",
@@ -54,6 +56,29 @@ jest.mock("@components/features/wealth/SpendLogDialog", () => ({
   __esModule: true,
   default: ({ initialMonth }: { initialMonth?: string }) => (
     <div role="dialog">spend log {initialMonth}</div>
+  ),
+}))
+
+jest.mock("@components/features/wealth/CardLinesDialog", () => ({
+  __esModule: true,
+  default: ({
+    month,
+    category,
+    spent,
+    onClose,
+  }: {
+    month: string
+    category: { categoryLabelId: string; categoryName: string }
+    spent?: { typed: number; actual: number }
+    onClose: () => void
+  }) => (
+    <div role="dialog" aria-label="card lines">
+      {`card lines ${month} ${category.categoryLabelId}`}
+      {spent && ` spent ${spent.typed}/${spent.actual}`}
+      <button type="button" onClick={onClose}>
+        Close
+      </button>
+    </div>
   ),
 }))
 
@@ -219,6 +244,8 @@ describe("records page", () => {
             actual: 1020,
             budget: 1100,
             estimated: false,
+            typed: 20,
+            cardTotal: 1000,
           },
           {
             categoryLabelId: "utilities",
@@ -226,6 +253,8 @@ describe("records page", () => {
             actual: 310,
             budget: null,
             estimated: true,
+            typed: null,
+            cardTotal: null,
           },
         ],
       },
@@ -248,6 +277,68 @@ describe("records page", () => {
     expect(within(utilities).getByText("Estimated")).toBeInTheDocument()
     // No budget to compare: a dash, not a zero.
     expect(within(utilities).getByText("–")).toBeInTheDocument()
+  })
+
+  // November 2026 holding one category, expanded on the Expenses tab.
+  const expandNovember = (
+    category: (typeof mockSheets.rows)[number]["categories"][number],
+  ): void => {
+    mockSheets.rows = [
+      {
+        month: "2026-11",
+        actual: category.actual,
+        budget: category.budget ?? 0,
+        estimated: false,
+        categories: [category],
+      },
+    ]
+    render(<Page />)
+    fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show categories for November 2026" }),
+    )
+  }
+  const groceries = {
+    categoryLabelId: "groceries",
+    categoryName: "Groceries",
+    actual: 1020,
+    budget: 1100,
+    estimated: false,
+    typed: 20,
+    cardTotal: 1000,
+  }
+  const GROCERIES_LINES = "Card lines for Groceries, November 2026"
+
+  it("opens the card lines behind a category's spend, and closes them", () => {
+    expandNovember(groceries)
+    const spend = screen.getByRole("button", { name: GROCERIES_LINES })
+    expect(spend).toHaveTextContent("SGD 1,020")
+
+    fireEvent.click(spend)
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "card lines 2026-11 groceries spent 20/1020",
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("passes no hand-entered split when nothing was typed", () => {
+    expandNovember({ ...groceries, actual: 1000, typed: null })
+    fireEvent.click(screen.getByRole("button", { name: GROCERIES_LINES }))
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "card lines 2026-11 groceries",
+    )
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("spent")
+  })
+
+  it("leaves a category with no card statements as plain text", () => {
+    expandNovember({ ...groceries, typed: 1020, cardTotal: null })
+    const row = screen.getByText("Groceries").closest("tr")!
+    expect(within(row).getByText("SGD 1,020")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /^Card lines for/ }),
+    ).not.toBeInTheDocument()
   })
 
   it("offers to enter spend from the Expenses tab", () => {

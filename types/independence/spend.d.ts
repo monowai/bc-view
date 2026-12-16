@@ -91,6 +91,16 @@ export interface SpendMonthCategory {
   actual: number
   budget: number | null
   estimated: boolean
+  /**
+   * Manual spend: what the user entered by hand, not on a card (such as cash), and
+   * withdrawn from the bank. Null when nothing was (seeded, estimated, or card only).
+   */
+  typed: number | null
+  /**
+   * The card statements' total so far: read-only. [actual] is [typed] plus
+   * this; only [typed] is withdrawn.
+   */
+  cardTotal: number | null
 }
 
 /** How a month's actual spend stands against its budget; NONE when the budget is zero. */

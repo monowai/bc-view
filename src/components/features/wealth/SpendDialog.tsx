@@ -20,6 +20,7 @@ import {
 import type { SpendAccount } from "@components/features/wealth/useSpendLog"
 import SpendAccountStep from "@components/features/wealth/SpendAccountStep"
 import StatementTab from "@components/features/wealth/StatementTab"
+import CardLinesButton from "@components/features/wealth/CardLinesButton"
 import CardLinesDialog from "@components/features/wealth/CardLinesDialog"
 import type { Portfolio } from "types/beancounter"
 import { portfoliosKey } from "@utils/api/client/portfolios"
@@ -442,18 +443,16 @@ function SpendMonthForm({
             {b.cardTotal === null ? (
               <span className="text-gray-300">—</span>
             ) : (
-              <button
-                type="button"
-                aria-label={`Card lines for ${b.categoryName}`}
+              <CardLinesButton
+                label={`Card lines for ${b.categoryName}`}
                 onClick={() => setCardLines(b)}
-                className="rounded px-1 text-gray-600 underline decoration-gray-300 decoration-dotted underline-offset-4 hover:bg-gray-100 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
               >
                 <i
                   className="fas fa-credit-card mr-1.5 text-xs text-gray-400"
                   aria-hidden="true"
                 />
                 {money(b.cardTotal)}
-              </button>
+              </CardLinesButton>
             )}
           </span>
         )}
@@ -730,7 +729,7 @@ function SpendMonthForm({
       {cardLines && (
         <CardLinesDialog
           month={month}
-          row={cardLines}
+          category={cardLines}
           money={money}
           onClose={() => setCardLines(null)}
         />

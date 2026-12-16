@@ -20,6 +20,8 @@ const sheet = (
       actual,
       budget: null,
       estimated,
+      typed: actual,
+      cardTotal: null,
     })),
   })
 

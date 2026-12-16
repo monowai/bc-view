@@ -14,17 +14,20 @@ import { monthLabel } from "@lib/independence/spendSummary"
  */
 export default function CardLinesDialog({
   month,
-  row,
+  category,
   money,
+  spent,
   onClose,
 }: {
   /** `YYYY-MM` */
   month: string
-  row: SpendSheetRow
+  category: Pick<SpendSheetRow, "categoryLabelId" | "categoryName">
   money: (n: number) => string
+  /** The month's figures for this category, so the card total reconciles to it. */
+  spent?: { typed: number; actual: number }
   onClose: () => void
 }): React.ReactElement {
-  const key = cardLinesKey(month, row.categoryLabelId)
+  const key = cardLinesKey(month, category.categoryLabelId)
   const { data, error } = useSwr<CardSpendLines>(key, simpleFetcher(key))
 
   let body: React.ReactNode
@@ -85,6 +88,34 @@ export default function CardLinesDialog({
               {money(data.total)}
             </td>
           </tr>
+          {spent && (
+            <>
+              <tr>
+                <th
+                  scope="row"
+                  colSpan={2}
+                  className="pt-1 text-left font-normal text-gray-700"
+                >
+                  Entered by hand
+                </th>
+                <td className="pt-1 text-right font-mono tabular-nums text-gray-900">
+                  {money(spent.typed)}
+                </td>
+              </tr>
+              <tr>
+                <th
+                  scope="row"
+                  colSpan={2}
+                  className="pt-1 text-left font-medium text-gray-900"
+                >
+                  Spent
+                </th>
+                <td className="pt-1 text-right font-mono font-semibold tabular-nums text-gray-900">
+                  {money(spent.actual)}
+                </td>
+              </tr>
+            </>
+          )}
         </tfoot>
       </table>
     )
@@ -92,7 +123,7 @@ export default function CardLinesDialog({
 
   return (
     <Dialog
-      title={`${row.categoryName} on card, ${monthLabel(month)}`}
+      title={`${category.categoryName} on card, ${monthLabel(month)}`}
       onClose={onClose}
       maxWidth="lg"
       scrollable

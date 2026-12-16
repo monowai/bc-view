@@ -3,6 +3,9 @@ import Alert from "@components/ui/Alert"
 import EmptyState from "@components/ui/EmptyState"
 import Spinner from "@components/ui/Spinner"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
+import CardLinesButton from "@components/features/wealth/CardLinesButton"
+import CardLinesDialog from "@components/features/wealth/CardLinesDialog"
+import type { SpendMonthCategory } from "types/independence"
 import { useExpenseSheets } from "@components/features/records/useExpenseSheets"
 import { formatSpendMoney, monthLabel } from "@lib/independence/spendSummary"
 import {
@@ -25,6 +28,11 @@ export default function ExpensesTab(): React.ReactElement {
   const { rows, currency, isLoading, unavailable } = useExpenseSheets()
   // The spend log is open: at a sheet's month, or (no month) at this one.
   const [log, setLog] = useState<{ month?: string } | null>(null)
+  // The card lines behind one category's spend in one month.
+  const [cardLines, setCardLines] = useState<{
+    month: string
+    category: SpendMonthCategory
+  } | null>(null)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const toggle = (m: string): void =>
     setExpanded((prev) => {
@@ -124,7 +132,21 @@ export default function ExpensesTab(): React.ReactElement {
                               )}
                             </td>
                             <td className={`${TD_NUM} text-gray-700`}>
-                              {money(c.actual)}
+                              {c.cardTotal == null ? (
+                                money(c.actual)
+                              ) : (
+                                <CardLinesButton
+                                  label={`Card lines for ${c.categoryName}, ${monthLabel(r.month)}`}
+                                  onClick={() =>
+                                    setCardLines({
+                                      month: r.month,
+                                      category: c,
+                                    })
+                                  }
+                                >
+                                  {money(c.actual)}
+                                </CardLinesButton>
+                              )}
                             </td>
                             <td className={`${TD_NUM} text-gray-500`}>
                               {budgetCell(c.budget)}
@@ -143,6 +165,22 @@ export default function ExpensesTab(): React.ReactElement {
       <p className="mt-3 text-xs text-gray-500">
         {"Shows the last 24 months."}
       </p>
+      {cardLines && (
+        <CardLinesDialog
+          month={cardLines.month}
+          category={cardLines.category}
+          money={money}
+          spent={
+            cardLines.category.typed == null
+              ? undefined
+              : {
+                  typed: cardLines.category.typed,
+                  actual: cardLines.category.actual,
+                }
+          }
+          onClose={() => setCardLines(null)}
+        />
+      )}
       {log && (
         <SpendLogDialog initialMonth={log.month} onClose={() => setLog(null)} />
       )}
