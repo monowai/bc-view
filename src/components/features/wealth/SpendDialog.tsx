@@ -28,6 +28,7 @@ import ChartPlaceholder from "@components/ui/ChartPlaceholder"
 import Tooltip from "@components/ui/Tooltip"
 import TabBar, { type TabItem } from "@components/ui/TabBar"
 import { signClass } from "@utils/formatters"
+import type { StatementRef } from "@lib/home/homeState"
 
 const SpendHistoryChart = dynamic(
   () => import("@components/features/wealth/SpendHistoryChart"),
@@ -47,6 +48,8 @@ interface SpendDialogProps {
   onSaved: () => void
   /** The view to open on; the month's form when not given. */
   initialTab?: SpendTab
+  /** A recorded statement the Statement view opens on the review of. */
+  initialStatement?: StatementRef
 }
 
 interface RowValues {
@@ -166,6 +169,8 @@ export default function SpendDialog(
 ): React.ReactElement {
   const [month, setMonth] = useState(props.initialMonth)
   const [tab, setTab] = useState<SpendTab>(props.initialTab ?? "month")
+  // Opened once: the Statement view is mounted again each time it is returned to.
+  const [statementToOpen, setStatementToOpen] = useState(props.initialStatement)
   // An account changed to here debits the month it was changed on; other
   // months follow the user's spend account, or their own debit.
   const [changed, setChanged] = useState<{
@@ -245,6 +250,8 @@ export default function SpendDialog(
       }}
       tab={tab}
       onTabChange={setTab}
+      initialStatement={statementToOpen}
+      onStatementOpened={() => setStatementToOpen(undefined)}
     />
   )
 }
@@ -262,6 +269,8 @@ function SpendMonthForm({
   onChangeAccount,
   tab,
   onTabChange,
+  initialStatement,
+  onStatementOpened,
   onClose,
   onSaved,
 }: SpendDialogProps & {
@@ -275,6 +284,7 @@ function SpendMonthForm({
   onChangeAccount: () => void
   tab: SpendTab
   onTabChange: (tab: SpendTab) => void
+  onStatementOpened: () => void
 }): React.ReactElement {
   const categories = sheet.rows
   const currency = sheet.currency ?? ""
@@ -595,7 +605,10 @@ function SpendMonthForm({
             currencySymbol={currencySymbol}
           />
         ) : tab === "statement" ? (
-          <StatementTab />
+          <StatementTab
+            initialStatement={initialStatement}
+            onInitialStatementOpened={onStatementOpened}
+          />
         ) : accountStep ? (
           accountStep
         ) : noCurrency ? (

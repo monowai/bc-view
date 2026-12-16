@@ -3,6 +3,7 @@ import { useRouter } from "next/router"
 import { fetchAndDownloadCsv } from "@lib/csvExport"
 import Spinner from "@components/ui/Spinner"
 import { portfoliosExportUrl } from "@utils/api/client/portfolios"
+import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
 interface PortfolioActionsProps {
   onImportClick: () => void
@@ -68,7 +69,7 @@ const PortfolioActions = ({
       </button>
       <button
         className="btn-primary btn-primary--sm flex items-center"
-        onClick={() => router.push(`/portfolios/__NEW__`)}
+        onClick={() => router.push(NEW_PORTFOLIO_PATH)}
       >
         <i className="fas fa-plus mr-2"></i>
         <span className="hidden sm:inline">{"Add"}</span>

@@ -2,15 +2,9 @@ import React, { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/router"
 import Link from "next/link"
 import { useUser } from "@auth0/nextjs-auth0/client"
-import { usePermissions } from "@hooks/usePermissions"
-import { usePortfolios } from "@hooks/usePortfolios"
-import { useUserPreferences } from "@contexts/UserPreferencesContext"
-import {
-  deriveZenModeFromPreferences,
-  zenSolePortfolio,
-} from "@lib/user/zenMode"
 import { useProposedCount } from "@hooks/useProposedCount"
 import { useHeaderDialogs } from "./HeaderDialogs"
+import { useNavViewer } from "./useNavViewer"
 import HeaderDropdown, { BAR_FOCUS, NavItemRow } from "./HeaderDropdown"
 import {
   ACCOUNT_SECTIONS,
@@ -19,11 +13,9 @@ import {
   currentItem,
   navKey,
   pendingOf,
-  placeSectionsFor,
   type BadgeCounts,
   type NavItem,
   type NavSection,
-  type NavViewer,
 } from "./headerMenu"
 
 // A bar entry for a place: white once it is the current one, or open.
@@ -42,21 +34,6 @@ const placeTriggerClass = (open: boolean, current: boolean): string =>
   `${barEntryClass(current || open, current)} ${
     open ? "bg-white/10" : "hover:bg-white/[0.06]"
   }`
-
-// Who is looking, and the lists of places they are offered.
-function useNavViewer(): { viewer: NavViewer; places: NavSection[] } {
-  const { admin: isAdmin, canUseAi: canRunAi } = usePermissions()
-  const { portfolios } = usePortfolios()
-  const { preferences } = useUserPreferences()
-  // Zen mode (single portfolio) drops portfolio-list nav entries — nothing to
-  // browse. Shared helper so it tracks the rest of bc-view's zen behaviour.
-  const zenMode = deriveZenModeFromPreferences(portfolios.length, preferences)
-  const places = placeSectionsFor(
-    zenSolePortfolio(portfolios, preferences)?.code ?? null,
-    zenMode,
-  )
-  return { viewer: { isAdmin, canRunAi }, places }
-}
 
 function HeaderBrand(): React.ReactElement {
   const router = useRouter()

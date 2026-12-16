@@ -58,10 +58,19 @@ jest.mock("@components/features/independence/PayslipModal", () => ({
 
 jest.mock("@components/features/wealth/SpendLogDialog", () => ({
   __esModule: true,
-  default: ({ initialTab }: { initialTab?: string }) => (
+  default: ({
+    initialTab,
+    initialStatement,
+  }: {
+    initialTab?: string
+    initialStatement?: { id: string; kind: string }
+  }) => (
     <div
       role="dialog"
       aria-label={initialTab === "statement" ? "Statement" : "Monthly Spend"}
+      data-statement={
+        initialStatement && `${initialStatement.kind}:${initialStatement.id}`
+      }
     />
   ),
 }))
@@ -968,6 +977,39 @@ describe("/ — two questions, once set up", () => {
       expect(
         screen.getByRole("dialog", { name: "Statement" }),
       ).toBeInTheDocument()
+    })
+
+    it("opens the spend dialog on the statement the item names", () => {
+      mockApi({
+        ...SET_UP,
+        [spendStatementsKey]: {
+          data: [
+            UNCONFIRMED_STATEMENT,
+            { ...UNCONFIRMED_STATEMENT, id: "st-2", kind: "BANK" },
+          ],
+        },
+      })
+
+      render(<Home />)
+      fireEvent.click(screen.getAllByRole("button", { name: "Continue" })[1])
+
+      expect(screen.getByRole("dialog", { name: "Statement" })).toHaveAttribute(
+        "data-statement",
+        "BANK:st-2",
+      )
+    })
+
+    it("names no statement when the spend dialog opens to log a month", () => {
+      mockApi({ ...NEW_USER, [portfoliosKey]: { data: [{ id: "pf-0" }] } })
+
+      render(<Home />)
+      fireEvent.click(
+        screen.getByRole("button", { name: "Log this month's spending" }),
+      )
+
+      expect(
+        screen.getByRole("dialog", { name: "Monthly Spend" }),
+      ).not.toHaveAttribute("data-statement")
     })
 
     it("opens the payslip dialog when a payslip is due", () => {

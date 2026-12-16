@@ -368,10 +368,25 @@ describe("homeView: the two questions", () => {
           text: "36 of 48 lines confirmed. None of its spend counts in your plan until the last line is confirmed.",
           action: {
             label: "Continue",
-            target: { kind: "spend", tab: "statement" },
+            target: {
+              kind: "spend",
+              tab: "statement",
+              statement: { id: "st-1", kind: "CARD" },
+            },
           },
         },
       ])
+    })
+
+    it("continues a bank statement as a bank statement", () => {
+      const [item] = itemsOf({
+        statements: [{ ...statement, id: "st-9", kind: "BANK" }],
+      })
+      expect(item.action.target).toEqual({
+        kind: "spend",
+        tab: "statement",
+        statement: { id: "st-9", kind: "BANK" },
+      })
     })
 
     it("leaves out a statement whose lines are all confirmed", () => {

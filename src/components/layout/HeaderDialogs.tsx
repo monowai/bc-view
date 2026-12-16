@@ -4,6 +4,7 @@ import PayslipModal from "@components/features/independence/PayslipModal"
 import PayslipTemplateDialog from "@components/features/independence/PayslipTemplateDialog"
 import BudgetDialog from "@components/features/independence/BudgetDialog"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
+import RecordTrnDialog from "@components/features/transactions/RecordTrnDialog"
 import type { NavAction } from "./headerMenu"
 
 type OpenDialog = (action: NavAction) => void
@@ -11,6 +12,8 @@ type OpenDialog = (action: NavAction) => void
 // Every action a nav entry can name has its dialog here: a new NavAction that
 // is not added fails to compile rather than opening nothing.
 const DIALOGS: Record<NavAction, (close: () => void) => React.ReactElement> = {
+  trade: (close) => <RecordTrnDialog form="trade" onClose={close} />,
+  cash: (close) => <RecordTrnDialog form="cash" onClose={close} />,
   payslip: (close) => <PayslipModal modalOpen onClose={close} />,
   payslipSetup: (close) => <PayslipTemplateDialog onClose={close} />,
   spend: (close) => <SpendLogDialog onClose={close} />,
