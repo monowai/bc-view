@@ -1,6 +1,7 @@
 import {
   independenceAnswer,
   oddsLine,
+  PORTFOLIOS_PATH,
   stageBar,
   wealthAnswer,
   wealthSplit,
@@ -88,16 +89,28 @@ describe("wealthAnswer", () => {
     expect(wealthOf({ monthChange: 18420 }, true).change).toBeNull()
   })
 
-  it("counts the portfolios after the change", () => {
-    expect(wealthOf({ monthChange: 18420, portfolioCount: 4 }).spread).toBe(
-      "in the last 30 days, across 4 portfolios",
-    )
+  it("counts the portfolios after the change, linked when there are several", () => {
+    expect(wealthOf({ monthChange: 18420, portfolioCount: 4 }).spread).toEqual({
+      lead: "in the last 30 days, across",
+      portfolios: "4 portfolios",
+      href: PORTFOLIOS_PATH,
+    })
   })
 
-  it("counts the portfolios alone without a change, singular for one", () => {
-    expect(wealthOf({ monthChange: null, portfolioCount: 1 }).spread).toBe(
-      "Across 1 portfolio",
-    )
+  it("links the portfolios from two up", () => {
+    expect(wealthOf({ portfolioCount: 2 }).spread.href).toBe("/portfolios")
+  })
+
+  it("counts the portfolios alone without a change, singular and unlinked for one", () => {
+    expect(wealthOf({ monthChange: null, portfolioCount: 1 }).spread).toEqual({
+      lead: "Across",
+      portfolios: "1 portfolio",
+      href: null,
+    })
+  })
+
+  it("leaves no portfolios unlinked", () => {
+    expect(wealthOf({ portfolioCount: 0 }).spread.href).toBeNull()
   })
 })
 

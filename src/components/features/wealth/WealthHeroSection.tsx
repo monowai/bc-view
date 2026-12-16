@@ -6,10 +6,9 @@ import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import {
   deriveZenModeFromPreferences,
-  solePortfolio,
   zenSolePortfolio,
 } from "@lib/user/zenMode"
-import { holdingsHref } from "@lib/holdings/holdingsHref"
+import { netWorthHoldingsHref } from "@lib/holdings/aggregatedPath"
 import { WealthSummary, liquidityColor } from "@lib/wealth/liquidityGroups"
 import { formatSignedNumber, signClass, signOf } from "@lib/formatters"
 
@@ -97,22 +96,9 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
   const zenMode = deriveZenModeFromPreferences(portfolios.length, preferences)
 
   // Net worth is the sum across every contributing portfolio. Clicking it
-  // drills in:
-  //  - A single (active) portfolio: straight to that portfolio's holdings —
-  //    aggregating one portfolio is pointless. Keyed off `solePortfolio`, the
-  //    shared notion of "the one portfolio", not the zen flag: drilling needs a
-  //    concrete target, which only exists when there's exactly one.
-  //  - Otherwise: the aggregated holdings of exactly those portfolios. Pass the
-  //    codes explicitly so the drill-down matches the wealth total even if the
-  //    backend's notion of "all portfolios" ever diverges from this set.
-  const sole = solePortfolio(portfolios)
-  const aggregateHref = sole
-    ? holdingsHref(sole.code)
-    : portfolios.length > 0
-      ? `/holdings/aggregated?codes=${encodeURIComponent(
-          portfolios.map((p) => p.code).join(","),
-        )}`
-      : "/holdings/aggregated"
+  // drills in to the holdings that add up to it; the target does not follow
+  // the zen flag.
+  const aggregateHref = netWorthHoldingsHref(portfolios)
   // Zen mode has no Portfolios entry point, and a bare figure does not read as
   // a link, so the sole portfolio's holdings get a named shortcut and the
   // figure a drill-down chevron.

@@ -5,6 +5,7 @@ import { ccyKey, portfoliosKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { useDefaultDisplayCurrency } from "@hooks/useDefaultDisplayCurrency"
 import { useNetWorth } from "@components/features/wealth/useNetWorth"
 import { portfolioCurrencyCodes } from "@lib/wealth/displayCurrency"
+import { netWorthHoldingsHref } from "@lib/holdings/aggregatedPath"
 
 /**
  * The net worth for the home page, in the currency the wealth page opens in.
@@ -17,6 +18,8 @@ export function useHomeWealth(): {
   failed: boolean
   /** The display currency's symbol; empty until it is known. */
   symbol: string
+  /** The holdings that add up to the total, as the wealth page links them. */
+  holdingsHref: string
 } {
   const { data: currencyData, error: currencyError } = useSwr<{
     data: Currency[]
@@ -42,5 +45,6 @@ export function useHomeWealth(): {
     netWorth,
     failed: Boolean(error) || (Boolean(currencyError) && !currencyData),
     symbol: displayCurrency?.symbol ?? "",
+    holdingsHref: netWorthHoldingsHref(portfolioData?.data ?? []),
   }
 }

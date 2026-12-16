@@ -46,6 +46,18 @@ export interface WealthChange {
   tone: string
 }
 
+/** How many portfolios the total spans: "<lead> <portfolios>". */
+export interface WealthSpread {
+  lead: string
+  /** The count in words: "4 portfolios". */
+  portfolios: string
+  /** Where the count leads when there are several to choose from. */
+  href: string | null
+}
+
+/** The list of the user's portfolios. */
+export const PORTFOLIOS_PATH = "/portfolios"
+
 export type WealthAnswer =
   | { kind: "loading" }
   | { kind: "unavailable"; message: string }
@@ -54,7 +66,7 @@ export type WealthAnswer =
       total: number
       change: WealthChange | null
       /** What follows the change, or stands alone without one. */
-      spread: string
+      spread: WealthSpread
       split: ProportionBar | null
     }
 
@@ -124,14 +136,15 @@ export function wealthAnswer({
     netWorth.monthChange == null || hidden
       ? null
       : wealthChange(netWorth.monthChange)
-  const portfolios = countOf(netWorth.portfolioCount, "portfolio")
   return {
     kind: "ready",
     total: netWorth.totalValue,
     change,
-    spread: change
-      ? `in the last 30 days, across ${portfolios}`
-      : `Across ${portfolios}`,
+    spread: {
+      lead: change ? "in the last 30 days, across" : "Across",
+      portfolios: countOf(netWorth.portfolioCount, "portfolio"),
+      href: netWorth.portfolioCount > 1 ? PORTFOLIOS_PATH : null,
+    },
     split: wealthSplit(netWorth.classificationBreakdown),
   }
 }
