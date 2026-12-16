@@ -478,7 +478,12 @@ function RetirementPlanning(): React.ReactElement {
 
   // Entered with no tab named (the Plan menu's link): reopen the one last
   // opened this session, else Set up › You. Every named tab is remembered.
+  // On a full page load the query is empty until the router is ready, so an
+  // absent `view` means nothing before then: acting on it would overwrite the
+  // view the address names.
+  const routerReady = router.isReady
   useEffect(() => {
+    if (!routerReady) return
     if (requestedView === undefined) {
       const last = getSessionValue<string | null>(LAST_VIEW_KEY, null)
       void router.replace(
@@ -493,7 +498,7 @@ function RetirementPlanning(): React.ReactElement {
     }
     setSessionValue(LAST_VIEW_KEY, requestedView)
     if (requestedSection) setSessionValue(LAST_SECTION_KEY, requestedSection)
-  }, [requestedView, requestedSection, router])
+  }, [routerReady, requestedView, requestedSection, router])
   const [isImporting, setIsImporting] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const [showShareDialog, setShowShareDialog] = useState(false)
@@ -505,10 +510,15 @@ function RetirementPlanning(): React.ReactElement {
     null,
   )
 
-  const { data, error, isLoading, mutate } = useSwr<PlansResponse>(
-    plansKey,
-    simpleFetcher(plansKey),
-  )
+  const {
+    data,
+    error,
+    isLoading: plansLoading,
+    mutate,
+  } = useSwr<PlansResponse>(plansKey, simpleFetcher(plansKey))
+  // Until the router is ready the destination is unknown, so the page waits
+  // as it does for the plans, and shows none.
+  const isLoading = plansLoading || !routerReady
 
   // Pending INDEPENDENCE_PLAN invites/requests so users can accept shares
   // from inside the page where the shared plan will land — without this the

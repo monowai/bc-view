@@ -13,6 +13,7 @@ let mockQuery: Record<string, string> = {}
 jest.mock("next/router", () => ({
   useRouter: () => ({
     query: mockQuery,
+    isReady: true,
     pathname: "/independence",
     asPath: "/independence",
     push: mockPush,

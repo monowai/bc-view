@@ -3,6 +3,9 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import useSwr from "swr"
 import type { IndependencePlan, RetirementPlan } from "types/independence"
+import { getSessionValue, setSessionValue } from "@lib/storage/sessionState"
+
+const LAST_VIEW_KEY = "independence:view"
 
 // ── SWR keyed by url ────────────────────────────────────────────────────────
 
@@ -11,11 +14,15 @@ jest.mock("swr", () => ({ __esModule: true, default: jest.fn() }))
 // ── Router: the page reads `?view=` on mount ────────────────────────────────
 
 let mockQuery: Record<string, string> = {}
+// False until the query has been read from the address: on a full page load
+// the first render sees an empty query.
+let mockIsReady = true
 const mockReplace = jest.fn()
 
 jest.mock("next/router", () => ({
   useRouter: () => ({
     query: mockQuery,
+    isReady: mockIsReady,
     pathname: "/independence",
     push: jest.fn(),
     replace: mockReplace,
@@ -343,11 +350,74 @@ describe("/independence — the Plan tab follows the active plan's phases", () =
 
     beforeEach(() => {
       sessionStorage.clear()
+      mockIsReady = true
       mockActiveJourney = makeJourney({
         id: "jrn-owning",
         phases: JSON.stringify([{ planId: "plan-owning", fromAge: 60 }]),
       })
       mockSwr([ownedPhase])
+    })
+
+    afterEach(() => {
+      mockIsReady = true
+    })
+
+    describe("on a full page load, before the address has been read", () => {
+      it("sends the reader nowhere while the query is still unknown", () => {
+        mockIsReady = false
+        mockQuery = {}
+        render(<Page />)
+        expect(mockReplace).not.toHaveBeenCalled()
+      })
+
+      it("shows no destination while the query is still unknown", () => {
+        mockIsReady = false
+        mockQuery = {}
+        render(<Page />)
+        expect(screen.queryByTestId("composite-tab")).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole("tab", { name: /^You$/ }),
+        ).not.toBeInTheDocument()
+      })
+
+      it("keeps the view the address names once it is known", () => {
+        mockIsReady = false
+        mockQuery = {}
+        const { rerender } = render(<Page />)
+
+        mockIsReady = true
+        mockQuery = { view: "plan" }
+        rerender(<Page />)
+
+        expect(mockReplace).not.toHaveBeenCalled()
+        expect(screen.getByTestId("composite-tab")).toBeInTheDocument()
+        expect(getSessionValue<string | null>(LAST_VIEW_KEY, null)).toBe("plan")
+      })
+
+      it("reopens the last tab once the address is known to name none", () => {
+        setSessionValue(LAST_VIEW_KEY, "wealth")
+        mockIsReady = false
+        mockQuery = {}
+        const { rerender } = render(<Page />)
+
+        mockIsReady = true
+        rerender(<Page />)
+
+        expect(mockReplace).toHaveBeenCalledTimes(1)
+        expect(viewSentTo()).toBe("wealth")
+      })
+
+      it("opens Set up › You once the address is known to name none", () => {
+        mockIsReady = false
+        mockQuery = {}
+        const { rerender } = render(<Page />)
+
+        mockIsReady = true
+        rerender(<Page />)
+
+        expect(mockReplace).toHaveBeenCalledTimes(1)
+        expect(viewSentTo()).toBe("profile")
+      })
     })
 
     it("opens on Set up › You when entered with no tab this session", () => {
