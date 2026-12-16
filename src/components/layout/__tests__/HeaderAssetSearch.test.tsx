@@ -13,6 +13,23 @@ jest.mock("next/router", () => ({
   useRouter: () => ({ push: mockPush }),
 }))
 
+// Who is looking decides which pages the search may answer with.
+let mockPortfolios: Array<{ id: string; code?: string }> = []
+jest.mock("@hooks/usePortfolios", () => ({
+  usePortfolios: () => ({ portfolios: mockPortfolios }),
+}))
+import { usePermissions } from "@hooks/usePermissions"
+const mockUsePermissions = usePermissions as jest.Mock
+const viewer = (admin: boolean): void => {
+  mockUsePermissions.mockReturnValue({
+    ai: false,
+    preview: false,
+    admin,
+    canUseAi: false,
+    isLoading: false,
+  })
+}
+
 const flushAsync = async (): Promise<void> => {
   await act(() => {
     jest.advanceTimersByTime(350)
@@ -30,6 +47,8 @@ describe("HeaderAssetSearch", () => {
     jest.clearAllMocks()
     mockFetch.mockReset()
     window.localStorage.clear()
+    mockPortfolios = [{ id: "pf-1" }, { id: "pf-2" }]
+    viewer(false)
   })
 
   afterEach(() => {
@@ -129,6 +148,148 @@ describe("HeaderAssetSearch", () => {
     expect(window.localStorage.getItem("bc:asset-recent-searches")).toContain(
       "asset-msft",
     )
+  })
+
+  describe("pages", () => {
+    const typeInto = async (text: string, box = 0): Promise<void> => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      await user.type(screen.getAllByRole("combobox")[box], text)
+    }
+    const rows = (): (string | null)[] =>
+      screen.getAllByRole("option").map((option) => option.textContent)
+    const searched = (): unknown[] =>
+      mockFetch.mock.calls.filter(([url]) =>
+        String(url).startsWith("/api/assets/search"),
+      )
+
+    it("says it searches assets and pages", () => {
+      render(<HeaderAssetSearch />)
+      expect(screen.getByText("Search assets and pages…")).toBeInTheDocument()
+      expect(
+        screen.getByRole("button", { name: "Search assets and pages" }),
+      ).toBeInTheDocument()
+    })
+
+    it("answers fx with the FX pages, each with its list, before any asset result", async () => {
+      render(<HeaderAssetSearch />)
+      await typeInto("fx")
+
+      expect(screen.getByText("Pages")).toBeInTheDocument()
+      expect(rows()).toEqual(["FX rates · Tools", "FX calculator · Tools"])
+      expect(searched()).toHaveLength(0)
+    })
+
+    it("answers a single character", async () => {
+      render(<HeaderAssetSearch />)
+      await typeInto("x")
+      await flushAsync()
+
+      expect(rows()).toEqual([
+        "FX rates · Tools",
+        "FX calculator · Tools",
+        "Tax rates · Tools",
+      ])
+      expect(searched()).toHaveLength(0)
+    })
+
+    it("finds Home, which has no list to name", async () => {
+      render(<HeaderAssetSearch />)
+      await typeInto("home")
+
+      expect(rows()).toEqual(["Home"])
+    })
+
+    it("keeps the pages above the assets found", async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            data: [{ symbol: "FXI", name: "China ETF", market: "US" }],
+          }),
+      })
+      render(<HeaderAssetSearch />)
+      await typeInto("fx")
+      await flushAsync()
+
+      await screen.findByText("FXI - China ETF (US)")
+      expect(rows()).toEqual([
+        "FX rates · Tools",
+        "FX calculator · Tools",
+        "FXI - China ETF (US)",
+      ])
+    })
+
+    it("still shows the pages when the asset search fails", async () => {
+      mockFetch.mockRejectedValue(new Error("down"))
+      render(<HeaderAssetSearch />)
+      await typeInto("cost")
+      await flushAsync()
+
+      expect(searched()).toHaveLength(1)
+      expect(rows()).toEqual(["Cost stack · Tools"])
+    })
+
+    it("keeps the admin pages from anyone but an admin", async () => {
+      render(<HeaderAssetSearch />)
+      await typeInto("loggers")
+      expect(screen.queryByText("Loggers")).not.toBeInTheDocument()
+    })
+
+    it("answers an admin with the admin pages", async () => {
+      viewer(true)
+      render(<HeaderAssetSearch />)
+      await typeInto("loggers")
+      expect(rows()).toEqual(["Loggers · Admin"])
+    })
+
+    it("answers with Holdings, not Portfolios, for a user with one portfolio", async () => {
+      mockPortfolios = [{ id: "pf-1", code: "MAIN" }]
+      render(<HeaderAssetSearch />)
+      await typeInto("hold")
+      expect(rows()).toEqual([
+        "Holdings · Wealth",
+        "Holdings and income · Wealth",
+      ])
+    })
+
+    it("goes to a picked page, saves no recent asset and offers no star", async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<HeaderAssetSearch />)
+      await typeInto("fx")
+      expect(
+        screen.queryByRole("button", { name: /watchlist/ }),
+      ).not.toBeInTheDocument()
+
+      await user.click(screen.getByText("FX calculator"))
+
+      expect(mockPush).toHaveBeenCalledTimes(1)
+      expect(mockPush).toHaveBeenCalledWith("/fx/calculator")
+      expect(window.localStorage.getItem("bc:asset-recent-searches")).toBeNull()
+    })
+
+    it("closes the mobile overlay once a page is picked", async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<HeaderAssetSearch />)
+      await user.click(
+        screen.getByRole("button", { name: "Search assets and pages" }),
+      )
+      expect(screen.getAllByRole("combobox")).toHaveLength(2)
+
+      await typeInto("tax", 1)
+      await user.click(screen.getByText("Tax rates"))
+
+      expect(mockPush).toHaveBeenCalledWith("/tax-rates")
+      expect(screen.getAllByRole("combobox")).toHaveLength(1)
+    })
+
+    it("shows no pages before anything is typed", async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      render(<HeaderAssetSearch />)
+      await user.click(screen.getAllByRole("combobox")[0])
+
+      expect(screen.queryByText("Pages")).not.toBeInTheDocument()
+      expect(screen.queryByText("Home")).not.toBeInTheDocument()
+    })
   })
 
   describe("watchlist star on each result", () => {

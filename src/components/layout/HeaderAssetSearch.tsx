@@ -2,12 +2,30 @@ import React, { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/router"
 import { useUser } from "@auth0/nextjs-auth0/client"
 import { AssetOption } from "types/beancounter"
-import AssetSearch from "@components/features/assets/AssetSearch"
+import AssetSearch, {
+  type ExtraOption,
+} from "@components/features/assets/AssetSearch"
 import WatchlistStar from "@components/features/watchlists/WatchlistStar"
 import AddToWatchlistDialog, {
   WatchlistAssetRef,
 } from "@components/features/watchlists/AddToWatchlistDialog"
 import { getRecentAssets, pushRecentAsset } from "@lib/assets/recentAssets"
+import { pagesFor, type NavPage } from "./headerMenu"
+import { useNavViewer } from "./useNavViewer"
+
+/** A page as a row of the search: its `value` is where it goes. */
+function pageOption({ label, href, list }: NavPage): ExtraOption {
+  return { extra: true, value: href, label, hint: list ?? undefined }
+}
+
+/** The pages whose name holds what was typed, whatever its case. */
+function matchingPages(pages: NavPage[], input: string): ExtraOption[] {
+  const typed = input.trim().toLowerCase()
+  if (!typed) return []
+  return pages
+    .filter((page) => page.label.toLowerCase().includes(typed))
+    .map(pageOption)
+}
 
 const buildQuery = (option: AssetOption): Record<string, string> => {
   const params: Record<string, string> = { symbol: option.symbol }
@@ -31,6 +49,9 @@ function HeaderAssetSearchInner({
   onClose,
 }: HeaderAssetSearchProps): React.ReactElement {
   const router = useRouter()
+  const { viewer, places } = useNavViewer()
+  // Worked out as the menu is drawn, so it is this viewer's pages each time.
+  const pages = pagesFor(viewer, places)
   const [recents, setRecents] = useState<AssetOption[]>([])
   // A starred result with no price to stamp: ask for one. Held here, since the menu closes.
   const [pricing, setPricing] = useState<WatchlistAssetRef | null>(null)
@@ -67,12 +88,21 @@ function HeaderAssetSearchInner({
         value={null}
         defaultOptions={recents.length > 0 ? recents : undefined}
         fallbackOptions={recents.length > 0 ? recents : undefined}
-        placeholder="Search assets..."
+        placeholder="Search assets and pages…"
         isClearable={false}
         inputId="header-asset-search-input"
         optionAction={(option) => (
           <WatchlistStar option={option} onNeedsPrice={setPricing} />
         )}
+        extraOptions={{
+          label: "Pages",
+          optionsFor: (input) => matchingPages(pages, input),
+          // A page is gone to; it is no asset, so it is not kept as a recent one.
+          onSelect: (page) => {
+            router.push(page.value)
+            if (onClose) onClose()
+          },
+        }}
       />
       {pricing && (
         <AddToWatchlistDialog
@@ -113,7 +143,7 @@ export default function HeaderAssetSearch(): React.ReactElement | null {
       <HeaderAssetSearchInner variant="inline" />
       <button
         type="button"
-        aria-label="Search assets"
+        aria-label="Search assets and pages"
         onClick={() => setOverlayOpen((open) => !open)}
         className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded text-white hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400"
       >
