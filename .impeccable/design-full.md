@@ -542,6 +542,10 @@ so a jumped-to asset stands out. All monetary cells use the mono Data face with
   direction (The Colorblind Honesty Rule).
 - **Do** write empty states that teach the interface; give them an icon, a
   title, and a next action.
+- **Do** switch a surface's views with the shared TabBar
+  (`components/ui/TabBar`): a gray segmented track, the selected view a raised
+  white segment, stacked as a rail (`orientation="vertical"`) for settings
+  sections. Never a bare underline.
 - **Do** keep body text at Muted (#6b7280) or darker — never Faint for
   paragraphs (contrast floor 4.5:1).
 

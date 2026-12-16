@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-01T01:11:00+00:00",
+  "generatedAt": "2026-12-16T05:15:55+00:00",
   "title": "Design System: bc-view",
   "extensions": {
     "colorMeta": {
@@ -300,7 +300,7 @@
       "name": "Tab Bar",
       "kind": "tabs",
       "refersTo": "tab-track",
-      "description": "Switches a surface's views: gray segmented track, the selected view a raised white segment with the Action rest shadow. Shared component src/components/ui/TabBar.tsx.",
+      "description": "Switches a surface's views: gray segmented track, the selected view a raised white segment with the Action rest shadow; stacked as a vertical rail for settings sections from lg up. Shared component src/components/ui/TabBar.tsx.",
       "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-selected\" role=\"tab\" aria-selected=\"true\">Month</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Statement</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">History</button></div>",
       "css": ".ds-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 6px; background: #f3f4f6; font-family: 'DM Sans', system-ui, sans-serif; } .ds-tab { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: none; border-radius: 4px; background: transparent; color: #4b5563; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background-color 150ms ease-out, color 150ms ease-out; } .ds-tab:hover { background: rgb(229 231 235 / 0.7); color: #111827; } .ds-tab-selected, .ds-tab-selected:hover { background: #fff; color: #111827; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); } .ds-tab:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }"
     }
@@ -357,8 +357,10 @@
       "Do keep one Action Blue (#2563eb) CTA per region; the accent's rarity is its power.",
       "Do convey depth with the gray→white→slate tonal layers; keep cards flat at rest (The Flat-By-Default Rule).",
       "Do use capability hues (Wealth #3b82f6 / Independence #f97316 / Invest #10b981) to signal which domain a screen belongs to.",
+      "Do use the capability icons (Wealth `fa-coins` / Independence `fa-umbrella-beach` / Invest `fa-balance-scale` / Expenses `fa-basket-shopping`) on the web and the phone alike.",
       "Do pair gain/loss color with a sign or arrow so colorblind users read direction (The Colorblind Honesty Rule).",
       "Do write empty states that teach the interface; give them an icon, a title, and a next action.",
+      "Do switch a surface's views with the shared TabBar (`components/ui/TabBar`): a gray segmented track, the selected view a raised white segment, stacked as a rail (`orientation=\"vertical\"`) for settings sections. Never a bare underline.",
       "Do keep body text at Muted (#6b7280) or darker — never Faint for paragraphs (contrast floor 4.5:1)."
     ],
     "donts": [
