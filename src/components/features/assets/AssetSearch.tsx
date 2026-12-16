@@ -1,11 +1,59 @@
 import React, { useCallback, useRef, useState } from "react"
 import { Controller, Control } from "react-hook-form"
-import AsyncSelect from "react-select/async"
-import { GroupBase } from "react-select"
+import AsyncSelect, { useAsync, type AsyncProps } from "react-select/async"
+import Select, { GroupBase } from "react-select"
 import { AssetOption, AssetSearchResult } from "types/beancounter"
 import { stripOwnerPrefix } from "@lib/assets/assetUtils"
 import { parseSearchInput } from "./parseSearchInput"
 import { searchAssets } from "@utils/api/client/assets"
+
+/**
+ * An option that is not an asset, such as a page of the app. `extra` marks it:
+ * no asset has it.
+ */
+export interface ExtraOption {
+  extra: true
+  value: string
+  label: string
+  /** Said after the label, muted: what tells it from another of the same name. */
+  hint?: string
+}
+
+/** The options beside the assets, for what is typed. */
+export interface ExtraOptions {
+  /** The heading of their group, which sits above the assets. */
+  label: string
+  /** Those to show for this input, upper-cased as the search holds it. */
+  optionsFor: (input: string) => ExtraOption[]
+  /** A picked extra comes here, never to `onSelect`. */
+  onSelect: (option: ExtraOption) => void
+}
+
+type SearchOption = AssetOption | ExtraOption
+type SearchGroup = GroupBase<SearchOption>
+
+const isExtra = (option: SearchOption): option is ExtraOption =>
+  "extra" in option
+
+/**
+ * AsyncSelect, with groups put above whatever it has loaded. The groups are
+ * given on each render and never pass through `loadOptions`, so they do not
+ * wait for its debounce or its request, and its cache holds none of them.
+ */
+function AsyncSelectWithLeading({
+  leading,
+  ...props
+}: AsyncProps<SearchOption, false, SearchGroup> & {
+  leading: SearchGroup[]
+}): React.ReactElement {
+  const selectProps = useAsync(props)
+  return (
+    <Select<SearchOption, false, SearchGroup>
+      {...selectProps}
+      options={[...leading, ...(selectProps.options ?? [])]}
+    />
+  )
+}
 
 interface AssetSearchProps {
   onSelect: (option: AssetOption | null) => void
@@ -50,6 +98,13 @@ interface AssetSearchProps {
    * does not also pick the option.
    */
   optionAction?: (option: AssetOption) => React.ReactNode
+  /**
+   * Options that are not assets, worked out from what is typed and shown in a
+   * group above the assets as soon as it is typed: input too short to search
+   * assets with shows them too. Standalone mode only. Without it the search
+   * holds assets alone.
+   */
+  extraOptions?: ExtraOptions
 }
 
 /**
@@ -122,6 +177,7 @@ export default function AssetSearch({
   cacheOptions = true,
   fallbackOptions,
   optionAction,
+  extraOptions,
 }: AssetSearchProps): React.ReactElement {
   const debounceRef = useRef<NodeJS.Timeout | null>(null)
   const [inputText, setInputText] = useState("")
@@ -208,13 +264,17 @@ export default function AssetSearch({
   )
 
   const handleChange = useCallback(
-    (selected: AssetOption | null): void => {
+    (selected: SearchOption | null): void => {
       setInputText("")
+      if (selected && isExtra(selected)) {
+        extraOptions?.onSelect(selected)
+        return
+      }
       lastSelectedRef.current = selected
       if (!isControlled) setInternalValue(selected)
       onSelect(selected)
     },
-    [onSelect, isControlled],
+    [onSelect, isControlled, extraOptions],
   )
 
   const handleInputChange = useCallback(
@@ -257,21 +317,31 @@ export default function AssetSearch({
     placeholder: placeholder || "Search for asset...",
     noOptionsMessage,
     loadingMessage: () => "Searching...",
-    ...(optionAction && {
+    ...((optionAction || extraOptions) && {
       formatOptionLabel: (
-        option: AssetOption,
+        option: SearchOption,
         { context }: { context: "menu" | "value" },
-      ) =>
-        context === "menu" ? (
+      ) => {
+        if (isExtra(option))
+          return (
+            <span className="block truncate">
+              {option.label}
+              {option.hint && (
+                <span className="text-gray-500"> · {option.hint}</span>
+              )}
+            </span>
+          )
+        return context === "menu" && optionAction ? (
           <div className="flex items-center justify-between gap-2">
             <span className="truncate">{option.label}</span>
             {optionAction(option)}
           </div>
         ) : (
           option.label
-        ),
+        )
+      },
     }),
-    formatGroupLabel: (group: GroupBase<AssetOption>) => (
+    formatGroupLabel: (group: SearchGroup) => (
       <div className="px-4 pb-1 pt-4 text-xs font-semibold tracking-wide text-gray-500">
         {group.label}
       </div>
@@ -394,6 +464,23 @@ export default function AssetSearch({
             }
           />
         )}
+      />
+    )
+  }
+
+  if (extraOptions) {
+    const extras = inputText ? extraOptions.optionsFor(inputText) : []
+    return (
+      <AsyncSelectWithLeading
+        {...sharedProps}
+        cacheOptions={cacheOptions}
+        loadOptions={loadOptions}
+        value={displayValue}
+        leading={
+          extras.length > 0
+            ? [{ label: extraOptions.label, options: extras }]
+            : []
+        }
       />
     )
   }

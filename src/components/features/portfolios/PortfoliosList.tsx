@@ -12,6 +12,7 @@ import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { usePortfolioReview } from "@components/features/portfolios/usePortfolioReview"
 import { convertAt, sumConverted } from "@lib/currency"
 import { todayIso } from "@lib/formatters"
+import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
 interface PortfoliosListProps {
   portfolios: Portfolio[]
@@ -409,7 +410,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
             </Link>
 
             <Link
-              href="/portfolios/__NEW__"
+              href={NEW_PORTFOLIO_PATH}
               className="bg-white border border-gray-200 rounded-lg p-6 text-center hover:border-wealth-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-wealth-500"
             >
               <div className="w-12 h-12 bg-wealth-100 rounded-full flex items-center justify-center mx-auto mb-4">

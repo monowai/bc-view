@@ -5,6 +5,8 @@ import {
   RECORD_SECTION,
   filterNavItems,
   navKey,
+  pagesFor,
+  pagesMatching,
   pendingOf,
   placeSectionsFor,
   type NavItem,
@@ -121,6 +123,8 @@ describe("header menu", () => {
 
   it("lists what can be recorded", () => {
     expect(labels(RECORD_SECTION)).toEqual([
+      "A trade",
+      "A cash movement",
       "A payslip",
       "This month's spending",
       "A card statement",
@@ -128,7 +132,21 @@ describe("header menu", () => {
     ])
     expect(
       RECORD_SECTION.items.map((item) => item.action ?? item.href),
-    ).toEqual(["payslip", "spend", "statement", "/brokers/import"])
+    ).toEqual([
+      "trade",
+      "cash",
+      "payslip",
+      "spend",
+      "statement",
+      "/brokers/import",
+    ])
+  })
+
+  it("gives each entry of Record its own key and an icon", () => {
+    const keys = RECORD_SECTION.items.map(navKey)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const item of RECORD_SECTION.items)
+      expect(item.icon).toMatch(/^fa-[a-z-]+$/)
   })
 
   it("moves Tools and Admin to the account menu", () => {
@@ -201,6 +219,89 @@ describe("header menu", () => {
       }
     },
   )
+
+  describe("the pages a search can answer", () => {
+    const ADMIN: Viewer = { ...EVERYONE, isAdmin: true }
+    const labelsOf = (
+      viewer: Viewer,
+      zenCode: string | null = null,
+    ): string[] =>
+      pagesFor(viewer, placeSectionsFor(zenCode)).map((page) => page.label)
+
+    it("starts with Home, which belongs to no list", () => {
+      expect(pagesFor(EVERYONE)[0]).toEqual({
+        label: "Home",
+        href: "/",
+        list: null,
+      })
+    })
+
+    it("says which list each page belongs to", () => {
+      const pages = pagesFor(EVERYONE)
+      const page = (label: string): unknown =>
+        pages.find((p) => p.label === label)
+      expect(page("FX rates")).toEqual({
+        label: "FX rates",
+        href: "/fx",
+        list: "Tools",
+      })
+      expect(page("Net worth")).toMatchObject({ list: "Wealth" })
+      expect(page("Your path")).toMatchObject({ list: "Plan" })
+      expect(page("Watchlist")).toMatchObject({ list: "Invest" })
+      expect(page("A broker statement")).toEqual({
+        label: "A broker statement",
+        href: "/brokers/import",
+        list: "Record",
+      })
+    })
+
+    it("holds every link the menus offer the viewer, and no dialog", () => {
+      for (const viewer of [EVERYONE, ADMIN, { ...EVERYONE, canRunAi: true }]) {
+        const pages = pagesFor(viewer)
+        expect(pages.map((p) => p.href)).toEqual([
+          "/",
+          ...hrefs(offered(viewer)),
+        ])
+        expect(pages.map((p) => p.label)).toEqual([
+          "Home",
+          ...offered(viewer)
+            .filter((item) => item.href !== undefined)
+            .map((item) => item.label),
+        ])
+      }
+      const everyone = labelsOf(EVERYONE)
+      for (const dialog of [
+        "Budget",
+        "Payslip template",
+        "A trade",
+        "A payslip",
+      ])
+        expect(everyone).not.toContain(dialog)
+    })
+
+    it("holds the admin pages for an admin only", () => {
+      expect(labelsOf(EVERYONE)).not.toContain("Loggers")
+      expect(pagesFor(ADMIN)).toContainEqual({
+        label: "Loggers",
+        href: "/admin/loggers",
+        list: "Admin",
+      })
+    })
+
+    it("holds Chat for a viewer with AI access only", () => {
+      expect(labelsOf(EVERYONE)).not.toContain("Chat")
+      expect(labelsOf({ ...EVERYONE, canRunAi: true })).toContain("Chat")
+    })
+
+    it("swaps Portfolios for the sole portfolio's holdings, as the bar does", () => {
+      expect(labelsOf(EVERYONE)).toContain("Portfolios")
+      const zen = pagesFor(EVERYONE, placeSectionsFor("ZEN"))
+      expect(zen.map((p) => p.label)).not.toContain("Portfolios")
+      expect(zen.find((p) => p.label === "Holdings")).toMatchObject({
+        list: "Wealth",
+      })
+    })
+  })
 
   it("makes every entry a link or a dialog, never both", () => {
     for (const item of allSections("ZEN").flatMap((s) => s.items)) {
@@ -309,5 +410,22 @@ describe("header menu", () => {
       const names = s.items.map((item) => item.label)
       expect(new Set(names).size).toBe(names.length)
     }
+  })
+})
+
+describe("pagesMatching", () => {
+  const pages = [
+    { label: "FX rates", href: "/fx", list: "Tools" },
+    { label: "Wealth", href: "/wealth", list: null },
+  ]
+
+  it("should find a page by part of its name, whatever the case typed", () => {
+    expect(pagesMatching(pages, " fx ")).toEqual([pages[0]])
+    expect(pagesMatching(pages, "EALT")).toEqual([pages[1]])
+  })
+
+  it("should find nothing when nothing is typed, or no name holds it", () => {
+    expect(pagesMatching(pages, "  ")).toEqual([])
+    expect(pagesMatching(pages, "zzz")).toEqual([])
   })
 })

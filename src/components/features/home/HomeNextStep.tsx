@@ -48,7 +48,11 @@ function HomeAnswer({ greeting }: { greeting: string }): React.ReactElement {
       {/* Each dialog loads its own data, so it is mounted only while open. */}
       {dialog?.kind === "payslip" && <PayslipModal modalOpen onClose={close} />}
       {dialog?.kind === "spend" && (
-        <SpendLogDialog onClose={close} initialTab={dialog.tab} />
+        <SpendLogDialog
+          onClose={close}
+          initialTab={dialog.tab}
+          initialStatement={dialog.statement}
+        />
       )}
     </>
   )

@@ -31,7 +31,7 @@ jest.mock("@hooks/usePermissions", () => ({
 // Portfolio count drives zen mode (single portfolio hides portfolio-list nav).
 let mockPortfolios: Array<{ id: string; code?: string }> = []
 jest.mock("@hooks/usePortfolios", () => ({
-  usePortfolios: () => ({ portfolios: mockPortfolios }),
+  usePortfolioList: () => ({ portfolios: mockPortfolios }),
 }))
 
 // Pending proposed-transaction count drives the To Review pill and menu dot.
@@ -60,6 +60,13 @@ jest.mock("@components/features/independence/PayslipTemplateDialog", () => ({
 jest.mock("@components/features/independence/BudgetDialog", () => ({
   __esModule: true,
   default: () => <div role="dialog" aria-label="Budget" />,
+}))
+
+jest.mock("@components/features/transactions/RecordTrnDialog", () => ({
+  __esModule: true,
+  default: ({ form }: { form: string }) => (
+    <div role="dialog" aria-label={`Record ${form}`} />
+  ),
 }))
 
 // The bar as Header lays it out: the places, then the Record button, sharing
@@ -239,13 +246,22 @@ describe("HeaderBrand", () => {
     it("lists what can be entered", () => {
       renderBar()
       open(/^Record$/)
-      for (const name of [
+      const names = [
+        "A trade",
+        "A cash movement",
         "A payslip",
         "This month's spending",
         "A card statement",
-      ]) {
+      ]
+      for (const name of names) {
         expect(screen.getByRole("button", { name })).toBeInTheDocument()
       }
+      expect(
+        screen
+          .getAllByRole("button")
+          .map((button) => button.textContent ?? "")
+          .filter((text) => names.includes(text)),
+      ).toEqual(names)
       expect(
         screen.getByRole("link", { name: "A broker statement" }),
       ).toHaveAttribute("href", "/brokers/import")
@@ -263,6 +279,25 @@ describe("HeaderBrand", () => {
       expect(
         screen.queryByRole("button", { name: "A payslip" }),
       ).not.toBeInTheDocument()
+    })
+
+    it("opens a trade to record, with nothing mounted until asked", () => {
+      renderBar()
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      open(/^Record$/)
+      fireEvent.click(screen.getByRole("button", { name: "A trade" }))
+      expect(
+        screen.getByRole("dialog", { name: "Record trade" }),
+      ).toBeInTheDocument()
+    })
+
+    it("opens a cash movement to record", () => {
+      renderBar()
+      open(/^Record$/)
+      fireEvent.click(screen.getByRole("button", { name: "A cash movement" }))
+      expect(
+        screen.getByRole("dialog", { name: "Record cash" }),
+      ).toBeInTheDocument()
     })
 
     it("opens the payslip entry", () => {
