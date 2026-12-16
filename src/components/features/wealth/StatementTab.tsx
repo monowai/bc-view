@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
@@ -45,6 +45,7 @@ import {
   statementRecord,
   toggleIgnored,
 } from "@lib/independence/statementSpend"
+import type { StatementRef } from "@lib/home/homeState"
 import Spinner from "@components/ui/Spinner"
 import RecordedStatements, { titleOf } from "./RecordedStatements"
 import StatementKindIcon from "./StatementKindIcon"
@@ -117,7 +118,15 @@ function days(month: StatementMonth): string {
  * was recorded and showing the file recorded struck through. The statements recorded
  * are listed beneath, each to be continued or deleted.
  */
-export default function StatementTab(): React.ReactElement {
+export default function StatementTab({
+  initialStatement,
+  onInitialStatementOpened,
+}: {
+  /** A recorded statement to open on the review of, as if continued from the list. */
+  initialStatement?: StatementRef
+  /** Told once `initialStatement` is asked for, so a later mount is not given it again. */
+  onInitialStatementOpened?: () => void
+} = {}): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
   /** The file shown was just recorded: it is not to be read again. */
   const [fileRecorded, setFileRecorded] = useState(false)
@@ -128,6 +137,11 @@ export default function StatementTab(): React.ReactElement {
   const [reading, setReading] = useState(false)
   /** A recorded statement's lines are being fetched, to continue it. */
   const [opening, setOpening] = useState(false)
+  /** The statement the tab was opened on is still to be shown: nothing else is, yet. */
+  const [openingInitial, setOpeningInitial] = useState(
+    initialStatement !== undefined,
+  )
+  const openedInitial = useRef(false)
   const [error, setError] = useState<string | null>(null)
   // The file is an image, which svc-agent reads only once the user consents to it going whole.
   const [needsConsent, setNeedsConsent] = useState(false)
@@ -329,6 +343,19 @@ export default function StatementTab(): React.ReactElement {
     }
   }
 
+  // The statement the tab was opened on is continued once. It waits for this month's
+  // form, which says how its lines were recorded before; a form that cannot be loaded
+  // holds it back no longer.
+  const formSettled = form !== undefined || formError !== undefined
+  useEffect(() => {
+    if (!initialStatement || !formSettled || openedInitial.current) return
+    openedInitial.current = true
+    onInitialStatementOpened?.()
+    void continueStatement(initialStatement.id, initialStatement.kind).finally(
+      () => setOpeningInitial(false),
+    )
+  })
+
   // A read with a currency, against this month's form for the category ids.
   const recordable =
     proposal?.currency && form
@@ -398,7 +425,7 @@ export default function StatementTab(): React.ReactElement {
 
   return (
     <div className="flex flex-col gap-4">
-      {proposal === null && (
+      {proposal === null && !openingInitial && (
         <>
           <div
             {...getRootProps()}
@@ -449,7 +476,7 @@ export default function StatementTab(): React.ReactElement {
           </div>
         </>
       )}
-      {opening && <Spinner label="Opening…" />}
+      {(opening || openingInitial) && <Spinner label="Opening…" />}
       {categoryError !== undefined && categoryData === undefined && (
         <p role="alert" className="text-sm text-loss">
           Could not load your categories, so a statement cannot be read yet. Try
@@ -559,7 +586,7 @@ export default function StatementTab(): React.ReactElement {
           )}
         </>
       )}
-      {!proposal && (
+      {!proposal && !openingInitial && (
         <RecordedStatements
           onContinue={(id, statementKind) =>
             void continueStatement(id, statementKind)

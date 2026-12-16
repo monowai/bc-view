@@ -356,6 +356,25 @@ describe("SpendDialog", () => {
     )
   })
 
+  it("opens the Statement view on the statement it was given, once", async () => {
+    const opens = (): number =>
+      (global.fetch as jest.Mock).mock.calls.filter(
+        ([url]) => url === "/api/independence/spend/statements/st-1",
+      ).length
+    await renderDialog(jest.fn(), {
+      initialTab: "statement",
+      initialStatement: { id: "st-1", kind: "CARD" },
+    })
+    await waitFor(() => expect(opens()).toBe(1))
+
+    // Leaving the view and coming back mounts it again: the statement is not reopened.
+    fireEvent.click(screen.getByRole("tab", { name: "Month" }))
+    fireEvent.click(screen.getByRole("tab", { name: "Statement" }))
+
+    expect(await screen.findByLabelText(/card statement/i)).toBeInTheDocument()
+    expect(opens()).toBe(1)
+  })
+
   it("has no projected column", async () => {
     await renderDialog()
     expect(

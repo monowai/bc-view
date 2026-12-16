@@ -22,11 +22,17 @@ jest.mock("../SpendDialog", () => ({
   default: ({
     onSaved,
     initialTab,
+    initialStatement,
   }: {
     onSaved: () => void
     initialTab?: string
+    initialStatement?: { id: string }
   }) => (
-    <button onClick={onSaved} data-tab={initialTab}>
+    <button
+      onClick={onSaved}
+      data-tab={initialTab}
+      data-statement={initialStatement?.id}
+    >
       spend form
     </button>
   ),
@@ -54,6 +60,20 @@ describe("SpendLogDialog", () => {
     expect(screen.getByText("spend form")).toHaveAttribute(
       "data-tab",
       "statement",
+    )
+  })
+
+  it("opens the form on the statement it was asked for", () => {
+    render(
+      <SpendLogDialog
+        onClose={jest.fn()}
+        initialTab="statement"
+        initialStatement={{ id: "st-1", kind: "CARD" }}
+      />,
+    )
+    expect(screen.getByText("spend form")).toHaveAttribute(
+      "data-statement",
+      "st-1",
     )
   })
 

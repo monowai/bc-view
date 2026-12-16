@@ -4,7 +4,11 @@
  * path and of what needs the user are here, as pure functions of
  * {@link HomeFacts}; the components only draw the answer.
  */
-import type { RecordedStatement, SpendMonthSummary } from "types/independence"
+import type {
+  RecordedStatement,
+  SpendMonthSummary,
+  StatementKind,
+} from "types/independence"
 import { countOf, formatDate } from "@utils/formatters"
 import { monthLabel } from "@lib/independence/spendSummary"
 import { AGGREGATED_HOLDINGS_PATH } from "@lib/holdings/aggregatedPath"
@@ -63,12 +67,21 @@ export function loggedSpendMonths(
   return sheets.filter((sheet) => !sheet.estimated).length
 }
 
+/** A recorded statement to open: its id, and what it is a statement of. */
+export interface StatementRef {
+  id: string
+  kind: StatementKind
+}
+
 /** Where an action goes: a route, or a dialog the page opens. */
 export type HomeTarget =
   | { kind: "link"; href: string }
   | { kind: "payslip" }
-  /** The spend dialog; `tab` opens it on that view, not its first. */
-  | { kind: "spend"; tab?: "statement" }
+  /**
+   * The spend dialog; `tab` opens it on that view, not its first, and
+   * `statement` on that recorded statement's review.
+   */
+  | { kind: "spend"; tab?: "statement"; statement?: StatementRef }
 
 export interface HomeLink {
   label: string
@@ -366,7 +379,11 @@ function panelItems(facts: HomeFacts): Record<HomeArea, PanelItem[]> {
       text: `${s.lines - s.unconfirmed} of ${s.lines} lines confirmed. None of its spend counts in your plan until the last line is confirmed.`,
       action: {
         label: "Continue",
-        target: { kind: "spend", tab: "statement" },
+        target: {
+          kind: "spend",
+          tab: "statement",
+          statement: { id: s.id, kind: s.kind },
+        },
       },
     }))
   const payDate = payslipDue(facts)
