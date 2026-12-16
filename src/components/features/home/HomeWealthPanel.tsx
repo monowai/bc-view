@@ -1,9 +1,10 @@
 import React from "react"
+import Link from "next/link"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import type { PanelItem } from "@lib/home/homeState"
 import { WEALTH_QUESTION, wealthAnswer } from "@lib/home/twoQuestions"
-import type { HomeDialog } from "./HomeActionControl"
+import { FOCUS, type HomeDialog } from "./HomeActionControl"
 import HomePanel, {
   PanelLoading,
   PanelQuestion,
@@ -20,7 +21,7 @@ export default function HomeWealthPanel({
   items: PanelItem[]
   onOpen: (dialog: HomeDialog) => void
 }): React.ReactElement {
-  const { netWorth, failed, symbol } = useHomeWealth()
+  const { netWorth, failed, symbol, holdingsHref } = useHomeWealth()
   const { hideValues } = usePrivacyMode()
   const answer = wealthAnswer({ netWorth, failed, hidden: hideValues })
   return (
@@ -36,8 +37,14 @@ export default function HomeWealthPanel({
         <>
           {/* FormatValue hides each amount in hide-values mode. */}
           <p className="mt-3 font-mono text-4xl font-semibold tabular-nums text-gray-900">
-            {symbol}
-            <FormatValue value={answer.total} scale={0} />
+            <Link
+              href={holdingsHref}
+              title="View all holdings contributing to your net worth"
+              className={`rounded transition-colors hover:text-wealth-600 ${FOCUS}`}
+            >
+              {symbol}
+              <FormatValue value={answer.total} scale={0} />
+            </Link>
           </p>
           <p className="mt-1 text-sm text-gray-600">
             {answer.change && (
@@ -50,7 +57,17 @@ export default function HomeWealthPanel({
                 <FormatValue value={answer.change.amount} scale={0} />{" "}
               </span>
             )}
-            {answer.spread}
+            {answer.spread.lead}{" "}
+            {answer.spread.href ? (
+              <Link
+                href={answer.spread.href}
+                className={`rounded text-blue-700 hover:text-blue-800 hover:underline ${FOCUS}`}
+              >
+                {answer.spread.portfolios}
+              </Link>
+            ) : (
+              answer.spread.portfolios
+            )}
           </p>
           {answer.split && (
             <ProportionLine bar={answer.split} testId="home-split" />

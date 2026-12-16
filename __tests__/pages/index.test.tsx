@@ -570,6 +570,8 @@ const NEEDS_EVERYTHING: Api = {
   },
 }
 
+const TOTAL_LINK_TITLE = "View all holdings contributing to your net worth"
+
 const panel = (name: string): ReturnType<typeof within> =>
   within(screen.getByRole("region", { name }))
 
@@ -634,6 +636,70 @@ describe("/ — two questions, once set up", () => {
       expect(screen.getByTestId("home-change")).toHaveClass("text-loss")
     })
 
+    it("links the total to the aggregated holdings of several portfolios", () => {
+      mockApi({
+        ...SET_UP,
+        [portfoliosKey]: {
+          data: [
+            makePortfolio({ id: "pf-0", code: "ONE", base: SGD }),
+            makePortfolio({ id: "pf-1", code: "TWO", base: SGD }),
+          ],
+        },
+      })
+
+      render(<Home />)
+
+      const total = panel("Wealth").getByTitle(TOTAL_LINK_TITLE)
+      expect(total).toHaveTextContent("S$1,284,300")
+      expect(total).toHaveAttribute(
+        "href",
+        "/holdings/aggregated?codes=ONE%2CTWO",
+      )
+    })
+
+    it("links the total to the sole portfolio's holdings", () => {
+      mockApi({
+        ...SET_UP,
+        [portfoliosKey]: {
+          data: [makePortfolio({ id: "pf-0", code: "ONLY", base: SGD })],
+        },
+      })
+
+      render(<Home />)
+
+      expect(panel("Wealth").getByTitle(TOTAL_LINK_TITLE)).toHaveAttribute(
+        "href",
+        "/holdings/ONLY",
+      )
+    })
+
+    it("links the portfolio count to the portfolios when there are several", () => {
+      mockApi(SET_UP)
+
+      render(<Home />)
+
+      expect(
+        panel("Wealth").getByRole("link", { name: "4 portfolios" }),
+      ).toHaveAttribute("href", "/portfolios")
+    })
+
+    it("leaves one portfolio as plain text", () => {
+      mockApi({
+        ...SET_UP,
+        [NET_WORTH]: {
+          data: makeNetWorth({ monthChange: -5300, portfolioCount: 1 }),
+        },
+      })
+
+      render(<Home />)
+
+      const wealth = panel("Wealth")
+      expect(wealth.getByText(/across 1 portfolio/)).toBeInTheDocument()
+      expect(
+        wealth.queryByRole("link", { name: /portfolio/ }),
+      ).not.toBeInTheDocument()
+    })
+
     it("leaves the change out when the backend does not know it", () => {
       mockApi({
         ...SET_UP,
@@ -643,7 +709,9 @@ describe("/ — two questions, once set up", () => {
       render(<Home />)
 
       const wealth = panel("Wealth")
-      expect(wealth.getByText("Across 2 portfolios")).toBeInTheDocument()
+      expect(wealth.getByText(/^Across/)).toHaveTextContent(
+        "Across 2 portfolios",
+      )
       expect(wealth.queryByText(/last 30 days/)).not.toBeInTheDocument()
     })
 
