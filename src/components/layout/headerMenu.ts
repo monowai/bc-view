@@ -357,3 +357,10 @@ export function currentItem(
     .filter((item) => isActiveRoute(here, item.href))
     .sort((a, b) => b.href.length - a.href.length)[0]
 }
+
+/** The pages whose name holds what was typed, whatever its case. */
+export function pagesMatching(pages: NavPage[], input: string): NavPage[] {
+  const typed = input.trim().toLowerCase()
+  if (!typed) return []
+  return pages.filter((page) => page.label.toLowerCase().includes(typed))
+}

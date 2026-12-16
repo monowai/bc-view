@@ -10,21 +10,12 @@ import AddToWatchlistDialog, {
   WatchlistAssetRef,
 } from "@components/features/watchlists/AddToWatchlistDialog"
 import { getRecentAssets, pushRecentAsset } from "@lib/assets/recentAssets"
-import { pagesFor, type NavPage } from "./headerMenu"
+import { pagesFor, pagesMatching, type NavPage } from "./headerMenu"
 import { useNavViewer } from "./useNavViewer"
 
 /** A page as a row of the search: its `value` is where it goes. */
 function pageOption({ label, href, list }: NavPage): ExtraOption {
   return { extra: true, value: href, label, hint: list ?? undefined }
-}
-
-/** The pages whose name holds what was typed, whatever its case. */
-function matchingPages(pages: NavPage[], input: string): ExtraOption[] {
-  const typed = input.trim().toLowerCase()
-  if (!typed) return []
-  return pages
-    .filter((page) => page.label.toLowerCase().includes(typed))
-    .map(pageOption)
 }
 
 const buildQuery = (option: AssetOption): Record<string, string> => {
@@ -96,11 +87,11 @@ function HeaderAssetSearchInner({
         )}
         extraOptions={{
           label: "Pages",
-          optionsFor: (input) => matchingPages(pages, input),
+          optionsFor: (input) => pagesMatching(pages, input).map(pageOption),
           // A page is gone to; it is no asset, so it is not kept as a recent one.
           onSelect: (page) => {
             router.push(page.value)
-            if (onClose) onClose()
+            onClose?.()
           },
         }}
       />

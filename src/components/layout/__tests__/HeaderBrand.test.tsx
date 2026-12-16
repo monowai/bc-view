@@ -31,7 +31,7 @@ jest.mock("@hooks/usePermissions", () => ({
 // Portfolio count drives zen mode (single portfolio hides portfolio-list nav).
 let mockPortfolios: Array<{ id: string; code?: string }> = []
 jest.mock("@hooks/usePortfolios", () => ({
-  usePortfolios: () => ({ portfolios: mockPortfolios }),
+  usePortfolioList: () => ({ portfolios: mockPortfolios }),
 }))
 
 // Pending proposed-transaction count drives the To Review pill and menu dot.

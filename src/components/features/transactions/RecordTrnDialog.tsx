@@ -1,8 +1,8 @@
 import React, { useState } from "react"
 import Link from "next/link"
 import type { Portfolio } from "types/beancounter"
-import { usePortfolios } from "@hooks/usePortfolios"
-import { solePortfolio } from "@lib/user/zenMode"
+import { usePortfolioList } from "@hooks/usePortfolios"
+import { activePortfolios, solePortfolio } from "@lib/user/zenMode"
 import { ADD_PORTFOLIO, ADD_PORTFOLIO_PATH } from "@lib/home/homeState"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
@@ -42,10 +42,10 @@ export default function RecordTrnDialog({
   form: RecordTrnForm
   onClose: () => void
 }): React.ReactElement {
-  const { portfolios, isLoading, error } = usePortfolios()
+  const { portfolios, isLoading, error } = usePortfolioList()
   const [chosen, setChosen] = useState<Portfolio | null>(null)
   const { title, noPortfolio, Form } = FORMS[form]
-  const active = portfolios.filter((p) => p.active !== false)
+  const active = activePortfolios(portfolios)
   const portfolio = chosen ?? solePortfolio(portfolios)
 
   if (portfolio)

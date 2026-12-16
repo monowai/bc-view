@@ -16,7 +16,7 @@ jest.mock("next/router", () => ({
 // Who is looking decides which pages the search may answer with.
 let mockPortfolios: Array<{ id: string; code?: string }> = []
 jest.mock("@hooks/usePortfolios", () => ({
-  usePortfolios: () => ({ portfolios: mockPortfolios }),
+  usePortfolioList: () => ({ portfolios: mockPortfolios }),
 }))
 import { usePermissions } from "@hooks/usePermissions"
 const mockUsePermissions = usePermissions as jest.Mock

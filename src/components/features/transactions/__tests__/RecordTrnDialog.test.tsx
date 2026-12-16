@@ -7,7 +7,7 @@ import type { Portfolio } from "types/beancounter"
 
 const mockUsePortfolios = jest.fn()
 jest.mock("@hooks/usePortfolios", () => ({
-  usePortfolios: () => mockUsePortfolios(),
+  usePortfolioList: () => mockUsePortfolios(),
 }))
 
 // The forms are heavy and tested on their own: here only which one opened, on

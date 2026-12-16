@@ -6,6 +6,7 @@ import {
   filterNavItems,
   navKey,
   pagesFor,
+  pagesMatching,
   pendingOf,
   placeSectionsFor,
   type NavItem,
@@ -409,5 +410,22 @@ describe("header menu", () => {
       const names = s.items.map((item) => item.label)
       expect(new Set(names).size).toBe(names.length)
     }
+  })
+})
+
+describe("pagesMatching", () => {
+  const pages = [
+    { label: "FX rates", href: "/fx", list: "Tools" },
+    { label: "Wealth", href: "/wealth", list: null },
+  ]
+
+  it("should find a page by part of its name, whatever the case typed", () => {
+    expect(pagesMatching(pages, " fx ")).toEqual([pages[0]])
+    expect(pagesMatching(pages, "EALT")).toEqual([pages[1]])
+  })
+
+  it("should find nothing when nothing is typed, or no name holds it", () => {
+    expect(pagesMatching(pages, "  ")).toEqual([])
+    expect(pagesMatching(pages, "zzz")).toEqual([])
   })
 })

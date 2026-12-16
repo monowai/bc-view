@@ -1,5 +1,5 @@
 import { usePermissions } from "@hooks/usePermissions"
-import { usePortfolios } from "@hooks/usePortfolios"
+import { usePortfolioList } from "@hooks/usePortfolios"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import {
   deriveZenModeFromPreferences,
@@ -10,7 +10,7 @@ import { placeSectionsFor, type NavSection, type NavViewer } from "./headerMenu"
 /** Who is looking, and the lists of places they are offered. */
 export function useNavViewer(): { viewer: NavViewer; places: NavSection[] } {
   const { admin: isAdmin, canUseAi: canRunAi } = usePermissions()
-  const { portfolios } = usePortfolios()
+  const { portfolios } = usePortfolioList()
   const { preferences } = useUserPreferences()
   // Zen mode (single portfolio) drops portfolio-list nav entries — nothing to
   // browse. Shared helper so it tracks the rest of bc-view's zen behaviour.
