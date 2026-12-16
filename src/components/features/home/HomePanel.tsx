@@ -200,7 +200,7 @@ export default function HomePanel({
               href={link.href}
               className={`group flex flex-col gap-x-3 rounded py-3 text-sm text-blue-700 hover:text-blue-800 lg:flex-row lg:justify-between ${FOCUS}`}
             >
-              <span className="font-medium group-hover:underline">
+              <span className="font-medium group-hover:underline group-focus-visible:underline">
                 {link.label}
               </span>
               <span className="text-gray-600">{link.hint}</span>
