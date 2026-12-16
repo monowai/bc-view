@@ -51,6 +51,8 @@ const category = (
   actual,
   budget: null,
   estimated,
+  typed: actual,
+  cardTotal: null,
 })
 
 const sheets: SpendMonthSummary[] = [

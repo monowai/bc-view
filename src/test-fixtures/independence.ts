@@ -195,6 +195,8 @@ export function makeSpendMonthSummary(
         actual: 2100,
         budget: 2000,
         estimated: false,
+        typed: 2100,
+        cardTotal: null,
       },
     ],
     ...overrides,
