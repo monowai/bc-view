@@ -68,17 +68,20 @@ export function ProportionLine({
   shades?: readonly string[]
   testId: string
 }): React.ReactElement {
+  const shadeOf = (i: number): string =>
+    shades ? shades[i % shades.length] : ""
   return (
-    <>
+    // Pushed to the foot of the answer, so the bars of two panels line up.
+    <div className="mt-auto pt-5">
       <div
         role="img"
         aria-label={label}
-        className="mt-5 flex h-2.5 gap-0.5 overflow-hidden rounded-full"
+        className="flex h-2.5 gap-0.5 overflow-hidden rounded-full"
       >
         {segments.map((segment, i) => (
           <span
             key={i}
-            className={`basis-0 ${shades ? shades[i % shades.length] : ""}`}
+            className={`basis-0 ${shadeOf(i)}`}
             style={{
               flexGrow: segment.weight,
               backgroundColor: segment.color,
@@ -86,16 +89,26 @@ export function ProportionLine({
           ></span>
         ))}
       </div>
-      <p data-testid={testId} className="mt-2 text-xs text-gray-600">
+      <ul
+        data-testid={testId}
+        className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600"
+      >
         {legend.map((entry, i) => (
-          <React.Fragment key={i}>
-            {i > 0 && " · "}
-            {entry.text}{" "}
-            <span className="font-mono tabular-nums">{entry.figure}</span>
-          </React.Fragment>
+          <li key={i} className="flex items-center gap-1.5">
+            {/* The segment's own colour, so each name is tied to its part. */}
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 flex-none rounded-full ${shadeOf(i)}`}
+              style={{ backgroundColor: segments[i]?.color }}
+            ></span>
+            <span>
+              {entry.text}{" "}
+              <span className="font-mono tabular-nums">{entry.figure}</span>
+            </span>
+          </li>
         ))}
-      </p>
-    </>
+      </ul>
+    </div>
   )
 }
 
@@ -152,7 +165,7 @@ export default function HomePanel({
       aria-labelledby={labelId}
       className="flex min-w-0 flex-col rounded-lg border border-gray-200 bg-white"
     >
-      <div className="px-5 pb-5 pt-5 sm:px-6 sm:pt-6">
+      <div className="flex flex-1 flex-col px-5 pb-5 pt-5 sm:px-6 sm:pt-6">
         <CapabilityLabel id={labelId} capability={area} />
         {children}
       </div>
@@ -185,9 +198,11 @@ export default function HomePanel({
           >
             <Link
               href={link.href}
-              className={`flex flex-wrap justify-between gap-x-3 rounded py-3 text-sm text-blue-700 hover:text-blue-800 hover:underline ${FOCUS}`}
+              className={`group flex flex-col gap-x-3 rounded py-3 text-sm text-blue-700 hover:text-blue-800 lg:flex-row lg:justify-between ${FOCUS}`}
             >
-              <span>{link.label}</span>
+              <span className="font-medium group-hover:underline group-focus-visible:underline">
+                {link.label}
+              </span>
               <span className="text-gray-600">{link.hint}</span>
             </Link>
           </li>

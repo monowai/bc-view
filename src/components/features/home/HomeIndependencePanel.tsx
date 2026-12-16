@@ -20,8 +20,9 @@ const ODDS_TONE: Record<SurvivalTone, string> = {
 
 /** Later stages are lighter; the legend under the bar names them in order. */
 const STAGE_SHADES = [
-  "bg-independence-700",
-  "bg-independence-500",
+  "bg-independence-800",
+  "bg-independence-600",
+  "bg-independence-400",
   "bg-independence-200",
 ]
 

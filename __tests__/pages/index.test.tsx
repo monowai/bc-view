@@ -658,9 +658,12 @@ describe("/ — two questions, once set up", () => {
           name: "Investment 58 percent, Property 27 percent, Cash 15 percent",
         }),
       ).toBeInTheDocument()
-      expect(wealth.getByTestId("home-split")).toHaveTextContent(
-        "Investment 58% · Property 27% · Cash 15%",
-      )
+      // One entry a group, each beside a mark of its segment's colour.
+      expect(
+        within(wealth.getByTestId("home-split"))
+          .getAllByRole("listitem")
+          .map((entry) => entry.textContent),
+      ).toEqual(["Investment 58%", "Property 27%", "Cash 15%"])
     })
 
     it("hides every money figure in hide-values mode", () => {
@@ -833,9 +836,11 @@ describe("/ — two questions, once set up", () => {
           name: "Plan stages: Go-Go to 75, Slow-Go to 90",
         }),
       ).toBeInTheDocument()
-      expect(plan.getByTestId("home-stages")).toHaveTextContent(
-        "Go-Go to 75 · Slow-Go to 90",
-      )
+      expect(
+        within(plan.getByTestId("home-stages"))
+          .getAllByRole("listitem")
+          .map((entry) => entry.textContent),
+      ).toEqual(["Go-Go to 75", "Slow-Go to 90"])
     })
 
     it("hides the verdict and its ages in hide-values mode", () => {
