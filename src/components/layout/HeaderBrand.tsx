@@ -146,6 +146,9 @@ function DesktopDropdown({
   const [isOpen, setIsOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const closeTimerRef = useRef<NodeJS.Timeout | null>(null)
+  // A mouse over the list has already opened it: a click on the name must
+  // not close what the user is reaching for.
+  const mouseOverRef = useRef(false)
 
   const cancelClose = useCallback((): void => {
     if (closeTimerRef.current) {
@@ -191,12 +194,14 @@ function DesktopDropdown({
       ref={dropdownRef}
       onPointerEnter={(e) => {
         if (e.pointerType === "mouse") {
+          mouseOverRef.current = true
           cancelClose()
           setIsOpen(true)
         }
       }}
       onPointerLeave={(e) => {
         if (e.pointerType === "mouse") {
+          mouseOverRef.current = false
           scheduleClose()
         }
       }}
@@ -207,7 +212,7 @@ function DesktopDropdown({
       }}
     >
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => setIsOpen(mouseOverRef.current || !isOpen)}
         aria-expanded={isOpen}
         aria-haspopup="true"
         className={

@@ -62,6 +62,18 @@ jest.mock("@components/features/independence/BudgetDialog", () => ({
 
 // The bar as Header lays it out: the places, then the Record button, sharing
 // the dialogs they open.
+// jsdom has no PointerEvent, so a hover would lose its pointerType.
+class TestPointerEvent extends MouseEvent {
+  readonly pointerType: string
+  constructor(type: string, init: PointerEventInit = {}) {
+    super(type, init)
+    this.pointerType = init.pointerType ?? ""
+  }
+}
+if (!window.PointerEvent) {
+  Object.defineProperty(window, "PointerEvent", { value: TestPointerEvent })
+}
+
 function renderBar(): void {
   render(
     <HeaderDialogsProvider>
@@ -181,6 +193,28 @@ describe("HeaderBrand", () => {
     expect(
       screen.getByRole("dialog", { name: "Set Up Payslip" }),
     ).toBeInTheDocument()
+  })
+
+  it("keeps a list open when a mouse user clicks the name they are hovering", () => {
+    renderBar()
+    const record = screen.getByRole("button", { name: "Record" })
+    fireEvent.pointerEnter(record.parentElement as HTMLElement, {
+      pointerType: "mouse",
+    })
+    expect(record).toHaveAttribute("aria-expanded", "true")
+    fireEvent.click(record)
+
+    expect(record).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByRole("button", { name: "A payslip" })).toBeVisible()
+  })
+
+  it("still closes an open list on a second click without a mouse over it", () => {
+    renderBar()
+    const record = screen.getByRole("button", { name: "Record" })
+    fireEvent.click(record)
+    fireEvent.click(record)
+
+    expect(record).toHaveAttribute("aria-expanded", "false")
   })
 
   it("lists Invest's places, each with its target", () => {
