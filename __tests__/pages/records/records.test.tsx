@@ -279,24 +279,17 @@ describe("records page", () => {
     expect(within(utilities).getByText("–")).toBeInTheDocument()
   })
 
-  it("opens the card lines behind a category's spend, and closes them", () => {
+  // November 2026 holding one category, expanded on the Expenses tab.
+  const expandNovember = (
+    category: (typeof mockSheets.rows)[number]["categories"][number],
+  ): void => {
     mockSheets.rows = [
       {
         month: "2026-11",
-        actual: 1020,
-        budget: 1100,
+        actual: category.actual,
+        budget: category.budget ?? 0,
         estimated: false,
-        categories: [
-          {
-            categoryLabelId: "groceries",
-            categoryName: "Groceries",
-            actual: 1020,
-            budget: 1100,
-            estimated: false,
-            typed: 20,
-            cardTotal: 1000,
-          },
-        ],
+        categories: [category],
       },
     ]
     render(<Page />)
@@ -304,9 +297,21 @@ describe("records page", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Show categories for November 2026" }),
     )
-    const spend = screen.getByRole("button", {
-      name: "Card lines for Groceries, November 2026",
-    })
+  }
+  const groceries = {
+    categoryLabelId: "groceries",
+    categoryName: "Groceries",
+    actual: 1020,
+    budget: 1100,
+    estimated: false,
+    typed: 20,
+    cardTotal: 1000,
+  }
+  const GROCERIES_LINES = "Card lines for Groceries, November 2026"
+
+  it("opens the card lines behind a category's spend, and closes them", () => {
+    expandNovember(groceries)
+    const spend = screen.getByRole("button", { name: GROCERIES_LINES })
     expect(spend).toHaveTextContent("SGD 1,020")
 
     fireEvent.click(spend)
@@ -319,35 +324,8 @@ describe("records page", () => {
   })
 
   it("passes no hand-entered split when nothing was typed", () => {
-    mockSheets.rows = [
-      {
-        month: "2026-11",
-        actual: 1000,
-        budget: 0,
-        estimated: false,
-        categories: [
-          {
-            categoryLabelId: "groceries",
-            categoryName: "Groceries",
-            actual: 1000,
-            budget: null,
-            estimated: false,
-            typed: null,
-            cardTotal: 1000,
-          },
-        ],
-      },
-    ]
-    render(<Page />)
-    fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
-    fireEvent.click(
-      screen.getByRole("button", { name: "Show categories for November 2026" }),
-    )
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Card lines for Groceries, November 2026",
-      }),
-    )
+    expandNovember({ ...groceries, actual: 1000, typed: null })
+    fireEvent.click(screen.getByRole("button", { name: GROCERIES_LINES }))
     expect(screen.getByRole("dialog")).toHaveTextContent(
       "card lines 2026-11 groceries",
     )
@@ -355,32 +333,9 @@ describe("records page", () => {
   })
 
   it("leaves a category with no card statements as plain text", () => {
-    mockSheets.rows = [
-      {
-        month: "2026-11",
-        actual: 310,
-        budget: 0,
-        estimated: false,
-        categories: [
-          {
-            categoryLabelId: "utilities",
-            categoryName: "Utilities",
-            actual: 310,
-            budget: null,
-            estimated: false,
-            typed: 310,
-            cardTotal: null,
-          },
-        ],
-      },
-    ]
-    render(<Page />)
-    fireEvent.click(screen.getByRole("tab", { name: "Expenses" }))
-    fireEvent.click(
-      screen.getByRole("button", { name: "Show categories for November 2026" }),
-    )
-    const row = screen.getByText("Utilities").closest("tr")!
-    expect(within(row).getByText("SGD 310")).toBeInTheDocument()
+    expandNovember({ ...groceries, typed: 1020, cardTotal: null })
+    const row = screen.getByText("Groceries").closest("tr")!
+    expect(within(row).getByText("SGD 1,020")).toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: /^Card lines for/ }),
     ).not.toBeInTheDocument()
