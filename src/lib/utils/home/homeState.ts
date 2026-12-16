@@ -133,9 +133,12 @@ export type HomeView =
 
 const link = (href: string): HomeTarget => ({ kind: "link", href })
 
-const ADD_PORTFOLIO: HomeLink = {
+/** Where a portfolio is added; `href` says it without the union. */
+export const ADD_PORTFOLIO_PATH = "/portfolios/__NEW__"
+
+export const ADD_PORTFOLIO: HomeLink = {
   label: "Add a portfolio",
-  target: link("/portfolios/__NEW__"),
+  target: link(ADD_PORTFOLIO_PATH),
 }
 
 /** A Set up section of the independence page, by its `?view=` value. */

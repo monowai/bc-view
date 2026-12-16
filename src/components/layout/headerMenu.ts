@@ -9,7 +9,13 @@ export type NavBadge = "proposed"
 
 // The dialogs a nav entry can open instead of navigating.
 export type NavAction =
-  "payslip" | "payslipSetup" | "spend" | "statement" | "budget"
+  | "trade"
+  | "cash"
+  | "payslip"
+  | "payslipSetup"
+  | "spend"
+  | "statement"
+  | "budget"
 
 interface NavEntry {
   label: string
@@ -142,6 +148,13 @@ export const PLACE_SECTIONS: NavSection[] = [
 export const RECORD_SECTION: NavSection = {
   title: "Record",
   items: [
+    // Both ask which portfolio first, when there is more than one to choose.
+    { label: "A trade", icon: "fa-right-left", action: "trade" },
+    {
+      label: "A cash movement",
+      icon: "fa-money-bill-transfer",
+      action: "cash",
+    },
     {
       label: "A payslip",
       icon: "fa-money-check-dollar",

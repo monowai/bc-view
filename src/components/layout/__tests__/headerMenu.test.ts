@@ -121,6 +121,8 @@ describe("header menu", () => {
 
   it("lists what can be recorded", () => {
     expect(labels(RECORD_SECTION)).toEqual([
+      "A trade",
+      "A cash movement",
       "A payslip",
       "This month's spending",
       "A card statement",
@@ -128,7 +130,21 @@ describe("header menu", () => {
     ])
     expect(
       RECORD_SECTION.items.map((item) => item.action ?? item.href),
-    ).toEqual(["payslip", "spend", "statement", "/brokers/import"])
+    ).toEqual([
+      "trade",
+      "cash",
+      "payslip",
+      "spend",
+      "statement",
+      "/brokers/import",
+    ])
+  })
+
+  it("gives each entry of Record its own key and an icon", () => {
+    const keys = RECORD_SECTION.items.map(navKey)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const item of RECORD_SECTION.items)
+      expect(item.icon).toMatch(/^fa-[a-z-]+$/)
   })
 
   it("moves Tools and Admin to the account menu", () => {
