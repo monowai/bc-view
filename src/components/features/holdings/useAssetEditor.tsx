@@ -101,6 +101,7 @@ export function useAssetEditor(
       category: string,
       sector?: string,
       expectedReturnRate?: number,
+      institutionId?: string,
     ): Promise<void> => {
       const response = await updateAsset(assetId, {
         market: "PRIVATE",
@@ -109,6 +110,7 @@ export function useAssetEditor(
         currency,
         category,
         expectedReturnRate,
+        institutionId,
       })
       if (!response.ok) {
         throw new Error("Failed to update asset")

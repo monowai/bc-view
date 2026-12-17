@@ -5,7 +5,7 @@ import { useState } from "react"
  * save then shows as current, so it is no longer a change and a retry cannot post it
  * twice. A failed reread is ignored; the save's own outcome is what is reported.
  */
-export async function saveThenRefresh(
+async function saveThenRefresh(
   save: () => Promise<void>,
   refresh: () => Promise<unknown>,
 ): Promise<void> {

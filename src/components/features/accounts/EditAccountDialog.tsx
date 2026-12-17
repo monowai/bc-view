@@ -7,6 +7,8 @@ import MathInput from "@components/ui/MathInput"
 import { amountOrBlank } from "@lib/formatters"
 import CompositeAssetEditor from "@components/features/assets/CompositeAssetEditor"
 import { CategoryOption, SectorOption } from "./accountTypes"
+import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
+import { institutionInput, takesInstitution } from "@lib/assets/institutions"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import { useModalFocus } from "@hooks/useModalFocus"
@@ -121,6 +123,8 @@ interface EditAccountDialogProps {
     category: string,
     sector?: string,
     expectedReturnRate?: number,
+    /** An id sets the institution, "" clears it, undefined leaves it. */
+    institutionId?: string,
   ) => Promise<void>
 }
 
@@ -141,6 +145,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const [currency, setCurrency] = useState(getAssetCurrency(asset) || "USD")
   const [category, setCategory] = useState(asset.assetCategory?.id || "ACCOUNT")
   const [sector, setSector] = useState("")
+  const [institutionId, setInstitutionId] = useState(asset.institutionId ?? "")
   // Expected return rate as percentage (e.g., 3.0 for 3%)
   const [expectedReturnRate, setExpectedReturnRate] = useState(
     asset.expectedReturnRate ? (asset.expectedReturnRate * 100).toString() : "",
@@ -510,6 +515,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
         category,
         sector || undefined,
         returnRate,
+        institutionInput(category, institutionId),
       )
 
       // Save private asset config for RE and POLICY categories
@@ -700,6 +706,14 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 ))}
               </select>
             </div>
+
+            {takesInstitution(category) && (
+              <InstitutionSelect
+                value={institutionId}
+                onChange={setInstitutionId}
+                disabled={isSubmitting}
+              />
+            )}
 
             {/* Only show sector for MUTUAL FUND category */}
             {category === "MUTUAL FUND" && (

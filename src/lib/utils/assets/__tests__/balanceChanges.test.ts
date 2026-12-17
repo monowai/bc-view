@@ -5,7 +5,6 @@ import {
   shownBalanceRows,
 } from "../balanceChanges"
 import { createTrns } from "@utils/api/client/trns"
-import { makeAsset } from "@test-fixtures/asset"
 import { makePortfolio } from "@test-fixtures/portfolio"
 
 jest.mock("@utils/api/client/trns", () => ({ createTrns: jest.fn() }))
@@ -20,7 +19,7 @@ const jsonResponse = (status: number, body: unknown): Response =>
 const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
 const row = (id: string, balance: number): BalanceRow => ({
   key: `${id}:pf-core`,
-  account: makeAsset({ id, name: id }),
+  account: { id, name: id, currency: "NZD" },
   portfolio: core,
   currency: "NZD",
   balance,

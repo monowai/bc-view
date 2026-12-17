@@ -80,6 +80,21 @@ jest.mock(
   }),
 )
 
+jest.mock("@components/features/accounts/InstitutionSelect", () => ({
+  __esModule: true,
+  default: (p: { value: string; onChange: (id: string) => void }) => (
+    <div>
+      <span>{`institution:${p.value}`}</span>
+      <button type="button" onClick={() => p.onChange("i2")}>
+        {"stub-pick-institution"}
+      </button>
+      <button type="button" onClick={() => p.onChange("")}>
+        {"stub-clear-institution"}
+      </button>
+    </div>
+  ),
+}))
+
 const ccys = [
   { value: "USD", label: "USD" },
   { value: "NZD", label: "NZD" },
@@ -200,9 +215,54 @@ describe("EditAccountDialog", () => {
           "ACCOUNT",
           undefined,
           0.045,
+          "",
         ),
       )
       expect(mockSaveAssetConfig).not.toHaveBeenCalled()
+    })
+
+    describe("institution", () => {
+      const placed = makeAsset({
+        id: "a1",
+        displayCode: "BANK",
+        name: "Savings",
+        institutionId: "i1",
+        assetCategory: { id: "ACCOUNT", name: "Bank Account" },
+      })
+      const savedInstitution = (onSave: jest.Mock): unknown =>
+        onSave.mock.calls[0][7]
+
+      it("starts on the asset's institution and saves it unchanged", async () => {
+        const { user, onSave } = renderDialog(placed)
+        expect(screen.getByText("institution:i1")).toBeInTheDocument()
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        await waitFor(() => expect(onSave).toHaveBeenCalled())
+        expect(savedInstitution(onSave)).toBe("i1")
+      })
+
+      it("saves another institution's id when one is picked", async () => {
+        const { user, onSave } = renderDialog(placed)
+        await user.click(screen.getByText("stub-pick-institution"))
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        await waitFor(() => expect(onSave).toHaveBeenCalled())
+        expect(savedInstitution(onSave)).toBe("i2")
+      })
+
+      it("saves an empty id to clear the institution", async () => {
+        const { user, onSave } = renderDialog(placed)
+        await user.click(screen.getByText("stub-clear-institution"))
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        await waitFor(() => expect(onSave).toHaveBeenCalled())
+        expect(savedInstitution(onSave)).toBe("")
+      })
+
+      it("offers none for real estate and leaves the saved institution alone", async () => {
+        const { user, onSave } = renderDialog(reAsset)
+        expect(screen.queryByText(/^institution:/)).toBeNull()
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        await waitFor(() => expect(onSave).toHaveBeenCalled())
+        expect(savedInstitution(onSave)).toBeUndefined()
+      })
     })
 
     it("shows success and closes automatically after saving", async () => {
@@ -268,6 +328,7 @@ describe("EditAccountDialog", () => {
           "MUTUAL FUND",
           "Tech",
           undefined,
+          "",
         ),
       )
     })
@@ -634,6 +695,7 @@ describe("EditAccountDialog", () => {
           "MUTUAL FUND",
           "Tech",
           undefined,
+          "",
         ),
       )
     })

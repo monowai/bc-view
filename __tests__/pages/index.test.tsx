@@ -100,6 +100,8 @@ import {
   workScenariosKey,
 } from "@utils/api/client/independence"
 import { proposedCountKey } from "@utils/api/client/trns"
+import { valuationsKey } from "@utils/api/client/valuations"
+import { makeAssetValuations } from "@test-fixtures/institution"
 import { netWorthUrl } from "@utils/api/client/holdings"
 import {
   makeCompositeProjection,
@@ -131,6 +133,7 @@ const NEW_USER: Api = {
   [independencePlansKey]: { data: [] },
   [independenceSettingsKey]: makeIndependenceSettings({ lifeExpectancy: 0 }),
   [proposedCountKey]: { count: 0 },
+  [valuationsKey]: makeAssetValuations({ dueCount: 0, assets: [] }),
 }
 
 const NET_WORTH = "/api/net-worth"
@@ -492,6 +495,41 @@ describe("/ — the path, while setting up", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Could not load where you are up to. Try again later.",
+    )
+  })
+
+  it("waits for the valuations rather than say none are due", () => {
+    mockApi({ ...SET_UP, [valuationsKey]: undefined })
+
+    render(<Home />)
+
+    expect(screen.queryByText("Nothing needed here.")).not.toBeInTheDocument()
+    expect(screen.getByRole("status")).toHaveTextContent("Loading")
+  })
+
+  it("keeps the page, without the values item, when the valuations cannot be loaded", () => {
+    mockApi({ ...SET_UP, [valuationsKey]: undefined }, [valuationsKey])
+
+    render(<Home />)
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Wealth" })).toBeInTheDocument()
+    expect(screen.queryByText("Update asset values")).not.toBeInTheDocument()
+  })
+
+  it("asks for fresh asset values in the wealth panel when some are due", () => {
+    mockApi({ ...SET_UP, [valuationsKey]: makeAssetValuations() })
+
+    render(<Home />)
+
+    const wealth = within(screen.getByRole("region", { name: "Wealth" }))
+    expect(wealth.getByText("Update asset values")).toBeInTheDocument()
+    expect(
+      wealth.getByText("2 accounts and funds need a fresh value."),
+    ).toBeInTheDocument()
+    expect(wealth.getByRole("link", { name: "Update values" })).toHaveAttribute(
+      "href",
+      "/accounts/update-values",
     )
   })
 

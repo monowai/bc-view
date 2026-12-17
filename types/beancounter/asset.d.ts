@@ -38,6 +38,8 @@ export interface Asset {
   industry?: string // Industry classification (more granular than sector)
   expectedReturnRate?: number // Expected annual return rate (decimal, e.g., 0.03 for 3%)
   classificationCheckedAt?: string // ISO date: last time a classification provider was checked for this asset, even when it returned nothing
+  institutionId?: string // The Institution a bank account or private fund is held with
+  valuedAt?: string // ISO date: the last day its balance or price was set or confirmed
   // Read-only traits svc-data derives (AssetTraits); read them, never re-derive.
   chartable: boolean // Has a market price worth charting
   watchable: boolean // Can go on a watchlist
@@ -71,6 +73,7 @@ export interface AssetInput {
   category: string
   owner: string
   expectedReturnRate?: number // Expected annual return rate (decimal, e.g., 0.03 for 3%)
+  institutionId?: string // Omitted leaves it unchanged, "" clears it, an id sets it
 }
 
 // Request wrapper for bulk asset operations

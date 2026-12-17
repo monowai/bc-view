@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from "react"
+import Link from "next/link"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import useSwr, { mutate } from "swr"
 import { simpleFetcher, ccyKey, categoriesKey } from "@utils/api/fetchHelper"
@@ -11,7 +12,7 @@ import AccountActions from "@components/features/accounts/AccountActions"
 import OverviewTab from "@components/features/accounts/OverviewTab"
 import AssetTable from "@components/features/accounts/AssetTable"
 import AllAssetsTable from "@components/features/accounts/AllAssetsTable"
-import UpdateBalancesDialog from "@components/features/accounts/UpdateBalancesDialog"
+import InstitutionsDialog from "@components/features/accounts/InstitutionsDialog"
 import MutualFundPriceTable from "@components/features/accounts/MutualFundPriceTable"
 import EditAccountDialog from "@components/features/accounts/EditAccountDialog"
 import DeleteAccountDialog from "@components/features/accounts/DeleteAccountDialog"
@@ -42,6 +43,7 @@ import { sectorsKey, setAssetSector } from "@utils/api/client/classifications"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
 import { writePrice } from "@utils/api/client/prices"
+import { UPDATE_VALUES_PATH } from "@lib/assets/updateValuesPath"
 
 const categoryLabels: Record<string, string> = {
   PENSION: "Policies",
@@ -124,7 +126,7 @@ function AccountsPage(): React.ReactElement {
     SetBalanceData | undefined
   >(undefined)
   const [showImportDialog, setShowImportDialog] = useState(false)
-  const [showUpdateBalances, setShowUpdateBalances] = useState(false)
+  const [showInstitutions, setShowInstitutions] = useState(false)
 
   const handleEdit = useCallback((asset: Asset) => {
     setEditData({ asset })
@@ -151,6 +153,7 @@ function AccountsPage(): React.ReactElement {
       category: string,
       sector?: string,
       expectedReturnRate?: number,
+      institutionId?: string,
     ) => {
       const response = await updateAsset(assetId, {
         market: "PRIVATE",
@@ -159,6 +162,7 @@ function AccountsPage(): React.ReactElement {
         currency,
         category,
         expectedReturnRate,
+        institutionId,
       })
       if (!response.ok) {
         const error = new Error("Failed to update asset")
@@ -226,11 +230,6 @@ function AccountsPage(): React.ReactElement {
     await refreshAfterWrite(true)
     setSetBalanceData(undefined)
   }, [])
-
-  const handleUpdateBalancesComplete = (): void => {
-    setShowUpdateBalances(false)
-    refreshHoldings()
-  }
 
   const handleImportClick = useCallback(() => {
     setShowImportDialog(true)
@@ -341,18 +340,23 @@ function AccountsPage(): React.ReactElement {
         />
       </div>
 
-      {activeTab === "ACCOUNT" && filteredAccounts.length > 0 && (
-        <div className="flex justify-end mb-3">
-          <button
-            type="button"
-            onClick={() => setShowUpdateBalances(true)}
-            className="px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
-          >
-            <i className="fas fa-balance-scale mr-2"></i>
-            {"Update Balances"}
-          </button>
-        </div>
-      )}
+      <div className="flex flex-wrap justify-end gap-2 mb-3">
+        <button
+          type="button"
+          onClick={() => setShowInstitutions(true)}
+          className="px-4 py-2 rounded-md text-sm font-medium border border-gray-300 bg-white text-gray-900 hover:bg-gray-50"
+        >
+          <i className="fas fa-university mr-2"></i>
+          {"Institutions"}
+        </button>
+        <Link
+          href={UPDATE_VALUES_PATH}
+          className="px-4 py-2 rounded-md text-sm font-medium border border-gray-300 bg-white text-gray-900 hover:bg-gray-50"
+        >
+          <i className="fas fa-balance-scale mr-2"></i>
+          {"Update values"}
+        </Link>
+      </div>
 
       {/* Tab Content */}
       {activeTab === "overview" ? (
@@ -439,13 +443,8 @@ function AccountsPage(): React.ReactElement {
         />
       )}
 
-      {/* Update Balances Dialog (every ACCOUNT asset at once) */}
-      {showUpdateBalances && (
-        <UpdateBalancesDialog
-          accounts={filteredAccounts}
-          onClose={() => setShowUpdateBalances(false)}
-          onComplete={handleUpdateBalancesComplete}
-        />
+      {showInstitutions && (
+        <InstitutionsDialog onClose={() => setShowInstitutions(false)} />
       )}
 
       {pendingTab !== null && (

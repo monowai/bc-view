@@ -76,6 +76,13 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
       >
         {"save-no-sector"}
       </button>
+      <button
+        onClick={() =>
+          p.onSave("a1", "CODE", "New Name", "USD", "ACCOUNT", undefined, 0, "")
+        }
+      >
+        {"save-clear-institution"}
+      </button>
       <button onClick={p.onClose}>{"close-edit"}</button>
     </div>
   ),
@@ -142,17 +149,12 @@ jest.mock("@components/features/holdings/SetBalanceDialog", () => ({
     </div>
   ),
 }))
-jest.mock("@components/features/accounts/UpdateBalancesDialog", () => ({
+jest.mock("@components/features/accounts/InstitutionsDialog", () => ({
   __esModule: true,
-  default: (p: {
-    accounts: Asset[]
-    onClose: () => void
-    onComplete: () => void
-  }) => (
+  default: (p: { onClose: () => void }) => (
     <div>
-      <span>{`updating ${p.accounts.map((a) => a.name).join(",")}`}</span>
-      <button onClick={p.onComplete}>{"complete-update"}</button>
-      <button onClick={p.onClose}>{"close-update"}</button>
+      <span>{"institutions dialog"}</span>
+      <button onClick={p.onClose}>{"close-institutions"}</button>
     </div>
   ),
 }))
@@ -381,18 +383,25 @@ describe("Custom Assets page", () => {
     expect(names).toEqual(["Beach House", "Family Home"])
   })
 
-  it("updates every bank account's balance from the Bank Account tab", async () => {
-    const user = userEvent.setup()
+  it("links to Update values, where balances and prices are entered", () => {
     render(<AccountsPage />)
+    expect(screen.getByRole("link", { name: /Update values/ })).toHaveAttribute(
+      "href",
+      "/accounts/update-values",
+    )
     expect(
       screen.queryByRole("button", { name: /Update Balances/ }),
     ).not.toBeInTheDocument()
-    await user.click(screen.getByRole("tab", { name: "Bank Account 1" }))
-    await user.click(screen.getByRole("button", { name: /Update Balances/ }))
-    expect(screen.getByText("updating Savings")).toBeInTheDocument()
-    await user.click(screen.getByText("complete-update"))
-    expect(screen.queryByText(/updating/)).not.toBeInTheDocument()
-    expect(mutate).toHaveBeenCalledWith("/api/holdings/aggregated")
+  })
+
+  it("opens and closes the institutions list", async () => {
+    const user = userEvent.setup()
+    render(<AccountsPage />)
+    expect(screen.queryByText("institutions dialog")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /Institutions/ }))
+    expect(screen.getByText("institutions dialog")).toBeInTheDocument()
+    await user.click(screen.getByText("close-institutions"))
+    expect(screen.queryByText("institutions dialog")).not.toBeInTheDocument()
   })
 
   it("prices mutual funds in a table on the Mutual Fund tab", async () => {
@@ -455,6 +464,16 @@ describe("Custom Assets page", () => {
         expect(screen.queryByText(/editing/)).not.toBeInTheDocument(),
       )
       expect(mutate).toHaveBeenCalledWith("/api/assets")
+    })
+
+    it("passes the institution the dialog saved, an empty id to clear it", async () => {
+      const user = await openEdit()
+      await user.click(screen.getByText("save-clear-institution"))
+      await waitFor(() => expect(mockUpdateAsset).toHaveBeenCalled())
+      expect(mockUpdateAsset.mock.calls[0][1]).toHaveProperty(
+        "institutionId",
+        "",
+      )
     })
 
     it("skips the sector call when none is chosen", async () => {

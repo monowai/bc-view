@@ -16,6 +16,7 @@ import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
 import { formatCurrency, formatPrice, amountOrBlank } from "@lib/formatters"
 import {
   BalanceRow,
+  balanceAccount,
   saveBalanceChanges,
   useBalanceEdits,
   useBalanceRows,
@@ -78,7 +79,7 @@ const AllAssetsTable: React.FC<AllAssetsTableProps> = ({
     loaded,
     error: balanceError,
     refresh: refreshBalances,
-  } = useBalanceRows(accounts)
+  } = useBalanceRows(accounts.map(balanceAccount))
   const {
     stored,
     error: priceError,

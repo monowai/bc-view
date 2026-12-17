@@ -30,6 +30,8 @@ import { todayIso } from "@lib/formatters"
 import { createAssets, saveAssetConfig } from "@utils/api/client/assets"
 import { createTrns } from "@utils/api/client/trns"
 import { sectorsKey, setAssetSector } from "@utils/api/client/classifications"
+import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
+import { takesInstitution } from "@lib/assets/institutions"
 
 interface SectorInfo {
   code: string
@@ -81,6 +83,8 @@ export default withPageAuthRequired(
       undefined,
     )
     const [lockedUntilDate, setLockedUntilDate] = useState("")
+    // The institution a bank account or fund is held with; empty for none.
+    const [institutionId, setInstitutionId] = useState("")
     const [subAccounts, setSubAccounts] = useState<SubAccountRequest[]>([])
     const [cpfLifePlan, setCpfLifePlan] = useState<
       "STANDARD" | "BASIC" | "ESCALATING" | undefined
@@ -230,6 +234,8 @@ export default withPageAuthRequired(
                 currency: formData.currency.value,
                 category: formData.category.value,
                 owner: "", // Backend will set this from the authenticated user
+                ...(takesInstitution(formData.category.value) &&
+                  institutionId && { institutionId }),
               },
             },
           }
@@ -399,6 +405,15 @@ export default withPageAuthRequired(
               />
             )}
           />
+
+          {takesInstitution(watch("category")?.value ?? "") && (
+            <div className="mt-4">
+              <InstitutionSelect
+                value={institutionId}
+                onChange={setInstitutionId}
+              />
+            </div>
+          )}
 
           {/* Only show sector for MUTUAL FUND category */}
           {watch("category")?.value === "MUTUAL FUND" && (

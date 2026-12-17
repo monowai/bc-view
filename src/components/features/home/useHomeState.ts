@@ -20,6 +20,7 @@ import { useIndependenceSettings } from "@components/features/independence/useIn
 import { useSpendSheets } from "@components/features/wealth/useSpendLog"
 import { useRegistration } from "@contexts/RegistrationContext"
 import { useProposedCountResult } from "@hooks/useProposedCount"
+import { useValuations } from "@hooks/useValuations"
 import { isProfileIncomplete } from "@lib/independence/age"
 import {
   isJourneyPhased,
@@ -30,6 +31,7 @@ import {
   homeView,
   loggedSpendMonths,
   payslipRecurs,
+  valuationsDueCount,
   type HomeView,
 } from "@lib/home/homeState"
 
@@ -75,6 +77,8 @@ export function useHomeState(): HomeState {
     spendStatementsKey,
     simpleFetcher(spendStatementsKey),
   )
+  // Never makes the page unavailable: failed, the page goes without its item.
+  const valuations = useValuations()
 
   // A failed refresh keeps what was already loaded: only a fact never
   // loaded makes the page unavailable.
@@ -97,7 +101,8 @@ export function useHomeState(): HomeState {
     !scenarios.data ||
     !recurring.data ||
     !statements.data ||
-    proposed.count === undefined
+    proposed.count === undefined ||
+    (!valuations.valuations && !valuations.error)
   )
     return { view: undefined, unavailable }
 
@@ -114,6 +119,7 @@ export function useHomeState(): HomeState {
       journeyPhased: isJourneyPhased(primaryJourney(plans.data.data)),
       statements: statements.data.data,
       proposedCount: proposed.count,
+      valuationsDue: valuationsDueCount(valuations.valuations),
     }),
   }
 }
