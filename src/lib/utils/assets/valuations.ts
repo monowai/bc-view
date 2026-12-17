@@ -4,12 +4,13 @@
  * Which assets are listed, which are due and the window they are due by are
  * svc-data's; nothing here reads a date to decide them.
  */
-import type {
-  AssetCategoryId,
-  AssetValuation,
-  AssetValuations,
-} from "types/beancounter"
-import { compareByName } from "@lib/assets/assetUtils"
+import type { AssetValuation, AssetValuations } from "types/beancounter"
+import {
+  ACCOUNT_CATEGORY,
+  MUTUAL_FUND_CATEGORY,
+  compareByName,
+} from "@lib/assets/assetUtils"
+import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
   saveBalanceChanges,
   type BalanceAccount,
@@ -19,17 +20,11 @@ import { savePriceChanges, type PriceChange } from "@lib/assets/priceChanges"
 import { confirmValuations } from "@utils/api/client/valuations"
 import { countOf, formatDate, toErrorMessage, todayIso } from "@lib/formatters"
 
-/** Heads the assets held with no institution. */
-export const NO_INSTITUTION = "No institution"
-
-const ACCOUNT: AssetCategoryId = "ACCOUNT"
-const MUTUAL_FUND: AssetCategoryId = "MUTUAL FUND"
-
 /** A bank account takes a new balance; a fund takes a new price. */
 export const takesBalance = (asset: AssetValuation): boolean =>
-  asset.category === ACCOUNT
+  asset.category === ACCOUNT_CATEGORY
 export const takesPrice = (asset: AssetValuation): boolean =>
-  asset.category === MUTUAL_FUND
+  asset.category === MUTUAL_FUND_CATEGORY
 
 /** The bank accounts among [assets], as their balance rows are loaded. */
 export const valuationAccounts = (assets: AssetValuation[]): BalanceAccount[] =>

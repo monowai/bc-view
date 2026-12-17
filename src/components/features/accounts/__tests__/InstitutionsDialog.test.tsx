@@ -143,6 +143,13 @@ describe("InstitutionsDialog", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "Name already used",
     )
+    // Rows are labelled by their saved names: both are as they were.
+    expect(screen.getByLabelText("Name of Example Bank")).toBeInTheDocument()
+    expect(screen.getAllByLabelText(/^Name of /)).toHaveLength(2)
+    expect(screen.getAllByLabelText("Name of Another Bank")).toHaveLength(1)
+    expect(
+      screen.getByRole("button", { name: "Rename Example Bank" }),
+    ).toBeInTheDocument()
   })
 
   it("teaches what institutions are for when there are none", async () => {

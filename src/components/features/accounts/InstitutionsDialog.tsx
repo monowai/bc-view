@@ -1,6 +1,7 @@
 import React, { useState } from "react"
 import type { Institution } from "types/beancounter"
 import Alert from "@components/ui/Alert"
+import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
 import Dialog from "@components/ui/Dialog"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import { LoadingBlock } from "@components/features/accounts/BulkEditParts"
@@ -8,8 +9,6 @@ import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import { cleanInstitutionName } from "@lib/assets/institutions"
 import { toErrorMessage } from "@lib/formatters"
 
-const FIELD =
-  "w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
 const QUIET_BUTTON =
   "shrink-0 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed"
 
@@ -35,7 +34,7 @@ function InstitutionRow({
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         disabled={busy}
-        className={FIELD}
+        className={ASSET_FORM_INPUT_CLASS}
       />
       <button
         type="button"
@@ -162,7 +161,7 @@ export default function InstitutionsDialog({
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Bank or fund house"
             disabled={busy}
-            className={FIELD}
+            className={ASSET_FORM_INPUT_CLASS}
           />
           <button
             type="button"

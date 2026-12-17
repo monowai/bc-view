@@ -1,5 +1,5 @@
+import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
-  NO_INSTITUTION,
   dueLabel,
   lastValued,
   saveSection,

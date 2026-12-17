@@ -1,11 +1,9 @@
 import React, { useId, useState } from "react"
 import Alert from "@components/ui/Alert"
+import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
 import { useInstitutions } from "@components/features/accounts/useInstitutions"
-import { cleanInstitutionName } from "@lib/assets/institutions"
+import { NO_INSTITUTION, cleanInstitutionName } from "@lib/assets/institutions"
 import { toErrorMessage } from "@lib/formatters"
-
-const FIELD =
-  "w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
 
 interface InstitutionSelectProps {
   /** The chosen institution's id; empty for none. */
@@ -66,9 +64,9 @@ export default function InstitutionSelect({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled || !institutions}
-          className={FIELD}
+          className={ASSET_FORM_INPUT_CLASS}
         >
-          <option value="">{"No institution"}</option>
+          <option value="">{NO_INSTITUTION}</option>
           {institutions?.map((institution) => (
             <option key={institution.id} value={institution.id}>
               {institution.name}
@@ -95,7 +93,7 @@ export default function InstitutionSelect({
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Bank or fund house"
             disabled={isSaving}
-            className={FIELD}
+            className={ASSET_FORM_INPUT_CLASS}
           />
           <button
             type="button"

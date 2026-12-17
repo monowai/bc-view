@@ -1,10 +1,13 @@
 /** The rules for placing an asset with an institution, and naming one. */
-import type { AssetCategoryId } from "types/beancounter"
+import { ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
+
+/** Names the choice of no institution, and heads the assets held with none. */
+export const NO_INSTITUTION = "No institution"
 
 const WITH_INSTITUTION: readonly string[] = [
-  "ACCOUNT",
-  "MUTUAL FUND",
-] satisfies AssetCategoryId[]
+  ACCOUNT_CATEGORY,
+  MUTUAL_FUND_CATEGORY,
+]
 
 /** Bank accounts and mutual funds are held with an institution; nothing else is. */
 export const takesInstitution = (category: string): boolean =>

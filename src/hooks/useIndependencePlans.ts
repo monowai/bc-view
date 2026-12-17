@@ -12,6 +12,7 @@ import type {
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { primaryJourney } from "@lib/independence/journeyPhases"
 import { independencePlansKey } from "@utils/api/client/independence"
+import { throwIfFailed } from "@utils/api/client/request"
 
 /** SWR key for the user's journeys. Every mutator revalidates it. */
 export { independencePlansKey }
@@ -43,25 +44,11 @@ export interface UseIndependencePlansResult {
  * [0, 1), say — only mean something if that message reaches the user, so the
  * generic text is a fallback rather than the answer.
  *
- * Every mutator below goes through this, including the two that return no
- * body: "Failed to delete plan" tells the user nothing, while the backend's
- * own reason ("plan is shared with 2 people") tells them what to do next.
+ * Every mutator below goes through {@link throwIfFailed}, including the two
+ * that return no body: "Failed to delete plan" tells the user nothing, while
+ * the backend's own reason ("plan is shared with 2 people") tells them what to
+ * do next. This reads the updated plan for the mutators that return one.
  */
-async function throwIfFailed(
-  response: Response,
-  failure: string,
-): Promise<void> {
-  if (response.ok) return
-  const body = await response.json().catch(() => undefined)
-  const detail =
-    body && typeof body === "object"
-      ? ((body as { message?: string; error?: string }).message ??
-        (body as { error?: string }).error)
-      : undefined
-  throw new Error(detail || failure)
-}
-
-/** As {@link throwIfFailed}, for the mutators that return the updated plan. */
 async function readPlan(
   response: Response,
   failure: string,
