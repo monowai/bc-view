@@ -14,7 +14,7 @@ import { currencyOptions } from "@lib/currency"
 import { usePermissions } from "@hooks/usePermissions"
 import { assetsKey, updateAsset } from "@utils/api/client/assets"
 import { valuationsKey } from "@utils/api/client/valuations"
-import { isUserValued } from "@lib/assets/userValued"
+import { valuationsMayChange } from "@lib/assets/userValued"
 import { sectorsKey, setAssetSector } from "@utils/api/client/classifications"
 
 const EditAccountDialog = dynamic(
@@ -116,10 +116,11 @@ export function useAssetEditor(
       // Refresh holdings (this page) and the assets list (accounts page cache)
       await refreshHoldings()
       await globalMutate(assetsKey)
-      if (isUserValued(asset.category)) void globalMutate(valuationsKey)
+      if (valuationsMayChange(editAsset?.assetCategory?.id, asset.category))
+        void globalMutate(valuationsKey)
       setEditAsset(undefined)
     },
-    [refreshHoldings],
+    [refreshHoldings, editAsset],
   )
 
   const assetEditDialogs = (

@@ -12,6 +12,15 @@ export const isUserValued = (category: string): boolean =>
   USER_VALUED.includes(category)
 
 /**
+ * A save can change what Update values lists when the asset is user-valued
+ * after it, or was before it: changed to another category, it leaves the list.
+ */
+export const valuationsMayChange = (
+  categoryBefore: string | undefined,
+  categorySaved: string,
+): boolean => isUserValued(categorySaved) || isUserValued(categoryBefore ?? "")
+
+/**
  * What a save sends about a user-valued asset: its institution (an id, or an
  * empty string to clear it) and whether it is out of use. Nothing for any
  * other category, which svc-data reads as "leave both as they are".

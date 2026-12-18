@@ -44,7 +44,7 @@ import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
 import { writePrice } from "@utils/api/client/prices"
 import { valuationsKey } from "@utils/api/client/valuations"
-import { isUserValued } from "@lib/assets/userValued"
+import { valuationsMayChange } from "@lib/assets/userValued"
 import { UPDATE_VALUES_PATH } from "@lib/assets/updateValuesPath"
 
 const categoryLabels: Record<string, string> = {
@@ -165,12 +165,16 @@ function AccountsPage(): React.ReactElement {
           console.error("Failed to update sector classification:", err)
         }
       }
-      // Its institution and whether it is in use both shape what is due a value.
-      if (isUserValued(asset.category)) void mutate(valuationsKey)
+      // Its institution, whether it is in use, and a change of type all shape
+      // what is due a value.
+      if (
+        valuationsMayChange(editData?.asset.assetCategory?.id, asset.category)
+      )
+        void mutate(valuationsKey)
       await refreshAfterWrite(true)
       setEditData(undefined)
     },
-    [],
+    [editData],
   )
 
   const handleDeleteConfirm = useCallback(async (assetId: string) => {

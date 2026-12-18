@@ -518,6 +518,19 @@ describe("Custom Assets page", () => {
       expect(mutate).not.toHaveBeenCalledWith("/api/assets/valuations")
     })
 
+    it("rereads what is due when a bank account is saved as real estate", async () => {
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("tab", { name: "Bank Account 1" }))
+      await user.click(within(rows()).getByRole("button", { name: /Edit/ }))
+      expect(screen.getByText("editing Savings")).toBeInTheDocument()
+      // The dialog saves it with the real-estate category.
+      await user.click(screen.getByText("save-no-sector"))
+      await waitFor(() =>
+        expect(mutate).toHaveBeenCalledWith("/api/assets/valuations"),
+      )
+    })
+
     it("skips the sector call when none is chosen", async () => {
       const user = await openEdit()
       await user.click(screen.getByText("save-no-sector"))

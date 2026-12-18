@@ -2,6 +2,7 @@ import {
   isUserValued,
   showsNotInUse,
   userValuedEdits,
+  valuationsMayChange,
 } from "@lib/assets/userValued"
 import { makeAsset } from "@test-fixtures/asset"
 
@@ -11,6 +12,23 @@ describe("isUserValued", () => {
     expect(isUserValued("MUTUAL FUND")).toBe(true)
     expect(isUserValued("RE")).toBe(false)
     expect(isUserValued("POLICY")).toBe(false)
+  })
+})
+
+describe("valuationsMayChange", () => {
+  it("is true when the saved category is user-valued", () => {
+    expect(valuationsMayChange("RE", "ACCOUNT")).toBe(true)
+    expect(valuationsMayChange("MUTUAL FUND", "MUTUAL FUND")).toBe(true)
+  })
+
+  it("is true when the asset stops being user-valued, so it leaves the list", () => {
+    expect(valuationsMayChange("ACCOUNT", "RE")).toBe(true)
+  })
+
+  it("is false when it was not user-valued and still is not", () => {
+    expect(valuationsMayChange("RE", "RE")).toBe(false)
+    expect(valuationsMayChange("POLICY", "RE")).toBe(false)
+    expect(valuationsMayChange(undefined, "RE")).toBe(false)
   })
 })
 
