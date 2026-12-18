@@ -52,8 +52,6 @@ export interface BalanceChange {
 
 export interface LoadedBalances {
   rows: BalanceRow[]
-  /** Accounts that no portfolio holds, so they have no row. */
-  notHeld: BalanceAccount[]
 }
 
 /** Every account × portfolio holding, by account name then portfolio name. */
@@ -91,15 +89,13 @@ async function loadBalanceRows(
         compareByName(a.account, b.account) ||
         compareByName(a.portfolio, b.portfolio),
     )
-  const notHeld = held
-    .filter(({ positions }) => positions.length === 0)
-    .map(({ account }) => account)
-  return { rows, notHeld }
+  return { rows }
 }
 
 /**
  * The balance rows of [accounts], and `refresh`, which stores a fresh read. Keyed by
- * the sorted account ids, so the same accounts in any order share one cache entry.
+ * each account's id, name and currency, sorted, so the same accounts in any order
+ * share one cache entry and an edited name or currency reads the rows again.
  */
 export function useBalanceRows(accounts: BalanceAccount[]): {
   loaded: LoadedBalances | undefined
@@ -108,7 +104,10 @@ export function useBalanceRows(accounts: BalanceAccount[]): {
 } {
   const { data, error, mutate } = useSwr<LoadedBalances, Error>(
     accounts.length
-      ? [`${assetsKey}/balances`, ...accounts.map((a) => a.id).sort()]
+      ? [
+          `${assetsKey}/balances`,
+          ...accounts.map((a) => `${a.id}:${a.currency}:${a.name}`).sort(),
+        ]
       : null,
     () => loadBalanceRows(accounts),
     { revalidateOnFocus: false },

@@ -78,11 +78,15 @@ export default function InstitutionSelect({
       </div>
       {adding && (
         <div className="mt-2 flex gap-2">
-          <AddInstitutionFields state={adder} onAdd={() => void handleAdd()} />
+          <AddInstitutionFields
+            state={adder}
+            onAdd={() => void handleAdd()}
+            disabled={disabled}
+          />
           <button
             type="button"
             onClick={closeAdd}
-            disabled={adder.isAdding}
+            disabled={disabled || adder.isAdding}
             className="shrink-0 rounded-md px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
           >
             {"Cancel"}

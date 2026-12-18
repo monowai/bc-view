@@ -1,8 +1,13 @@
+import React from "react"
+import { renderHook, waitFor } from "@testing-library/react"
+import { SWRConfig } from "swr"
 import {
+  BalanceAccount,
   BalanceRow,
   balanceChanges,
   saveBalanceChanges,
   shownBalanceRows,
+  useBalanceRows,
 } from "../balanceChanges"
 import { createTrns } from "@utils/api/client/trns"
 import { makePortfolio } from "@test-fixtures/portfolio"
@@ -99,5 +104,43 @@ describe("saveBalanceChanges", () => {
         }),
       ),
     ).rejects.toThrow("Failed to set balances in Core: Closed")
+  })
+})
+
+describe("useBalanceRows", () => {
+  const wrapper = ({
+    children,
+  }: {
+    children: React.ReactNode
+  }): React.ReactElement =>
+    React.createElement(
+      SWRConfig,
+      { value: { provider: () => new Map(), dedupingInterval: 0 } },
+      children,
+    )
+
+  it("rereads the rows when an account's currency changes", async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(
+        jsonResponse(200, { data: [{ portfolio: core, balance: 10 }] }),
+      )
+    const { result, rerender } = renderHook(
+      ({ accounts }: { accounts: BalanceAccount[] }) =>
+        useBalanceRows(accounts),
+      {
+        wrapper,
+        initialProps: { accounts: [{ id: "a1", name: "a1", currency: "NZD" }] },
+      },
+    )
+    await waitFor(() =>
+      expect(result.current.loaded?.rows[0].currency).toBe("NZD"),
+    )
+
+    rerender({ accounts: [{ id: "a1", name: "a1", currency: "USD" }] })
+
+    await waitFor(() =>
+      expect(result.current.loaded?.rows[0].currency).toBe("USD"),
+    )
   })
 })

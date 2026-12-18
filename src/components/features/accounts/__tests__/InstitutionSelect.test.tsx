@@ -41,11 +41,18 @@ beforeEach(() => {
 
 const onChange = jest.fn()
 
-function Harness({ initial }: { initial: string }): React.ReactElement {
+function Harness({
+  initial,
+  disabled = false,
+}: {
+  initial: string
+  disabled?: boolean
+}): React.ReactElement {
   const [value, setValue] = useState(initial)
   return (
     <InstitutionSelect
       value={value}
+      disabled={disabled}
       onChange={(id) => {
         onChange(id)
         setValue(id)
@@ -118,6 +125,28 @@ describe("InstitutionSelect", () => {
       expect(screen.getByLabelText("Institution")).toHaveValue("i3"),
     )
     expect(screen.queryByLabelText("New institution name")).toBeNull()
+  })
+
+  it("locks an open add form while the parent form is submitting", async () => {
+    onChange.mockReset()
+    const tree = (disabled: boolean): React.ReactElement => (
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <Harness initial="" disabled={disabled} />
+      </SWRConfig>
+    )
+    const { rerender } = render(tree(false))
+    await screen.findByRole("option", { name: "Example Bank" })
+    await userEvent.click(screen.getByRole("button", { name: "Add new" }))
+    await userEvent.type(
+      screen.getByLabelText("New institution name"),
+      "Credit Union",
+    )
+
+    rerender(tree(true))
+
+    expect(screen.getByLabelText("New institution name")).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled()
   })
 
   it("will not add a blank name", async () => {

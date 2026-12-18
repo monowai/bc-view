@@ -6,13 +6,12 @@ import type {
   IndependencePlan,
   IndependencePlanCopyRequest,
   IndependencePlanRequest,
-  IndependencePlanResponse,
   IndependencePlansResponse,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { primaryJourney } from "@lib/independence/journeyPhases"
 import { independencePlansKey } from "@utils/api/client/independence"
-import { throwIfFailed } from "@utils/api/client/request"
+import { dataOrThrow, throwIfFailed } from "@utils/api/client/request"
 
 /** SWR key for the user's journeys. Every mutator revalidates it. */
 export { independencePlansKey }
@@ -49,13 +48,11 @@ export interface UseIndependencePlansResult {
  * the backend's own reason ("plan is shared with 2 people") tells them what to
  * do next. This reads the updated plan for the mutators that return one.
  */
-async function readPlan(
+function readPlan(
   response: Response,
   failure: string,
 ): Promise<IndependencePlan> {
-  await throwIfFailed(response, failure)
-  const body: IndependencePlanResponse = await response.json()
-  return body.data
+  return dataOrThrow<IndependencePlan>(response, failure)
 }
 
 /**

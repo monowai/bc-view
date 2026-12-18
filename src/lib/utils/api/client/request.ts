@@ -43,15 +43,17 @@ export async function throwIfFailed(
 
 /**
  * What a successful response carries in its `{ data }` envelope. A failed
- * response, or one with no data, throws {@link ApiError}: no data is a broken
- * reply, never "nothing found".
+ * response, or one with no data or a body that is not JSON, throws
+ * {@link ApiError}: no data is a broken reply, never "nothing found".
  */
 export async function dataOrThrow<T>(
   res: Response,
   fallback: string,
 ): Promise<T> {
   await throwIfFailed(res, fallback)
-  const body = (await res.json()) as { data?: T | null } | null
+  const body = (await res.json().catch(() => null)) as {
+    data?: T | null
+  } | null
   if (body?.data == null) throw new ApiError(res.status, fallback)
   return body.data
 }
