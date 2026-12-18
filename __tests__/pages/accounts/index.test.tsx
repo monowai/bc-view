@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import useSwr, { mutate } from "swr"
 import AccountsPage from "@pages/accounts"
-import { makeAsset } from "@test-fixtures/beancounter"
+import { makeAsset, makeAssetEdits } from "@test-fixtures/beancounter"
 import { Asset } from "types/beancounter"
 
 jest.mock("swr", () => ({
@@ -64,21 +64,23 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
       <span>{`editing ${p.asset.name}`}</span>
       <button
         onClick={() =>
-          p.onSave("a1", "CODE", "New Name", "USD", "RE", "Tech", 0.05)
+          p.onSave(
+            "a1",
+            makeAssetEdits({ sector: "Tech", expectedReturnRate: 0.05 }),
+          )
         }
       >
         {"save-with-sector"}
       </button>
-      <button
-        onClick={() =>
-          p.onSave("a1", "CODE", "New Name", "USD", "RE").catch(() => {})
-        }
-      >
+      <button onClick={() => p.onSave("a1", makeAssetEdits()).catch(() => {})}>
         {"save-no-sector"}
       </button>
       <button
         onClick={() =>
-          p.onSave("a1", "CODE", "New Name", "USD", "ACCOUNT", undefined, 0, "")
+          p.onSave(
+            "a1",
+            makeAssetEdits({ category: "ACCOUNT", institutionId: "" }),
+          )
         }
       >
         {"save-clear-institution"}
@@ -87,14 +89,11 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
         onClick={() =>
           p.onSave(
             "a1",
-            "CODE",
-            "New Name",
-            "USD",
-            "ACCOUNT",
-            undefined,
-            0,
-            "",
-            true,
+            makeAssetEdits({
+              category: "ACCOUNT",
+              institutionId: "",
+              skipValuation: true,
+            }),
           )
         }
       >
@@ -506,11 +505,17 @@ describe("Custom Assets page", () => {
       )
     })
 
-    it("sends no in-use setting when the dialog saved none", async () => {
+    it("sends no in-use setting when the dialog saved none, and leaves what is due alone", async () => {
       const user = await openEdit()
       await user.click(screen.getByText("save-no-sector"))
-      await waitFor(() => expect(mockUpdateAsset).toHaveBeenCalled())
-      expect(mockUpdateAsset.mock.calls[0][1].skipValuation).toBeUndefined()
+      await waitFor(() =>
+        expect(screen.queryByText(/editing/)).not.toBeInTheDocument(),
+      )
+      expect(mockUpdateAsset.mock.calls[0][1]).not.toHaveProperty(
+        "skipValuation",
+      )
+      // Real estate is never on Update values, so that list is not reread.
+      expect(mutate).not.toHaveBeenCalledWith("/api/assets/valuations")
     })
 
     it("skips the sector call when none is chosen", async () => {

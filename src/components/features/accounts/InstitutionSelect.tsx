@@ -1,9 +1,13 @@
 import React, { useId, useState } from "react"
 import Alert from "@components/ui/Alert"
 import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
+import {
+  AddInstitutionFields,
+  QUIET_BUTTON,
+  useAddInstitution,
+} from "@components/features/accounts/AddInstitution"
 import { useInstitutions } from "@components/features/accounts/useInstitutions"
-import { NO_INSTITUTION, cleanInstitutionName } from "@lib/assets/institutions"
-import { toErrorMessage } from "@lib/formatters"
+import { NO_INSTITUTION } from "@lib/assets/institutions"
 
 interface InstitutionSelectProps {
   /** The chosen institution's id; empty for none. */
@@ -24,30 +28,18 @@ export default function InstitutionSelect({
   const selectId = useId()
   const { institutions, error: loadError, add } = useInstitutions()
   const [adding, setAdding] = useState(false)
-  const [newName, setNewName] = useState("")
-  const [isSaving, setIsSaving] = useState(false)
-  const [addError, setAddError] = useState<string | null>(null)
-  const name = cleanInstitutionName(newName)
+  const adder = useAddInstitution(add)
 
   const closeAdd = (): void => {
     setAdding(false)
-    setNewName("")
-    setAddError(null)
+    adder.reset()
   }
 
   const handleAdd = async (): Promise<void> => {
-    if (!name) return
-    setIsSaving(true)
-    setAddError(null)
-    try {
-      const created = await add(name)
-      onChange(created.id)
-      closeAdd()
-    } catch (err) {
-      setAddError(toErrorMessage(err, "Failed to add the institution"))
-    } finally {
-      setIsSaving(false)
-    }
+    const created = await adder.submit()
+    if (!created) return
+    onChange(created.id)
+    setAdding(false)
   }
 
   return (
@@ -78,7 +70,7 @@ export default function InstitutionSelect({
             type="button"
             onClick={() => setAdding(true)}
             disabled={disabled}
-            className="shrink-0 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
+            className={QUIET_BUTTON}
           >
             {"Add new"}
           </button>
@@ -86,35 +78,19 @@ export default function InstitutionSelect({
       </div>
       {adding && (
         <div className="mt-2 flex gap-2">
-          <input
-            type="text"
-            aria-label="New institution name"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Bank or fund house"
-            disabled={isSaving}
-            className={ASSET_FORM_INPUT_CLASS}
-          />
-          <button
-            type="button"
-            onClick={() => void handleAdd()}
-            disabled={!name || isSaving}
-            className="shrink-0 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
-          >
-            {isSaving ? "Adding..." : "Add"}
-          </button>
+          <AddInstitutionFields state={adder} onAdd={() => void handleAdd()} />
           <button
             type="button"
             onClick={closeAdd}
-            disabled={isSaving}
+            disabled={adder.isAdding}
             className="shrink-0 rounded-md px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
           >
             {"Cancel"}
           </button>
         </div>
       )}
-      {(addError ?? loadError?.message) && (
-        <Alert className="mt-2">{addError ?? loadError?.message}</Alert>
+      {(adder.error ?? loadError?.message) && (
+        <Alert className="mt-2">{adder.error ?? loadError?.message}</Alert>
       )}
       <p className="mt-1 text-xs text-gray-500">
         {"The bank or fund house it is held with. Optional."}

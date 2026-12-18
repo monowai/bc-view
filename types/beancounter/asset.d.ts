@@ -78,6 +78,19 @@ export interface AssetInput {
   skipValuation?: boolean // Omitted leaves the current setting
 }
 
+// What the edit-asset dialog hands back to be saved. `sector` goes to the
+// classification API; the rest to svc-data's asset update.
+export interface AssetEdits {
+  code: string
+  name: string
+  currency: string
+  category: string
+  sector?: string
+  expectedReturnRate?: number // Decimal, e.g. 0.03 for 3%
+  institutionId?: string // An id sets it, "" clears it, absent leaves it
+  skipValuation?: boolean // True takes it out of Update values; absent leaves it
+}
+
 // Request wrapper for bulk asset operations
 export interface AssetRequest {
   data: Record<string, AssetInput>

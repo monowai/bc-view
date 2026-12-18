@@ -24,31 +24,39 @@ const savings = makeAssetValuation()
 const fund = makeUnplacedValuation()
 
 describe("valuationSections", () => {
-  it("makes one section per institution, by name, with no institution last", () => {
+  it("makes one section per institution in the order they arrive, never re-sorting", () => {
     const sections = valuationSections([
-      fund,
       makeAssetValuation({
         assetId: "z1",
         institutionId: "i9",
         institutionName: "Zed Bank",
       }),
       savings,
+      fund,
     ])
     expect(sections.map((s) => [s.key, s.name])).toEqual([
-      ["i1", "Example Bank"],
       ["i9", "Zed Bank"],
+      ["i1", "Example Bank"],
       ["", NO_INSTITUTION],
     ])
   })
 
-  it("lists a section's assets by name", () => {
+  it("holds the assets with no institution last, wherever they arrive", () => {
+    const sections = valuationSections([fund, savings])
+    expect(sections.map((s) => s.name)).toEqual([
+      "Example Bank",
+      NO_INSTITUTION,
+    ])
+  })
+
+  it("lists a section's assets in the order they arrive", () => {
     const [section] = valuationSections([
       makeAssetValuation({ assetId: "b", name: "Term deposit" }),
       makeAssetValuation({ assetId: "a", name: "Cheque" }),
     ])
     expect(section.assets.map((a) => a.name)).toEqual([
-      "Cheque",
       "Term deposit",
+      "Cheque",
     ])
   })
 
@@ -162,7 +170,7 @@ describe("saveSection", () => {
     const result = await saveSection(section, [], [], d)
     expect(d.saveBalances).not.toHaveBeenCalled()
     expect(d.savePrices).not.toHaveBeenCalled()
-    expect(d.confirm).toHaveBeenCalledWith(["f1", "a3", "a1"])
+    expect(d.confirm).toHaveBeenCalledWith(["a1", "a3", "f1"])
     expect(result).toEqual({
       valuations: confirmed,
       errors: [],
@@ -225,7 +233,7 @@ describe("saveSection", () => {
         .mockRejectedValue(new Error("Failed to set balances in Core")),
     })
     const result = await saveSection(section, [balanceChange("a1")], [], d)
-    expect(d.confirm).toHaveBeenCalledWith(["f1", "a3"])
+    expect(d.confirm).toHaveBeenCalledWith(["a3", "f1"])
     expect(result.errors).toEqual(["Failed to set balances in Core"])
     expect(result.confirmedCount).toBe(2)
     expect(result.valuations).toBe(confirmed)
@@ -250,7 +258,7 @@ describe("saveSection", () => {
     )
     // One request per portfolio, so one portfolio's failure is known on its own.
     expect(saveBalances).toHaveBeenCalledTimes(2)
-    expect(d.confirm).toHaveBeenCalledWith(["f1", "a3"])
+    expect(d.confirm).toHaveBeenCalledWith(["a3", "f1"])
   })
 
   it("does not confirm a fund whose price failed, and still writes the others", async () => {

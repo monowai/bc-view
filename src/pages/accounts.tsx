@@ -4,7 +4,7 @@ import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import useSwr, { mutate } from "swr"
 import { simpleFetcher, ccyKey, categoriesKey } from "@utils/api/fetchHelper"
 import { rootLoader } from "@components/ui/PageLoader"
-import { Asset, AssetCategory } from "types/beancounter"
+import { Asset, AssetCategory, AssetEdits } from "types/beancounter"
 import { currencyOptions } from "@lib/currency"
 import SetAccountBalancesDialog from "@components/features/accounts/SetAccountBalancesDialog"
 import SetBalanceDialog from "@components/features/holdings/SetBalanceDialog"
@@ -44,6 +44,7 @@ import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
 import { writePrice } from "@utils/api/client/prices"
 import { valuationsKey } from "@utils/api/client/valuations"
+import { isUserValued } from "@lib/assets/userValued"
 import { UPDATE_VALUES_PATH } from "@lib/assets/updateValuesPath"
 
 const categoryLabels: Record<string, string> = {
@@ -146,26 +147,10 @@ function AccountsPage(): React.ReactElement {
   }, [])
 
   const handleEditSave = useCallback(
-    async (
-      assetId: string,
-      code: string,
-      name: string,
-      currency: string,
-      category: string,
-      sector?: string,
-      expectedReturnRate?: number,
-      institutionId?: string,
-      skipValuation?: boolean,
-    ) => {
+    async (assetId: string, { sector, ...asset }: AssetEdits) => {
       const response = await updateAsset(assetId, {
         market: "PRIVATE",
-        code,
-        name,
-        currency,
-        category,
-        expectedReturnRate,
-        institutionId,
-        skipValuation,
+        ...asset,
       })
       if (!response.ok) {
         const error = new Error("Failed to update asset")
@@ -181,7 +166,7 @@ function AccountsPage(): React.ReactElement {
         }
       }
       // Its institution and whether it is in use both shape what is due a value.
-      void mutate(valuationsKey)
+      if (isUserValued(asset.category)) void mutate(valuationsKey)
       await refreshAfterWrite(true)
       setEditData(undefined)
     },

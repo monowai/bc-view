@@ -207,17 +207,16 @@ describe("EditAccountDialog", () => {
       await user.type(screen.getByPlaceholderText("3.0"), "4.5")
       await user.click(screen.getByRole("button", { name: "Save" }))
       await waitFor(() =>
-        expect(onSave).toHaveBeenCalledWith(
-          "a1",
-          "CASH1",
-          "My Cash",
-          "NZD",
-          "ACCOUNT",
-          undefined,
-          0.045,
-          "",
-          false,
-        ),
+        expect(onSave).toHaveBeenCalledWith("a1", {
+          code: "CASH1",
+          name: "My Cash",
+          currency: "NZD",
+          category: "ACCOUNT",
+          sector: undefined,
+          expectedReturnRate: 0.045,
+          institutionId: "",
+          skipValuation: false,
+        }),
       )
       expect(mockSaveAssetConfig).not.toHaveBeenCalled()
     })
@@ -233,7 +232,8 @@ describe("EditAccountDialog", () => {
         })
       const box = (): HTMLElement =>
         screen.getByRole("checkbox", { name: "No longer in use" })
-      const savedSkip = (onSave: jest.Mock): unknown => onSave.mock.calls[0][8]
+      const savedSkip = (onSave: jest.Mock): unknown =>
+        onSave.mock.calls[0][1].skipValuation
 
       it("is unticked for an asset in use, and says what ticking it does", () => {
         renderDialog(account(false))
@@ -297,7 +297,7 @@ describe("EditAccountDialog", () => {
         assetCategory: { id: "ACCOUNT", name: "Bank Account" },
       })
       const savedInstitution = (onSave: jest.Mock): unknown =>
-        onSave.mock.calls[0][7]
+        onSave.mock.calls[0][1].institutionId
 
       it("starts on the asset's institution and saves it unchanged", async () => {
         const { user, onSave } = renderDialog(placed)
@@ -387,17 +387,16 @@ describe("EditAccountDialog", () => {
       expect(sector.tagName).toBe("SELECT")
       await user.click(screen.getByRole("button", { name: "Save" }))
       await waitFor(() =>
-        expect(onSave).toHaveBeenCalledWith(
-          "mf1",
-          "FUND",
-          "Fund",
-          "USD",
-          "MUTUAL FUND",
-          "Tech",
-          undefined,
-          "",
-          false,
-        ),
+        expect(onSave).toHaveBeenCalledWith("mf1", {
+          code: "FUND",
+          name: "Fund",
+          currency: "USD",
+          category: "MUTUAL FUND",
+          sector: "Tech",
+          expectedReturnRate: undefined,
+          institutionId: "",
+          skipValuation: false,
+        }),
       )
     })
 
@@ -755,17 +754,16 @@ describe("EditAccountDialog", () => {
       await user.selectOptions(screen.getAllByRole("combobox")[2], "Tech")
       await user.click(screen.getByRole("button", { name: "Save" }))
       await waitFor(() =>
-        expect(onSave).toHaveBeenCalledWith(
-          "mf1",
-          "FUND",
-          "Fund",
-          "USD",
-          "MUTUAL FUND",
-          "Tech",
-          undefined,
-          "",
-          false,
-        ),
+        expect(onSave).toHaveBeenCalledWith("mf1", {
+          code: "FUND",
+          name: "Fund",
+          currency: "USD",
+          category: "MUTUAL FUND",
+          sector: "Tech",
+          expectedReturnRate: undefined,
+          institutionId: "",
+          skipValuation: false,
+        }),
       )
     })
 

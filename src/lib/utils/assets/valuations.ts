@@ -5,11 +5,7 @@
  * svc-data's; nothing here reads a date to decide them.
  */
 import type { AssetValuation, AssetValuations } from "types/beancounter"
-import {
-  ACCOUNT_CATEGORY,
-  MUTUAL_FUND_CATEGORY,
-  compareByName,
-} from "@lib/assets/assetUtils"
+import { ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
 import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
   saveBalanceChanges,
@@ -47,14 +43,15 @@ export interface ValuationSection {
 }
 
 /**
- * One section per institution, by name, then the assets with no institution.
- * Each section lists its assets by name.
+ * One section per institution, then the assets with no institution. Sections
+ * and their assets keep the order svc-data sent them in: by institution name,
+ * then asset name.
  */
 export function valuationSections(
   assets: AssetValuation[],
 ): ValuationSection[] {
   const byKey = new Map<string, ValuationSection>()
-  for (const asset of [...assets].sort(compareByName)) {
+  for (const asset of assets) {
     const key = asset.institutionId ?? ""
     const section = byKey.get(key) ?? {
       key,
@@ -66,10 +63,11 @@ export function valuationSections(
     if (asset.due) section.dueCount += 1
     byKey.set(key, section)
   }
-  return [...byKey.values()].sort(
-    (a, b) =>
-      Number(a.key === "") - Number(b.key === "") || compareByName(a, b),
-  )
+  const sections = [...byKey.values()]
+  return [
+    ...sections.filter((s) => s.key !== ""),
+    ...sections.filter((s) => s.key === ""),
+  ]
 }
 
 /**

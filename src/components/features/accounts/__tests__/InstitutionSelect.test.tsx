@@ -64,13 +64,13 @@ const renderSelect = (initial = ""): void => {
 }
 
 describe("InstitutionSelect", () => {
-  it("lists the user's institutions by name after a no-institution option", async () => {
+  it("lists the user's institutions in the order svc-data sent them, after a no-institution option", async () => {
     renderSelect()
     await screen.findByRole("option", { name: "Example Bank" })
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "No institution",
-      "Another Bank",
       "Example Bank",
+      "Another Bank",
     ])
   })
 

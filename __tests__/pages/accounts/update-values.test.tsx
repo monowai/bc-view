@@ -153,7 +153,7 @@ describe("/accounts/update-values", () => {
     await waitFor(() =>
       expect(bodiesOf("POST", "/api/assets/valuations/confirm")).toEqual([
         // Cheque was not touched and is still confirmed as checked.
-        { assetIds: ["a3", "a1"] },
+        { assetIds: ["a1", "a3"] },
       ]),
     )
     const [trns] = bodiesOf("POST", "/api/trns") as [

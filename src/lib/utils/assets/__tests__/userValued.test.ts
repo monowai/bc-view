@@ -1,7 +1,7 @@
 import {
   isUserValued,
   showsNotInUse,
-  skipValuationInput,
+  userValuedEdits,
 } from "@lib/assets/userValued"
 import { makeAsset } from "@test-fixtures/asset"
 
@@ -14,15 +14,24 @@ describe("isUserValued", () => {
   })
 })
 
-describe("skipValuationInput", () => {
-  it("sends true or false for a category the user values", () => {
-    expect(skipValuationInput("ACCOUNT", true)).toBe(true)
-    expect(skipValuationInput("MUTUAL FUND", false)).toBe(false)
+describe("userValuedEdits", () => {
+  it("sends the chosen institution and whether the asset is out of use", () => {
+    expect(userValuedEdits("ACCOUNT", "i1", true)).toEqual({
+      institutionId: "i1",
+      skipValuation: true,
+    })
   })
 
-  it("sends nothing for any other category, so the setting is left alone", () => {
-    expect(skipValuationInput("RE", true)).toBeUndefined()
-    expect(skipValuationInput("POLICY", false)).toBeUndefined()
+  it("sends an empty institution id to clear it, and false to bring the asset back", () => {
+    expect(userValuedEdits("MUTUAL FUND", "", false)).toEqual({
+      institutionId: "",
+      skipValuation: false,
+    })
+  })
+
+  it("sends neither for any other category, so both are left alone", () => {
+    expect(userValuedEdits("RE", "i1", true)).toEqual({})
+    expect(userValuedEdits("POLICY", "", false)).toEqual({})
   })
 })
 

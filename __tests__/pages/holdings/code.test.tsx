@@ -64,9 +64,14 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
       {asset.code}
       <button
         onClick={() =>
-          onSave(asset.id, "CODE", "Name", "USD", "RE", "Tech", 0.05).catch(
-            () => undefined,
-          )
+          onSave(asset.id, {
+            code: "CODE",
+            name: "Name",
+            currency: "USD",
+            category: "RE",
+            sector: "Tech",
+            expectedReturnRate: 0.05,
+          }).catch(() => undefined)
         }
       >
         save-edit

@@ -63,14 +63,14 @@ const calls = (method: string): [string, RequestInit][] =>
   fetchMock.mock.calls.filter(([, init]) => init?.method === method)
 
 describe("InstitutionsDialog", () => {
-  it("lists the institutions by name", async () => {
+  it("lists the institutions in the order svc-data sent them", async () => {
     renderDialog()
     await screen.findByDisplayValue("Example Bank")
     expect(
       screen
         .getAllByRole("textbox", { name: /^Name of/ })
         .map((i) => (i as HTMLInputElement).value),
-    ).toEqual(["Another Bank", "Example Bank"])
+    ).toEqual(["Example Bank", "Another Bank"])
   })
 
   it("renames an institution", async () => {

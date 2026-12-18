@@ -9,10 +9,9 @@ import {
 } from "@utils/api/client/institutions"
 import { valuationsKey } from "@utils/api/client/valuations"
 import { assetsKey } from "@utils/api/client/assets"
-import { compareByName } from "@lib/assets/assetUtils"
 
 export interface InstitutionsState {
-  /** By name; undefined until loaded. */
+  /** As svc-data orders them, by name; undefined until loaded. */
   institutions: Institution[] | undefined
   error: Error | undefined
   add: (name: string) => Promise<Institution>
@@ -22,7 +21,7 @@ export interface InstitutionsState {
 
 /**
  * The signed-in user's institutions and the changes made to them. Each change
- * rereads the list; a rename or delete also rereads the valuations that name
+ * rereads the list, so it is always in svc-data's order; a rename or delete also rereads the valuations that name
  * the institution, and a delete the assets that were held with it.
  */
 export function useInstitutions(): InstitutionsState {
@@ -35,7 +34,7 @@ export function useInstitutions(): InstitutionsState {
     void mutateCache(valuationsKey)
   }
   return {
-    institutions: data ? [...data].sort(compareByName) : undefined,
+    institutions: data,
     error,
     add: async (name) => {
       const created = await createInstitution(name)

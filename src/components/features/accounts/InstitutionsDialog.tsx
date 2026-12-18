@@ -6,11 +6,13 @@ import Dialog from "@components/ui/Dialog"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import { LoadingBlock } from "@components/features/accounts/BulkEditParts"
 import { useInstitutions } from "@components/features/accounts/useInstitutions"
+import {
+  AddInstitutionFields,
+  QUIET_BUTTON,
+  useAddInstitution,
+} from "@components/features/accounts/AddInstitution"
 import { cleanInstitutionName } from "@lib/assets/institutions"
 import { toErrorMessage } from "@lib/formatters"
-
-const QUIET_BUTTON =
-  "shrink-0 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed"
 
 /** One institution: its name to edit, and its delete. */
 function InstitutionRow({
@@ -71,34 +73,34 @@ export default function InstitutionsDialog({
     rename,
     remove,
   } = useInstitutions()
-  const [newName, setNewName] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const adder = useAddInstitution(add)
+  const [changing, setChanging] = useState(false)
+  const [changeError, setChangeError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Institution | null>(null)
-  const name = cleanInstitutionName(newName)
+  // One change at a time, and one failure on show: the latest.
+  const busy = changing || adder.isAdding
+  const error = changeError ?? adder.error
 
-  /** Runs one change; true when it landed. */
+  /** Runs a rename or a delete. */
   const run = async (
     change: () => Promise<unknown>,
     fallback: string,
-  ): Promise<boolean> => {
-    setBusy(true)
-    setError(null)
+  ): Promise<void> => {
+    setChanging(true)
+    setChangeError(null)
+    adder.clearError()
     try {
       await change()
-      return true
     } catch (err) {
-      setError(toErrorMessage(err, fallback))
-      return false
+      setChangeError(toErrorMessage(err, fallback))
     } finally {
-      setBusy(false)
+      setChanging(false)
     }
   }
 
-  const handleAdd = async (): Promise<void> => {
-    if (!name) return
-    if (await run(() => add(name), "Failed to add the institution"))
-      setNewName("")
+  const handleAdd = (): void => {
+    setChangeError(null)
+    void adder.submit()
   }
 
   const handleDelete = async (institution: Institution): Promise<void> => {
@@ -154,23 +156,11 @@ export default function InstitutionsDialog({
 
       {institutions && (
         <div className="flex gap-2 border-t border-gray-200 pt-4">
-          <input
-            type="text"
-            aria-label="New institution name"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Bank or fund house"
-            disabled={busy}
-            className={ASSET_FORM_INPUT_CLASS}
+          <AddInstitutionFields
+            state={adder}
+            onAdd={handleAdd}
+            disabled={changing}
           />
-          <button
-            type="button"
-            onClick={() => void handleAdd()}
-            disabled={!name || busy}
-            className="shrink-0 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
-          >
-            {"Add"}
-          </button>
         </div>
       )}
 

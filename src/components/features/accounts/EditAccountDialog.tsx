@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useId, useMemo, useRef } from "react"
 import useSWR from "swr"
-import { Asset, CurrencyOption } from "types/beancounter"
+import { Asset, AssetEdits, CurrencyOption } from "types/beancounter"
 import { PolicyType, SubAccountRequest, TaxTreatment } from "types/beancounter"
 import { getAssetCurrency } from "@lib/assets/assetUtils"
 import MathInput from "@components/ui/MathInput"
@@ -9,8 +9,7 @@ import CompositeAssetEditor from "@components/features/assets/CompositeAssetEdit
 import { CategoryOption, SectorOption } from "./accountTypes"
 import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
 import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
-import { institutionInput } from "@lib/assets/institutions"
-import { isUserValued, skipValuationInput } from "@lib/assets/userValued"
+import { isUserValued, userValuedEdits } from "@lib/assets/userValued"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import { useModalFocus } from "@hooks/useModalFocus"
@@ -117,19 +116,7 @@ interface EditAccountDialogProps {
   categories: CategoryOption[]
   sectors: SectorOption[]
   onClose: () => void
-  onSave: (
-    assetId: string,
-    code: string,
-    name: string,
-    currency: string,
-    category: string,
-    sector?: string,
-    expectedReturnRate?: number,
-    /** An id sets the institution, "" clears it, undefined leaves it. */
-    institutionId?: string,
-    /** True takes the asset out of Update values; undefined leaves it. */
-    skipValuation?: boolean,
-  ) => Promise<void>
+  onSave: (assetId: string, edits: AssetEdits) => Promise<void>
 }
 
 const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
@@ -513,17 +500,15 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
       const returnRate = expectedReturnRate
         ? parseFloat(expectedReturnRate) / 100
         : undefined
-      await onSave(
-        asset.id,
+      await onSave(asset.id, {
         code,
         name,
         currency,
         category,
-        sector || undefined,
-        returnRate,
-        institutionInput(category, institutionId),
-        skipValuationInput(category, notInUse),
-      )
+        sector: sector || undefined,
+        expectedReturnRate: returnRate,
+        ...userValuedEdits(category, institutionId, notInUse),
+      })
 
       // Save private asset config for RE and POLICY categories
       if (category === "RE" || category === "POLICY") {
