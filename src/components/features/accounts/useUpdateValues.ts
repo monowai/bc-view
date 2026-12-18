@@ -17,6 +17,7 @@ import {
   type PriceEdit,
 } from "@lib/assets/priceChanges"
 import {
+  hideZeroBalanceAccounts,
   saveSection,
   sectionReady,
   valuationAccounts,
@@ -29,7 +30,13 @@ import {
 export interface UpdateValuesState {
   valuations: AssetValuations | undefined
   error: Error | undefined
+  /** The sections on show: all of them, less what the zero-balance filter hides. */
   sections: ValuationSection[]
+  /** Whether accounts with a zero balance are hidden. On until the user turns it off. */
+  hideZero: boolean
+  setHideZero: (hide: boolean) => void
+  /** How many accounts the filter is hiding. */
+  hiddenCount: number
   /** Current balances: undefined until loaded, and the load's failure. */
   balanceRows: BalanceRow[] | undefined
   balanceError: Error | undefined
@@ -62,6 +69,7 @@ export function useUpdateValues(): UpdateValuesState {
   const prices = useStoredPrices(valuationFundIds(assets))
   const balanceEdits = useBalanceEdits(balances.loaded?.rows ?? [])
   const priceEdits = usePriceEdits(prices.stored)
+  const [hideZero, setHideZero] = useState(true)
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const [outcomes, setOutcomes] = useState<Record<string, SectionSaveResult>>(
     {},
@@ -89,10 +97,18 @@ export function useUpdateValues(): UpdateValuesState {
     }
   }
 
+  const all = valuationSections(assets)
+  const shown = hideZero
+    ? hideZeroBalanceAccounts(all, balances.loaded?.rows)
+    : { sections: all, hiddenCount: 0 }
+
   return {
     valuations,
     error,
-    sections: valuationSections(assets),
+    sections: shown.sections,
+    hideZero,
+    setHideZero,
+    hiddenCount: shown.hiddenCount,
     balanceRows: balances.loaded?.rows,
     balanceError: balances.error,
     balanceEdits: balanceEdits.edits,

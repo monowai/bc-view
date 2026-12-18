@@ -1,6 +1,7 @@
 import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
   dueLabel,
+  hideZeroBalanceAccounts,
   lastValued,
   saveSection,
   sectionReady,
@@ -10,7 +11,7 @@ import {
   valuationSections,
   type SectionSaveDeps,
 } from "@lib/assets/valuations"
-import type { BalanceChange } from "@lib/assets/balanceChanges"
+import type { BalanceChange, BalanceRow } from "@lib/assets/balanceChanges"
 import type { PriceChange } from "@lib/assets/priceChanges"
 import { formatDate } from "@lib/formatters"
 import {
@@ -312,5 +313,102 @@ describe("saveSection", () => {
       confirmedCount: 0,
       wrote: true,
     })
+  })
+})
+
+describe("hideZeroBalanceAccounts", () => {
+  const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
+  const other = makePortfolio({ id: "pf-other", code: "OTHER", name: "Other" })
+  const cheque = makeAssetValuation({ assetId: "a3", name: "Cheque" })
+  const rowOf = (
+    assetId: string,
+    balance: number,
+    portfolio = core,
+  ): BalanceRow => ({
+    key: `${assetId}:${portfolio.id}`,
+    account: { id: assetId, name: assetId, currency: "SGD" },
+    portfolio,
+    currency: "SGD",
+    balance,
+  })
+  const idsOf = (sections: { assets: { assetId: string }[] }[]): string[][] =>
+    sections.map((s) => s.assets.map((a) => a.assetId))
+
+  it("hides an account whose loaded balance is zero and counts it", () => {
+    const result = hideZeroBalanceAccounts(
+      valuationSections([savings, cheque]),
+      [rowOf("a1", 0), rowOf("a3", 40)],
+    )
+    expect(idsOf(result.sections)).toEqual([["a3"]])
+    expect(result.hiddenCount).toBe(1)
+  })
+
+  it("keeps an account with a balance, whatever its sign", () => {
+    const sections = valuationSections([savings, cheque])
+    const result = hideZeroBalanceAccounts(sections, [
+      rowOf("a1", 0.01),
+      rowOf("a3", -5),
+    ])
+    expect(result.sections).toEqual(sections)
+    expect(result.hiddenCount).toBe(0)
+  })
+
+  it("never hides a fund, even when a zero balance row carries its id", () => {
+    const result = hideZeroBalanceAccounts(valuationSections([fund]), [
+      rowOf(fund.assetId, 0),
+    ])
+    expect(idsOf(result.sections)).toEqual([[fund.assetId]])
+    expect(result.hiddenCount).toBe(0)
+  })
+
+  it("hides nothing while the balances have not loaded or failed to load", () => {
+    const sections = valuationSections([savings, cheque, fund])
+    const result = hideZeroBalanceAccounts(sections, undefined)
+    expect(result.sections).toEqual(sections)
+    expect(result.hiddenCount).toBe(0)
+  })
+
+  it("keeps an account that no portfolio holds: no balance is not a zero balance", () => {
+    const result = hideZeroBalanceAccounts(valuationSections([savings]), [])
+    expect(idsOf(result.sections)).toEqual([["a1"]])
+    expect(result.hiddenCount).toBe(0)
+  })
+
+  it("keeps an account held in two portfolios unless both balances are zero", () => {
+    const sections = valuationSections([savings, cheque])
+    const result = hideZeroBalanceAccounts(sections, [
+      rowOf("a1", 0),
+      rowOf("a1", 10, other),
+      rowOf("a3", 0),
+      rowOf("a3", 0, other),
+    ])
+    expect(idsOf(result.sections)).toEqual([["a1"]])
+    expect(result.hiddenCount).toBe(1)
+  })
+
+  it("drops a section left with nothing to show, and counts across sections", () => {
+    const elsewhere = makeAssetValuation({
+      assetId: "z1",
+      institutionId: "i9",
+      institutionName: "Zed Bank",
+    })
+    const result = hideZeroBalanceAccounts(
+      valuationSections([elsewhere, savings, cheque, fund]),
+      [rowOf("z1", 0), rowOf("a1", 0), rowOf("a3", 40)],
+    )
+    expect(result.sections.map((s) => s.name)).toEqual([
+      "Example Bank",
+      NO_INSTITUTION,
+    ])
+    expect(result.hiddenCount).toBe(2)
+  })
+
+  it("leaves the due count svc-data sent alone", () => {
+    const due = makeAssetValuation({ due: true })
+    const [section] = hideZeroBalanceAccounts(
+      valuationSections([due, { ...cheque, due: true }]),
+      [rowOf("a1", 0), rowOf("a3", 40)],
+    ).sections
+    expect(section.dueCount).toBe(2)
   })
 })
