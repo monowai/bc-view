@@ -27,7 +27,15 @@ export interface Payslip {
   trnIds: string[]
   /** How the CPF was set, as svc-data stored it; NONE without CPF. */
   cpfSource: CpfSource
+  /** PROPOSED until the owner accepts it; a payslip they entered is SETTLED. */
+  status: PayslipStatus
 }
+
+/**
+ * A payslip recorded on its schedule is PROPOSED, and out of every total,
+ * until its owner settles it.
+ */
+export type PayslipStatus = "PROPOSED" | "SETTLED"
 
 /**
  * Body of POST /payslips and PUT /payslips/{batch}/{payDate}, sent to

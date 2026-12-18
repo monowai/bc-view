@@ -37,7 +37,6 @@ import {
   deleteTrnById,
   isProposedTrnsKey,
   patchTrn,
-  proposedCountKey,
   proposedTrnsKey,
   settlePortfolioTrns,
   settledTrnsUrl,
@@ -686,8 +685,7 @@ function ProposedTransactions(): React.JSX.Element {
       }
 
       // Refresh and clear selection
-      mutate(proposedKey)
-      mutate(proposedCountKey)
+      mutate(isProposedTrnsKey)
       setSelectedIds(new Set())
     } catch (err) {
       console.error("Error settling transactions:", err)
@@ -727,8 +725,7 @@ function ProposedTransactions(): React.JSX.Element {
       }
 
       // Refresh and clear selection
-      mutate(proposedKey)
-      mutate(proposedCountKey)
+      mutate(isProposedTrnsKey)
       setSelectedIds(new Set())
     } catch (err) {
       console.error("Error unsettling transactions:", err)
@@ -817,8 +814,7 @@ function ProposedTransactions(): React.JSX.Element {
 
     if (results.every((r) => r)) {
       // Refresh the data and badge count
-      mutate(proposedKey)
-      mutate(proposedCountKey)
+      mutate(isProposedTrnsKey)
     } else {
       setError("Some transactions failed to save")
     }

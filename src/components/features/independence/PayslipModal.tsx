@@ -6,8 +6,7 @@ import PayslipTemplateDialog from "@components/features/independence/PayslipTemp
 import MathInput from "@components/ui/MathInput"
 import { Payslip, PayslipRequest } from "types/beancounter"
 import { PlansResponse, WorkScenariosResponse } from "types/independence"
-import { holdingKey, simpleFetcher } from "@utils/api/fetchHelper"
-import { portfoliosKey } from "@utils/api/client/portfolios"
+import { simpleFetcher } from "@utils/api/fetchHelper"
 import {
   heldOr,
   PayslipPayIntoSelect,
@@ -32,8 +31,7 @@ import {
 } from "@lib/formatters"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { plansKey, workScenariosKey } from "@utils/api/client/independence"
-import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
-import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
+import { refreshPayslipTotals } from "@lib/wealth/refreshPayslipTotals"
 import { updateMe } from "@utils/api/client/account"
 import { readServerMessage } from "@utils/api/client/request"
 import { CPF_CURRENCY } from "@utils/independence/cpf"
@@ -41,7 +39,6 @@ import {
   createPayslip,
   deletePayslip,
   payslipKey,
-  payslipsKey,
   recurringPayslipKey,
   RecurringPayslipResponse,
   updatePayslip,
@@ -264,15 +261,9 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
   // A payslip moves cash, CPF and every total built on them. An amend can
   // move it between portfolios, so both are refreshed.
   const refreshTotals = (portfolioIds: string[]): void => {
-    portfolios
-      .filter((p) => portfolioIds.includes(p.id))
-      .forEach((p) => globalMutate(holdingKey(p.code, "today")))
-    globalMutate(aggregatedHoldingsTodayKey)
-    refreshNetWorth()
-    // Wealth screen sums portfolio.marketValue from this list; without
-    // invalidating it the top-line total stays stale after a payslip posts.
-    globalMutate(portfoliosKey)
-    globalMutate(payslipsKey)
+    void refreshPayslipTotals(
+      portfolios.filter((p) => portfolioIds.includes(p.id)).map((p) => p.code),
+    )
     // The amended or deleted payslip, as the leg-edit route reads it.
     if (payslip) globalMutate(payslipKey(payslip.batch, payslip.payDate))
   }

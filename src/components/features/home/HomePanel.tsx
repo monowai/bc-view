@@ -183,6 +183,13 @@ export default function HomePanel({
             look={i === 0 ? "primary" : "secondary"}
             onOpen={onOpen}
           />
+          {item.secondary && (
+            <HomeActionControl
+              action={item.secondary}
+              look="plain"
+              onOpen={onOpen}
+            />
+          )}
         </div>
       ))}
       {items.length === 0 && (

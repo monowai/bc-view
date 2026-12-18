@@ -1,6 +1,7 @@
 import { NextApiHandler } from "next"
 import payslipsHandler from "@pages/api/payslips"
 import payslipHandler from "@pages/api/payslips/[batch]/[payDate]"
+import payslipSettleHandler from "@pages/api/payslips/[batch]/[payDate]/settle"
 import payslipCpfHandler from "@pages/api/payslips/cpf"
 
 jest.mock("@lib/auth0", () => ({
@@ -135,6 +136,54 @@ describe("/api/payslips/[batch]/[payDate]", () => {
 
   it("rejects POST", async () => {
     const res = await call(payslipHandler, "POST", query, request)
+    expect(res.status).toHaveBeenCalledWith(405)
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe("/api/payslips/[batch]/[payDate]/settle", () => {
+  const query = { batch: "rp-1", payDate: "2026-11-25" }
+
+  it("settles the payslip in svc-data and answers with it", async () => {
+    const settled = { ...query, status: "SETTLED" }
+    mockFetch.mockResolvedValue(ok(settled))
+
+    const res = await call(payslipSettleHandler, "POST", query)
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://data.test/payslips/rp-1/2026-11-25/settle",
+      { method: "POST" },
+    )
+    expect(res.json).toHaveBeenCalledWith({ data: settled })
+  })
+
+  it("passes on svc-data's refusal with its status and message", async () => {
+    mockFetch.mockResolvedValue({
+      status: 404,
+      ok: false,
+      json: () => Promise.resolve({ message: "Payslip not found" }),
+      text: () => Promise.resolve('{"message":"Payslip not found"}'),
+    })
+
+    const res = await call(payslipSettleHandler, "POST", query)
+
+    expect(res.status).toHaveBeenCalledWith(404)
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Payslip not found" }),
+    )
+  })
+
+  it("refuses a path-traversing batch", async () => {
+    const res = await call(payslipSettleHandler, "POST", {
+      batch: "..",
+      payDate: "2026-11-25",
+    })
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(400)
+  })
+
+  it.each(["GET", "PUT", "DELETE"])("rejects %s", async (method) => {
+    const res = await call(payslipSettleHandler, method, query)
     expect(res.status).toHaveBeenCalledWith(405)
     expect(mockFetch).not.toHaveBeenCalled()
   })
