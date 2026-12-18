@@ -2,7 +2,7 @@ import React, { useCallback, useState } from "react"
 import { canEditAsset } from "./assetEditRights"
 import dynamic from "next/dynamic"
 import useSwr, { mutate as globalMutate } from "swr"
-import { Asset, AssetCategory } from "types/beancounter"
+import { Asset, AssetCategory, AssetEdits } from "types/beancounter"
 import { ccyKey, categoriesKey, simpleFetcher } from "@utils/api/fetchHelper"
 import {
   USER_ASSET_CATEGORIES,
@@ -13,6 +13,8 @@ import {
 import { currencyOptions } from "@lib/currency"
 import { usePermissions } from "@hooks/usePermissions"
 import { assetsKey, updateAsset } from "@utils/api/client/assets"
+import { valuationsKey } from "@utils/api/client/valuations"
+import { valuationsMayChange } from "@lib/assets/userValued"
 import { sectorsKey, setAssetSector } from "@utils/api/client/classifications"
 
 const EditAccountDialog = dynamic(
@@ -95,20 +97,11 @@ export function useAssetEditor(
   const handleEditAssetSave = useCallback(
     async (
       assetId: string,
-      code: string,
-      name: string,
-      currency: string,
-      category: string,
-      sector?: string,
-      expectedReturnRate?: number,
+      { sector, ...asset }: AssetEdits,
     ): Promise<void> => {
       const response = await updateAsset(assetId, {
         market: "PRIVATE",
-        code,
-        name,
-        currency,
-        category,
-        expectedReturnRate,
+        ...asset,
       })
       if (!response.ok) {
         throw new Error("Failed to update asset")
@@ -123,9 +116,11 @@ export function useAssetEditor(
       // Refresh holdings (this page) and the assets list (accounts page cache)
       await refreshHoldings()
       await globalMutate(assetsKey)
+      if (valuationsMayChange(editAsset?.assetCategory?.id, asset.category))
+        void globalMutate(valuationsKey)
       setEditAsset(undefined)
     },
-    [refreshHoldings],
+    [refreshHoldings, editAsset],
   )
 
   const assetEditDialogs = (

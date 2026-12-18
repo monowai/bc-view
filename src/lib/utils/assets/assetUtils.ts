@@ -1,5 +1,9 @@
-import { Asset } from "types/beancounter"
+import { Asset, AssetCategoryId } from "types/beancounter"
 import { resolveCashAssetId } from "@utils/api/client/assets"
+
+/** The category ids of a bank account and of a mutual fund, as svc-data names them. */
+export const ACCOUNT_CATEGORY: AssetCategoryId = "ACCOUNT"
+export const MUTUAL_FUND_CATEGORY: AssetCategoryId = "MUTUAL FUND"
 
 /** Markets whose assets carry their currency in the legacy priceSymbol. */
 const PRICE_SYMBOL_CURRENCY_MARKETS = ["CASH", "PRIVATE"]
@@ -44,7 +48,7 @@ export function isCash(asset: Asset): boolean {
 }
 
 export function isAccount(asset: Asset): boolean {
-  return asset.assetCategory.id === "ACCOUNT"
+  return asset.assetCategory.id === ACCOUNT_CATEGORY
 }
 
 function isPolicy(asset: Asset): boolean {
@@ -61,7 +65,7 @@ function isPolicy(asset: Asset): boolean {
 // one of those, so it must not be the thing that starts throwing.
 export function isFundLike(asset: Asset): boolean {
   const category = asset.assetCategory?.id
-  return category === "ETF" || category === "MUTUAL FUND"
+  return category === "ETF" || category === MUTUAL_FUND_CATEGORY
 }
 
 // Assets with constant price of 1 - don't require external market data pricing

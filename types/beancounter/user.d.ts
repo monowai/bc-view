@@ -56,6 +56,9 @@ export interface UserPreferences {
   // can prefill on the next pay run.
   defaultPayslipPortfolioId?: string | null
   defaultPayslipCashAssetId?: string | null
+  // Days before a bank balance or fund price is due a fresh value (1 to 365).
+  // Absent means svc-data's default.
+  valuationStaleDays?: number
   // Zen mode collapses multi-portfolio chrome (pickers, aggregate drill-downs)
   // for single-portfolio users. Currently derived from portfolio count; this
   // optional flag is the forward hook for an explicit SystemUser property that
@@ -81,6 +84,7 @@ export interface UserPreferencesRequest {
   lifeExpectancy?: number
   defaultPayslipPortfolioId?: string | null
   defaultPayslipCashAssetId?: string | null
+  valuationStaleDays?: number
 }
 
 export interface RegistrationResponse {

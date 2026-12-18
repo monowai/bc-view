@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useId, useMemo, useRef } from "react"
 import useSWR from "swr"
-import { Asset, CurrencyOption } from "types/beancounter"
+import { Asset, AssetEdits, CurrencyOption } from "types/beancounter"
 import { PolicyType, SubAccountRequest, TaxTreatment } from "types/beancounter"
 import { getAssetCurrency } from "@lib/assets/assetUtils"
 import MathInput from "@components/ui/MathInput"
 import { amountOrBlank } from "@lib/formatters"
 import CompositeAssetEditor from "@components/features/assets/CompositeAssetEditor"
 import { CategoryOption, SectorOption } from "./accountTypes"
+import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
+import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
+import { isUserValued, userValuedEdits } from "@lib/assets/userValued"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import { useModalFocus } from "@hooks/useModalFocus"
@@ -113,15 +116,7 @@ interface EditAccountDialogProps {
   categories: CategoryOption[]
   sectors: SectorOption[]
   onClose: () => void
-  onSave: (
-    assetId: string,
-    code: string,
-    name: string,
-    currency: string,
-    category: string,
-    sector?: string,
-    expectedReturnRate?: number,
-  ) => Promise<void>
+  onSave: (assetId: string, edits: AssetEdits) => Promise<void>
 }
 
 const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
@@ -141,6 +136,9 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const [currency, setCurrency] = useState(getAssetCurrency(asset) || "USD")
   const [category, setCategory] = useState(asset.assetCategory?.id || "ACCOUNT")
   const [sector, setSector] = useState("")
+  const [institutionId, setInstitutionId] = useState(asset.institutionId ?? "")
+  const [notInUse, setNotInUse] = useState(asset.skipValuation)
+  const notInUseId = useId()
   // Expected return rate as percentage (e.g., 3.0 for 3%)
   const [expectedReturnRate, setExpectedReturnRate] = useState(
     asset.expectedReturnRate ? (asset.expectedReturnRate * 100).toString() : "",
@@ -502,15 +500,15 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
       const returnRate = expectedReturnRate
         ? parseFloat(expectedReturnRate) / 100
         : undefined
-      await onSave(
-        asset.id,
+      await onSave(asset.id, {
         code,
         name,
         currency,
         category,
-        sector || undefined,
-        returnRate,
-      )
+        sector: sector || undefined,
+        expectedReturnRate: returnRate,
+        ...userValuedEdits(category, institutionId, notInUse),
+      })
 
       // Save private asset config for RE and POLICY categories
       if (category === "RE" || category === "POLICY") {
@@ -651,7 +649,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 type="text"
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
-                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                className={ASSET_FORM_INPUT_CLASS}
               />
             </div>
 
@@ -663,7 +661,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                className={ASSET_FORM_INPUT_CLASS}
               />
             </div>
 
@@ -674,7 +672,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                className={ASSET_FORM_INPUT_CLASS}
               >
                 {currencies.map((ccy) => (
                   <option key={ccy.value} value={ccy.value}>
@@ -691,7 +689,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                className={ASSET_FORM_INPUT_CLASS}
               >
                 {categories.map((cat) => (
                   <option key={cat.value} value={cat.value}>
@@ -700,6 +698,41 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 ))}
               </select>
             </div>
+
+            {isUserValued(category) && (
+              <>
+                <InstitutionSelect
+                  value={institutionId}
+                  onChange={setInstitutionId}
+                  disabled={isSubmitting}
+                />
+                <div className="flex items-start">
+                  <input
+                    type="checkbox"
+                    id={notInUseId}
+                    checked={notInUse}
+                    onChange={(e) => setNotInUse(e.target.checked)}
+                    disabled={isSubmitting}
+                    aria-describedby={`${notInUseId}-help`}
+                    className="mt-0.5 h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-600"
+                  />
+                  <div className="ml-2">
+                    <label
+                      htmlFor={notInUseId}
+                      className="block text-sm font-medium text-gray-700"
+                    >
+                      {"No longer in use"}
+                    </label>
+                    <p
+                      id={`${notInUseId}-help`}
+                      className="text-xs text-gray-500"
+                    >
+                      {"Leave it out of Update values"}
+                    </p>
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* Only show sector for MUTUAL FUND category */}
             {category === "MUTUAL FUND" && (
@@ -710,7 +743,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 <select
                   value={sector}
                   onChange={(e) => setSector(e.target.value)}
-                  className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                  className={ASSET_FORM_INPUT_CLASS}
                 >
                   <option value="">{"Select sector (optional)"}</option>
                   {sectors.map((s) => (
@@ -811,7 +844,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                             })
                           }
                           placeholder="65"
-                          className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                          className={ASSET_FORM_INPUT_CLASS}
                         />
                         <p className="text-xs text-gray-500 mt-1">
                           {"Age when payouts begin"}
@@ -833,7 +866,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                               })
                             }
                             placeholder="e.g. 2k, 500*12"
-                            className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                            className={ASSET_FORM_INPUT_CLASS}
                           />
                           <p className="text-xs text-gray-500 mt-1">
                             {"Monthly income after payout age"}
@@ -1045,7 +1078,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                 })
                               }
                               placeholder="e.g. 2k, 500*4"
-                              className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                              className={ASSET_FORM_INPUT_CLASS}
                             />
                           </div>
                           <div>
@@ -1060,7 +1093,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                   rentalCurrency: e.target.value,
                                 })
                               }
-                              className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                              className={ASSET_FORM_INPUT_CLASS}
                             >
                               {currencies.map((ccy) => (
                                 <option key={ccy.value} value={ccy.value}>
@@ -1081,7 +1114,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                   countryCode: e.target.value,
                                 })
                               }
-                              className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                              className={ASSET_FORM_INPUT_CLASS}
                             >
                               {COUNTRY_OPTIONS.map((country) => (
                                 <option key={country.code} value={country.code}>
@@ -1107,7 +1140,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                 })
                               }
                               placeholder="e.g. 200, 2.5k/12"
-                              className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                              className={ASSET_FORM_INPUT_CLASS}
                             />
                           </div>
                           <div>
@@ -1126,7 +1159,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                   managementFeePercent: e.target.value,
                                 })
                               }
-                              className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                              className={ASSET_FORM_INPUT_CLASS}
                             />
                           </div>
                         </div>
@@ -1150,7 +1183,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                   })
                                 }
                                 placeholder="e.g. 300, 3.6k/12"
-                                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                                className={ASSET_FORM_INPUT_CLASS}
                               />
                             </div>
                             <div>
@@ -1166,7 +1199,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                   })
                                 }
                                 placeholder="e.g. 5k, 400*12"
-                                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                                className={ASSET_FORM_INPUT_CLASS}
                               />
                             </div>
                             <div>
@@ -1182,7 +1215,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                   })
                                 }
                                 placeholder="e.g. 2k, 180*12"
-                                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                                className={ASSET_FORM_INPUT_CLASS}
                               />
                             </div>
                             <div>
@@ -1198,7 +1231,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                                   })
                                 }
                                 placeholder="e.g. 100, 50+75"
-                                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                                className={ASSET_FORM_INPUT_CLASS}
                               />
                             </div>
                           </div>
@@ -1341,7 +1374,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                         liquidationPriority: e.target.value,
                       })
                     }
-                    className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+                    className={ASSET_FORM_INPUT_CLASS}
                   />
                   <p className="text-xs text-gray-500 mt-1">
                     {"Lower number = sold first during retirement"}

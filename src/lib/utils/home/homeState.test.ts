@@ -7,6 +7,7 @@ import {
   NOTHING_NEEDED,
   PANEL_LINKS,
   payslipRecurs,
+  valuationsDueCount,
   type HomeFacts,
   type HomeStep,
   type HomeView,
@@ -25,6 +26,7 @@ const NEW_USER: HomeFacts = {
   journeyPhased: false,
   statements: [],
   proposedCount: 0,
+  valuationsDue: 0,
 }
 
 /** Steps 1 to 3 done, nothing waiting. */
@@ -447,6 +449,32 @@ describe("homeView: the two questions", () => {
     })
   })
 
+  describe("asset values due", () => {
+    it("asks for fresh values when svc-data says some are due", () => {
+      expect(itemsOf({ valuationsDue: 3 })).toEqual([
+        {
+          id: "valuations",
+          title: "Update asset values",
+          text: "3 accounts and funds need a fresh value.",
+          action: {
+            label: "Update values",
+            target: { kind: "link", href: "/accounts/update-values" },
+          },
+        },
+      ])
+    })
+
+    it("uses the singular for one", () => {
+      expect(itemsOf({ valuationsDue: 1 })[0].text).toBe(
+        "1 account or fund needs a fresh value.",
+      )
+    })
+
+    it("says nothing when none are due", () => {
+      expect(itemsOf({ valuationsDue: 0 })).toEqual([])
+    })
+  })
+
   describe("payslip due", () => {
     const due: Partial<HomeFacts> = {
       payslipTemplate: { payDate: "2026-12-25" },
@@ -486,11 +514,15 @@ describe("homeView: the two questions", () => {
   const everything: Partial<HomeFacts> = {
     statements: [statement, { ...statement, id: "st-2" }],
     proposedCount: 2,
+    valuationsDue: 2,
     payslipTemplate: { payDate: "2026-12-25" },
   }
 
-  it("puts proposed transactions under wealth", () => {
-    expect(panelsOf(everything).wealth.map((i) => i.id)).toEqual(["proposed"])
+  it("puts proposed transactions, then asset values, under wealth", () => {
+    expect(panelsOf(everything).wealth.map((i) => i.id)).toEqual([
+      "proposed",
+      "valuations",
+    ])
   })
 
   it("puts statements, then the payslip, under independence", () => {
@@ -580,5 +612,16 @@ describe("payslipRecurs", () => {
 
   it("is false when the service has none", () => {
     expect(payslipRecurs(null)).toBe(false)
+  })
+})
+
+describe("valuationsDueCount", () => {
+  it("is the count svc-data sent", () => {
+    expect(valuationsDueCount({ dueCount: 4 })).toBe(4)
+    expect(valuationsDueCount({ dueCount: 0 })).toBe(0)
+  })
+
+  it("is none when the valuations could not be loaded", () => {
+    expect(valuationsDueCount(undefined)).toBe(0)
   })
 })

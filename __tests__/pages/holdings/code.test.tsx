@@ -64,9 +64,14 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
       {asset.code}
       <button
         onClick={() =>
-          onSave(asset.id, "CODE", "Name", "USD", "RE", "Tech", 0.05).catch(
-            () => undefined,
-          )
+          onSave(asset.id, {
+            code: "CODE",
+            name: "Name",
+            currency: "USD",
+            category: "RE",
+            sector: "Tech",
+            expectedReturnRate: 0.05,
+          }).catch(() => undefined)
         }
       >
         save-edit
@@ -105,12 +110,22 @@ const privateAsset = makeAsset({
   },
 })
 
+const accountAsset = makeAsset({
+  ...privateAsset,
+  id: "asset-save",
+  code: "SAVE",
+  displayCode: "SAVE",
+  name: "Savings",
+  assetCategory: { id: "ACCOUNT", name: "Bank Account" },
+})
+
 const holdings = makeHoldings({
   holdingGroups: {
     Equity: makeHoldingGroup({
       positions: [
         makePosition({ asset: publicAsset }),
         makePosition({ asset: privateAsset }),
+        makePosition({ asset: accountAsset }),
       ],
     }),
   },
@@ -217,6 +232,20 @@ describe("Holdings page", () => {
       expect(setAssetSector).toHaveBeenCalledWith("asset-home", "Tech")
       expect(holdingsMutate).toHaveBeenCalled()
       expect(globalMutate).toHaveBeenCalledWith(assetsKey)
+      // Not user-valued before or after: Update values is not reread.
+      expect(globalMutate).not.toHaveBeenCalledWith("/api/assets/valuations")
+    })
+
+    it("rereads what is due when a bank account is saved as real estate", async () => {
+      render(<HoldingsPage />)
+      openEditAsset("SAVE")
+
+      // The dialog saves it with the real-estate category.
+      fireEvent.click(await screen.findByText("save-edit"))
+
+      await waitFor(() =>
+        expect(globalMutate).toHaveBeenCalledWith("/api/assets/valuations"),
+      )
     })
 
     it("keeps the dialog open when the save is rejected", async () => {
