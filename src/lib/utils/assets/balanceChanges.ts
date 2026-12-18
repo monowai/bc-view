@@ -15,10 +15,23 @@ import { assetsKey, getAssetPositions } from "@utils/api/client/assets"
 import { createTrns } from "@utils/api/client/trns"
 import { readServerMessage } from "@utils/api/client/request"
 
+/** A bank account, as far as setting its balance needs it. */
+export interface BalanceAccount {
+  id: string
+  name: string
+  currency: string
+}
+
+export const balanceAccount = (asset: Asset): BalanceAccount => ({
+  id: asset.id,
+  name: asset.name,
+  currency: getAssetCurrency(asset),
+})
+
 /** One bank account's balance in one portfolio that holds it. */
 export interface BalanceRow {
   key: string
-  account: Asset
+  account: BalanceAccount
   portfolio: Portfolio
   currency: string
   balance: number
@@ -39,12 +52,12 @@ export interface BalanceChange {
 
 export interface LoadedBalances {
   rows: BalanceRow[]
-  /** Accounts that no portfolio holds, so they have no row. */
-  notHeld: Asset[]
 }
 
 /** Every account × portfolio holding, by account name then portfolio name. */
-async function loadBalanceRows(accounts: Asset[]): Promise<LoadedBalances> {
+async function loadBalanceRows(
+  accounts: BalanceAccount[],
+): Promise<LoadedBalances> {
   const held = await Promise.all(
     accounts.map(async (account) => {
       const response = await getAssetPositions(account.id)
@@ -67,7 +80,7 @@ async function loadBalanceRows(accounts: Asset[]): Promise<LoadedBalances> {
         key: `${account.id}:${p.portfolio.id}`,
         account,
         portfolio: p.portfolio,
-        currency: getAssetCurrency(account),
+        currency: account.currency,
         balance: p.balance,
       })),
     )
@@ -76,24 +89,25 @@ async function loadBalanceRows(accounts: Asset[]): Promise<LoadedBalances> {
         compareByName(a.account, b.account) ||
         compareByName(a.portfolio, b.portfolio),
     )
-  const notHeld = held
-    .filter(({ positions }) => positions.length === 0)
-    .map(({ account }) => account)
-  return { rows, notHeld }
+  return { rows }
 }
 
 /**
  * The balance rows of [accounts], and `refresh`, which stores a fresh read. Keyed by
- * the sorted account ids, so the same accounts in any order share one cache entry.
+ * each account's id, name and currency, sorted, so the same accounts in any order
+ * share one cache entry and an edited name or currency reads the rows again.
  */
-export function useBalanceRows(accounts: Asset[]): {
+export function useBalanceRows(accounts: BalanceAccount[]): {
   loaded: LoadedBalances | undefined
   error: Error | undefined
   refresh: () => Promise<unknown>
 } {
   const { data, error, mutate } = useSwr<LoadedBalances, Error>(
     accounts.length
-      ? [`${assetsKey}/balances`, ...accounts.map((a) => a.id).sort()]
+      ? [
+          `${assetsKey}/balances`,
+          ...accounts.map((a) => `${a.id}:${a.currency}:${a.name}`).sort(),
+        ]
       : null,
     () => loadBalanceRows(accounts),
     { revalidateOnFocus: false },

@@ -20,6 +20,7 @@ import {
   NEW_PORTFOLIO_PATH,
 } from "@lib/portfolio/newPortfolioPath"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
+import { UPDATE_VALUES_PATH } from "@lib/assets/updateValuesPath"
 
 /** A recorded statement, as far as the home page reads it. */
 export type HomeStatement = Pick<
@@ -61,6 +62,19 @@ export interface HomeFacts {
   proposedPayslips: ProposedPayslip[]
   /** Privacy mode: no amount is put into words. */
   hideValues: boolean
+  /** Bank accounts and funds svc-data says are due a fresh value. */
+  valuationsDue: number
+}
+
+/**
+ * How many assets are due a fresh value, as svc-data counted them. The home
+ * page goes without the count, and so without its item, when it could not be
+ * loaded: unlike the other facts, no step or total depends on it.
+ */
+export function valuationsDueCount(
+  valuations: { dueCount: number } | undefined,
+): number {
+  return valuations?.dueCount ?? 0
 }
 
 /** The current work scenario's payslip template; null without one. */
@@ -487,6 +501,16 @@ function panelItems(facts: HomeFacts): Record<HomeArea, PanelItem[]> {
           },
         ]
       : []
+  if (facts.valuationsDue > 0)
+    wealth.push({
+      id: "valuations",
+      title: "Update asset values",
+      text:
+        facts.valuationsDue === 1
+          ? "1 account or fund needs a fresh value."
+          : `${facts.valuationsDue} accounts and funds need a fresh value.`,
+      action: { label: "Update values", target: link(UPDATE_VALUES_PATH) },
+    })
   return { wealth, independence }
 }
 

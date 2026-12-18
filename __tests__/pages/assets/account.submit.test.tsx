@@ -60,6 +60,20 @@ jest.mock("@components/features/assets/CompositeAssetEditor", () => ({
     </button>
   ),
 }))
+jest.mock("@components/features/accounts/InstitutionSelect", () => ({
+  __esModule: true,
+  default: (p: { value: string; onChange: (id: string) => void }) => (
+    <div>
+      <span>{`institution:${p.value}`}</span>
+      <button type="button" onClick={() => p.onChange("i2")}>
+        {"stub-pick-institution"}
+      </button>
+      <button type="button" onClick={() => p.onChange("")}>
+        {"stub-clear-institution"}
+      </button>
+    </div>
+  ),
+}))
 jest.mock("@components/features/portfolios/PortfolioPickerDialog", () => ({
   __esModule: true,
   default: (p: {
@@ -229,6 +243,43 @@ describe("Create Account page submission", () => {
       ),
     )
     expect(mockPush).not.toHaveBeenCalled()
+  })
+
+  it("creates a bank account held with the chosen institution", async () => {
+    const user = userEvent.setup()
+    render(<CreateAccount />)
+    await fillBasics(user, "Bank Account")
+    await user.click(screen.getByText("stub-pick-institution"))
+    await user.click(screen.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(mockCreateAssets).toHaveBeenCalled())
+    expect(mockCreateAssets.mock.calls[0][0].data.SAVINGS1).toEqual({
+      market: "PRIVATE",
+      code: "SAVINGS1",
+      name: "My Savings",
+      currency: "NZD",
+      category: "ACCOUNT",
+      owner: "",
+      institutionId: "i2",
+    })
+  })
+
+  it("sends no institution when none is chosen", async () => {
+    const user = userEvent.setup()
+    render(<CreateAccount />)
+    await fillBasics(user, "Bank Account")
+    expect(screen.getByText("institution:")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(mockCreateAssets).toHaveBeenCalled())
+    expect(mockCreateAssets.mock.calls[0][0].data.SAVINGS1).not.toHaveProperty(
+      "institutionId",
+    )
+  })
+
+  it("offers no institution for a policy", async () => {
+    const user = userEvent.setup()
+    render(<CreateAccount />)
+    await fillBasics(user, "Policy")
+    expect(screen.queryByText(/^institution:/)).toBeNull()
   })
 
   it("cancels back to the accounts list", async () => {

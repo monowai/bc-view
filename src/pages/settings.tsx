@@ -26,6 +26,11 @@ import { useTaxRateEditor } from "@hooks/useTaxRateEditor"
 import ApiKeysTab from "@components/features/settings/ApiKeysTab"
 import { updateIndependenceSettings } from "@utils/api/client/independence"
 import { getMe, getTaxRates, updateMe } from "@utils/api/client/account"
+import {
+  STALE_DAYS_RANGE,
+  VALUATION_STALE_DAYS_DEFAULT,
+  staleDaysToSave,
+} from "@lib/user/valuationWindow"
 
 type SettingsTab = "profile" | "wealth" | "tax" | "apikeys" | "account"
 
@@ -137,6 +142,7 @@ function SettingsPage(): React.ReactElement {
   const [showWeightedIrr, setShowWeightedIrr] = useState<boolean>(false)
   const [enableTwr, setEnableTwr] = useState<boolean>(false)
   const [defaultMarket, setDefaultMarket] = useState<string>("US")
+  const [valuationStaleDays, setValuationStaleDays] = useState<number | "">("")
 
   // Fetch current preferences, currencies, and tax rates
   useEffect(() => {
@@ -176,6 +182,7 @@ function SettingsPage(): React.ReactElement {
             setShowWeightedIrr(meData.preferences.showWeightedIrr ?? false)
             setEnableTwr(meData.preferences.enableTwr ?? false)
             setDefaultMarket(meData.preferences.defaultMarket || "US")
+            setValuationStaleDays(meData.preferences.valuationStaleDays ?? "")
           }
         }
 
@@ -211,9 +218,14 @@ function SettingsPage(): React.ReactElement {
   }, [setTaxRates])
 
   const handleSave = async (): Promise<void> => {
+    setSuccess(null)
+    const staleDays = staleDaysToSave(valuationStaleDays)
+    if (!staleDays.ok) {
+      setError(staleDays.error)
+      return
+    }
     setIsSaving(true)
     setError(null)
-    setSuccess(null)
 
     try {
       const request: UserPreferencesRequest = {
@@ -226,6 +238,7 @@ function SettingsPage(): React.ReactElement {
         showWeightedIrr,
         enableTwr,
         defaultMarket,
+        valuationStaleDays: staleDays.value,
         ...(yearOfBirth !== "" && {
           yearOfBirth,
           monthOfBirth,
@@ -630,6 +643,34 @@ function SettingsPage(): React.ReactElement {
                 </button>
               </div>
             )}
+
+            {/* Revalue assets window */}
+            <div>
+              <label
+                htmlFor="valuationStaleDays"
+                className="block text-sm font-medium text-gray-700 mb-1"
+              >
+                {"Revalue assets every N days"}
+              </label>
+              <input
+                id="valuationStaleDays"
+                type="number"
+                min={STALE_DAYS_RANGE.min}
+                max={STALE_DAYS_RANGE.max}
+                step={1}
+                value={valuationStaleDays}
+                placeholder={String(VALUATION_STALE_DAYS_DEFAULT)}
+                onChange={(e) =>
+                  setValuationStaleDays(
+                    e.target.value === "" ? "" : Number(e.target.value),
+                  )
+                }
+                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-500 focus:border-blue-500"
+              />
+              <p className="mt-1 text-sm text-gray-500">
+                {`How long a bank balance or fund price stands before Update values asks for a fresh one. Blank uses ${VALUATION_STALE_DAYS_DEFAULT} days.`}
+              </p>
+            </div>
 
             {/* Save Button */}
             <div className="flex justify-end pt-4 border-t">

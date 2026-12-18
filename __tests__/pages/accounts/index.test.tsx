@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import useSwr, { mutate } from "swr"
 import AccountsPage from "@pages/accounts"
-import { makeAsset } from "@test-fixtures/beancounter"
+import { makeAsset, makeAssetEdits } from "@test-fixtures/beancounter"
 import { Asset } from "types/beancounter"
 
 jest.mock("swr", () => ({
@@ -64,17 +64,40 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
       <span>{`editing ${p.asset.name}`}</span>
       <button
         onClick={() =>
-          p.onSave("a1", "CODE", "New Name", "USD", "RE", "Tech", 0.05)
+          p.onSave(
+            "a1",
+            makeAssetEdits({ sector: "Tech", expectedReturnRate: 0.05 }),
+          )
         }
       >
         {"save-with-sector"}
       </button>
+      <button onClick={() => p.onSave("a1", makeAssetEdits()).catch(() => {})}>
+        {"save-no-sector"}
+      </button>
       <button
         onClick={() =>
-          p.onSave("a1", "CODE", "New Name", "USD", "RE").catch(() => {})
+          p.onSave(
+            "a1",
+            makeAssetEdits({ category: "ACCOUNT", institutionId: "" }),
+          )
         }
       >
-        {"save-no-sector"}
+        {"save-clear-institution"}
+      </button>
+      <button
+        onClick={() =>
+          p.onSave(
+            "a1",
+            makeAssetEdits({
+              category: "ACCOUNT",
+              institutionId: "",
+              skipValuation: true,
+            }),
+          )
+        }
+      >
+        {"save-not-in-use"}
       </button>
       <button onClick={p.onClose}>{"close-edit"}</button>
     </div>
@@ -142,17 +165,12 @@ jest.mock("@components/features/holdings/SetBalanceDialog", () => ({
     </div>
   ),
 }))
-jest.mock("@components/features/accounts/UpdateBalancesDialog", () => ({
+jest.mock("@components/features/accounts/InstitutionsDialog", () => ({
   __esModule: true,
-  default: (p: {
-    accounts: Asset[]
-    onClose: () => void
-    onComplete: () => void
-  }) => (
+  default: (p: { onClose: () => void }) => (
     <div>
-      <span>{`updating ${p.accounts.map((a) => a.name).join(",")}`}</span>
-      <button onClick={p.onComplete}>{"complete-update"}</button>
-      <button onClick={p.onClose}>{"close-update"}</button>
+      <span>{"institutions dialog"}</span>
+      <button onClick={p.onClose}>{"close-institutions"}</button>
     </div>
   ),
 }))
@@ -381,18 +399,25 @@ describe("Custom Assets page", () => {
     expect(names).toEqual(["Beach House", "Family Home"])
   })
 
-  it("updates every bank account's balance from the Bank Account tab", async () => {
-    const user = userEvent.setup()
+  it("links to Update values, where balances and prices are entered", () => {
     render(<AccountsPage />)
+    expect(screen.getByRole("link", { name: /Update values/ })).toHaveAttribute(
+      "href",
+      "/accounts/update-values",
+    )
     expect(
       screen.queryByRole("button", { name: /Update Balances/ }),
     ).not.toBeInTheDocument()
-    await user.click(screen.getByRole("tab", { name: "Bank Account 1" }))
-    await user.click(screen.getByRole("button", { name: /Update Balances/ }))
-    expect(screen.getByText("updating Savings")).toBeInTheDocument()
-    await user.click(screen.getByText("complete-update"))
-    expect(screen.queryByText(/updating/)).not.toBeInTheDocument()
-    expect(mutate).toHaveBeenCalledWith("/api/holdings/aggregated")
+  })
+
+  it("opens and closes the institutions list", async () => {
+    const user = userEvent.setup()
+    render(<AccountsPage />)
+    expect(screen.queryByText("institutions dialog")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /Institutions/ }))
+    expect(screen.getByText("institutions dialog")).toBeInTheDocument()
+    await user.click(screen.getByText("close-institutions"))
+    expect(screen.queryByText("institutions dialog")).not.toBeInTheDocument()
   })
 
   it("prices mutual funds in a table on the Mutual Fund tab", async () => {
@@ -455,6 +480,55 @@ describe("Custom Assets page", () => {
         expect(screen.queryByText(/editing/)).not.toBeInTheDocument(),
       )
       expect(mutate).toHaveBeenCalledWith("/api/assets")
+    })
+
+    it("passes the institution the dialog saved, an empty id to clear it", async () => {
+      const user = await openEdit()
+      await user.click(screen.getByText("save-clear-institution"))
+      await waitFor(() => expect(mockUpdateAsset).toHaveBeenCalled())
+      expect(mockUpdateAsset.mock.calls[0][1]).toHaveProperty(
+        "institutionId",
+        "",
+      )
+    })
+
+    it("saves an asset as no longer in use and rereads what is due a value", async () => {
+      const user = await openEdit()
+      await user.click(screen.getByText("save-not-in-use"))
+      await waitFor(() => expect(mockUpdateAsset).toHaveBeenCalled())
+      expect(mockUpdateAsset.mock.calls[0][1]).toHaveProperty(
+        "skipValuation",
+        true,
+      )
+      await waitFor(() =>
+        expect(mutate).toHaveBeenCalledWith("/api/assets/valuations"),
+      )
+    })
+
+    it("sends no in-use setting when the dialog saved none, and leaves what is due alone", async () => {
+      const user = await openEdit()
+      await user.click(screen.getByText("save-no-sector"))
+      await waitFor(() =>
+        expect(screen.queryByText(/editing/)).not.toBeInTheDocument(),
+      )
+      expect(mockUpdateAsset.mock.calls[0][1]).not.toHaveProperty(
+        "skipValuation",
+      )
+      // Real estate is never on Update values, so that list is not reread.
+      expect(mutate).not.toHaveBeenCalledWith("/api/assets/valuations")
+    })
+
+    it("rereads what is due when a bank account is saved as real estate", async () => {
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("tab", { name: "Bank Account 1" }))
+      await user.click(within(rows()).getByRole("button", { name: /Edit/ }))
+      expect(screen.getByText("editing Savings")).toBeInTheDocument()
+      // The dialog saves it with the real-estate category.
+      await user.click(screen.getByText("save-no-sector"))
+      await waitFor(() =>
+        expect(mutate).toHaveBeenCalledWith("/api/assets/valuations"),
+      )
     })
 
     it("skips the sector call when none is chosen", async () => {

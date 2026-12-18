@@ -396,6 +396,20 @@ describe("useIndependencePlans — mutators", () => {
       await expect(result.current.remove("j1")).rejects.toThrow("Forbidden")
     })
 
+    it("treats a success reply with no plan as a failure", async () => {
+      mockJourneys([])
+      ;(global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({}),
+      })
+      const { result } = renderHook(() => useIndependencePlans())
+
+      await expect(
+        result.current.create({ name: "No Property" }),
+      ).rejects.toThrow("Failed to create plan")
+    })
+
     it("falls back to the generic message on an unreadable body", async () => {
       mockJourneys([makeJourney()])
       ;(global.fetch as jest.Mock).mockResolvedValue({

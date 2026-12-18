@@ -1,5 +1,6 @@
 import {
   Asset,
+  AssetEdits,
   AssetHolding,
   Currency,
   NewsArticle,
@@ -42,8 +43,22 @@ export function makeAsset(overrides: Partial<Asset> = {}): Asset {
     hasNews: true,
     displayCode: overrides.code ?? "AAPL",
     cashLike: category === "CASH" || category === "ACCOUNT",
+    skipValuation: false,
     ...overrides,
   } as Asset
+}
+
+/** What the edit dialog saves for a property: no institution, no in-use flag. */
+export function makeAssetEdits(
+  overrides: Partial<AssetEdits> = {},
+): AssetEdits {
+  return {
+    code: "CODE",
+    name: "New Name",
+    currency: "USD",
+    category: "RE",
+    ...overrides,
+  }
 }
 
 export function makeCashAsset(currency: Currency = USD): Asset {

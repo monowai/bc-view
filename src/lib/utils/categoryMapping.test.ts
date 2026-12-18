@@ -86,6 +86,7 @@ describe("categoryMapping", () => {
       watchable: true,
       hasNews: true,
       cashLike: false,
+      skipValuation: false,
       displayCode: "TEST",
       market: {
         code: "NASDAQ",

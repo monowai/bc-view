@@ -22,6 +22,7 @@ import { useRegistration } from "@contexts/RegistrationContext"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useProposedCountResult } from "@hooks/useProposedCount"
 import { PAYSLIP_PROVIDER } from "@lib/independence/payslipRef"
+import { useValuations } from "@hooks/useValuations"
 import { isProfileIncomplete } from "@lib/independence/age"
 import {
   isJourneyPhased,
@@ -33,6 +34,7 @@ import {
   loggedSpendMonths,
   payslipRecurs,
   proposedPayslips,
+  valuationsDueCount,
   type HomeView,
 } from "@lib/home/homeState"
 
@@ -81,6 +83,8 @@ export function useHomeState(): HomeState {
     spendStatementsKey,
     simpleFetcher(spendStatementsKey),
   )
+  // Never makes the page unavailable: failed, the page goes without its item.
+  const valuations = useValuations()
 
   // A failed refresh keeps what was already loaded: only a fact never
   // loaded makes the page unavailable.
@@ -103,7 +107,8 @@ export function useHomeState(): HomeState {
     !scenarios.data ||
     !recurring.data ||
     !statements.data ||
-    proposed.count === undefined
+    proposed.count === undefined ||
+    (!valuations.valuations && !valuations.error)
   )
     return { view: undefined, unavailable }
 
@@ -122,6 +127,7 @@ export function useHomeState(): HomeState {
       proposedCount: proposed.count,
       proposedPayslips: proposedPayslips(payslips.data.data),
       hideValues,
+      valuationsDue: valuationsDueCount(valuations.valuations),
     }),
   }
 }

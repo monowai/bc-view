@@ -1,0 +1,85 @@
+import {
+  AssetValuation,
+  AssetValuations,
+  AssetValuationsResponse,
+  Institution,
+  InstitutionResponse,
+  InstitutionsResponse,
+} from "types/beancounter"
+
+/** An institution, as svc-data's `/institutions` sends one. */
+export function makeInstitution(
+  overrides: Partial<Institution> = {},
+): Institution {
+  return { id: "i1", name: "Example Bank", ...overrides }
+}
+
+/** svc-data `GET /institutions`, in its `data` envelope. */
+export function makeInstitutionsResponse(
+  institutions: Institution[] = [makeInstitution()],
+): InstitutionsResponse {
+  return { data: institutions }
+}
+
+/** svc-data `POST /institutions` and `PATCH /institutions/{id}`. */
+export function makeInstitutionResponse(
+  overrides: Partial<Institution> = {},
+): InstitutionResponse {
+  return { data: makeInstitution(overrides) }
+}
+
+/**
+ * A bank account that is due, held with an institution. svc-data leaves out
+ * `institutionId`, `institutionName` and `valuedAt` when they are unset: see
+ * {@link makeUnplacedValuation}.
+ */
+export function makeAssetValuation(
+  overrides: Partial<AssetValuation> = {},
+): AssetValuation {
+  return {
+    assetId: "a1",
+    code: "SAVINGS",
+    name: "Everyday savings",
+    category: "ACCOUNT",
+    currency: "SGD",
+    institutionId: "i1",
+    institutionName: "Example Bank",
+    valuedAt: "2026-11-01",
+    due: true,
+    ...overrides,
+  }
+}
+
+/** A private fund with no institution that was never valued: no optional field. */
+export function makeUnplacedValuation(
+  overrides: Partial<AssetValuation> = {},
+): AssetValuation {
+  return {
+    assetId: "a2",
+    code: "FUNDX",
+    name: "Example fund",
+    category: "MUTUAL FUND",
+    currency: "USD",
+    due: true,
+    ...overrides,
+  }
+}
+
+/** The body of svc-data `GET /assets/valuations`, without its envelope. */
+export function makeAssetValuations(
+  overrides: Partial<AssetValuations> = {},
+): AssetValuations {
+  return {
+    staleDays: 30,
+    dueCount: 2,
+    assets: [makeAssetValuation(), makeUnplacedValuation()],
+    ...overrides,
+  }
+}
+
+/** svc-data `GET /assets/valuations` and `POST /assets/valuations/confirm`. */
+export function makeAssetValuationsResponse(
+  overrides: Partial<AssetValuations> = {},
+): AssetValuationsResponse {
+  return { data: makeAssetValuations(overrides) }
+}

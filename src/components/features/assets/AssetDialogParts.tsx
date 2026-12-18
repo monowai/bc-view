@@ -12,6 +12,10 @@ const CATEGORY_LABELS: Record<string, string> = {
   POLICY: "Policies",
 }
 
+/** A full-width field of an asset form, with the blue focus ring. */
+export const ASSET_FORM_INPUT_CLASS =
+  "w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-600 focus:border-blue-600"
+
 export const ASSET_DIALOG_INPUT_CLASS =
   "w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-green-500 focus:border-green-500"
 

@@ -77,6 +77,24 @@ const writes = (): unknown[] =>
     .map(([, init]) => JSON.parse(init.body))
 
 describe("MutualFundPriceTable", () => {
+  it("marks a fund that is no longer in use", async () => {
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <MutualFundPriceTable
+          funds={[
+            { ...fund("mf-z", "Zeta Bond"), skipValuation: true },
+            fund("mf-a", "Alpha Equity"),
+          ]}
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+        />
+      </SWRConfig>,
+    )
+    const zeta = await screen.findByRole("row", { name: /Zeta Bond/ })
+    expect(within(zeta).getByText("Not in use")).toBeInTheDocument()
+    expect(screen.getAllByText("Not in use")).toHaveLength(1)
+  })
+
   it("asks svc-data for every fund's stored price in one request", async () => {
     renderTable()
     await screen.findByText("2026-11-30")

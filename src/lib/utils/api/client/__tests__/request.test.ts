@@ -1,5 +1,6 @@
 import {
   ApiError,
+  dataOrThrow,
   jsonInit,
   readServerMessage,
 } from "@utils/api/client/request"
@@ -49,5 +50,27 @@ describe("ApiError", () => {
     expect(err).toBeInstanceOf(Error)
     expect(err.status).toBe(409)
     expect(err.message).toBe("conflict")
+  })
+})
+
+describe("dataOrThrow", () => {
+  it("returns the envelope's data", async () => {
+    await expect(
+      dataOrThrow(response(200, { data: { id: "a" } }), "broken"),
+    ).resolves.toEqual({ id: "a" })
+  })
+
+  it("throws ApiError when a success reply has no data", async () => {
+    await expect(
+      dataOrThrow(response(200, { data: null }), "broken"),
+    ).rejects.toEqual(new ApiError(200, "broken"))
+  })
+
+  it("throws ApiError, not a parse error, when a success body is not JSON", async () => {
+    const err = await dataOrThrow(response(200, undefined), "broken").catch(
+      (e: unknown) => e,
+    )
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).message).toBe("broken")
   })
 })

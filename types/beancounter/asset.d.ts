@@ -38,6 +38,9 @@ export interface Asset {
   industry?: string // Industry classification (more granular than sector)
   expectedReturnRate?: number // Expected annual return rate (decimal, e.g., 0.03 for 3%)
   classificationCheckedAt?: string // ISO date: last time a classification provider was checked for this asset, even when it returned nothing
+  institutionId?: string // The Institution a bank account or private fund is held with
+  valuedAt?: string // ISO date: the last day its balance or price was set or confirmed
+  skipValuation: boolean // No longer in use: svc-data leaves it out of the valuations list
   // Read-only traits svc-data derives (AssetTraits); read them, never re-derive.
   chartable: boolean // Has a market price worth charting
   watchable: boolean // Can go on a watchlist
@@ -71,6 +74,21 @@ export interface AssetInput {
   category: string
   owner: string
   expectedReturnRate?: number // Expected annual return rate (decimal, e.g., 0.03 for 3%)
+  institutionId?: string // Omitted leaves it unchanged, "" clears it, an id sets it
+  skipValuation?: boolean // Omitted leaves the current setting
+}
+
+// What the edit-asset dialog hands back to be saved. `sector` goes to the
+// classification API; the rest to svc-data's asset update.
+export interface AssetEdits {
+  code: string
+  name: string
+  currency: string
+  category: string
+  sector?: string
+  expectedReturnRate?: number // Decimal, e.g. 0.03 for 3%
+  institutionId?: string // An id sets it, "" clears it, absent leaves it
+  skipValuation?: boolean // True takes it out of Update values; absent leaves it
 }
 
 // Request wrapper for bulk asset operations
