@@ -3,7 +3,10 @@ import Link from "next/link"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import type { HomeLink, HomeTarget } from "@lib/home/homeState"
-import { useSettlePayslip, type SettlePayslipTarget } from "./useSettlePayslip"
+import { useSettlePayslip } from "@components/features/independence/useSettlePayslip"
+
+/** A payslip settled where it is listed: no route, no dialog. */
+type SettlePayslipTarget = Extract<HomeTarget, { kind: "settlePayslip" }>
 
 /**
  * A dialog the home page opens: every {@link HomeTarget} that is neither a

@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useSWRConfig } from "swr"
+import type { Payslip } from "types/beancounter"
 import { holdingKey, portfoliosKey } from "@utils/api/fetchHelper"
 import {
   aggregatedHoldingsTodayKey,
@@ -8,9 +9,12 @@ import {
 import { payslipsKey, settlePayslip } from "@utils/api/client/payslips"
 import { isProposedTrnsKey } from "@utils/api/client/trns"
 import { toErrorMessage } from "@utils/formatters"
-import type { HomeTarget } from "@lib/home/homeState"
 
-export type SettlePayslipTarget = Extract<HomeTarget, { kind: "settlePayslip" }>
+/** The payslip to settle, and the portfolio whose totals it then moves. */
+export type PayslipToSettle = Pick<
+  Payslip,
+  "batch" | "payDate" | "portfolioCode"
+>
 
 /**
  * Accepts a payslip recorded for the owner. While `pending` there is nothing
@@ -22,7 +26,7 @@ export function useSettlePayslip({
   batch,
   payDate,
   portfolioCode,
-}: SettlePayslipTarget): {
+}: PayslipToSettle): {
   accept: () => Promise<void>
   pending: boolean
   error: string | null

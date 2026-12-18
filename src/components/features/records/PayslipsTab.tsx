@@ -6,6 +6,7 @@ import Spinner from "@components/ui/Spinner"
 import PayslipModal from "@components/features/independence/PayslipModal"
 import CpfSourceNote from "@components/features/independence/CpfSourceNote"
 import { usePayslips } from "@components/features/independence/usePayslips"
+import { useSettlePayslip } from "@components/features/independence/useSettlePayslip"
 import { formatCurrency, formatDate } from "@lib/formatters"
 import {
   EDIT_BUTTON,
@@ -13,7 +14,84 @@ import {
   TD_NUM,
   TH,
   TH_NUM,
+  WAITING_PILL,
 } from "@components/features/records/recordsTable"
+
+/** The table's columns: a line under a row spans them all. */
+const COLUMNS = 8
+
+/**
+ * One payslip. One recorded for the owner and not yet accepted says so, and
+ * is accepted from its row; why it could not be takes a line under it.
+ */
+function PayslipRow({
+  payslip: p,
+  onEdit,
+}: {
+  payslip: Payslip
+  onEdit: (payslip: Payslip) => void
+}): React.ReactElement {
+  const { accept, pending, error } = useSettlePayslip(p)
+  const proposed = p.status === "PROPOSED"
+  const date = formatDate(p.tradeDate)
+  return (
+    <>
+      <tr>
+        <td className={TD}>
+          {date}
+          {proposed && (
+            <span className={`ml-2 ${WAITING_PILL}`}>
+              {"Awaiting your acceptance"}
+            </span>
+          )}
+        </td>
+        <td className={TD}>{p.portfolioCode}</td>
+        <td className={TD}>
+          {p.cashAssetName}
+          <span className="ml-1 text-xs text-gray-500">{p.currency}</span>
+        </td>
+        <td className={TD_NUM}>{formatCurrency(p.grossSalary)}</td>
+        <td className={TD_NUM}>{formatCurrency(p.tax)}</td>
+        <td className={TD_NUM}>
+          {formatCurrency(p.employeeContribution)}
+          <CpfSourceNote source={p.cpfSource} />
+        </td>
+        <td className={`${TD_NUM} font-semibold`}>
+          {formatCurrency(p.netPay)}
+        </td>
+        <td className={`${TD} space-x-2 text-right`}>
+          {proposed && (
+            <button
+              type="button"
+              onClick={accept}
+              disabled={pending}
+              aria-busy={pending}
+              aria-label={`Accept payslip ${date}`}
+              className={`${EDIT_BUTTON} disabled:cursor-not-allowed disabled:opacity-60`}
+            >
+              {pending ? <Spinner label="Accepting…" /> : "Accept"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onEdit(p)}
+            aria-label={`Edit payslip ${date}`}
+            className={EDIT_BUTTON}
+          >
+            {"Edit"}
+          </button>
+        </td>
+      </tr>
+      {error && (
+        <tr>
+          <td colSpan={COLUMNS} className="px-4 pb-3">
+            <Alert>{error}</Alert>
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
 
 /**
  * Every recorded payslip, newest first. Amounts are svc-data's, net pay
@@ -86,35 +164,11 @@ export default function PayslipsTab(): React.ReactElement {
           </thead>
           <tbody className="divide-y divide-gray-200 bg-white">
             {payslips.map((p) => (
-              <tr key={`${p.batch}/${p.payDate}`}>
-                <td className={TD}>{formatDate(p.tradeDate)}</td>
-                <td className={TD}>{p.portfolioCode}</td>
-                <td className={TD}>
-                  {p.cashAssetName}
-                  <span className="ml-1 text-xs text-gray-500">
-                    {p.currency}
-                  </span>
-                </td>
-                <td className={TD_NUM}>{formatCurrency(p.grossSalary)}</td>
-                <td className={TD_NUM}>{formatCurrency(p.tax)}</td>
-                <td className={TD_NUM}>
-                  {formatCurrency(p.employeeContribution)}
-                  <CpfSourceNote source={p.cpfSource} />
-                </td>
-                <td className={`${TD_NUM} font-semibold`}>
-                  {formatCurrency(p.netPay)}
-                </td>
-                <td className={`${TD} text-right`}>
-                  <button
-                    type="button"
-                    onClick={() => setEditing(p)}
-                    aria-label={`Edit payslip ${formatDate(p.tradeDate)}`}
-                    className={EDIT_BUTTON}
-                  >
-                    {"Edit"}
-                  </button>
-                </td>
-              </tr>
+              <PayslipRow
+                key={`${p.batch}/${p.payDate}`}
+                payslip={p}
+                onEdit={setEditing}
+              />
             ))}
           </tbody>
         </table>
