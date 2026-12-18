@@ -82,9 +82,7 @@ export function payslipRecurs(recurring: object | null): boolean {
  * The payslips recorded for the owner and still waiting for them, the oldest
  * pay date first. svc-data says which: nothing is worked out from dates here.
  */
-export function proposedPayslips<T extends Pick<Payslip, "payDate" | "status">>(
-  payslips: T[],
-): T[] {
+export function proposedPayslips(payslips: Payslip[]): ProposedPayslip[] {
   return payslips
     .filter((p) => p.status === "PROPOSED")
     .sort((a, b) => a.payDate.localeCompare(b.payDate))

@@ -10,21 +10,13 @@ function resolveScope(raw: unknown): string {
   return ALLOWED_SCOPES.has(normalised) ? normalised : "ALL"
 }
 
-/** The providers whose transactions a caller may leave out of the count. */
-const EXCLUDABLE_PROVIDERS = new Set([PAYSLIP_PROVIDER])
-
-function resolveExcludedProvider(raw: unknown): string | null {
-  const value = Array.isArray(raw) ? raw[0] : raw
-  return typeof value === "string" && EXCLUDABLE_PROVIDERS.has(value)
-    ? value
-    : null
-}
-
 export default createApiHandler({
   url: (req) => {
     const params = new URLSearchParams({ scope: resolveScope(req.query.scope) })
-    const excluded = resolveExcludedProvider(req.query.excludeProvider)
-    if (excluded) params.set("excludeProvider", excluded)
+    // Payslip legs are the only ones a caller may leave out of the count.
+    const raw = req.query.excludeProvider
+    if ((Array.isArray(raw) ? raw[0] : raw) === PAYSLIP_PROVIDER)
+      params.set("excludeProvider", PAYSLIP_PROVIDER)
     return getDataUrl(`/trns/proposed/count?${params}`)
   },
 })

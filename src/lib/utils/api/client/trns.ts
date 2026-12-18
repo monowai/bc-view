@@ -35,9 +35,6 @@ export const proposedCountKeyFor = (excludeProvider?: string): string =>
     : proposedCountKey
 export const proposedTrnsKey = (scope: string, asAt: string): string =>
   `${proposedPrefix}?scope=${scope}&asAt=${asAt}`
-/** True for the count's key, whichever provider it leaves out. */
-export const isProposedCountKey = (key: unknown): boolean =>
-  typeof key === "string" && key.split("?")[0] === proposedCountKey
 /** True for every `/api/trns/proposed*` SWR key, whatever the scope. */
 export const isProposedTrnsKey = (key: unknown): boolean =>
   typeof key === "string" && key.startsWith(proposedPrefix)
