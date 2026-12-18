@@ -13,7 +13,7 @@ import HomePanel, {
 } from "./HomePanel"
 import { useHomeWealth } from "./useHomeWealth"
 
-/** "What do I have?": the total, its 30-day move and how it is split. */
+/** "What do I have?": the total, its moves today and over 30 days, and how it is split. */
 export default function HomeWealthPanel({
   items,
   onOpen,
@@ -46,6 +46,20 @@ export default function HomeWealthPanel({
               <FormatValue value={answer.total} scale={0} />
             </Link>
           </p>
+          {answer.dayChange && (
+            <p className="mt-1 text-sm text-gray-600">
+              <span className="font-medium text-gray-500">Today</span>{" "}
+              <span
+                data-testid="home-day-change"
+                className={`font-mono font-medium tabular-nums ${answer.dayChange.tone}`}
+              >
+                <span className="sr-only">{answer.dayChange.word} </span>
+                <span aria-hidden="true">{answer.dayChange.arrow}</span>{" "}
+                {symbol}
+                <FormatValue value={answer.dayChange.amount} scale={0} />
+              </span>
+            </p>
+          )}
           <p className="mt-1 text-sm text-gray-600">
             {answer.change && (
               <span

@@ -89,6 +89,28 @@ describe("wealthAnswer", () => {
     expect(wealthOf({ monthChange: 18420 }, true).change).toBeNull()
   })
 
+  it("shows today's move: the market's gain and the day's cash flows together", () => {
+    expect(wealthOf({ gainOnDay: 1200, flowsOnDay: -200 }).dayChange).toEqual({
+      arrow: "▲",
+      word: "Up",
+      amount: 1000,
+      tone: "text-gain",
+    })
+  })
+
+  it("shows today's loss as the market's alone when no cash moved", () => {
+    expect(wealthOf({ gainOnDay: -750.25 }).dayChange).toEqual({
+      arrow: "▼",
+      word: "Down",
+      amount: 750.25,
+      tone: "text-loss",
+    })
+  })
+
+  it("leaves today's move out in hide-values mode", () => {
+    expect(wealthOf({ gainOnDay: 1200 }, true).dayChange).toBeNull()
+  })
+
   it("counts the portfolios after the change, linked when there are several", () => {
     expect(wealthOf({ monthChange: 18420, portfolioCount: 4 }).spread).toEqual({
       lead: "in the last 30 days, across",
