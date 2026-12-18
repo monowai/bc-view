@@ -43,6 +43,7 @@ import { sectorsKey, setAssetSector } from "@utils/api/client/classifications"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
 import { writePrice } from "@utils/api/client/prices"
+import { valuationsKey } from "@utils/api/client/valuations"
 import { UPDATE_VALUES_PATH } from "@lib/assets/updateValuesPath"
 
 const categoryLabels: Record<string, string> = {
@@ -154,6 +155,7 @@ function AccountsPage(): React.ReactElement {
       sector?: string,
       expectedReturnRate?: number,
       institutionId?: string,
+      skipValuation?: boolean,
     ) => {
       const response = await updateAsset(assetId, {
         market: "PRIVATE",
@@ -163,6 +165,7 @@ function AccountsPage(): React.ReactElement {
         category,
         expectedReturnRate,
         institutionId,
+        skipValuation,
       })
       if (!response.ok) {
         const error = new Error("Failed to update asset")
@@ -177,6 +180,8 @@ function AccountsPage(): React.ReactElement {
           console.error("Failed to update sector classification:", err)
         }
       }
+      // Its institution and whether it is in use both shape what is due a value.
+      void mutate(valuationsKey)
       await refreshAfterWrite(true)
       setEditData(undefined)
     },

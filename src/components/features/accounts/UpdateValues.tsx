@@ -303,8 +303,8 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
     return (
       <EmptyState
         icon="fas fa-university"
-        title="No bank accounts or funds yet"
-        description="Add a bank account or a private fund, then come back to keep its value current."
+        title="Nothing to value here"
+        description="Bank accounts and private funds you use are listed here. Add one on Custom Assets, or edit one marked Not in use to bring it back."
         action={
           <Link
             href={ACCOUNTS_PATH}

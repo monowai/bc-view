@@ -31,7 +31,7 @@ import { createAssets, saveAssetConfig } from "@utils/api/client/assets"
 import { createTrns } from "@utils/api/client/trns"
 import { sectorsKey, setAssetSector } from "@utils/api/client/classifications"
 import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
-import { takesInstitution } from "@lib/assets/institutions"
+import { isUserValued } from "@lib/assets/userValued"
 
 interface SectorInfo {
   code: string
@@ -234,7 +234,7 @@ export default withPageAuthRequired(
                 currency: formData.currency.value,
                 category: formData.category.value,
                 owner: "", // Backend will set this from the authenticated user
-                ...(takesInstitution(formData.category.value) &&
+                ...(isUserValued(formData.category.value) &&
                   institutionId && { institutionId }),
               },
             },
@@ -406,7 +406,7 @@ export default withPageAuthRequired(
             )}
           />
 
-          {takesInstitution(watch("category")?.value ?? "") && (
+          {isUserValued(watch("category")?.value ?? "") && (
             <div className="mt-4">
               <InstitutionSelect
                 value={institutionId}

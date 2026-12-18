@@ -43,6 +43,7 @@ const mockAsset: Asset = {
   watchable: true,
   hasNews: true,
   cashLike: false,
+  skipValuation: false,
   displayCode: "NASDAQ.AAPL",
   market: {
     code: "NASDAQ",

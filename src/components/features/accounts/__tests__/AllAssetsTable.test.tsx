@@ -185,6 +185,20 @@ describe("AllAssetsTable", () => {
     expect(callbacks.onSetBalances).toHaveBeenCalledWith(assets[2])
   })
 
+  it("marks a bank account or fund that is no longer in use, and nothing else", async () => {
+    renderTable([
+      { ...asset("zeta", "Zeta Saver", bank), skipValuation: true },
+      asset("alpha", "Alpha Cheque", bank),
+      {
+        ...asset("home", "Family Home", { id: "RE", name: "Real Estate" }),
+        skipValuation: true,
+      },
+    ])
+    const zeta = await screen.findByRole("row", { name: /Zeta Saver/ })
+    expect(within(zeta).getByText("Not in use")).toBeInTheDocument()
+    expect(screen.getAllByText("Not in use")).toHaveLength(1)
+  })
+
   it("offers Edit and Delete on every row", async () => {
     renderTable()
     await loaded()

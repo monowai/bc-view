@@ -273,16 +273,18 @@ describe("/accounts/update-values", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "svc-data is down",
     )
-    expect(screen.queryByText(/No bank accounts or funds/)).toBeNull()
+    expect(screen.queryByText(/Nothing to value/)).toBeNull()
   })
 
-  it("points to Custom Assets when there are no accounts or funds yet", async () => {
+  it("points to Custom Assets when nothing is listed, without claiming the user has no accounts", async () => {
     replies["GET /api/assets/valuations"] = {
       body: makeAssetValuationsResponse({ dueCount: 0, assets: [] }),
     }
     renderPage()
+    expect(await screen.findByText("Nothing to value here")).toBeInTheDocument()
+    // Every account may be marked not in use: say how to bring one back.
     expect(
-      await screen.findByText("No bank accounts or funds yet"),
+      screen.getByText(/edit one marked Not in use to bring it back/),
     ).toBeInTheDocument()
     expect(
       screen.getByRole("link", { name: "Go to Custom Assets" }),
@@ -293,6 +295,6 @@ describe("/accounts/update-values", () => {
     fetchMock.mockImplementation(() => new Promise(() => {}))
     renderPage()
     expect(screen.getByRole("status")).toHaveTextContent("Loading")
-    expect(screen.queryByText(/No bank accounts or funds/)).toBeNull()
+    expect(screen.queryByText(/Nothing to value/)).toBeNull()
   })
 })

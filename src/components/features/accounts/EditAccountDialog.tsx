@@ -9,7 +9,8 @@ import CompositeAssetEditor from "@components/features/assets/CompositeAssetEdit
 import { CategoryOption, SectorOption } from "./accountTypes"
 import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
 import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
-import { institutionInput, takesInstitution } from "@lib/assets/institutions"
+import { institutionInput } from "@lib/assets/institutions"
+import { isUserValued, skipValuationInput } from "@lib/assets/userValued"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import { useModalFocus } from "@hooks/useModalFocus"
@@ -126,6 +127,8 @@ interface EditAccountDialogProps {
     expectedReturnRate?: number,
     /** An id sets the institution, "" clears it, undefined leaves it. */
     institutionId?: string,
+    /** True takes the asset out of Update values; undefined leaves it. */
+    skipValuation?: boolean,
   ) => Promise<void>
 }
 
@@ -147,6 +150,8 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const [category, setCategory] = useState(asset.assetCategory?.id || "ACCOUNT")
   const [sector, setSector] = useState("")
   const [institutionId, setInstitutionId] = useState(asset.institutionId ?? "")
+  const [notInUse, setNotInUse] = useState(asset.skipValuation)
+  const notInUseId = useId()
   // Expected return rate as percentage (e.g., 3.0 for 3%)
   const [expectedReturnRate, setExpectedReturnRate] = useState(
     asset.expectedReturnRate ? (asset.expectedReturnRate * 100).toString() : "",
@@ -517,6 +522,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
         sector || undefined,
         returnRate,
         institutionInput(category, institutionId),
+        skipValuationInput(category, notInUse),
       )
 
       // Save private asset config for RE and POLICY categories
@@ -708,12 +714,39 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
               </select>
             </div>
 
-            {takesInstitution(category) && (
-              <InstitutionSelect
-                value={institutionId}
-                onChange={setInstitutionId}
-                disabled={isSubmitting}
-              />
+            {isUserValued(category) && (
+              <>
+                <InstitutionSelect
+                  value={institutionId}
+                  onChange={setInstitutionId}
+                  disabled={isSubmitting}
+                />
+                <div className="flex items-start">
+                  <input
+                    type="checkbox"
+                    id={notInUseId}
+                    checked={notInUse}
+                    onChange={(e) => setNotInUse(e.target.checked)}
+                    disabled={isSubmitting}
+                    aria-describedby={`${notInUseId}-help`}
+                    className="mt-0.5 h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-600"
+                  />
+                  <div className="ml-2">
+                    <label
+                      htmlFor={notInUseId}
+                      className="block text-sm font-medium text-gray-700"
+                    >
+                      {"No longer in use"}
+                    </label>
+                    <p
+                      id={`${notInUseId}-help`}
+                      className="text-xs text-gray-500"
+                    >
+                      {"Leave it out of Update values"}
+                    </p>
+                  </div>
+                </div>
+              </>
             )}
 
             {/* Only show sector for MUTUAL FUND category */}

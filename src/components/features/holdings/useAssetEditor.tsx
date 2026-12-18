@@ -13,6 +13,7 @@ import {
 import { currencyOptions } from "@lib/currency"
 import { usePermissions } from "@hooks/usePermissions"
 import { assetsKey, updateAsset } from "@utils/api/client/assets"
+import { valuationsKey } from "@utils/api/client/valuations"
 import { sectorsKey, setAssetSector } from "@utils/api/client/classifications"
 
 const EditAccountDialog = dynamic(
@@ -102,6 +103,7 @@ export function useAssetEditor(
       sector?: string,
       expectedReturnRate?: number,
       institutionId?: string,
+      skipValuation?: boolean,
     ): Promise<void> => {
       const response = await updateAsset(assetId, {
         market: "PRIVATE",
@@ -111,6 +113,7 @@ export function useAssetEditor(
         category,
         expectedReturnRate,
         institutionId,
+        skipValuation,
       })
       if (!response.ok) {
         throw new Error("Failed to update asset")
@@ -125,6 +128,7 @@ export function useAssetEditor(
       // Refresh holdings (this page) and the assets list (accounts page cache)
       await refreshHoldings()
       await globalMutate(assetsKey)
+      void globalMutate(valuationsKey)
       setEditAsset(undefined)
     },
     [refreshHoldings],

@@ -83,6 +83,23 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
       >
         {"save-clear-institution"}
       </button>
+      <button
+        onClick={() =>
+          p.onSave(
+            "a1",
+            "CODE",
+            "New Name",
+            "USD",
+            "ACCOUNT",
+            undefined,
+            0,
+            "",
+            true,
+          )
+        }
+      >
+        {"save-not-in-use"}
+      </button>
       <button onClick={p.onClose}>{"close-edit"}</button>
     </div>
   ),
@@ -474,6 +491,26 @@ describe("Custom Assets page", () => {
         "institutionId",
         "",
       )
+    })
+
+    it("saves an asset as no longer in use and rereads what is due a value", async () => {
+      const user = await openEdit()
+      await user.click(screen.getByText("save-not-in-use"))
+      await waitFor(() => expect(mockUpdateAsset).toHaveBeenCalled())
+      expect(mockUpdateAsset.mock.calls[0][1]).toHaveProperty(
+        "skipValuation",
+        true,
+      )
+      await waitFor(() =>
+        expect(mutate).toHaveBeenCalledWith("/api/assets/valuations"),
+      )
+    })
+
+    it("sends no in-use setting when the dialog saved none", async () => {
+      const user = await openEdit()
+      await user.click(screen.getByText("save-no-sector"))
+      await waitFor(() => expect(mockUpdateAsset).toHaveBeenCalled())
+      expect(mockUpdateAsset.mock.calls[0][1].skipValuation).toBeUndefined()
     })
 
     it("skips the sector call when none is chosen", async () => {

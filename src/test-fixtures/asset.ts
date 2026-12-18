@@ -42,6 +42,7 @@ export function makeAsset(overrides: Partial<Asset> = {}): Asset {
     hasNews: true,
     displayCode: overrides.code ?? "AAPL",
     cashLike: category === "CASH" || category === "ACCOUNT",
+    skipValuation: false,
     ...overrides,
   } as Asset
 }

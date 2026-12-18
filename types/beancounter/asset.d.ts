@@ -40,6 +40,7 @@ export interface Asset {
   classificationCheckedAt?: string // ISO date: last time a classification provider was checked for this asset, even when it returned nothing
   institutionId?: string // The Institution a bank account or private fund is held with
   valuedAt?: string // ISO date: the last day its balance or price was set or confirmed
+  skipValuation: boolean // No longer in use: svc-data leaves it out of the valuations list
   // Read-only traits svc-data derives (AssetTraits); read them, never re-derive.
   chartable: boolean // Has a market price worth charting
   watchable: boolean // Can go on a watchlist
@@ -74,6 +75,7 @@ export interface AssetInput {
   owner: string
   expectedReturnRate?: number // Expected annual return rate (decimal, e.g., 0.03 for 3%)
   institutionId?: string // Omitted leaves it unchanged, "" clears it, an id sets it
+  skipValuation?: boolean // Omitted leaves the current setting
 }
 
 // Request wrapper for bulk asset operations

@@ -1,17 +1,7 @@
 import {
   cleanInstitutionName,
   institutionInput,
-  takesInstitution,
 } from "@lib/assets/institutions"
-
-describe("takesInstitution", () => {
-  it("is for bank accounts and mutual funds only", () => {
-    expect(takesInstitution("ACCOUNT")).toBe(true)
-    expect(takesInstitution("MUTUAL FUND")).toBe(true)
-    expect(takesInstitution("RE")).toBe(false)
-    expect(takesInstitution("POLICY")).toBe(false)
-  })
-})
 
 describe("institutionInput", () => {
   it("sends the chosen institution's id", () => {
