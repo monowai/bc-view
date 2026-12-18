@@ -5,6 +5,7 @@ import EmptyState from "@components/ui/EmptyState"
 import Spinner from "@components/ui/Spinner"
 import PayslipModal from "@components/features/independence/PayslipModal"
 import CpfSourceNote from "@components/features/independence/CpfSourceNote"
+import AcceptPayslipButton from "@components/features/independence/AcceptPayslipButton"
 import { usePayslips } from "@components/features/independence/usePayslips"
 import { useSettlePayslip } from "@components/features/independence/useSettlePayslip"
 import { formatCurrency, formatDate } from "@lib/formatters"
@@ -61,16 +62,13 @@ function PayslipRow({
         </td>
         <td className={`${TD} space-x-2 text-right`}>
           {proposed && (
-            <button
-              type="button"
-              onClick={accept}
-              disabled={pending}
-              aria-busy={pending}
-              aria-label={`Accept payslip ${date}`}
-              className={`${EDIT_BUTTON} disabled:cursor-not-allowed disabled:opacity-60`}
-            >
-              {pending ? <Spinner label="Accepting…" /> : "Accept"}
-            </button>
+            <AcceptPayslipButton
+              accept={accept}
+              pending={pending}
+              label="Accept"
+              ariaLabel={`Accept payslip ${date}`}
+              className={EDIT_BUTTON}
+            />
           )}
           <button
             type="button"

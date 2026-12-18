@@ -52,6 +52,9 @@ export function deletePayslip(
   return fetch(payslipKey(batch, payDate), { method: "DELETE" })
 }
 
+/** Said when a payslip could not be accepted and no reason was given. */
+export const SETTLE_PAYSLIP_FAILED = "Could not accept the payslip."
+
 /**
  * Accepts a payslip recorded for the owner: every leg settles and counts in
  * their totals. Settling a settled payslip changes nothing. Throws an
@@ -67,7 +70,7 @@ export async function settlePayslip(
   if (!response.ok)
     throw new ApiError(
       response.status,
-      (await readServerMessage(response)) || "Could not accept the payslip.",
+      (await readServerMessage(response)) || SETTLE_PAYSLIP_FAILED,
     )
   return (await response.json()) as PayslipResponse
 }

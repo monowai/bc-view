@@ -1,8 +1,8 @@
 import React from "react"
 import Link from "next/link"
 import Alert from "@components/ui/Alert"
-import Spinner from "@components/ui/Spinner"
 import type { HomeLink, HomeTarget } from "@lib/home/homeState"
+import AcceptPayslipButton from "@components/features/independence/AcceptPayslipButton"
 import { useSettlePayslip } from "@components/features/independence/useSettlePayslip"
 
 /** A payslip settled where it is listed: no route, no dialog. */
@@ -46,15 +46,12 @@ function SettlePayslipButton({
   const { accept, pending, error } = useSettlePayslip(target)
   return (
     <>
-      <button
-        type="button"
-        onClick={accept}
-        disabled={pending}
-        aria-busy={pending}
-        className={`${LOOKS[look]} disabled:cursor-not-allowed disabled:opacity-60`}
-      >
-        {pending ? <Spinner label="Accepting…" /> : label}
-      </button>
+      <AcceptPayslipButton
+        accept={accept}
+        pending={pending}
+        label={label}
+        className={LOOKS[look]}
+      />
       {error && <Alert className="order-last basis-full">{error}</Alert>}
     </>
   )

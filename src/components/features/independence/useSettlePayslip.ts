@@ -6,7 +6,11 @@ import {
   aggregatedHoldingsTodayKey,
   isNetWorthKey,
 } from "@utils/api/client/holdings"
-import { payslipsKey, settlePayslip } from "@utils/api/client/payslips"
+import {
+  payslipsKey,
+  SETTLE_PAYSLIP_FAILED,
+  settlePayslip,
+} from "@utils/api/client/payslips"
 import { isProposedTrnsKey } from "@utils/api/client/trns"
 import { toErrorMessage } from "@utils/formatters"
 
@@ -40,7 +44,7 @@ export function useSettlePayslip({
     setError(null)
     const failure = await settlePayslip(batch, payDate).then(
       () => null,
-      (e: unknown) => toErrorMessage(e, "Could not accept the payslip."),
+      (e: unknown) => toErrorMessage(e, SETTLE_PAYSLIP_FAILED),
     )
     if (failure === null) {
       // Cash, CPF and every total built on them now count the payslip.
