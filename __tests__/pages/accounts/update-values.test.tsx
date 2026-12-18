@@ -291,6 +291,134 @@ describe("/accounts/update-values", () => {
     ).toHaveAttribute("href", "/accounts")
   })
 
+  describe("hiding accounts with a zero balance", () => {
+    const HIDE = "Hide accounts with a zero balance"
+    const HIDDEN_LINE = /with a zero balance (is|are) hidden/
+
+    it("hides a zero-balance account by default and says how many are hidden", async () => {
+      replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
+      renderPage()
+      await screen.findByRole("row", { name: /Everyday savings.*Core/ })
+      expect(screen.getByRole("checkbox", { name: HIDE })).toBeChecked()
+      expect(screen.queryByRole("row", { name: /Cheque/ })).toBeNull()
+      expect(screen.getByRole("row", { name: /Example fund/ })).toBeVisible()
+      expect(
+        screen.getByText("1 account with a zero balance is hidden"),
+      ).toBeInTheDocument()
+    })
+
+    it("uses the plural for more than one hidden account", async () => {
+      replies["GET /api/assets/a1/positions?date=today"] = positionsOf(0)
+      replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
+      renderPage()
+      expect(
+        await screen.findByText("2 accounts with a zero balance are hidden"),
+      ).toBeInTheDocument()
+    })
+
+    it("shows no hidden line when no account has a zero balance", async () => {
+      renderPage()
+      await screen.findByRole("row", { name: /Cheque.*Core/ })
+      expect(screen.getByRole("checkbox", { name: HIDE })).toBeChecked()
+      expect(screen.queryByText(HIDDEN_LINE)).toBeNull()
+    })
+
+    it("shows the account and drops the line once unchecked", async () => {
+      replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
+      renderPage()
+      await screen.findByText(HIDDEN_LINE)
+      await userEvent.click(screen.getByRole("checkbox", { name: HIDE }))
+      expect(screen.getByRole("checkbox", { name: HIDE })).not.toBeChecked()
+      expect(screen.getByRole("row", { name: /Cheque.*Core/ })).toBeVisible()
+      expect(screen.queryByText(HIDDEN_LINE)).toBeNull()
+    })
+
+    it("toggles from the label as well, once per click", async () => {
+      replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
+      renderPage()
+      await screen.findByText(HIDDEN_LINE)
+      await userEvent.click(screen.getByText(HIDE))
+      expect(screen.getByRole("checkbox", { name: HIDE })).not.toBeChecked()
+    })
+
+    it("does not render a section whose only rows are hidden accounts", async () => {
+      replies["GET /api/assets/a1/positions?date=today"] = positionsOf(0)
+      replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
+      renderPage()
+      await screen.findByText(HIDDEN_LINE)
+      expect(
+        screen.getAllByRole("region").map((r) => r.getAttribute("aria-label")),
+      ).toEqual(["No institution"])
+      await userEvent.click(screen.getByRole("checkbox", { name: HIDE }))
+      expect(section("Example Bank")).toBeVisible()
+    })
+
+    it("does not claim there is nothing to value when every account is hidden", async () => {
+      replies["GET /api/assets/valuations"] = {
+        body: makeAssetValuationsResponse({ assets: [savings] }),
+      }
+      replies["GET /api/assets/a1/positions?date=today"] = positionsOf(0)
+      renderPage()
+      expect(
+        await screen.findByText("1 account with a zero balance is hidden"),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole("region")).toBeNull()
+      expect(screen.queryByText(/Nothing to value/)).toBeNull()
+      expect(screen.getByRole("checkbox", { name: HIDE })).toBeChecked()
+    })
+
+    it("leaves a hidden account out of Save: no balance write and no confirm", async () => {
+      replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
+      renderPage()
+      // An edit made while the account was on show does not outlive hiding it.
+      const hide = await screen.findByRole("checkbox", { name: HIDE })
+      await screen.findByText(HIDDEN_LINE)
+      await userEvent.click(hide)
+      await retype(screen.getByLabelText("New balance for Cheque in Core"), "5")
+      await userEvent.click(hide)
+      await retype(
+        screen.getByLabelText("New balance for Everyday savings in Core"),
+        "150",
+      )
+      await userEvent.click(
+        screen.getByRole("button", { name: "Save Example Bank" }),
+      )
+
+      await waitFor(() =>
+        expect(bodiesOf("POST", "/api/assets/valuations/confirm")).toEqual([
+          { assetIds: ["a1"] },
+        ]),
+      )
+      const trns = bodiesOf("POST", "/api/trns") as {
+        data: { assetId: string }[]
+      }[]
+      expect(trns.flatMap((t) => t.data.map((d) => d.assetId))).toEqual(["a1"])
+    })
+
+    it("keeps a row on show when the user types zero into it", async () => {
+      renderPage()
+      const input = await screen.findByLabelText(
+        "New balance for Cheque in Core",
+      )
+      await retype(input, "0")
+      expect(screen.getByRole("row", { name: /Cheque.*Core/ })).toBeVisible()
+      expect(screen.queryByText(HIDDEN_LINE)).toBeNull()
+    })
+
+    it("does not hide an account whose balance failed to load", async () => {
+      replies["GET /api/assets/a3/positions?date=today"] = {
+        status: 500,
+        body: {},
+      }
+      renderPage()
+      expect(
+        await screen.findAllByText("Could not load the current balance"),
+      ).toHaveLength(2)
+      expect(screen.getByRole("row", { name: /Cheque/ })).toBeVisible()
+      expect(screen.queryByText(HIDDEN_LINE)).toBeNull()
+    })
+  })
+
   it("shows a spinner while the list loads", () => {
     fetchMock.mockImplementation(() => new Promise(() => {}))
     renderPage()

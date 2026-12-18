@@ -1,4 +1,4 @@
-import React from "react"
+import React, { useId } from "react"
 import Link from "next/link"
 import type { AssetValuation } from "types/beancounter"
 import Alert from "@components/ui/Alert"
@@ -20,6 +20,7 @@ import {
 } from "@lib/formatters"
 import {
   dueLabel,
+  hiddenAccountsText,
   lastValued,
   staleWindowText,
   takesBalance,
@@ -286,6 +287,33 @@ function SectionCard({
   )
 }
 
+/** The checkbox that hides zero-balance accounts, and how many it is hiding. */
+function HideZeroToggle({
+  state,
+}: {
+  state: UpdateValuesState
+}): React.ReactElement {
+  const id = useId()
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
+      <div className="flex items-center gap-2">
+        <input
+          id={id}
+          type="checkbox"
+          checked={state.hideZero}
+          onChange={(e) => state.setHideZero(e.target.checked)}
+        />
+        <label htmlFor={id}>{"Hide accounts with a zero balance"}</label>
+      </div>
+      {state.hiddenCount > 0 && (
+        <p className="text-xs text-gray-500">
+          {hiddenAccountsText(state.hiddenCount)}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
   if (!state.valuations) {
     if (state.error) {
@@ -299,7 +327,8 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
       </p>
     )
   }
-  if (state.sections.length === 0) {
+  // Nothing listed at all; sections can also be empty because every one is hidden.
+  if (state.valuations.assets.length === 0) {
     return (
       <EmptyState
         icon="fas fa-university"
@@ -317,11 +346,14 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
     )
   }
   return (
-    <div className="space-y-6">
-      {state.sections.map((section) => (
-        <SectionCard key={section.key} section={section} state={state} />
-      ))}
-    </div>
+    <>
+      <HideZeroToggle state={state} />
+      <div className="space-y-6">
+        {state.sections.map((section) => (
+          <SectionCard key={section.key} section={section} state={state} />
+        ))}
+      </div>
+    </>
   )
 }
 

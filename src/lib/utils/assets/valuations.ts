@@ -11,6 +11,7 @@ import {
   saveBalanceChanges,
   type BalanceAccount,
   type BalanceChange,
+  type BalanceRow,
 } from "@lib/assets/balanceChanges"
 import { savePriceChanges, type PriceChange } from "@lib/assets/priceChanges"
 import { confirmValuations } from "@utils/api/client/valuations"
@@ -69,6 +70,52 @@ export function valuationSections(
     ...sections.filter((s) => s.key === ""),
   ]
 }
+
+/** The sections on show, and how many accounts were held back from them. */
+export interface ShownSections {
+  sections: ValuationSection[]
+  hiddenCount: number
+}
+
+/**
+ * [sections] without the bank accounts whose balance is zero, and without any
+ * section that leaves empty. An account is hidden only when its balances have
+ * loaded, at least one portfolio holds it and every one of those balances is
+ * zero: a balance that never loaded is unknown, not zero. Zero is the loaded
+ * balance, never what was typed. A fund is never hidden. What is hidden is
+ * also out of the section's Save, which works from the section's assets. A
+ * section keeps the due count svc-data sent.
+ */
+export function hideZeroBalanceAccounts(
+  sections: ValuationSection[],
+  rows: BalanceRow[] | undefined,
+): ShownSections {
+  if (!rows) return { sections, hiddenCount: 0 }
+  const held = new Set<string>()
+  const funded = new Set<string>()
+  for (const row of rows) {
+    held.add(row.account.id)
+    if (row.balance !== 0) funded.add(row.account.id)
+  }
+  const isHidden = (asset: AssetValuation): boolean =>
+    takesBalance(asset) && held.has(asset.assetId) && !funded.has(asset.assetId)
+  let hiddenCount = 0
+  const shown = sections.flatMap((section) => {
+    const assets = section.assets.filter((asset) => !isHidden(asset))
+    hiddenCount += section.assets.length - assets.length
+    if (assets.length === 0) return []
+    return [
+      assets.length === section.assets.length
+        ? section
+        : { ...section, assets },
+    ]
+  })
+  return { sections: shown, hiddenCount }
+}
+
+/** The quiet line saying how many accounts are hidden. */
+export const hiddenAccountsText = (hiddenCount: number): string =>
+  `${countOf(hiddenCount, "account")} with a zero balance ${hiddenCount === 1 ? "is" : "are"} hidden`
 
 /**
  * A section can be saved once the current value of everything in it is on
