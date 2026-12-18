@@ -4,8 +4,11 @@ import {
   payslipCpfKey,
   payslipKey,
   payslipsKey,
+  settlePayslip,
   updatePayslip,
 } from "@utils/api/client/payslips"
+import { ApiError } from "@utils/api/client/request"
+import { makePayslip } from "@test-fixtures/payslip"
 import { PayslipRequest } from "types/beancounter"
 
 const request: PayslipRequest = {
@@ -65,6 +68,52 @@ describe("payslip api", () => {
     await deletePayslip("ps-1", "2026-11-25")
     expect(fetchMock).toHaveBeenCalledWith("/api/payslips/ps-1/2026-11-25", {
       method: "DELETE",
+    })
+  })
+  describe("settlePayslip", () => {
+    it("posts to the payslip's settle path and returns the settled payslip", async () => {
+      const settled = makePayslip({ batch: "rp 1", status: "SETTLED" })
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ data: settled }),
+      })
+
+      await expect(settlePayslip("rp 1", "2026-11-25")).resolves.toEqual({
+        data: settled,
+      })
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/payslips/rp%201/2026-11-25/settle",
+        { method: "POST" },
+      )
+    })
+
+    it("throws the server's message and status when the settle is refused", async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 404,
+        json: () => Promise.resolve({ message: "Payslip not found" }),
+      })
+
+      const failure = await settlePayslip("rp-1", "2026-11-25").catch(
+        (e: unknown) => e,
+      )
+      expect(failure).toBeInstanceOf(ApiError)
+      expect(failure).toMatchObject({
+        status: 404,
+        message: "Payslip not found",
+      })
+    })
+
+    it("says so in its own words when the server gives no reason", async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 502,
+        json: () => Promise.reject(new Error("not json")),
+      })
+
+      await expect(settlePayslip("rp-1", "2026-11-25")).rejects.toThrow(
+        "Could not accept the payslip.",
+      )
     })
   })
 })

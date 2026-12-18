@@ -9,7 +9,8 @@ import type {
   SpendMonthSummary,
   StatementKind,
 } from "types/independence"
-import { countOf, formatDate } from "@utils/formatters"
+import type { Payslip } from "types/beancounter"
+import { countOf, formatDate, formatMoney } from "@utils/formatters"
 import { monthLabel } from "@lib/independence/spendSummary"
 import { AGGREGATED_HOLDINGS_PATH } from "@lib/holdings/aggregatedPath"
 import { IMAGE_IMPORT_PATH } from "@lib/holdings/importPath"
@@ -24,6 +25,18 @@ import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 export type HomeStatement = Pick<
   RecordedStatement,
   "id" | "kind" | "issuer" | "statementDate" | "lines" | "unconfirmed"
+>
+
+/** A payslip waiting for its owner, as far as the home page reads it. */
+export type ProposedPayslip = Pick<
+  Payslip,
+  | "batch"
+  | "payDate"
+  | "portfolioCode"
+  | "currency"
+  | "grossSalary"
+  | "tax"
+  | "netPay"
 >
 
 /** What is known about the user, each fact as its service returned it. */
@@ -42,8 +55,12 @@ export interface HomeFacts {
   /** The journey that stands for the user carries a timeline of stages. */
   journeyPhased: boolean
   statements: HomeStatement[]
-  /** Proposed transactions waiting for review. */
+  /** Proposed transactions waiting for review, payslip legs left out. */
   proposedCount: number
+  /** See {@link proposedPayslips}. */
+  proposedPayslips: ProposedPayslip[]
+  /** Privacy mode: no amount is put into words. */
+  hideValues: boolean
 }
 
 /** The current work scenario's payslip template; null without one. */
@@ -59,6 +76,18 @@ export function currentPayslipTemplate(
 /** A recurring payslip is set when the service holds one, whatever its day. */
 export function payslipRecurs(recurring: object | null): boolean {
   return recurring !== null
+}
+
+/**
+ * The payslips recorded for the owner and still waiting for them, the oldest
+ * pay date first. svc-data says which: nothing is worked out from dates here.
+ */
+export function proposedPayslips<T extends Pick<Payslip, "payDate" | "status">>(
+  payslips: T[],
+): T[] {
+  return payslips
+    .filter((p) => p.status === "PROPOSED")
+    .sort((a, b) => a.payDate.localeCompare(b.payDate))
 }
 
 /**
@@ -81,6 +110,16 @@ export interface StatementRef {
 export type HomeTarget =
   | { kind: "link"; href: string }
   | { kind: "payslip" }
+  /**
+   * Done in place, no dialog: the payslip is settled where it is listed.
+   * `portfolioCode` is the portfolio whose totals it then moves.
+   */
+  | {
+      kind: "settlePayslip"
+      batch: string
+      payDate: string
+      portfolioCode: string
+    }
   /**
    * The spend dialog; `tab` opens it on that view, not its first, and
    * `statement` on that recorded statement's review.
@@ -126,6 +165,8 @@ export interface PanelItem {
   title: string
   text: string
   action: HomeLink
+  /** A second, quieter way to deal with the item; most have none. */
+  secondary?: HomeLink
 }
 
 /** Said in a panel in place of its items when it has none. */
@@ -136,6 +177,9 @@ export type HomeView =
   | { kind: "questions"; items: Record<HomeArea, PanelItem[]> }
 
 const link = (href: string): HomeTarget => ({ kind: "link", href })
+
+/** Where a recorded payslip is read, amended or deleted. */
+const RECORDS_PATH = "/records"
 
 export const ADD_PORTFOLIO: HomeLink = {
   label: NEW_PORTFOLIO_LABEL,
@@ -181,7 +225,7 @@ export const PANEL_LINKS: Record<HomeArea, readonly PanelLink[]> = {
     {
       label: "Payslips and spending",
       hint: "what you earn, what you spend",
-      href: "/records",
+      href: RECORDS_PATH,
     },
     {
       label: "Change your retirement age",
@@ -366,6 +410,39 @@ function statementName(s: HomeStatement): string {
     .join(" ")
 }
 
+/** How a panel item names a pay date: "25 December". */
+const payDay = (payDate: string): string =>
+  formatDate(payDate, { day: "numeric", month: "long" })
+
+/**
+ * What was worked out for a payslip, in its own currency; in privacy mode,
+ * only that it was.
+ */
+function payslipFigures(p: ProposedPayslip, hideValues: boolean): string {
+  if (hideValues) return "its gross, tax and net pay"
+  const money = (amount: number): string => formatMoney(amount, p.currency)
+  return `${money(p.grossSalary)} gross, ${money(p.tax)} tax and ${money(p.netPay)} net pay`
+}
+
+/** A payslip recorded for the owner, for them to accept as it stands. */
+function confirmPayslip(p: ProposedPayslip, hideValues: boolean): PanelItem {
+  return {
+    id: `payslip:${p.batch}:${p.payDate}`,
+    title: `Confirm your payslip for ${payDay(p.payDate)}`,
+    text: `We worked out ${payslipFigures(p, hideValues)}. It stays out of your totals until you accept it.`,
+    action: {
+      label: "Accept",
+      target: {
+        kind: "settlePayslip",
+        batch: p.batch,
+        payDate: p.payDate,
+        portfolioCode: p.portfolioCode,
+      },
+    },
+    secondary: { label: "Review", target: link(RECORDS_PATH) },
+  }
+}
+
 /** A payslip is due when one is expected and nothing will, or did, record it. */
 function payslipDue(facts: HomeFacts): string | null {
   const payDate = facts.payslipTemplate?.payDate
@@ -390,11 +467,14 @@ function panelItems(facts: HomeFacts): Record<HomeArea, PanelItem[]> {
         },
       },
     }))
+  independence.push(
+    ...facts.proposedPayslips.map((p) => confirmPayslip(p, facts.hideValues)),
+  )
   const payDate = payslipDue(facts)
   if (payDate)
     independence.push({
       id: "payslip",
-      title: `Enter your payslip for ${formatDate(payDate, { day: "numeric", month: "long" })}`,
+      title: `Enter your payslip for ${payDay(payDate)}`,
       text: "Payslips set the savings your plan assumes.",
       action: { label: "Enter payslip", target: { kind: "payslip" } },
     })

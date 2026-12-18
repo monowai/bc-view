@@ -19,7 +19,9 @@ import {
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { useSpendSheets } from "@components/features/wealth/useSpendLog"
 import { useRegistration } from "@contexts/RegistrationContext"
+import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useProposedCountResult } from "@hooks/useProposedCount"
+import { PAYSLIP_PROVIDER } from "@lib/independence/payslipRef"
 import { isProfileIncomplete } from "@lib/independence/age"
 import {
   isJourneyPhased,
@@ -30,6 +32,7 @@ import {
   homeView,
   loggedSpendMonths,
   payslipRecurs,
+  proposedPayslips,
   type HomeView,
 } from "@lib/home/homeState"
 
@@ -62,7 +65,10 @@ export function useHomeState(): HomeState {
     simpleFetcher(independencePlansKey),
   )
   const settings = useIndependenceSettings()
-  const proposed = useProposedCountResult()
+  // Payslips waiting for the owner are asked about one by one, so their legs
+  // are left out of the count of transactions to review.
+  const proposed = useProposedCountResult(PAYSLIP_PROVIDER)
+  const { hideValues } = usePrivacyMode()
   const scenarios = useSwr<WorkScenariosResponse>(
     workScenariosKey,
     simpleFetcher(workScenariosKey),
@@ -114,6 +120,8 @@ export function useHomeState(): HomeState {
       journeyPhased: isJourneyPhased(primaryJourney(plans.data.data)),
       statements: statements.data.data,
       proposedCount: proposed.count,
+      proposedPayslips: proposedPayslips(payslips.data.data),
+      hideValues,
     }),
   }
 }

@@ -1,7 +1,7 @@
 import { Payslip } from "types/beancounter"
 
 /**
- * A manual SGD payslip with CPF, shaped like svc-data's Payslip. Override
+ * A manual, so settled, SGD payslip with CPF, shaped like svc-data's Payslip. Override
  * what the test is about.
  */
 export function makePayslip(overrides: Partial<Payslip> = {}): Payslip {
@@ -23,6 +23,7 @@ export function makePayslip(overrides: Partial<Payslip> = {}): Payslip {
     netPay: 4300,
     trnIds: ["t1", "t2", "t3", "t4"],
     cpfSource: "CALCULATED",
+    status: "SETTLED",
     ...overrides,
   }
 }

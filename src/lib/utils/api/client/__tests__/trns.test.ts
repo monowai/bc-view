@@ -7,8 +7,10 @@ import {
   incomeMonthlyKey,
   investmentsMonthlyKey,
   investmentsMonthlyTransactionsKey,
+  isProposedCountKey,
   isProposedTrnsKey,
   proposedCountKey,
+  proposedCountKeyFor,
   proposedTrnsKey,
   settledTrnsUrl,
   settlePortfolioTrns,
@@ -49,8 +51,23 @@ describe("trns api keys", () => {
     )
   })
 
+  it("keys the proposed count without a provider's transactions on its own", () => {
+    expect(proposedCountKeyFor()).toBe(proposedCountKey)
+    expect(proposedCountKeyFor("PAYSLIP")).toBe(
+      "/api/trns/proposed/count?excludeProvider=PAYSLIP",
+    )
+  })
+
+  it("matches the proposed count's key, whatever it leaves out", () => {
+    expect(isProposedCountKey(proposedCountKey)).toBe(true)
+    expect(isProposedCountKey(proposedCountKeyFor("PAYSLIP"))).toBe(true)
+    expect(isProposedCountKey(proposedTrnsKey("ALL", "x"))).toBe(false)
+    expect(isProposedCountKey(["/api/trns/proposed/count"])).toBe(false)
+  })
+
   it("matches every proposed-trns cache key", () => {
     expect(isProposedTrnsKey(proposedCountKey)).toBe(true)
+    expect(isProposedTrnsKey(proposedCountKeyFor("PAYSLIP"))).toBe(true)
     expect(isProposedTrnsKey(proposedTrnsKey("ALL", "x"))).toBe(true)
     expect(isProposedTrnsKey("/api/trns/settled")).toBe(false)
     expect(isProposedTrnsKey(["/api/trns/proposed"])).toBe(false)

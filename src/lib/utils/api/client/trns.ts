@@ -25,8 +25,19 @@ export const eventKey = (portfolioId: string, assetId: string): string =>
 
 const proposedPrefix = `${trnsKey}/proposed`
 export const proposedCountKey = `${proposedPrefix}/count`
+/**
+ * The count's key; with `excludeProvider`, the count without that provider's
+ * transactions (`PAYSLIP_PROVIDER`, say), under a key of its own.
+ */
+export const proposedCountKeyFor = (excludeProvider?: string): string =>
+  excludeProvider
+    ? `${proposedCountKey}?${new URLSearchParams({ excludeProvider })}`
+    : proposedCountKey
 export const proposedTrnsKey = (scope: string, asAt: string): string =>
   `${proposedPrefix}?scope=${scope}&asAt=${asAt}`
+/** True for the count's key, whichever provider it leaves out. */
+export const isProposedCountKey = (key: unknown): boolean =>
+  typeof key === "string" && key.split("?")[0] === proposedCountKey
 /** True for every `/api/trns/proposed*` SWR key, whatever the scope. */
 export const isProposedTrnsKey = (key: unknown): boolean =>
   typeof key === "string" && key.startsWith(proposedPrefix)

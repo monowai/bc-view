@@ -5,8 +5,12 @@
  *
  * The keys double as SWR cache keys: keep them byte-identical.
  */
-import { jsonInit } from "@utils/api/client/request"
-import type { PayslipRequest } from "types/beancounter"
+import {
+  ApiError,
+  jsonInit,
+  readServerMessage,
+} from "@utils/api/client/request"
+import type { PayslipRequest, PayslipResponse } from "types/beancounter"
 import { CPF_CURRENCY } from "@utils/independence/cpf"
 
 export const payslipsKey = "/api/payslips"
@@ -46,6 +50,26 @@ export function deletePayslip(
   payDate: string,
 ): Promise<Response> {
   return fetch(payslipKey(batch, payDate), { method: "DELETE" })
+}
+
+/**
+ * Accepts a payslip recorded for the owner: every leg settles and counts in
+ * their totals. Settling a settled payslip changes nothing. Throws an
+ * {@link ApiError} with the server's reason when it is refused.
+ */
+export async function settlePayslip(
+  batch: string,
+  payDate: string,
+): Promise<PayslipResponse> {
+  const response = await fetch(`${payslipKey(batch, payDate)}/settle`, {
+    method: "POST",
+  })
+  if (!response.ok)
+    throw new ApiError(
+      response.status,
+      (await readServerMessage(response)) || "Could not accept the payslip.",
+    )
+  return (await response.json()) as PayslipResponse
 }
 
 export const recurringPayslipKey = "/api/payslips/recurring"

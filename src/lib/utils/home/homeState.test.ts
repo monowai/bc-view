@@ -1,4 +1,5 @@
-import { formatDate } from "@utils/formatters"
+import { formatDate, formatMoney } from "@utils/formatters"
+import { makePayslip } from "@test-fixtures/payslip"
 import {
   currentPayslipTemplate,
   homeView,
@@ -7,6 +8,7 @@ import {
   NOTHING_NEEDED,
   PANEL_LINKS,
   payslipRecurs,
+  proposedPayslips,
   type HomeFacts,
   type HomeStep,
   type HomeView,
@@ -25,6 +27,8 @@ const NEW_USER: HomeFacts = {
   journeyPhased: false,
   statements: [],
   proposedCount: 0,
+  proposedPayslips: [],
+  hideValues: false,
 }
 
 /** Steps 1 to 3 done, nothing waiting. */
@@ -488,6 +492,111 @@ describe("homeView: the two questions", () => {
     proposedCount: 2,
     payslipTemplate: { payDate: "2026-12-25" },
   }
+
+  describe("proposed payslips", () => {
+    const december = makePayslip({
+      batch: "rp-1",
+      payDate: "2026-12-25",
+      currency: "SGD",
+      grossSalary: 6000,
+      tax: 500,
+      netPay: 4300,
+      status: "PROPOSED",
+    })
+    const november = makePayslip({
+      batch: "rp-1",
+      payDate: "2026-11-25",
+      currency: "USD",
+      grossSalary: 5000,
+      tax: 0,
+      netPay: 5000,
+      status: "PROPOSED",
+    })
+    const recurringUser: Partial<HomeFacts> = {
+      payslipTemplate: { payDate: "2026-12-25" },
+      hasRecurringPayslip: true,
+      payslipDates: ["2026-12-25", "2026-11-25"],
+    }
+
+    it("asks the owner to confirm a payslip recorded for them", () => {
+      expect(
+        itemsOf({ ...recurringUser, proposedPayslips: [december] }),
+      ).toEqual([
+        {
+          id: "payslip:rp-1:2026-12-25",
+          title: `Confirm your payslip for ${formatDate("2026-12-25", { day: "numeric", month: "long" })}`,
+          text: `We worked out ${formatMoney(6000, "SGD")} gross, ${formatMoney(500, "SGD")} tax and ${formatMoney(4300, "SGD")} net pay. It stays out of your totals until you accept it.`,
+          action: {
+            label: "Accept",
+            target: {
+              kind: "settlePayslip",
+              batch: "rp-1",
+              payDate: "2026-12-25",
+              portfolioCode: "MAIN",
+            },
+          },
+          secondary: {
+            label: "Review",
+            target: { kind: "link", href: "/records" },
+          },
+        },
+      ])
+    })
+
+    it("states each payslip in its own currency, a zero tax included", () => {
+      const [item] = itemsOf({ ...recurringUser, proposedPayslips: [november] })
+      expect(item.text).toContain(
+        `${formatMoney(5000, "USD")} gross, ${formatMoney(0, "USD")} tax and ${formatMoney(5000, "USD")} net pay`,
+      )
+    })
+
+    it("keeps the amounts out of the text in privacy mode", () => {
+      const [item] = itemsOf({
+        ...recurringUser,
+        proposedPayslips: [december],
+        hideValues: true,
+      })
+      expect(item.text).toBe(
+        "We worked out its gross, tax and net pay. It stays out of your totals until you accept it.",
+      )
+    })
+
+    it("asks nothing of a recurring user with no payslip waiting", () => {
+      expect(itemsOf(recurringUser)).toEqual([])
+    })
+
+    it("comes after the statements and before a payslip to enter", () => {
+      expect(
+        panelsOf({
+          ...everything,
+          proposedPayslips: [december],
+        }).independence.map((i) => i.id),
+      ).toEqual([
+        "statement:st-1",
+        "statement:st-2",
+        "payslip:rp-1:2026-12-25",
+        "payslip",
+      ])
+    })
+
+    describe("proposedPayslips", () => {
+      it("keeps the payslips waiting for the owner, oldest pay date first", () => {
+        expect(
+          proposedPayslips([
+            december,
+            makePayslip({ payDate: "2026-10-25", status: "SETTLED" }),
+            november,
+          ]).map((p) => p.payDate),
+        ).toEqual(["2026-11-25", "2026-12-25"])
+      })
+
+      it("is empty once every payslip is settled", () => {
+        expect(proposedPayslips([makePayslip({ status: "SETTLED" })])).toEqual(
+          [],
+        )
+      })
+    })
+  })
 
   it("puts proposed transactions under wealth", () => {
     expect(panelsOf(everything).wealth.map((i) => i.id)).toEqual(["proposed"])
