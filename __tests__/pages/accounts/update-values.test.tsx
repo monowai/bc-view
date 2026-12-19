@@ -197,6 +197,20 @@ describe("/accounts/update-values", () => {
     expect(screen.getAllByRole("button", { name: /^Sav/ })).toHaveLength(1)
   })
 
+  it("keeps an asset's code and currency out of the row, in a tooltip on its name", async () => {
+    renderPage()
+    await screen.findByLabelText(SAVINGS_BALANCE)
+    const code = `${savings.code} · ${savings.currency}`
+    const header = screen.getByRole("rowheader", {
+      name: new RegExp(savings.name),
+    })
+    const visible = within(header).getByText(code)
+    expect(visible).toHaveClass("sr-only")
+    expect(within(header).getAllByText(code)).toHaveLength(1)
+    await userEvent.hover(within(header).getByText(savings.name))
+    expect(within(header).getAllByText(code)).toHaveLength(2)
+  })
+
   it("names each row's institution, and offers to add one where there is none", async () => {
     renderPage()
     const savingsRow = await screen.findByRole("row", {

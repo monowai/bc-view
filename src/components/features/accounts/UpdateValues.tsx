@@ -8,6 +8,7 @@ import PriceHistoryDialog from "@components/features/accounts/PriceHistoryDialog
 import MathInput from "@components/ui/MathInput"
 import Spinner from "@components/ui/Spinner"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
+import { QuickTooltip } from "@components/ui/Tooltip"
 import { FIELD_CLASS } from "@components/features/accounts/BulkEditParts"
 import {
   useUpdateValues,
@@ -63,10 +64,12 @@ function AssetCells({
         rowSpan={rowSpan}
         className={`${CELL} text-left align-top font-normal`}
       >
-        <span className="block font-medium leading-8 text-gray-900">
-          {asset.name}
-        </span>
-        <span className="block text-xs text-gray-500">
+        <QuickTooltip text={`${asset.code} · ${asset.currency}`}>
+          <span className="font-medium leading-8 text-gray-900">
+            {asset.name}
+          </span>
+        </QuickTooltip>
+        <span className="sr-only">
           {asset.code} · {asset.currency}
         </span>
       </th>
