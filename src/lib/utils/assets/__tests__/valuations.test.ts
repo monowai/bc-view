@@ -6,6 +6,7 @@ import {
   hiddenBalancesText,
   hideZeroBalances,
   lastValued,
+  ownPortfolioRows,
   saveReady,
   saveValues,
   staleWindowText,
@@ -370,6 +371,56 @@ describe("saveValues", () => {
       confirmedCount: 0,
       wrote: true,
     })
+  })
+})
+
+describe("ownPortfolioRows", () => {
+  const managed = makePortfolio({ id: "pf-managed", name: "Managed" })
+  const rowOf = (assetId: string, portfolio = core): BalanceRow => ({
+    key: `${assetId}:${portfolio.id}`,
+    account: { id: assetId, name: assetId, currency: "SGD" },
+    portfolio,
+    currency: "SGD",
+    balance: 10,
+  })
+  const keysOf = (rows: BalanceRow[] | undefined): string[] | undefined =>
+    rows?.map((r) => r.key)
+
+  it("keeps only the rows in a portfolio svc-data lists for the asset", () => {
+    const rows = [
+      rowOf("a1"),
+      rowOf("a1", managed),
+      rowOf("a2", managed),
+      rowOf("a2"),
+    ]
+    expect(keysOf(ownPortfolioRows([savings, fund], rows))).toEqual([
+      "a1:pf-core",
+      "a2:pf-core",
+    ])
+  })
+
+  it("reads each asset's own list, not one list for all", () => {
+    const both = { ...savings, portfolioIds: ["pf-core", "pf-kids"] }
+    const rows = [rowOf("a1", kids), rowOf("a3", kids), rowOf("a3")]
+    expect(keysOf(ownPortfolioRows([both, cheque], rows))).toEqual([
+      "a1:pf-kids",
+      "a3:pf-core",
+    ])
+  })
+
+  it("leaves an asset with no row when none of its rows is in its list", () => {
+    expect(ownPortfolioRows([savings], [rowOf("a1", managed)])).toEqual([])
+    expect(
+      ownPortfolioRows([{ ...savings, portfolioIds: [] }], [rowOf("a1")]),
+    ).toEqual([])
+  })
+
+  it("drops a row for an asset that is not listed", () => {
+    expect(ownPortfolioRows([savings], [rowOf("elsewhere")])).toEqual([])
+  })
+
+  it("stays unloaded while the rows have not loaded", () => {
+    expect(ownPortfolioRows([savings], undefined)).toBeUndefined()
   })
 })
 

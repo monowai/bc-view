@@ -54,15 +54,25 @@ const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
 const kids = makePortfolio({ id: "pf-kids", code: "KIDS", name: "Kids" })
 const spare = makePortfolio({ id: "pf-spare", code: "SPARE", name: "Spare" })
 
-const savings = makeAssetValuation()
+// Portfolios shared with the user: svc-data never lists them for an asset.
+const managed = makePortfolio({
+  id: "pf-managed",
+  code: "MANAGED",
+  name: "Managed",
+})
+/** The user's own portfolios, as svc-data lists them on each asset. */
+const own = [core.id, kids.id, spare.id]
+
+const savings = makeAssetValuation({ portfolioIds: own })
 const cheque = makeAssetValuation({
+  portfolioIds: own,
   assetId: "a3",
   code: "CHEQUE",
   name: "Cheque",
   valuedAt: "2026-12-10",
   due: false,
 })
-const fund = makeUnplacedValuation()
+const fund = makeUnplacedValuation({ portfolioIds: own })
 
 /** svc-data's order: one institution's accounts either side of an unplaced fund. */
 const listed = [savings, fund, cheque]
@@ -759,6 +769,74 @@ describe("/accounts/update-values", () => {
     expect(
       screen.getByRole("link", { name: "Go to Custom Assets" }),
     ).toHaveAttribute("href", "/accounts")
+  })
+
+  describe("portfolios shared with the user", () => {
+    it("shows an account's balance in its own portfolio only, and writes only there", async () => {
+      replies["GET /api/assets/a1/positions?date=today"] = {
+        body: makeAssetPositionsResponse([
+          makeAssetPosition({ portfolio: managed, balance: 250 }),
+          makeAssetPosition({ portfolio: core, balance: 100 }),
+        ]),
+      }
+      renderPage()
+      await userEvent.type(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+      expect(
+        screen.queryByLabelText("New balance for Everyday savings in Managed"),
+      ).toBeNull()
+      expect(screen.queryByText("Managed")).toBeNull()
+      expect(rowOrder()).toEqual(["Everyday savings", "Example fund", "Cheque"])
+      await userEvent.click(saveButton())
+
+      await waitFor(() =>
+        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1"] }]),
+      )
+      const trns = bodiesOf("POST", "/api/trns") as { portfolioId: string }[]
+      expect(trns.map((t) => t.portfolioId)).toEqual(["pf-core"])
+    })
+
+    it("shows a fund's holding in its own portfolio only, its lead cells spanning that one row", async () => {
+      replies["GET /api/assets/a2/positions?date=today"] = {
+        body: makeAssetPositionsResponse([
+          fundHolding(managed, 5, 99.5),
+          fundHolding(core, 800, 1234.5),
+        ]),
+      }
+      renderPage()
+      const fundRow = await screen.findByRole("row", {
+        name: /Example fund.*Core/,
+      })
+      expect(fundRow).toHaveTextContent("USD 1,234.50")
+      expect(screen.queryByText("Managed")).toBeNull()
+      expect(screen.queryByText("USD 99.50")).toBeNull()
+      expect(fundRow.querySelector("th")).toHaveAttribute("rowspan", "1")
+    })
+
+    it("says an asset is held nowhere when only a shared portfolio holds it", async () => {
+      replies["GET /api/assets/a3/positions?date=today"] = {
+        body: makeAssetPositionsResponse([
+          makeAssetPosition({ portfolio: managed, balance: 0 }),
+        ]),
+      }
+      renderPage()
+      expect(
+        await screen.findByRole("row", {
+          name: /Cheque.*Not held in any portfolio/,
+        }),
+      ).toBeVisible()
+    })
+
+    it("does not count a shared portfolio's zero balance as hidden", async () => {
+      replies["GET /api/assets/a1/positions?date=today"] = {
+        body: makeAssetPositionsResponse([
+          makeAssetPosition({ portfolio: managed, balance: 0 }),
+          makeAssetPosition({ portfolio: core, balance: 100 }),
+        ]),
+      }
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      expect(screen.queryByText(/zero balances? (is|are) hidden/)).toBeNull()
+    })
   })
 
   describe("hiding zero balances", () => {

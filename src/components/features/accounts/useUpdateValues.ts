@@ -26,6 +26,7 @@ import {
   enteredAssetIds,
   changesOnShow,
   hideZeroBalances,
+  ownPortfolioRows,
   saveReady,
   saveValues,
   valuationFundIds,
@@ -96,9 +97,11 @@ export function useUpdateValues(): UpdateValuesState {
     if (asset) editor.handleEditAsset(asset)
   }
 
+  // Rows in a portfolio shared with the user go first, before any other rule.
+  const ownRows = ownPortfolioRows(listed, balances.loaded?.rows)
   const shown = hideZero
-    ? hideZeroBalances(listed, balances.loaded?.rows)
-    : { assets: listed, rows: balances.loaded?.rows, hiddenCount: 0 }
+    ? hideZeroBalances(listed, ownRows)
+    : { assets: listed, rows: ownRows, hiddenCount: 0 }
   // Only what is on show counts: a value typed into a row since hidden is
   // neither entered nor written.
   const entered = enteredAssetIds(

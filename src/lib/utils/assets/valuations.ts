@@ -39,6 +39,24 @@ export const valuationHoldings = (assets: AssetValuation[]): BalanceAccount[] =>
 export const valuationFundIds = (assets: AssetValuation[]): string[] =>
   assets.filter(takesPrice).map((a) => a.assetId)
 
+/**
+ * [rows] in the user's own portfolios only: each asset's rows are kept where
+ * svc-data lists the portfolio in its `portfolioIds`. A portfolio shared with
+ * the user is never listed, so its rows are neither shown nor written; whose
+ * a portfolio is, is svc-data's to say. Undefined while the rows have not
+ * loaded.
+ */
+export function ownPortfolioRows(
+  assets: AssetValuation[],
+  rows: BalanceRow[] | undefined,
+): BalanceRow[] | undefined {
+  if (!rows) return undefined
+  const own = new Map(
+    assets.map((asset) => [asset.assetId, new Set(asset.portfolioIds)]),
+  )
+  return rows.filter((row) => own.get(row.account.id)?.has(row.portfolio.id))
+}
+
 /** What is on show, and how many zero balances were held back from it. */
 export interface ShownValues {
   assets: AssetValuation[]

@@ -27,6 +27,7 @@ export interface AssetValuation {
   institutionName?: string
   valuedAt?: string // ISO date; absent when the asset was never valued
   due: boolean
+  portfolioIds: string[] // The caller's own active portfolios that hold it; never a managed one
 }
 
 // What svc-data says needs a fresh value: `dueCount` assets, by a window of
