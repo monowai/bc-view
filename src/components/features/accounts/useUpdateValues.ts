@@ -7,7 +7,12 @@ import type {
 } from "types/beancounter"
 import { useValuations } from "@hooks/useValuations"
 import { useAssetEditor } from "@components/features/holdings/useAssetEditor"
-import { findAsset } from "@utils/api/client/assets"
+import { useInstitutions } from "@components/features/accounts/useInstitutions"
+import { assetsKey, findAsset } from "@utils/api/client/assets"
+import {
+  assignInstitution,
+  missingInstitutionsKey,
+} from "@utils/api/client/institutions"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
 import {
@@ -25,10 +30,15 @@ import {
 import {
   enteredAssetIds,
   changesOnShow,
+  groupOpened,
   groupToggled,
   groupsAllSet,
   groupsOpen,
   hideZeroBalances,
+  moveFailedText,
+  movedAsset,
+  moveTargets,
+  movesAsset,
   ownPortfolioRows,
   saveReady,
   saveValues,
@@ -36,6 +46,7 @@ import {
   valuationGroups,
   valuationHoldings,
   type GroupsOpen,
+  type MoveTarget,
   type ValuationGroup,
   type ValuesSaveResult,
 } from "@lib/assets/valuations"
@@ -81,6 +92,24 @@ export interface UpdateValuesState {
   editError: string | undefined
   /** Render once; holds the editor while it is open. */
   editDialogs: React.ReactElement
+  /** Where an asset can be moved, in svc-data's order; empty until loaded. */
+  moveTargetsOf: (asset: AssetValuation) => MoveTarget[]
+  /** Whether the institutions to move to have loaded. */
+  targetsLoaded: boolean
+  /** Gives the asset the institution [key], or none when empty, then rereads the list. */
+  moveAsset: (asset: AssetValuation, key: string) => Promise<void>
+  /** Whether a move of the asset is being saved. */
+  isMoving: (assetId: string) => boolean
+  /** Which asset did not move, and why. */
+  moveError: string | undefined
+  /** The asset being dragged; undefined when none is. */
+  dragging: AssetValuation | undefined
+  startDrag: (asset: AssetValuation) => void
+  endDrag: () => void
+  /** Whether the dragged asset would move if dropped on the group [key]. */
+  canDropOn: (key: string) => boolean
+  /** Moves the dragged asset to the group [key], when that moves it. */
+  dropOn: (key: string) => void
 }
 
 /**
@@ -103,6 +132,45 @@ export function useUpdateValues(): UpdateValuesState {
   const [editError, setEditError] = useState<string>()
   // A saved edit can move the asset, so the list is read again.
   const editor = useAssetEditor(reread)
+  const catalogue = useInstitutions()
+  const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
+  const [moveError, setMoveError] = useState<string>()
+  const [dragging, setDragging] = useState<AssetValuation>()
+
+  const setMovingOf = (assetId: string, on: boolean): void =>
+    setMoving((before) => {
+      const after = new Set(before)
+      if (on) after.add(assetId)
+      else after.delete(assetId)
+      return after
+    })
+
+  // The asset goes where svc-data lists it once read again; nothing is placed
+  // here. What was typed is kept by asset, so it follows the asset.
+  const moveAsset = async (
+    asset: AssetValuation,
+    key: string,
+  ): Promise<void> => {
+    if (!movesAsset(asset, key) || moving.has(asset.assetId)) return
+    setMovingOf(asset.assetId, true)
+    setMoveError(undefined)
+    try {
+      await assignInstitution(movedAsset(asset), key)
+      // Opened before the read, so the group it lands in is open when it appears.
+      setKnownOpen((known) => groupOpened(known, key))
+      await Promise.allSettled([reread(), catalogue.reread()])
+      void mutateCache(missingInstitutionsKey)
+      void mutateCache(assetsKey)
+    } catch (err) {
+      setMoveError(moveFailedText(asset.name, err))
+    }
+    setMovingOf(asset.assetId, false)
+  }
+
+  const canDropOn = (key: string): boolean =>
+    dragging !== undefined &&
+    !moving.has(dragging.assetId) &&
+    movesAsset(dragging, key)
 
   // The list carries no asset to edit, so it is read when the editor is asked for.
   const editAsset = async (listed: AssetValuation): Promise<void> => {
@@ -192,5 +260,18 @@ export function useUpdateValues(): UpdateValuesState {
     editAsset,
     editError,
     editDialogs: editor.assetEditDialogs,
+    moveTargetsOf: (asset) => moveTargets(catalogue.institutions, asset),
+    targetsLoaded: Boolean(catalogue.institutions),
+    moveAsset,
+    isMoving: (assetId) => moving.has(assetId),
+    moveError,
+    dragging,
+    startDrag: setDragging,
+    endDrag: () => setDragging(undefined),
+    canDropOn,
+    dropOn: (key) => {
+      if (dragging && canDropOn(key)) void moveAsset(dragging, key)
+      setDragging(undefined)
+    },
   }
 }
