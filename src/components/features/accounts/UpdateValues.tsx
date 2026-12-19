@@ -86,33 +86,6 @@ function AssetCells({
 }
 
 /**
- * The "No change" tick: the value was checked and is still right. One per
- * asset, off and out of reach once the asset is given a new value.
- */
-function NoChangeCell({
-  asset,
-  state,
-  rowSpan,
-}: RowProps & { rowSpan?: number }): React.ReactElement {
-  const id = useId()
-  return (
-    <td rowSpan={rowSpan} className={`${CELL} align-top whitespace-nowrap`}>
-      <span className="flex items-center gap-2 text-gray-600">
-        <input
-          id={id}
-          type="checkbox"
-          aria-label={`No change to ${asset.name}`}
-          checked={state.isTicked(asset.assetId)}
-          onChange={() => state.toggleTick(asset.assetId)}
-          disabled={state.saving || state.isChanged(asset.assetId)}
-        />
-        <label htmlFor={id}>{"No change"}</label>
-      </span>
-    </td>
-  )
-}
-
-/**
  * A new balance or price, with its currency set inside the field's left edge.
  * One width and one inset for every row, so the figures line up down the column.
  */
@@ -152,7 +125,6 @@ function NoteRow({
       <td colSpan={4} className={`${CELL} text-gray-500`}>
         {note}
       </td>
-      <NoChangeCell asset={asset} state={state} />
     </tr>
   )
 }
@@ -184,7 +156,7 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
   }
   return (
     <>
-      {rows.map((row, index) => {
+      {rows.map((row) => {
         const change = state.balanceChangeOf(row.key)
         return (
           <tr key={row.key}>
@@ -197,9 +169,9 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
               <AmountField
                 currency={row.currency}
                 aria-label={`New balance for ${asset.name} in ${row.portfolio.name}`}
-                value={state.balanceEdits[row.key]?.target ?? row.balance}
+                value={state.balanceEdits[row.key]?.target ?? ""}
                 onChange={(value) =>
-                  state.editBalance(row, { target: amountOrBlank(value) })
+                  state.editBalance(row.key, { target: amountOrBlank(value) })
                 }
                 placeholder={formatCurrency(row.balance)}
                 disabled={state.saving}
@@ -213,14 +185,11 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
                   value={change.type}
                   options={change.options}
                   onChange={(value) =>
-                    state.editBalance(row, { chosenType: value })
+                    state.editBalance(row.key, { chosenType: value })
                   }
                 />
               )}
             </td>
-            {index === 0 && (
-              <NoChangeCell asset={asset} state={state} rowSpan={rows.length} />
-            )}
           </tr>
         )
       })}
@@ -303,7 +272,6 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
           )}
         </td>
         <td rowSpan={rowSpan} className={CELL}></td>
-        <NoChangeCell asset={asset} state={state} rowSpan={rowSpan} />
       </tr>
       {rest.map((row) => (
         <tr key={row.key}>
@@ -387,7 +355,6 @@ function ValuesCard({
               <th className={`${CELL} text-right`}>{"Current"}</th>
               <th className={`${CELL} text-left`}>{"New value"}</th>
               <th className={`${CELL} text-left`}>{"Record as"}</th>
-              <th className={`${CELL} text-left`}>{"Checked"}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
@@ -475,7 +442,7 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
 
 /**
  * Bank balances and fund prices in one list. Save records what changed and
- * marks as checked only the rows that were changed or ticked "No change".
+ * marks as checked only the rows a value was entered for.
  */
 export default function UpdateValues(): React.ReactElement {
   const state = useUpdateValues()
@@ -491,7 +458,7 @@ export default function UpdateValues(): React.ReactElement {
         <h1 className="mt-1 text-2xl font-semibold">{"Update values"}</h1>
         <p className="mt-1 text-sm text-gray-600">
           {
-            "Enter the balances and prices that changed, tick No change where a value is still right, then save. Save marks only those rows as checked. Record interest as Income and fees as a Deduction."
+            "Enter the value of each row you have checked, even one that has not changed, then save. Record interest as Income and fees as a Deduction."
           }
           {state.valuations && (
             <>

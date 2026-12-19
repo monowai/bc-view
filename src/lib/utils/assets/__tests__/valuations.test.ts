@@ -1,14 +1,12 @@
 import {
   assetsToConfirm,
-  changedAssetIds,
-  clearTick,
+  enteredAssetIds,
   dueLabel,
   hideZeroBalanceAccounts,
   lastValued,
   saveReady,
   saveValues,
   staleWindowText,
-  toggleTick,
   valuationFundIds,
   valuationHoldings,
   type ValuesSaveDeps,
@@ -82,96 +80,109 @@ describe("which assets are loaded", () => {
   })
 })
 
-describe("changedAssetIds", () => {
-  it("holds each asset with a changed balance or price, once", () => {
+describe("enteredAssetIds", () => {
+  const row = (assetId: string, portfolio = core): BalanceRow => ({
+    key: `${assetId}:${portfolio.id}`,
+    account: { id: assetId, name: assetId, currency: "SGD" },
+    portfolio,
+    currency: "SGD",
+    balance: 100,
+  })
+  const rows = [row("a1"), row("a1", kids), row("a3")]
+  const typed = (target: string): { target: string; chosenType: null } => ({
+    target,
+    chosenType: null,
+  })
+  const price = (value: number | ""): { price: number | ""; date: string } => ({
+    price: value,
+    date: "2026-01-01",
+  })
+
+  it("holds an account whose input has a value, changed or not", () => {
     expect(
-      changedAssetIds(
-        [balanceChange("a1", core), balanceChange("a1", kids)],
-        [priceChange("a2")],
+      enteredAssetIds(
+        rows,
+        { "a1:pf-core": typed("100"), "a3:pf-core": typed("55") },
+        {},
       ),
-    ).toEqual(ids("a1", "a2"))
+    ).toEqual(ids("a1", "a3"))
   })
 
-  it("is empty when nothing changed", () => {
-    expect(changedAssetIds([], [])).toEqual(ids())
-  })
-})
-
-describe("the No change tick", () => {
-  it("ticks an asset, and unticks it when toggled again", () => {
-    const ticked = toggleTick(ids(), "a1", ids())
-    expect(ticked).toEqual(ids("a1"))
-    expect(toggleTick(ticked, "a1", ids())).toEqual(ids())
+  it("holds an account entered in any one of its portfolios, and takes zero for a value", () => {
+    expect(enteredAssetIds(rows, { "a1:pf-kids": typed("0") }, {})).toEqual(
+      ids("a1"),
+    )
   })
 
-  it("does not tick an asset whose value was changed", () => {
-    expect(toggleTick(ids(), "a1", ids("a1"))).toEqual(ids())
+  it("leaves out an account never typed into, or typed into and cleared", () => {
+    expect(enteredAssetIds(rows, { "a1:pf-core": typed("") }, {})).toEqual(
+      ids(),
+    )
   })
 
-  it("is cleared by an edit to that asset, and to no other", () => {
-    expect(clearTick(ids("a1", "a3"), "a1")).toEqual(ids("a3"))
+  it("ignores what was typed against a row that is no longer loaded", () => {
+    expect(enteredAssetIds(rows, { "gone:pf-core": typed("5") }, {})).toEqual(
+      ids(),
+    )
   })
 
-  it("leaves the ticks alone when the edited asset was not ticked", () => {
-    const ticked = ids("a3")
-    expect(clearTick(ticked, "a1")).toBe(ticked)
+  it("holds a fund given a price above zero, changed or not", () => {
+    expect(enteredAssetIds([], {}, { a2: price(1.5) })).toEqual(ids("a2"))
+  })
+
+  it("leaves out a fund with a cleared price, or one that is not above zero", () => {
+    expect(
+      enteredAssetIds([], {}, { a2: price(""), f1: price(0), f2: price(-1) }),
+    ).toEqual(ids())
   })
 })
 
 describe("saveReady", () => {
   const assets = [savings, cheque, fund]
 
-  it("is not ready when no row is changed or ticked", () => {
-    expect(saveReady(assets, ids(), ids(), true, true)).toBe(false)
+  it("is not ready when no row holds a value", () => {
+    expect(saveReady(assets, ids(), true, true)).toBe(false)
   })
 
-  it("is ready with one changed row", () => {
-    expect(saveReady(assets, ids("a1"), ids(), true, true)).toBe(true)
+  it("is ready with one row entered", () => {
+    expect(saveReady(assets, ids("a1"), true, true)).toBe(true)
   })
 
-  it("is ready with one ticked row", () => {
-    expect(saveReady(assets, ids(), ids("a2"), true, true)).toBe(true)
-  })
-
-  it("ignores a change or tick on an asset that is not on show", () => {
-    expect(saveReady([savings], ids("a3"), ids("a2"), true, true)).toBe(false)
+  it("ignores a value on an asset that is not on show", () => {
+    expect(saveReady([savings], ids("a3"), true, true)).toBe(false)
   })
 
   it("waits for where the assets are held", () => {
-    expect(saveReady(assets, ids("a1"), ids(), false, true)).toBe(false)
+    expect(saveReady(assets, ids("a1"), false, true)).toBe(false)
   })
 
   it("waits for the prices when a fund is on show, and only then", () => {
-    expect(saveReady(assets, ids("a1"), ids(), true, false)).toBe(false)
-    expect(saveReady([savings, cheque], ids("a1"), ids(), true, false)).toBe(
-      true,
-    )
+    expect(saveReady(assets, ids("a1"), true, false)).toBe(false)
+    expect(saveReady([savings, cheque], ids("a1"), true, false)).toBe(true)
   })
 })
 
 describe("assetsToConfirm", () => {
   const assets = [fund, savings, cheque]
 
-  it("confirms a changed asset whose writes landed and a ticked one, in list order", () => {
-    expect(assetsToConfirm(assets, ids("a3"), ids(), ids("a2"))).toEqual([
+  it("confirms each asset with a value entered, in list order", () => {
+    expect(assetsToConfirm(assets, ids("a3", "a2"), ids())).toEqual([
       "a2",
       "a3",
     ])
   })
 
-  it("never confirms an asset that was neither changed nor ticked", () => {
-    expect(assetsToConfirm(assets, ids(), ids(), ids())).toEqual([])
-    expect(assetsToConfirm(assets, ids("a1"), ids(), ids())).toEqual(["a1"])
+  it("never confirms an asset left empty", () => {
+    expect(assetsToConfirm(assets, ids(), ids())).toEqual([])
+    expect(assetsToConfirm(assets, ids("a1"), ids())).toEqual(["a1"])
   })
 
-  it("never confirms an asset with a failed write, even when it is ticked", () => {
-    expect(
-      assetsToConfirm(assets, ids("a1", "a3"), ids("a1"), ids("a1")),
-    ).toEqual(["a3"])
+  it("never confirms an asset with a failed write", () => {
+    expect(assetsToConfirm(assets, ids("a1", "a3"), ids("a1"))).toEqual(["a3"])
   })
 
   it("never confirms an asset that is not on show", () => {
-    expect(assetsToConfirm([savings], ids("a3"), ids(), ids("a2"))).toEqual([])
+    expect(assetsToConfirm([savings], ids("a3", "a2"), ids())).toEqual([])
   })
 })
 
@@ -188,7 +199,7 @@ describe("saveValues", () => {
     ...overrides,
   })
 
-  it("writes and confirms nothing when nothing was changed or ticked", async () => {
+  it("writes and confirms nothing when no row holds a value", async () => {
     const d = deps()
     const result = await saveValues(assets, [], [], ids(), d)
     expect(d.saveBalances).not.toHaveBeenCalled()
@@ -197,7 +208,7 @@ describe("saveValues", () => {
     expect(result).toEqual({ errors: [], confirmedCount: 0, wrote: false })
   })
 
-  it("confirms a ticked asset without writing anything", async () => {
+  it("confirms an asset entered unchanged without writing anything", async () => {
     const d = deps()
     const result = await saveValues(assets, [], [], ids("a3"), d)
     expect(d.saveBalances).not.toHaveBeenCalled()
@@ -227,7 +238,7 @@ describe("saveValues", () => {
       assets,
       [balance],
       [priceChange("f1")],
-      ids(),
+      ids("a1", "f1"),
       d,
     )
     expect(order).toEqual(["balances", "prices", "confirm"])
@@ -236,19 +247,19 @@ describe("saveValues", () => {
       [{ assetId: "f1", price: 2.5, date: "2026-12-17" }],
       expect.any(Function),
     )
-    // Cheque was left alone, so it is not confirmed.
+    // Cheque was left empty, so it is not confirmed.
     expect(d.confirm).toHaveBeenCalledWith(["a1", "f1"])
     expect(result).toEqual({ errors: [], confirmedCount: 2, wrote: true })
   })
 
   it("names a fund by its name when its price fails", async () => {
     const d = deps()
-    await saveValues(assets, [], [priceChange("f1")], ids(), d)
+    await saveValues(assets, [], [priceChange("f1")], ids("f1"), d)
     const nameOf = (d.savePrices as jest.Mock).mock.calls[0][1]
     expect(nameOf("f1")).toBe("Bank fund")
   })
 
-  it("leaves out the changes and ticks of an asset that is not on show", async () => {
+  it("leaves out the changes and values of an asset that is not on show", async () => {
     const d = deps()
     await saveValues(
       assets,
@@ -272,7 +283,7 @@ describe("saveValues", () => {
       assets,
       [balanceChange("a1")],
       [priceChange("f1")],
-      ids("a3"),
+      ids("a1", "a3", "f1"),
       d,
     )
     expect(d.confirm).toHaveBeenCalledWith(["a3", "f1"])
@@ -298,7 +309,7 @@ describe("saveValues", () => {
         balanceChange("a3", core),
       ],
       [],
-      ids(),
+      ids("a1", "a3"),
       d,
     )
     // One request per portfolio, so one portfolio's failure is known on its own.
@@ -318,7 +329,7 @@ describe("saveValues", () => {
       [placedFund, other],
       [],
       [priceChange("f1"), priceChange("f2")],
-      ids(),
+      ids("f1", "f2"),
       d,
     )
     expect(savePrices).toHaveBeenCalledTimes(2)
@@ -330,7 +341,13 @@ describe("saveValues", () => {
     const d = deps({
       saveBalances: jest.fn().mockRejectedValue(new Error("nope")),
     })
-    const result = await saveValues(assets, [balanceChange("a1")], [], ids(), d)
+    const result = await saveValues(
+      assets,
+      [balanceChange("a1")],
+      [],
+      ids("a1"),
+      d,
+    )
     expect(d.confirm).not.toHaveBeenCalled()
     expect(result).toEqual({ errors: ["nope"], confirmedCount: 0, wrote: true })
   })
@@ -339,7 +356,13 @@ describe("saveValues", () => {
     const d = deps({
       confirm: jest.fn().mockRejectedValue(new Error("svc-data is down")),
     })
-    const result = await saveValues(assets, [balanceChange("a1")], [], ids(), d)
+    const result = await saveValues(
+      assets,
+      [balanceChange("a1")],
+      [],
+      ids("a1"),
+      d,
+    )
     expect(result).toEqual({
       errors: ["Could not mark the assets as checked: svc-data is down"],
       confirmedCount: 0,

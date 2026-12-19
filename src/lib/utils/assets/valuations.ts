@@ -1,6 +1,6 @@
 /**
  * The rules of the "Update values" screen: which of the user's bank accounts
- * and private funds are on show, what the "No change" tick means, and what the
+ * and private funds are on show, which rows hold a value, and what the
  * page's Save writes and confirms. Which assets are listed, their order, which
  * are due and the window they are due by are svc-data's; nothing here sorts
  * the list or reads a date to decide them.
@@ -11,9 +11,14 @@ import {
   saveBalanceChanges,
   type BalanceAccount,
   type BalanceChange,
+  type BalanceEdit,
   type BalanceRow,
 } from "@lib/assets/balanceChanges"
-import { savePriceChanges, type PriceChange } from "@lib/assets/priceChanges"
+import {
+  savePriceChanges,
+  type PriceChange,
+  type PriceEdit,
+} from "@lib/assets/priceChanges"
 import { confirmValuations } from "@utils/api/client/valuations"
 import { countOf, formatDate, toErrorMessage, todayIso } from "@lib/formatters"
 
@@ -72,70 +77,56 @@ export function hideZeroBalanceAccounts(
 export const hiddenAccountsText = (hiddenCount: number): string =>
   `${countOf(hiddenCount, "account")} with a zero balance ${hiddenCount === 1 ? "is" : "are"} hidden`
 
-/** The ids of the assets given a new balance, in any portfolio, or a new price. */
-export const changedAssetIds = (
-  balanceChanges: BalanceChange[],
-  priceChanges: PriceChange[],
-): Set<string> =>
-  new Set([
-    ...balanceChanges.map((change) => change.row.account.id),
-    ...priceChanges.map((change) => change.assetId),
-  ])
-
 /**
- * [ticked] with the asset's "No change" tick flipped. An asset whose value was
- * changed cannot be ticked: a row is changed or unchanged, never both.
+ * The ids of the assets whose row holds a value: a balance typed against any
+ * portfolio that holds it, or a price above zero. Whether the value differs
+ * from the current one does not matter: typing the same figure says the row
+ * was checked. A cleared input holds nothing.
  */
-export function toggleTick(
-  ticked: ReadonlySet<string>,
-  assetId: string,
-  changed: ReadonlySet<string>,
+export function enteredAssetIds(
+  rows: BalanceRow[],
+  balanceEdits: Record<string, BalanceEdit>,
+  priceEdits: Record<string, PriceEdit>,
 ): Set<string> {
-  const next = new Set(ticked)
-  if (!next.delete(assetId) && !changed.has(assetId)) next.add(assetId)
-  return next
+  const entered = new Set<string>()
+  for (const row of rows) {
+    const target = parseFloat(balanceEdits[row.key]?.target ?? "")
+    if (!isNaN(target)) entered.add(row.account.id)
+  }
+  for (const [assetId, { price }] of Object.entries(priceEdits)) {
+    if (price !== "" && price > 0) entered.add(assetId)
+  }
+  return entered
 }
 
-/** [ticked] once the asset is typed into, which takes its tick away. */
-export const clearTick = (
-  ticked: ReadonlySet<string>,
-  assetId: string,
-): ReadonlySet<string> =>
-  ticked.has(assetId)
-    ? new Set([...ticked].filter((id) => id !== assetId))
-    : ticked
-
 /**
- * Save has something to do once a row on show is changed or ticked, and may
- * run once the current values are on show: where every asset is held, and the
- * price of any fund.
+ * Save has something to do once a row on show holds a value, and may run once
+ * the current values are on show: where every asset is held, and the price of
+ * any fund.
  */
 export const saveReady = (
   assets: AssetValuation[],
-  changed: ReadonlySet<string>,
-  ticked: ReadonlySet<string>,
+  entered: ReadonlySet<string>,
   holdingsLoaded: boolean,
   pricesLoaded: boolean,
 ): boolean =>
   holdingsLoaded &&
   (pricesLoaded || !assets.some(takesPrice)) &&
-  assets.some((a) => changed.has(a.assetId) || ticked.has(a.assetId))
+  assets.some((a) => entered.has(a.assetId))
 
 /**
  * The assets a Save marks as valued today, in list order: each one on show
- * that the user acted on. That is a changed asset whose writes all landed, or
- * one ticked as unchanged. An asset left alone is never confirmed, nor is one
- * with a failed write, ticked or not.
+ * with a value [entered], unless a write for it [failed]. An asset left empty
+ * is never confirmed.
  */
 export const assetsToConfirm = (
   assets: AssetValuation[],
-  changed: ReadonlySet<string>,
+  entered: ReadonlySet<string>,
   failed: ReadonlySet<string>,
-  ticked: ReadonlySet<string>,
 ): string[] =>
   assets
     .map((a) => a.assetId)
-    .filter((id) => !failed.has(id) && (changed.has(id) || ticked.has(id)))
+    .filter((id) => entered.has(id) && !failed.has(id))
 
 /** The day an asset's value was last set or confirmed. */
 export const lastValued = (asset: AssetValuation): string =>
@@ -186,7 +177,7 @@ export async function saveValues(
   assets: AssetValuation[],
   balanceChanges: BalanceChange[],
   priceChanges: PriceChange[],
-  ticked: ReadonlySet<string>,
+  entered: ReadonlySet<string>,
   deps: ValuesSaveDeps = liveDeps(),
 ): Promise<ValuesSaveResult> {
   const names = new Map(assets.map((a) => [a.assetId, a.name]))
@@ -222,12 +213,7 @@ export async function saveValues(
   }
 
   const wrote = balances.length > 0 || prices.length > 0
-  const toConfirm = assetsToConfirm(
-    assets,
-    changedAssetIds(balances, prices),
-    failed,
-    ticked,
-  )
+  const toConfirm = assetsToConfirm(assets, entered, failed)
   if (toConfirm.length === 0) return { errors, confirmedCount: 0, wrote }
   try {
     await deps.confirm(toConfirm)

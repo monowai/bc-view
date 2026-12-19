@@ -280,13 +280,14 @@ describe("/accounts/update-values", () => {
     ).toBeInTheDocument()
   })
 
-  it("says Save marks only what was changed or ticked", async () => {
+  it("says a row is marked as checked by entering its value", async () => {
     renderPage()
     await screen.findByLabelText(SAVINGS_BALANCE)
     expect(
-      screen.getByText(/Save marks only those rows as checked/),
+      screen.getByText(/Enter the value of each row you have checked/),
     ).toBeInTheDocument()
-    expect(screen.queryByText(/what you left alone/)).toBeNull()
+    expect(screen.queryByText(/No change/)).toBeNull()
+    expect(screen.queryByRole("columnheader", { name: "Checked" })).toBeNull()
   })
 
   it("shows when each asset was last valued and marks the ones that are due", async () => {
@@ -491,17 +492,54 @@ describe("/accounts/update-values", () => {
     ).toBeEnabled()
   })
 
-  it("offers Save only once a row is changed or ticked", async () => {
+  it("starts a balance empty, with the current balance as its placeholder", async () => {
+    renderPage()
+    const input = await screen.findByLabelText(SAVINGS_BALANCE)
+    expect(input).toHaveValue("")
+    expect(input).toHaveAttribute("placeholder", "100.00")
+  })
+
+  it("offers Save only while a row holds a value", async () => {
     renderPage()
     const input = await screen.findByLabelText(SAVINGS_BALANCE)
     await priceLoaded()
     expect(saveButton()).toBeDisabled()
-    await retype(input, "150")
+    await userEvent.type(input, "150")
     expect(saveButton()).toBeEnabled()
-    await retype(input, "100")
+    await userEvent.clear(input)
     expect(saveButton()).toBeDisabled()
-    await userEvent.click(screen.getByLabelText("No change to Cheque"))
+    // The same figure is still a value: the row was checked.
+    await userEvent.type(input, "100")
     expect(saveButton()).toBeEnabled()
+  })
+
+  it("confirms a balance entered unchanged, and writes nothing for it", async () => {
+    renderPage()
+    await userEvent.type(await screen.findByLabelText(SAVINGS_BALANCE), "100")
+    await userEvent.click(saveButton())
+
+    await waitFor(() =>
+      expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1"] }]),
+    )
+    expect(bodiesOf("POST", "/api/trns")).toEqual([])
+    expect(bodiesOf("POST", "/api/prices/write")).toEqual([])
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Saved. 1 asset marked as checked.",
+    )
+  })
+
+  it("confirms a price entered unchanged, and writes nothing for it", async () => {
+    renderPage()
+    const price = await screen.findByLabelText(FUND_PRICE)
+    await priceLoaded()
+    await userEvent.type(price, "1.5")
+    await userEvent.click(saveButton())
+
+    await waitFor(() =>
+      expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a2"] }]),
+    )
+    expect(bodiesOf("POST", "/api/prices/write")).toEqual([])
+    expect(bodiesOf("POST", "/api/trns")).toEqual([])
   })
 
   it("saves one changed balance and confirms that account alone", async () => {
@@ -525,10 +563,11 @@ describe("/accounts/update-values", () => {
     )
   })
 
-  it("confirms a row ticked No change along with the changed one, with one write", async () => {
+  it("confirms an unchanged row along with a changed one, with one write", async () => {
     renderPage()
-    await retype(await screen.findByLabelText(SAVINGS_BALANCE), "150")
-    await userEvent.click(screen.getByLabelText("No change to Example fund"))
+    await userEvent.type(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+    await priceLoaded()
+    await userEvent.type(screen.getByLabelText(FUND_PRICE), "1.5")
     await userEvent.click(saveButton())
 
     await waitFor(() =>
@@ -538,11 +577,12 @@ describe("/accounts/update-values", () => {
     expect(bodiesOf("POST", "/api/prices/write")).toEqual([])
   })
 
-  it("never confirms a row that was left alone", async () => {
+  it("never confirms a row left empty", async () => {
     renderPage()
-    await screen.findByLabelText(SAVINGS_BALANCE)
-    await userEvent.click(screen.getByLabelText("No change to Cheque"))
-    await waitFor(() => expect(saveButton()).toBeEnabled())
+    await userEvent.type(
+      await screen.findByLabelText("New balance for Cheque in Core"),
+      "40",
+    )
     await userEvent.click(saveButton())
 
     await waitFor(() => expect(bodiesOf("POST", CONFIRM)).toHaveLength(1))
@@ -550,39 +590,17 @@ describe("/accounts/update-values", () => {
     expect(assetIds).toEqual(["a3"])
     expect(assetIds).not.toContain("a1")
     expect(assetIds).not.toContain("a2")
-    expect(bodiesOf("POST", "/api/trns")).toEqual([])
   })
 
-  it("ticks No change from its label as well, once per click", async () => {
+  it("empties the inputs after a clean save, so nothing is entered twice", async () => {
     renderPage()
-    await screen.findByLabelText(SAVINGS_BALANCE)
-    const tick = screen.getByLabelText("No change to Cheque")
-    const cell = tick.closest("td") as HTMLElement
-    await userEvent.click(within(cell).getByText("No change"))
-    expect(tick).toBeChecked()
-  })
-
-  it("clears a row's tick when a new value is typed, and holds it off while changed", async () => {
-    renderPage()
-    const input = await screen.findByLabelText(SAVINGS_BALANCE)
-    const tick = screen.getByLabelText("No change to Everyday savings")
-    await userEvent.click(tick)
-    expect(tick).toBeChecked()
-    await retype(input, "150")
-    expect(tick).not.toBeChecked()
-    expect(tick).toBeDisabled()
-    expect(screen.getByLabelText("No change to Cheque")).toBeEnabled()
-  })
-
-  it("clears a fund's tick when a new price is typed", async () => {
-    renderPage()
-    const price = await screen.findByLabelText(FUND_PRICE)
-    await priceLoaded()
-    const tick = screen.getByLabelText("No change to Example fund")
-    await userEvent.click(tick)
-    await retype(price, "1.75")
-    expect(tick).not.toBeChecked()
-    expect(tick).toBeDisabled()
+    await userEvent.type(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+    await userEvent.click(saveButton())
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.")
+    await waitFor(() =>
+      expect(screen.getByLabelText(SAVINGS_BALANCE)).toHaveValue(""),
+    )
+    expect(saveButton()).toBeDisabled()
   })
 
   it("writes a new fund price dated today, then confirms the fund alone", async () => {
@@ -647,9 +665,10 @@ describe("/accounts/update-values", () => {
   it("holds Save and every input while a save is running", async () => {
     let release: (value: unknown) => void = () => {}
     renderPage()
-    await screen.findByLabelText(SAVINGS_BALANCE)
-    const tick = screen.getByLabelText("No change to Cheque")
-    await userEvent.click(tick)
+    const cheque = await screen.findByLabelText(
+      "New balance for Cheque in Core",
+    )
+    await userEvent.type(cheque, "40")
     const routed = fetchMock.getMockImplementation()!
     fetchMock.mockImplementation((url: string, init?: RequestInit) =>
       url === CONFIRM
@@ -664,9 +683,11 @@ describe("/accounts/update-values", () => {
       expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled(),
     )
     expect(screen.getByLabelText(SAVINGS_BALANCE)).toBeDisabled()
-    expect(tick).toBeDisabled()
+    expect(screen.getByLabelText(FUND_PRICE)).toBeDisabled()
     release({ ok: true, status: 200, json: () => Promise.resolve(allChecked) })
-    await waitFor(() => expect(tick).not.toBeChecked())
+    await waitFor(() =>
+      expect(screen.getByLabelText(SAVINGS_BALANCE)).toBeEnabled(),
+    )
   })
 
   it("offers no Save when the current balances could not be loaded", async () => {
@@ -678,7 +699,8 @@ describe("/accounts/update-values", () => {
     expect(
       await screen.findAllByText("Could not load the current balance"),
     ).toHaveLength(2)
-    await userEvent.click(screen.getByLabelText("No change to Example fund"))
+    await priceLoaded()
+    await userEvent.type(screen.getByLabelText(FUND_PRICE), "1.75")
     expect(saveButton()).toBeDisabled()
   })
 
@@ -692,7 +714,8 @@ describe("/accounts/update-values", () => {
     expect(
       screen.getAllByText("Could not load the current balance"),
     ).toHaveLength(2)
-    await userEvent.click(screen.getByLabelText("No change to Example fund"))
+    await priceLoaded()
+    await userEvent.type(screen.getByLabelText(FUND_PRICE), "1.75")
     expect(saveButton()).toBeDisabled()
   })
 
@@ -794,25 +817,6 @@ describe("/accounts/update-values", () => {
       expect(screen.queryByRole("rowheader")).toBeNull()
       expect(screen.queryByText(/Nothing to value/)).toBeNull()
       expect(screen.getByRole("checkbox", { name: HIDE })).toBeChecked()
-    })
-
-    it("leaves a ticked account out of the confirm once it is hidden", async () => {
-      replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
-      renderPage()
-      const hide = await screen.findByRole("checkbox", { name: HIDE })
-      await screen.findByText(HIDDEN_LINE)
-      await userEvent.click(hide)
-      await userEvent.click(screen.getByLabelText("No change to Cheque"))
-      await userEvent.click(hide)
-      expect(saveButton()).toBeDisabled()
-      await userEvent.click(
-        screen.getByLabelText("No change to Everyday savings"),
-      )
-      await userEvent.click(saveButton())
-
-      await waitFor(() =>
-        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1"] }]),
-      )
     })
 
     it("leaves a hidden account out of Save: no balance write and no confirm", async () => {

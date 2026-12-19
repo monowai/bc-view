@@ -23,12 +23,10 @@ import {
   type PriceEdit,
 } from "@lib/assets/priceChanges"
 import {
-  changedAssetIds,
-  clearTick,
+  enteredAssetIds,
   hideZeroBalanceAccounts,
   saveReady,
   saveValues,
-  toggleTick,
   valuationFundIds,
   valuationHoldings,
   type ValuesSaveResult,
@@ -48,7 +46,7 @@ export interface UpdateValuesState {
   balanceRows: BalanceRow[] | undefined
   balanceError: Error | undefined
   balanceEdits: Record<string, BalanceEdit>
-  editBalance: (row: BalanceRow, patch: Partial<BalanceEdit>) => void
+  editBalance: (key: string, patch: Partial<BalanceEdit>) => void
   balanceChangeOf: (key: string) => BalanceChange | undefined
   /** Current prices: undefined until loaded, and the load's failure. */
   storedPrices: Map<string, StoredPrice> | undefined
@@ -56,12 +54,7 @@ export interface UpdateValuesState {
   /** The price typed for each fund; a fund never typed into has no entry. */
   priceEdits: Record<string, PriceEdit>
   editPrice: (assetId: string, patch: Partial<PriceEdit>) => void
-  /** Whether the asset was given a new balance or price. */
-  isChanged: (assetId: string) => boolean
-  /** Whether the asset is ticked "No change". */
-  isTicked: (assetId: string) => boolean
-  toggleTick: (assetId: string) => void
-  /** False until a row is changed or ticked and the current values have loaded. */
+  /** False until a row holds a value and the current values have loaded. */
   canSave: boolean
   saving: boolean
   /** The outcome of the last Save. */
@@ -77,8 +70,8 @@ export interface UpdateValuesState {
 
 /**
  * Everything the "Update values" screen shows and does. It gathers svc-data's
- * list, where each asset is held, the current prices and what was typed or
- * ticked against them, and hands Save to {@link saveValues}; it decides
+ * list, where each asset is held, the current prices and what was typed
+ * against them, and hands Save to {@link saveValues}; it decides
  * nothing itself.
  */
 export function useUpdateValues(): UpdateValuesState {
@@ -89,7 +82,6 @@ export function useUpdateValues(): UpdateValuesState {
   const balanceEdits = useBalanceEdits(balances.loaded?.rows ?? [])
   const priceEdits = usePriceEdits(prices.stored)
   const [hideZero, setHideZero] = useState(true)
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<ValuesSaveResult>()
   const [editError, setEditError] = useState<string>()
@@ -106,7 +98,11 @@ export function useUpdateValues(): UpdateValuesState {
   const shown = hideZero
     ? hideZeroBalanceAccounts(listed, balances.loaded?.rows)
     : { assets: listed, hiddenCount: 0 }
-  const changed = changedAssetIds(balanceEdits.changes, priceEdits.changes)
+  const entered = enteredAssetIds(
+    balances.loaded?.rows ?? [],
+    balanceEdits.edits,
+    priceEdits.edits,
+  )
 
   // saveValues never throws and each read settles, so `saving` always clears.
   const save = async (): Promise<void> => {
@@ -115,7 +111,7 @@ export function useUpdateValues(): UpdateValuesState {
       shown.assets,
       balanceEdits.changes,
       priceEdits.changes,
-      ticked,
+      entered,
     )
     // Whatever landed then shows as current, so it is no longer a change and
     // a retry cannot post it twice; the list comes back in its new order.
@@ -127,7 +123,13 @@ export function useUpdateValues(): UpdateValuesState {
       void mutateCache(aggregatedHoldingsTodayKey)
       void refreshNetWorth()
     }
-    if (result.confirmedCount > 0) setTicked(new Set())
+    // A clean save leaves nothing entered. After a failure what was typed
+    // stays to retry; what landed now equals the current value, so it is
+    // confirmed again without a second write.
+    if (result.errors.length === 0) {
+      balanceEdits.clear()
+      priceEdits.clear()
+    }
     setOutcome(result)
     setSaving(false)
   }
@@ -142,26 +144,15 @@ export function useUpdateValues(): UpdateValuesState {
     balanceRows: balances.loaded?.rows,
     balanceError: balances.error,
     balanceEdits: balanceEdits.edits,
-    editBalance: (row, patch) => {
-      setTicked((prev) => clearTick(prev, row.account.id))
-      balanceEdits.edit(row.key, patch)
-    },
+    editBalance: balanceEdits.edit,
     balanceChangeOf: (key) => balanceEdits.changeByKey.get(key),
     storedPrices: prices.stored,
     priceError: prices.error,
     priceEdits: priceEdits.edits,
-    editPrice: (assetId, patch) => {
-      setTicked((prev) => clearTick(prev, assetId))
-      priceEdits.edit(assetId, patch)
-    },
-    isChanged: (assetId) => changed.has(assetId),
-    isTicked: (assetId) => ticked.has(assetId),
-    toggleTick: (assetId) =>
-      setTicked((prev) => toggleTick(prev, assetId, changed)),
+    editPrice: priceEdits.edit,
     canSave: saveReady(
       shown.assets,
-      changed,
-      ticked,
+      entered,
       Boolean(balances.loaded),
       Boolean(prices.stored),
     ),
