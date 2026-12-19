@@ -8,13 +8,14 @@ import type {
 import { useValuations } from "@hooks/useValuations"
 import { useAssetEditor } from "@components/features/holdings/useAssetEditor"
 import { useInstitutions } from "@components/features/accounts/useInstitutions"
-import { assetsKey, findAsset } from "@utils/api/client/assets"
+import { assetsKey, readAsset } from "@utils/api/client/assets"
 import {
   assignInstitution,
   missingInstitutionsKey,
 } from "@utils/api/client/institutions"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
+import { toErrorMessage } from "@lib/formatters"
 import {
   useBalanceEdits,
   useBalanceRows,
@@ -165,9 +166,15 @@ export function useUpdateValues(): UpdateValuesState {
 
   // The list carries no asset to edit, so it is read when the editor is asked for.
   const editAsset = async (listed: AssetValuation): Promise<void> => {
-    const asset = await findAsset(listed.assetId)
-    setEditError(asset ? undefined : `Could not open ${listed.name} to edit`)
-    if (asset) editor.handleEditAsset(asset)
+    try {
+      const asset = await readAsset(listed.assetId)
+      setEditError(undefined)
+      editor.handleEditAsset(asset)
+    } catch (err) {
+      setEditError(
+        `Could not open ${listed.name} to edit: ${toErrorMessage(err, "the asset could not be read")}`,
+      )
+    }
   }
 
   // Rows in a portfolio shared with the user go first, before any other rule.
@@ -188,34 +195,36 @@ export function useUpdateValues(): UpdateValuesState {
     priceEdits.edits,
   )
 
-  // saveValues never throws and each read settles, so `saving` always clears.
   const save = async (): Promise<void> => {
     setSaving(true)
-    const result = await saveValues(
-      shown.assets,
-      changesOnShow(balanceEdits.changes, shown.rows),
-      priceEdits.changes,
-      entered,
-    )
-    // Whatever landed then shows as current, so it is no longer a change and
-    // a retry cannot post it twice; the list comes back in its new order.
-    await Promise.allSettled([
-      reread(),
-      ...(result.wrote ? [balances.refresh(), prices.refresh()] : []),
-    ])
-    if (result.wrote) {
-      void mutateCache(aggregatedHoldingsTodayKey)
-      void refreshNetWorth()
+    try {
+      const result = await saveValues(
+        shown.assets,
+        changesOnShow(balanceEdits.changes, shown.rows),
+        priceEdits.changes,
+        entered,
+      )
+      // Whatever landed then shows as current, so it is no longer a change and
+      // a retry cannot post it twice; the list comes back in its new order.
+      await Promise.allSettled([
+        reread(),
+        ...(result.wrote ? [balances.refresh(), prices.refresh()] : []),
+      ])
+      if (result.wrote) {
+        void mutateCache(aggregatedHoldingsTodayKey)
+        void refreshNetWorth()
+      }
+      // A clean save leaves nothing entered. After a failure what was typed
+      // stays to retry; what landed now equals the current value, so it is
+      // confirmed again without a second write.
+      if (result.errors.length === 0) {
+        balanceEdits.clear()
+        priceEdits.clear()
+      }
+      setOutcome(result)
+    } finally {
+      setSaving(false)
     }
-    // A clean save leaves nothing entered. After a failure what was typed
-    // stays to retry; what landed now equals the current value, so it is
-    // confirmed again without a second write.
-    if (result.errors.length === 0) {
-      balanceEdits.clear()
-      priceEdits.clear()
-    }
-    setOutcome(result)
-    setSaving(false)
   }
 
   return {

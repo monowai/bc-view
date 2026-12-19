@@ -522,7 +522,7 @@ describe("/accounts/update-values", () => {
       replies["GET /api/assets/a2"] = { status: 500, body: {} }
       await openEditor()
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Could not open Example fund to edit",
+        "Could not open Example fund to edit: Failed to read the asset",
       )
       expect(screen.queryByRole("dialog")).toBeNull()
     })

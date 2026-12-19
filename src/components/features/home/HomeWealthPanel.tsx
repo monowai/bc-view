@@ -12,8 +12,10 @@ import HomePanel, {
   ProportionLine,
 } from "./HomePanel"
 import { useHomeWealth } from "./useHomeWealth"
+import NetWorthToday from "@components/features/wealth/NetWorthToday"
+import { toTodayChange } from "@lib/wealth/wealthSummary"
 
-/** "What do I have?": the total, its 30-day move and how it is split. */
+/** "What do I have?": the total, its moves today and over 30 days, and how it is split. */
 export default function HomeWealthPanel({
   items,
   onOpen,
@@ -46,6 +48,9 @@ export default function HomeWealthPanel({
               <FormatValue value={answer.total} scale={0} />
             </Link>
           </p>
+          {netWorth && (
+            <NetWorthToday change={toTodayChange(netWorth)} symbol={symbol} />
+          )}
           <p className="mt-1 text-sm text-gray-600">
             {answer.change && (
               <span

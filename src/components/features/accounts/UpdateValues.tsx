@@ -44,6 +44,16 @@ const CELL = "px-3 py-2"
  */
 const LINE_CELL = `${CELL} align-top leading-8`
 const NOT_HELD = "Not held in any portfolio."
+
+/** Why a fund shows no holding: none, the load failed, or it is still loading. */
+function notHeldNote(
+  held: BalanceRow[] | undefined,
+  error: Error | undefined,
+): string {
+  if (held) return NOT_HELD
+  if (error) return "Could not load where it is held"
+  return "Loading holdings…"
+}
 const DUE_PILL =
   "rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700"
 const COLUMNS = 6
@@ -298,11 +308,7 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
           <HoldingCells row={first} />
         ) : (
           <td colSpan={2} className={`${LINE_CELL} text-gray-500`}>
-            {held
-              ? NOT_HELD
-              : state.balanceError
-                ? "Could not load where it is held"
-                : "Loading holdings…"}
+            {notHeldNote(held, state.balanceError)}
           </td>
         )}
         <td rowSpan={rowSpan} className={`${CELL} align-top`}>

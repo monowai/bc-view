@@ -46,6 +46,13 @@ function renderHero(
 // import; TS6133 demands a use.
 void React
 
+describe("WealthHeroSection — whole units", () => {
+  it("shows the net worth without cents", () => {
+    renderHero(makeSummary({ totalValue: 1_864_645.33 }))
+    expect(screen.getByText("1,864,645")).toBeInTheDocument()
+  })
+})
+
 describe("WealthHeroSection — today's gain percent", () => {
   it("renders the gain percent next to the dollar gain when totalGainOnDay > 0", () => {
     // gain 2,500 on prior-day value 97,500 → ~2.56% rise
@@ -125,7 +132,7 @@ describe("WealthHeroSection — today's change split into markets and cash flow"
         flowsOutOnDay: -1_200,
       }),
     )
-    expect(screen.getByTitle("In +$500.00 · Out -$1,200.00")).toHaveTextContent(
+    expect(screen.getByTitle("In +$500 · Out -$1,200")).toHaveTextContent(
       /Cash flow\s*-\$700/,
     )
   })
@@ -228,6 +235,13 @@ describe("WealthHeroSection — Healthcare Reserve", () => {
   it("renders the 'Includes Healthcare Reserve' line when summary.healthcareReserve > 0", () => {
     renderHero(makeSummary({ healthcareReserve: 58_000 }))
     expect(screen.getByText(/Includes Healthcare Reserve/)).toBeInTheDocument()
+  })
+
+  it("shows the reserve in whole units, as the rest of the hero", () => {
+    renderHero(makeSummary({ healthcareReserve: 58_000.4 }))
+    expect(screen.getByText(/Includes Healthcare Reserve/)).toHaveTextContent(
+      /\$58,000$/,
+    )
   })
 
   it("hides the Healthcare Reserve line when summary.healthcareReserve is zero", () => {
