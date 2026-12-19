@@ -1,12 +1,15 @@
-import React, { useId } from "react"
+import React, { useId, useState } from "react"
 import Link from "next/link"
 import type { AssetValuation } from "types/beancounter"
 import Alert from "@components/ui/Alert"
+import { AddInstitutionButton } from "@components/features/accounts/InstitutionHint"
 import EmptyState from "@components/ui/EmptyState"
+import PriceHistoryDialog from "@components/features/accounts/PriceHistoryDialog"
 import MathInput from "@components/ui/MathInput"
 import Spinner from "@components/ui/Spinner"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
-import { AMOUNT_INPUT_CLASS } from "@components/features/accounts/BulkEditParts"
+import { QuickTooltip } from "@components/ui/Tooltip"
+import { FIELD_CLASS } from "@components/features/accounts/BulkEditParts"
 import {
   useUpdateValues,
   type UpdateValuesState,
@@ -15,56 +18,133 @@ import {
   amountOrBlank,
   countOf,
   formatCurrency,
-  formatDate,
   formatPrice,
 } from "@lib/formatters"
+import type { BalanceRow } from "@lib/assets/balanceChanges"
 import {
   dueLabel,
-  hiddenAccountsText,
+  groupsToggleText,
+  hiddenBalancesText,
   lastValued,
   staleWindowText,
   takesBalance,
-  type ValuationSection,
+  type ValuationGroup,
+  type ValuesSaveResult,
 } from "@lib/assets/valuations"
 
 const ACCOUNTS_PATH = "/accounts"
 const NONE = "—"
 const CELL = "px-3 py-2"
+/**
+ * Every row lines up on one line: the 32px line of its new-value field. Cells
+ * sit at the top and give their first line of text that height, so a name, a
+ * date or a figure reads level with the figure typed beside it.
+ */
+const LINE_CELL = `${CELL} align-top leading-8`
+const NOT_HELD = "Not held in any portfolio."
 
-/** The cells every row starts with: the asset, and when it was last valued. */
-function AssetCells({ asset }: { asset: AssetValuation }): React.ReactElement {
+/** Why a fund shows no holding: none, the load failed, or it is still loading. */
+function notHeldNote(
+  held: BalanceRow[] | undefined,
+  error: Error | undefined,
+): string {
+  if (held) return NOT_HELD
+  if (error) return "Could not load where it is held"
+  return "Loading holdings…"
+}
+const DUE_PILL =
+  "rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700"
+const COLUMNS = 6
+// Room on the left for the currency code; figures sit right, in tabular numerals.
+const AMOUNT_FIELD_CLASS = `w-40 pl-12 text-right tabular-nums ${FIELD_CLASS}`
+
+interface RowProps {
+  asset: AssetValuation
+  state: UpdateValuesState
+}
+
+/**
+ * The cells every asset starts with: the asset, with a way to add an
+ * institution where it has none, and when it was last valued. They span every
+ * portfolio row of a fund.
+ */
+function AssetCells({
+  asset,
+  state,
+  rowSpan,
+}: RowProps & { rowSpan?: number }): React.ReactElement {
   return (
     <>
-      <th scope="row" className={`${CELL} text-left font-normal`}>
-        <span className="block font-medium text-gray-900">{asset.name}</span>
-        <span className="block text-xs text-gray-500">
+      <th
+        scope="row"
+        rowSpan={rowSpan}
+        className={`${CELL} text-left align-top font-normal`}
+      >
+        <QuickTooltip text={`${asset.code} · ${asset.currency}`}>
+          <span className="font-medium leading-8 text-gray-900">
+            {asset.name}
+          </span>
+        </QuickTooltip>
+        <span className="sr-only">
           {asset.code} · {asset.currency}
         </span>
-      </th>
-      <td className={`${CELL} whitespace-nowrap text-gray-600`}>
-        {lastValued(asset)}
-        {asset.due && (
-          <span className="ml-2 rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700">
-            {"Due"}
-          </span>
+        {!asset.institutionId && (
+          <AddInstitutionButton
+            name={asset.name}
+            onClick={() => void state.editAsset(asset)}
+            className="ml-2"
+          />
         )}
+      </th>
+      <td
+        rowSpan={rowSpan}
+        className={`${LINE_CELL} whitespace-nowrap text-gray-600`}
+      >
+        {lastValued(asset)}
+        {asset.due && <span className={`ml-2 ${DUE_PILL}`}>{"Due"}</span>}
       </td>
     </>
   )
 }
 
-/** A row that has nothing to enter: why, across the remaining columns. */
-function NoteRow({
-  asset,
-  note,
+/**
+ * A new balance or price, with its currency set inside the field's left edge.
+ * One width and one inset for every row, so the figures line up down the column.
+ */
+function AmountField({
+  currency,
+  ...input
 }: {
-  asset: AssetValuation
-  note: string
+  currency: string
+  "aria-label": string
+  value: number | string
+  onChange: (value: number | undefined) => void
+  placeholder?: string
+  disabled: boolean
 }): React.ReactElement {
   return (
+    <span className="relative inline-flex h-8 items-center">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 flex w-12 items-center pl-2 text-xs text-gray-500"
+      >
+        {currency}
+      </span>
+      <MathInput {...input} className={AMOUNT_FIELD_CLASS} />
+    </span>
+  )
+}
+
+/** An account with no balance to enter: why, across the remaining columns. */
+function NoteRow({
+  asset,
+  state,
+  note,
+}: RowProps & { note: string }): React.ReactElement {
+  return (
     <tr>
-      <AssetCells asset={asset} />
-      <td colSpan={4} className={`${CELL} text-gray-500`}>
+      <AssetCells asset={asset} state={state} />
+      <td colSpan={4} className={`${LINE_CELL} text-gray-500`}>
         {note}
       </td>
     </tr>
@@ -72,19 +152,12 @@ function NoteRow({
 }
 
 /** A bank account: one row per portfolio that holds it, each with a new balance. */
-function AccountRows({
-  asset,
-  state,
-  disabled,
-}: {
-  asset: AssetValuation
-  state: UpdateValuesState
-  disabled: boolean
-}): React.ReactElement {
+function AccountRows({ asset, state }: RowProps): React.ReactElement {
   if (!state.balanceRows) {
     return (
       <NoteRow
         asset={asset}
+        state={state}
         note={
           state.balanceError
             ? "Could not load the current balance"
@@ -98,7 +171,8 @@ function AccountRows({
     return (
       <NoteRow
         asset={asset}
-        note="Not held in any portfolio. Use Set Balances on Custom Assets to add it to one."
+        state={state}
+        note={`${NOT_HELD} Use Set Balances on Custom Assets to add it to one.`}
       />
     )
   }
@@ -108,24 +182,28 @@ function AccountRows({
         const change = state.balanceChangeOf(row.key)
         return (
           <tr key={row.key}>
-            <AssetCells asset={asset} />
-            <td className={`${CELL} text-gray-600`}>{row.portfolio.name}</td>
-            <td className={`${CELL} text-right tabular-nums whitespace-nowrap`}>
+            <AssetCells asset={asset} state={state} />
+            <td className={`${LINE_CELL} text-gray-600`}>
+              {row.portfolio.name}
+            </td>
+            <td
+              className={`${LINE_CELL} text-right tabular-nums whitespace-nowrap`}
+            >
               {row.currency} {formatCurrency(row.balance)}
             </td>
-            <td className={CELL}>
-              <MathInput
+            <td className={`${CELL} align-top`}>
+              <AmountField
+                currency={row.currency}
                 aria-label={`New balance for ${asset.name} in ${row.portfolio.name}`}
-                value={state.balanceEdits[row.key]?.target ?? row.balance}
+                value={state.balanceEdits[row.key]?.target ?? ""}
                 onChange={(value) =>
                   state.editBalance(row.key, { target: amountOrBlank(value) })
                 }
                 placeholder={formatCurrency(row.balance)}
-                className={AMOUNT_INPUT_CLASS}
-                disabled={disabled}
+                disabled={state.saving}
               />
             </td>
-            <td className={`${CELL} min-w-48`}>
+            <td className={`${CELL} min-w-48 align-top`}>
               {change && (
                 <SegmentedChoice
                   name={`trn-type-${row.key}`}
@@ -145,110 +223,192 @@ function AccountRows({
   )
 }
 
-/** A fund: its current price and that price's date, and a new price. */
-function FundRow({
-  asset,
-  state,
-  disabled,
-}: {
-  asset: AssetValuation
-  state: UpdateValuesState
-  disabled: boolean
-}): React.ReactElement {
-  const current = state.storedPrices?.get(asset.assetId)
-  const unknown = state.priceError
-    ? "Could not load the current price"
-    : state.storedPrices
-      ? "No price yet"
-      : "Loading price…"
+/** Where a fund is held: the portfolio, and the value svc-position gave it. */
+function HoldingCells({ row }: { row: BalanceRow }): React.ReactElement {
   return (
-    <tr>
-      <AssetCells asset={asset} />
-      <td className={`${CELL} text-gray-500`}>{NONE}</td>
-      <td className={`${CELL} text-right whitespace-nowrap`}>
-        {current ? (
-          <>
-            <span className="block tabular-nums">
-              {formatPrice(current.close)}
-            </span>
-            <span className="block text-xs text-gray-500">
-              {formatDate(current.priceDate)}
-            </span>
-          </>
-        ) : (
-          <span className="text-gray-500">{unknown}</span>
-        )}
+    <>
+      <td className={`${LINE_CELL} text-gray-600`}>{row.portfolio.name}</td>
+      <td className={`${LINE_CELL} text-right tabular-nums whitespace-nowrap`}>
+        {row.value
+          ? `${row.value.currency} ${formatCurrency(row.value.amount)}`
+          : NONE}
       </td>
-      <td className={CELL}>
-        <MathInput
-          aria-label={`New price for ${asset.name}`}
-          value={state.priceEditOf(asset.assetId).price}
-          onChange={(value) =>
-            state.editPrice(asset.assetId, { price: value ?? "" })
-          }
-          className={AMOUNT_INPUT_CLASS}
-          disabled={disabled}
-        />
-      </td>
-      <td className={CELL}></td>
-    </tr>
+    </>
   )
 }
 
-/** One institution's accounts and funds, with the Save that covers them all. */
-function SectionCard({
-  section,
+/**
+ * A fund: each portfolio that holds it with its value there, and one new
+ * price for the fund, which starts empty over the price it has now.
+ */
+function FundRows({ asset, state }: RowProps): React.ReactElement {
+  const [showHistory, setShowHistory] = useState(false)
+  const current = state.storedPrices?.get(asset.assetId)
+  const held = state.balanceRows?.filter((r) => r.account.id === asset.assetId)
+  const [first, ...rest] = held ?? []
+  const rowSpan = rest.length + 1
+  return (
+    <>
+      <tr>
+        <AssetCells asset={asset} state={state} rowSpan={rowSpan} />
+        {first ? (
+          <HoldingCells row={first} />
+        ) : (
+          <td colSpan={2} className={`${LINE_CELL} text-gray-500`}>
+            {notHeldNote(held, state.balanceError)}
+          </td>
+        )}
+        <td rowSpan={rowSpan} className={`${CELL} align-top`}>
+          <span className="flex items-center gap-1">
+            <AmountField
+              currency={asset.currency}
+              aria-label={`New price for ${asset.name}`}
+              value={state.priceEdits[asset.assetId]?.price ?? ""}
+              onChange={(value) =>
+                state.editPrice(asset.assetId, { price: value ?? "" })
+              }
+              placeholder={current ? formatPrice(current.close) : undefined}
+              disabled={state.saving}
+            />
+            <button
+              type="button"
+              aria-label={`Price history for ${asset.name}`}
+              onClick={() => setShowHistory(true)}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <i className="fas fa-clock-rotate-left" aria-hidden="true"></i>
+            </button>
+          </span>
+          {state.priceError && (
+            <span className="mt-1 block text-xs text-gray-500">
+              {"Could not load the current price"}
+            </span>
+          )}
+          {showHistory && (
+            <PriceHistoryDialog
+              assetId={asset.assetId}
+              name={asset.name}
+              currency={asset.currency}
+              onClose={() => setShowHistory(false)}
+            />
+          )}
+        </td>
+        <td rowSpan={rowSpan} className={CELL}></td>
+      </tr>
+      {rest.map((row) => (
+        <tr key={row.key}>
+          <HoldingCells row={row} />
+        </tr>
+      ))}
+    </>
+  )
+}
+
+/** What the last Save did: what failed, and how many assets were marked. */
+function SaveOutcome({
+  outcome,
+}: {
+  outcome: ValuesSaveResult
+}): React.ReactElement {
+  if (outcome.errors.length === 0) {
+    return (
+      <Alert variant="success" className="m-4">
+        {`Saved. ${countOf(outcome.confirmedCount, "asset")} marked as checked.`}
+      </Alert>
+    )
+  }
+  return (
+    <Alert className="m-4">
+      <ul className="space-y-1">
+        {outcome.errors.map((error) => (
+          <li key={error}>{error}</li>
+        ))}
+      </ul>
+      <p className="mt-1">
+        {outcome.confirmedCount > 0
+          ? `${countOf(outcome.confirmedCount, "other asset")} marked as checked. What failed was not.`
+          : "Nothing was marked as checked."}
+      </p>
+    </Alert>
+  )
+}
+
+/**
+ * One institution's assets: a header that opens and closes them, then their
+ * rows. A body of its own in the one table, so every group shares its columns.
+ */
+function GroupBody({
+  group,
   state,
 }: {
-  section: ValuationSection
+  group: ValuationGroup
   state: UpdateValuesState
 }): React.ReactElement {
-  const saving = state.savingKey === section.key
-  const busy = state.savingKey !== null
-  const outcome = state.outcomes[section.key]
+  const id = useId()
+  const open = state.isOpen(group.key)
   return (
-    <section aria-label={section.name} className="bg-white shadow rounded-lg">
+    <tbody id={id} className="divide-y divide-gray-200">
+      <tr className="bg-gray-50">
+        <td colSpan={COLUMNS} className="p-0">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => state.toggleGroup(group.key)}
+            className={`flex w-full items-center gap-2 ${CELL} text-left hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600`}
+          >
+            <i
+              aria-hidden="true"
+              className={`fas fa-chevron-right w-3 text-xs text-gray-500 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+            ></i>
+            <span className="font-medium text-gray-900">{group.name}</span>
+            <span className="text-xs text-gray-500">
+              {countOf(group.assets.length, "asset")}
+            </span>
+            {group.dueCount > 0 && (
+              <span className={DUE_PILL}>{dueLabel(group.dueCount)}</span>
+            )}
+          </button>
+        </td>
+      </tr>
+      {open &&
+        group.assets.map((asset) =>
+          takesBalance(asset) ? (
+            <AccountRows key={asset.assetId} asset={asset} state={state} />
+          ) : (
+            <FundRows key={asset.assetId} asset={asset} state={state} />
+          ),
+        )}
+    </tbody>
+  )
+}
+
+/** Every account and fund by institution, under the one Save. */
+function ValuesCard({
+  state,
+  dueCount,
+}: {
+  state: UpdateValuesState
+  dueCount: number
+}): React.ReactElement {
+  return (
+    <div className="bg-white shadow rounded-lg">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-gray-200">
-        <h2 className="text-lg font-semibold text-gray-900">{section.name}</h2>
-        <span
-          className={
-            section.dueCount > 0
-              ? "rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700"
-              : "text-xs text-gray-500"
-          }
-        >
-          {dueLabel(section.dueCount)}
+        <span className={dueCount > 0 ? DUE_PILL : "text-xs text-gray-500"}>
+          {dueLabel(dueCount)}
         </span>
         <button
           type="button"
-          aria-label={`Save ${section.name}`}
-          onClick={() => void state.save(section)}
-          disabled={busy || !state.canSave(section)}
+          onClick={() => void state.save()}
+          disabled={state.saving || !state.canSave}
           className="ml-auto px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
         >
-          {saving ? "Saving..." : "Save"}
+          {state.saving ? "Saving..." : "Save"}
         </button>
       </div>
 
-      {outcome && outcome.errors.length > 0 && (
-        <Alert className="m-4">
-          <ul className="space-y-1">
-            {outcome.errors.map((error) => (
-              <li key={error}>{error}</li>
-            ))}
-          </ul>
-          <p className="mt-1">
-            {outcome.confirmedCount > 0
-              ? `${countOf(outcome.confirmedCount, "other asset")} marked as checked. What failed was not.`
-              : "Nothing was marked as checked."}
-          </p>
-        </Alert>
-      )}
-      {outcome && outcome.errors.length === 0 && (
-        <Alert variant="success" className="m-4">
-          {`Saved. ${countOf(outcome.confirmedCount, "asset")} marked as checked.`}
-        </Alert>
-      )}
+      {state.outcome && <SaveOutcome outcome={state.outcome} />}
+      {state.editError && <Alert className="m-4">{state.editError}</Alert>}
 
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-gray-200 text-sm">
@@ -262,33 +422,20 @@ function SectionCard({
               <th className={`${CELL} text-left`}>{"Record as"}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-200">
-            {section.assets.map((asset) =>
-              takesBalance(asset) ? (
-                <AccountRows
-                  key={asset.assetId}
-                  asset={asset}
-                  state={state}
-                  disabled={busy}
-                />
-              ) : (
-                <FundRow
-                  key={asset.assetId}
-                  asset={asset}
-                  state={state}
-                  disabled={busy}
-                />
-              ),
-            )}
-          </tbody>
+          {state.groups.map((group) => (
+            <GroupBody key={group.key} group={group} state={state} />
+          ))}
         </table>
       </div>
-    </section>
+    </div>
   )
 }
 
-/** The checkbox that hides zero-balance accounts, and how many it is hiding. */
-function HideZeroToggle({
+/**
+ * Above the table: the checkbox that hides zero balances with how many rows
+ * it is hiding, and the button that opens or closes every group.
+ */
+function ListControls({
   state,
 }: {
   state: UpdateValuesState
@@ -303,12 +450,21 @@ function HideZeroToggle({
           checked={state.hideZero}
           onChange={(e) => state.setHideZero(e.target.checked)}
         />
-        <label htmlFor={id}>{"Hide accounts with a zero balance"}</label>
+        <label htmlFor={id}>{"Hide zero balances"}</label>
       </div>
       {state.hiddenCount > 0 && (
         <p className="text-xs text-gray-500">
-          {hiddenAccountsText(state.hiddenCount)}
+          {hiddenBalancesText(state.hiddenCount)}
         </p>
+      )}
+      {state.groups.length > 0 && (
+        <button
+          type="button"
+          onClick={() => state.setAllOpen(!state.allOpen)}
+          className="ml-auto text-sm text-blue-700 hover:underline"
+        >
+          {groupsToggleText(state.allOpen)}
+        </button>
       )}
     </div>
   )
@@ -327,13 +483,13 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
       </p>
     )
   }
-  // Nothing listed at all; sections can also be empty because every one is hidden.
+  // Nothing listed at all; the table can also be empty because every row is hidden.
   if (state.valuations.assets.length === 0) {
     return (
       <EmptyState
         icon="fas fa-university"
         title="Nothing to value here"
-        description="Bank accounts and private funds you use are listed here. Add one on Custom Assets, or edit one marked Not in use to bring it back."
+        description="Bank accounts and private funds you use are listed here. Add one on Custom Assets, or edit one marked Inactive to bring it back."
         action={
           <Link
             href={ACCOUNTS_PATH}
@@ -347,19 +503,17 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
   }
   return (
     <>
-      <HideZeroToggle state={state} />
-      <div className="space-y-6">
-        {state.sections.map((section) => (
-          <SectionCard key={section.key} section={section} state={state} />
-        ))}
-      </div>
+      <ListControls state={state} />
+      {state.assets.length > 0 && (
+        <ValuesCard state={state} dueCount={state.valuations.dueCount} />
+      )}
     </>
   )
 }
 
 /**
- * Bank balances and fund prices, institution by institution. A section's Save
- * records what changed and marks the rest as checked.
+ * Bank balances and fund prices in one list. Save records what changed and
+ * marks as checked only the rows a value was entered for.
  */
 export default function UpdateValues(): React.ReactElement {
   const state = useUpdateValues()
@@ -375,7 +529,7 @@ export default function UpdateValues(): React.ReactElement {
         <h1 className="mt-1 text-2xl font-semibold">{"Update values"}</h1>
         <p className="mt-1 text-sm text-gray-600">
           {
-            "Enter the balances and prices that changed, then save each institution. Save also marks what you left alone as checked. Record interest as Income and fees as a Deduction."
+            "Enter the value of each row you have checked, even one that has not changed, then save. Record interest as Income and fees as a Deduction."
           }
           {state.valuations && (
             <>
@@ -389,6 +543,7 @@ export default function UpdateValues(): React.ReactElement {
         </p>
       </div>
       <Body state={state} />
+      {state.editDialogs}
     </div>
   )
 }

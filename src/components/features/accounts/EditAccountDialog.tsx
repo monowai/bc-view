@@ -9,10 +9,12 @@ import CompositeAssetEditor from "@components/features/assets/CompositeAssetEdit
 import { CategoryOption, SectorOption } from "./accountTypes"
 import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
 import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
-import { isUserValued, userValuedEdits } from "@lib/assets/userValued"
+import { isActive, isUserValued, userValuedEdits } from "@lib/assets/userValued"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import { useModalFocus } from "@hooks/useModalFocus"
+import { useDiscardPrompt } from "@hooks/useDiscardPrompt"
+import { formChanged } from "@lib/formChanged"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { currentAgeFromSettings } from "@lib/independence/age"
 import { simpleFetcher } from "@utils/api/fetchHelper"
@@ -129,7 +131,6 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
 }) => {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
-  useModalFocus(panelRef)
   const [activeTab, setActiveTab] = useState<EditTab>("details")
   const [code, setCode] = useState(asset.displayCode)
   const [name, setName] = useState(asset.name || "")
@@ -137,8 +138,8 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const [category, setCategory] = useState(asset.assetCategory?.id || "ACCOUNT")
   const [sector, setSector] = useState("")
   const [institutionId, setInstitutionId] = useState(asset.institutionId ?? "")
-  const [notInUse, setNotInUse] = useState(asset.skipValuation)
-  const notInUseId = useId()
+  const [active, setActive] = useState(isActive(asset))
+  const activeId = useId()
   // Expected return rate as percentage (e.g., 3.0 for 3%)
   const [expectedReturnRate, setExpectedReturnRate] = useState(
     asset.expectedReturnRate ? (asset.expectedReturnRate * 100).toString() : "",
@@ -149,6 +150,11 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
 
   // Private Asset Config state (for RE category)
   const [config, setConfig] = useState<AssetConfigState>(defaultConfigState)
+  // The sector and config as they were loaded: where the form starts, so a
+  // load is never taken for a change.
+  const [loadedSector, setLoadedSector] = useState("")
+  const [loadedConfig, setLoadedConfig] =
+    useState<AssetConfigState>(defaultConfigState)
   const [configLoading, setConfigLoading] = useState(false)
 
   // Country-based tax rates for income tax calculation
@@ -252,6 +258,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
       if (cancelled) return
       setPlanData({ currentAge: age, retirementAge })
       setConfig((prev) => ({ ...prev, currentAge: String(age) }))
+      setLoadedConfig((prev) => ({ ...prev, currentAge: String(age) }))
     })
     return () => {
       cancelled = true
@@ -272,6 +279,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
           )
           if (sectorClassification?.item?.name) {
             setSector(sectorClassification.item.name)
+            setLoadedSector(sectorClassification.item.name)
           }
         }
       } catch (err) {
@@ -310,7 +318,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
         if (response.ok) {
           const data = await response.json()
           if (data.data) {
-            setConfig({
+            const stored: AssetConfigState = {
               // Round monetary values to 2 decimal places to avoid floating point display issues
               monthlyRentalIncome: String(
                 Math.round((data.data.monthlyRentalIncome || 0) * 100) / 100,
@@ -398,7 +406,9 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
               withdrawalTaxRate: data.data.withdrawalTaxRate ?? undefined,
               // Client-side only for projection calculation
               currentAge: "",
-            })
+            }
+            setConfig(stored)
+            setLoadedConfig(stored)
           } else if (categoryId === "POLICY") {
             // POLICY assets (CPF, SingLife, state pension, life policies) are
             // pension-class by default — they all deliver scheduled income to
@@ -406,10 +416,8 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
             // of svc-retire's PensionIncomeService filter, so a fully
             // configured CPF or lump-sum policy showed $0 income. Defensive
             // mirror of the backend widening in svc-retire PR #35.
-            setConfig((prev) => ({
-              ...prev,
-              isPension: true,
-            }))
+            setConfig((prev) => ({ ...prev, isPension: true }))
+            setLoadedConfig((prev) => ({ ...prev, isPension: true }))
           }
         }
       } catch (err) {
@@ -492,6 +500,42 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     config.expectedReturnRate,
   ])
 
+  // Nothing is left to lose once a save is under way or has landed.
+  const changed =
+    !isSubmitting &&
+    !submitSuccess &&
+    formChanged(
+      {
+        code: asset.displayCode,
+        name: asset.name || "",
+        currency: getAssetCurrency(asset) || "USD",
+        category: asset.assetCategory?.id || "ACCOUNT",
+        sector: loadedSector,
+        institutionId: asset.institutionId ?? "",
+        active: isActive(asset),
+        expectedReturnRate: asset.expectedReturnRate
+          ? (asset.expectedReturnRate * 100).toString()
+          : "",
+        config: loadedConfig,
+      },
+      {
+        code,
+        name,
+        currency,
+        category,
+        sector,
+        institutionId,
+        active,
+        expectedReturnRate,
+        config,
+      },
+    )
+  const { requestClose, prompt: discardPrompt } = useDiscardPrompt(
+    changed,
+    onClose,
+  )
+  useModalFocus(panelRef, requestClose)
+
   const handleSave = async (): Promise<void> => {
     setIsSubmitting(true)
     setError(null)
@@ -507,7 +551,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
         category,
         sector: sector || undefined,
         expectedReturnRate: returnRate,
-        ...userValuedEdits(category, institutionId, notInUse),
+        ...userValuedEdits(category, institutionId, asset, active),
       })
 
       // Save private asset config for RE and POLICY categories
@@ -592,7 +636,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div
         className="fixed inset-0 bg-black opacity-50"
-        onClick={onClose}
+        onClick={requestClose}
       ></div>
       <div
         ref={panelRef}
@@ -611,7 +655,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
             type="button"
             aria-label="Close dialog"
             className="-mr-2 inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-            onClick={onClose}
+            onClick={requestClose}
           >
             <i className="fas fa-xmark text-lg" aria-hidden="true"></i>
           </button>
@@ -709,25 +753,25 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 <div className="flex items-start">
                   <input
                     type="checkbox"
-                    id={notInUseId}
-                    checked={notInUse}
-                    onChange={(e) => setNotInUse(e.target.checked)}
+                    id={activeId}
+                    checked={active}
+                    onChange={(e) => setActive(e.target.checked)}
                     disabled={isSubmitting}
-                    aria-describedby={`${notInUseId}-help`}
+                    aria-describedby={`${activeId}-help`}
                     className="mt-0.5 h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-600"
                   />
                   <div className="ml-2">
                     <label
-                      htmlFor={notInUseId}
+                      htmlFor={activeId}
                       className="block text-sm font-medium text-gray-700"
                     >
-                      {"No longer in use"}
+                      {"Active"}
                     </label>
                     <p
-                      id={`${notInUseId}-help`}
+                      id={`${activeId}-help`}
                       className="text-xs text-gray-500"
                     >
-                      {"Leave it out of Update values"}
+                      {"Inactive assets are left out of Update values"}
                     </p>
                   </div>
                 </div>
@@ -1528,7 +1572,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
           <button
             type="button"
             className="bg-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-400 transition-colors"
-            onClick={onClose}
+            onClick={requestClose}
           >
             {"Cancel"}
           </button>
@@ -1555,6 +1599,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
           )}
         </div>
       </div>
+      {discardPrompt}
     </div>
   )
 }

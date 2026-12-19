@@ -1,5 +1,7 @@
 import React, { useId, useState } from "react"
+import type { Institution } from "types/beancounter"
 import Alert from "@components/ui/Alert"
+import Dialog from "@components/ui/Dialog"
 import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
 import {
   AddInstitutionFields,
@@ -17,8 +19,50 @@ interface InstitutionSelectProps {
 }
 
 /**
+ * Names a new institution and adds it. Stays open, with the reason, when the
+ * add fails; mounted per opening, so it always starts empty.
+ */
+function AddInstitutionDialog({
+  add,
+  onAdded,
+  onClose,
+}: {
+  add: (name: string) => Promise<Institution>
+  onAdded: (institution: Institution) => void
+  onClose: () => void
+}): React.ReactElement {
+  const adder = useAddInstitution(add)
+  const handleAdd = async (): Promise<void> => {
+    const created = await adder.submit()
+    if (created) onAdded(created)
+  }
+  return (
+    <Dialog
+      title="Add institution"
+      onClose={onClose}
+      maxWidth="sm"
+      zClass="z-[60]"
+      footer={<Dialog.CancelButton onClick={onClose} />}
+    >
+      {/* Enter adds here; it must not submit a form this sits inside. */}
+      <div
+        className="flex gap-2"
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return
+          e.preventDefault()
+          void handleAdd()
+        }}
+      >
+        <AddInstitutionFields state={adder} onAdd={() => void handleAdd()} />
+      </div>
+      {adder.error && <Alert>{adder.error}</Alert>}
+    </Dialog>
+  )
+}
+
+/**
  * Picks the institution a bank account or fund is held with, or none, and
- * adds a new one by name without leaving the form.
+ * adds a new one by name in a modal over the form.
  */
 export default function InstitutionSelect({
   value,
@@ -28,19 +72,6 @@ export default function InstitutionSelect({
   const selectId = useId()
   const { institutions, error: loadError, add } = useInstitutions()
   const [adding, setAdding] = useState(false)
-  const adder = useAddInstitution(add)
-
-  const closeAdd = (): void => {
-    setAdding(false)
-    adder.reset()
-  }
-
-  const handleAdd = async (): Promise<void> => {
-    const created = await adder.submit()
-    if (!created) return
-    onChange(created.id)
-    setAdding(false)
-  }
 
   return (
     <div>
@@ -65,40 +96,29 @@ export default function InstitutionSelect({
             </option>
           ))}
         </select>
-        {!adding && (
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            disabled={disabled}
-            className={QUIET_BUTTON}
-          >
-            {"Add new"}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          disabled={disabled}
+          className={QUIET_BUTTON}
+        >
+          {"Add new"}
+        </button>
       </div>
-      {adding && (
-        <div className="mt-2 flex gap-2">
-          <AddInstitutionFields
-            state={adder}
-            onAdd={() => void handleAdd()}
-            disabled={disabled}
-          />
-          <button
-            type="button"
-            onClick={closeAdd}
-            disabled={disabled || adder.isAdding}
-            className="shrink-0 rounded-md px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
-          >
-            {"Cancel"}
-          </button>
-        </div>
-      )}
-      {(adder.error ?? loadError?.message) && (
-        <Alert className="mt-2">{adder.error ?? loadError?.message}</Alert>
-      )}
+      {loadError && <Alert className="mt-2">{loadError.message}</Alert>}
       <p className="mt-1 text-xs text-gray-500">
         {"The bank or fund house it is held with. Optional."}
       </p>
+      {adding && (
+        <AddInstitutionDialog
+          add={add}
+          onAdded={(institution) => {
+            onChange(institution.id)
+            setAdding(false)
+          }}
+          onClose={() => setAdding(false)}
+        />
+      )}
     </div>
   )
 }

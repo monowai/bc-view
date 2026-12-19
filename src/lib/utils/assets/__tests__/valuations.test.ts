@@ -1,15 +1,23 @@
-import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
+  assetsToConfirm,
+  enteredAssetIds,
   dueLabel,
-  hideZeroBalanceAccounts,
+  changesOnShow,
+  groupsToggleText,
+  groupToggled,
+  groupsAllSet,
+  groupsOpen,
+  hiddenBalancesText,
+  hideZeroBalances,
   lastValued,
-  saveSection,
-  sectionReady,
+  ownPortfolioRows,
+  saveReady,
+  saveValues,
   staleWindowText,
-  valuationAccounts,
   valuationFundIds,
-  valuationSections,
-  type SectionSaveDeps,
+  valuationGroups,
+  valuationHoldings,
+  type ValuesSaveDeps,
 } from "@lib/assets/valuations"
 import type { BalanceChange, BalanceRow } from "@lib/assets/balanceChanges"
 import type { PriceChange } from "@lib/assets/priceChanges"
@@ -23,72 +31,28 @@ import { makePortfolio } from "@test-fixtures/portfolio"
 
 const savings = makeAssetValuation()
 const fund = makeUnplacedValuation()
+const cheque = makeAssetValuation({ assetId: "a3", name: "Cheque" })
+const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
+const kids = makePortfolio({ id: "pf-kids", code: "KIDS", name: "Kids" })
 
-describe("valuationSections", () => {
-  it("makes one section per institution in the order they arrive, never re-sorting", () => {
-    const sections = valuationSections([
-      makeAssetValuation({
-        assetId: "z1",
-        institutionId: "i9",
-        institutionName: "Zed Bank",
-      }),
-      savings,
-      fund,
-    ])
-    expect(sections.map((s) => [s.key, s.name])).toEqual([
-      ["i9", "Zed Bank"],
-      ["i1", "Example Bank"],
-      ["", NO_INSTITUTION],
-    ])
-  })
-
-  it("holds the assets with no institution last, wherever they arrive", () => {
-    const sections = valuationSections([fund, savings])
-    expect(sections.map((s) => s.name)).toEqual([
-      "Example Bank",
-      NO_INSTITUTION,
-    ])
-  })
-
-  it("lists a section's assets in the order they arrive", () => {
-    const [section] = valuationSections([
-      makeAssetValuation({ assetId: "b", name: "Term deposit" }),
-      makeAssetValuation({ assetId: "a", name: "Cheque" }),
-    ])
-    expect(section.assets.map((a) => a.name)).toEqual([
-      "Term deposit",
-      "Cheque",
-    ])
-  })
-
-  it("counts a section's due assets from the server's flags alone", () => {
-    const [section] = valuationSections([
-      // Valued long ago yet not due, and never valued yet not due: the flag wins.
-      makeAssetValuation({ assetId: "a", valuedAt: "2001-01-01", due: false }),
-      makeAssetValuation({ assetId: "b", valuedAt: undefined, due: false }),
-      makeAssetValuation({ assetId: "c", valuedAt: "2999-01-01", due: true }),
-    ])
-    expect(section.dueCount).toBe(1)
-  })
-
-  it("has no section for no assets", () => {
-    expect(valuationSections([])).toEqual([])
-  })
+const balanceChange = (assetId: string, portfolio = core): BalanceChange => ({
+  row: {
+    key: `${assetId}:${portfolio.id}`,
+    account: { id: assetId, name: assetId, currency: "SGD" },
+    portfolio,
+    currency: "SGD",
+    balance: 100,
+  },
+  adjustment: { type: "DEPOSIT", amount: 5, newBalance: 105 },
+  options: [],
+  type: "DEPOSIT",
 })
-
-describe("sectionReady", () => {
-  const [bank, unplaced] = valuationSections([savings, fund])
-
-  it("waits for the balances of a section that holds an account", () => {
-    expect(sectionReady(bank, false, true)).toBe(false)
-    expect(sectionReady(bank, true, false)).toBe(true)
-  })
-
-  it("waits for the prices of a section that holds a fund", () => {
-    expect(sectionReady(unplaced, true, false)).toBe(false)
-    expect(sectionReady(unplaced, false, true)).toBe(true)
-  })
+const priceChange = (assetId: string): PriceChange => ({
+  assetId,
+  price: 2.5,
+  date: "2026-01-01",
 })
+const ids = (...assetIds: string[]): Set<string> => new Set(assetIds)
 
 describe("what a row says", () => {
   it("shows the day an asset was last valued, or never", () => {
@@ -109,12 +73,13 @@ describe("what a row says", () => {
   })
 })
 
-describe("which assets take a balance and which a price", () => {
+describe("which assets are loaded", () => {
   const assets = [savings, fund]
 
-  it("reads bank accounts as balance accounts in their own currency", () => {
-    expect(valuationAccounts(assets)).toEqual([
+  it("reads where every asset is held, funds as well as accounts, in its own currency", () => {
+    expect(valuationHoldings(assets)).toEqual([
       { id: "a1", name: "Everyday savings", currency: "SGD" },
+      { id: "a2", name: "Example fund", currency: "USD" },
     ])
   })
 
@@ -123,42 +88,118 @@ describe("which assets take a balance and which a price", () => {
   })
 })
 
-describe("saveSection", () => {
-  const core = makePortfolio({ id: "pf-core", name: "Core" })
-  const kids = makePortfolio({ id: "pf-kids", name: "Kids" })
-  const cheque = makeAssetValuation({ assetId: "a3", name: "Cheque" })
-  const placedFund = makeUnplacedValuation({
-    assetId: "f1",
-    name: "Bank fund",
-    institutionId: "i1",
-    institutionName: "Example Bank",
+describe("enteredAssetIds", () => {
+  const row = (assetId: string, portfolio = core): BalanceRow => ({
+    key: `${assetId}:${portfolio.id}`,
+    account: { id: assetId, name: assetId, currency: "SGD" },
+    portfolio,
+    currency: "SGD",
+    balance: 100,
   })
-  const [section] = valuationSections([savings, cheque, placedFund])
-  const confirmed = makeAssetValuations({ dueCount: 0 })
-
-  const balanceChange = (
-    assetId: string,
-    portfolio = core,
-    name = assetId,
-  ): BalanceChange => ({
-    row: {
-      key: `${assetId}:${portfolio.id}`,
-      account: { id: assetId, name, currency: "SGD" },
-      portfolio,
-      currency: "SGD",
-      balance: 100,
-    },
-    adjustment: { type: "DEPOSIT", amount: 5, newBalance: 105 },
-    options: [],
-    type: "DEPOSIT",
+  const rows = [row("a1"), row("a1", kids), row("a3")]
+  const typed = (target: string): { target: string; chosenType: null } => ({
+    target,
+    chosenType: null,
   })
-  const priceChange = (assetId: string): PriceChange => ({
-    assetId,
-    price: 2.5,
+  const price = (value: number | ""): { price: number | ""; date: string } => ({
+    price: value,
     date: "2026-01-01",
   })
 
-  const deps = (overrides: Partial<SectionSaveDeps> = {}): SectionSaveDeps => ({
+  it("holds an account whose input has a value, changed or not", () => {
+    expect(
+      enteredAssetIds(
+        rows,
+        { "a1:pf-core": typed("100"), "a3:pf-core": typed("55") },
+        {},
+      ),
+    ).toEqual(ids("a1", "a3"))
+  })
+
+  it("holds an account entered in any one of its portfolios, and takes zero for a value", () => {
+    expect(enteredAssetIds(rows, { "a1:pf-kids": typed("0") }, {})).toEqual(
+      ids("a1"),
+    )
+  })
+
+  it("leaves out an account never typed into, or typed into and cleared", () => {
+    expect(enteredAssetIds(rows, { "a1:pf-core": typed("") }, {})).toEqual(
+      ids(),
+    )
+  })
+
+  it("ignores what was typed against a row that is no longer loaded", () => {
+    expect(enteredAssetIds(rows, { "gone:pf-core": typed("5") }, {})).toEqual(
+      ids(),
+    )
+  })
+
+  it("holds a fund given a price above zero, changed or not", () => {
+    expect(enteredAssetIds([], {}, { a2: price(1.5) })).toEqual(ids("a2"))
+  })
+
+  it("leaves out a fund with a cleared price, or one that is not above zero", () => {
+    expect(
+      enteredAssetIds([], {}, { a2: price(""), f1: price(0), f2: price(-1) }),
+    ).toEqual(ids())
+  })
+})
+
+describe("saveReady", () => {
+  const assets = [savings, cheque, fund]
+
+  it("is not ready when no row holds a value", () => {
+    expect(saveReady(assets, ids(), true, true)).toBe(false)
+  })
+
+  it("is ready with one row entered", () => {
+    expect(saveReady(assets, ids("a1"), true, true)).toBe(true)
+  })
+
+  it("ignores a value on an asset that is not on show", () => {
+    expect(saveReady([savings], ids("a3"), true, true)).toBe(false)
+  })
+
+  it("waits for where the assets are held", () => {
+    expect(saveReady(assets, ids("a1"), false, true)).toBe(false)
+  })
+
+  it("waits for the prices when a fund is on show, and only then", () => {
+    expect(saveReady(assets, ids("a1"), true, false)).toBe(false)
+    expect(saveReady([savings, cheque], ids("a1"), true, false)).toBe(true)
+  })
+})
+
+describe("assetsToConfirm", () => {
+  const assets = [fund, savings, cheque]
+
+  it("confirms each asset with a value entered, in list order", () => {
+    expect(assetsToConfirm(assets, ids("a3", "a2"), ids())).toEqual([
+      "a2",
+      "a3",
+    ])
+  })
+
+  it("never confirms an asset left empty", () => {
+    expect(assetsToConfirm(assets, ids(), ids())).toEqual([])
+    expect(assetsToConfirm(assets, ids("a1"), ids())).toEqual(["a1"])
+  })
+
+  it("never confirms an asset with a failed write", () => {
+    expect(assetsToConfirm(assets, ids("a1", "a3"), ids("a1"))).toEqual(["a3"])
+  })
+
+  it("never confirms an asset that is not on show", () => {
+    expect(assetsToConfirm([savings], ids("a3", "a2"), ids())).toEqual([])
+  })
+})
+
+describe("saveValues", () => {
+  const placedFund = makeUnplacedValuation({ assetId: "f1", name: "Bank fund" })
+  const assets = [savings, cheque, placedFund]
+  const confirmed = makeAssetValuations({ dueCount: 0 })
+
+  const deps = (overrides: Partial<ValuesSaveDeps> = {}): ValuesSaveDeps => ({
     saveBalances: jest.fn().mockResolvedValue(undefined),
     savePrices: jest.fn().mockResolvedValue(undefined),
     confirm: jest.fn().mockResolvedValue(confirmed),
@@ -166,21 +207,25 @@ describe("saveSection", () => {
     ...overrides,
   })
 
-  it("confirms every asset in the section when nothing was changed", async () => {
+  it("writes and confirms nothing when no row holds a value", async () => {
     const d = deps()
-    const result = await saveSection(section, [], [], d)
+    const result = await saveValues(assets, [], [], ids(), d)
     expect(d.saveBalances).not.toHaveBeenCalled()
     expect(d.savePrices).not.toHaveBeenCalled()
-    expect(d.confirm).toHaveBeenCalledWith(["a1", "a3", "f1"])
-    expect(result).toEqual({
-      valuations: confirmed,
-      errors: [],
-      confirmedCount: 3,
-      wrote: false,
-    })
+    expect(d.confirm).not.toHaveBeenCalled()
+    expect(result).toEqual({ errors: [], confirmedCount: 0, wrote: false })
   })
 
-  it("saves the section's balances and prices, the prices dated today, then confirms", async () => {
+  it("confirms an asset entered unchanged without writing anything", async () => {
+    const d = deps()
+    const result = await saveValues(assets, [], [], ids("a3"), d)
+    expect(d.saveBalances).not.toHaveBeenCalled()
+    expect(d.savePrices).not.toHaveBeenCalled()
+    expect(d.confirm).toHaveBeenCalledWith(["a3"])
+    expect(result).toEqual({ errors: [], confirmedCount: 1, wrote: false })
+  })
+
+  it("saves balances and prices, the prices dated today, then confirms only what was touched", async () => {
     const order: string[] = []
     const d = deps({
       saveBalances: jest.fn(() => {
@@ -197,34 +242,43 @@ describe("saveSection", () => {
       }),
     })
     const balance = balanceChange("a1")
-    const result = await saveSection(section, [balance], [priceChange("f1")], d)
+    const result = await saveValues(
+      assets,
+      [balance],
+      [priceChange("f1")],
+      ids("a1", "f1"),
+      d,
+    )
     expect(order).toEqual(["balances", "prices", "confirm"])
     expect(d.saveBalances).toHaveBeenCalledWith([balance])
     expect(d.savePrices).toHaveBeenCalledWith(
       [{ assetId: "f1", price: 2.5, date: "2026-12-17" }],
       expect.any(Function),
     )
-    expect(result.wrote).toBe(true)
-    expect(result.errors).toEqual([])
+    // Cheque was left empty, so it is not confirmed.
+    expect(d.confirm).toHaveBeenCalledWith(["a1", "f1"])
+    expect(result).toEqual({ errors: [], confirmedCount: 2, wrote: true })
   })
 
   it("names a fund by its name when its price fails", async () => {
     const d = deps()
-    await saveSection(section, [], [priceChange("f1")], d)
+    await saveValues(assets, [], [priceChange("f1")], ids("f1"), d)
     const nameOf = (d.savePrices as jest.Mock).mock.calls[0][1]
     expect(nameOf("f1")).toBe("Bank fund")
   })
 
-  it("leaves another section's changes alone", async () => {
+  it("leaves out the changes and values of an asset that is not on show", async () => {
     const d = deps()
-    await saveSection(
-      section,
-      [balanceChange("elsewhere")],
+    await saveValues(
+      assets,
+      [balanceChange("hidden")],
       [priceChange("other-fund")],
+      ids("hidden"),
       d,
     )
     expect(d.saveBalances).not.toHaveBeenCalled()
     expect(d.savePrices).not.toHaveBeenCalled()
+    expect(d.confirm).not.toHaveBeenCalled()
   })
 
   it("does not confirm an account whose balance failed, and still confirms the rest", async () => {
@@ -233,11 +287,19 @@ describe("saveSection", () => {
         .fn()
         .mockRejectedValue(new Error("Failed to set balances in Core")),
     })
-    const result = await saveSection(section, [balanceChange("a1")], [], d)
+    const result = await saveValues(
+      assets,
+      [balanceChange("a1")],
+      [priceChange("f1")],
+      ids("a1", "a3", "f1"),
+      d,
+    )
     expect(d.confirm).toHaveBeenCalledWith(["a3", "f1"])
-    expect(result.errors).toEqual(["Failed to set balances in Core"])
-    expect(result.confirmedCount).toBe(2)
-    expect(result.valuations).toBe(confirmed)
+    expect(result).toEqual({
+      errors: ["Failed to set balances in Core"],
+      confirmedCount: 2,
+      wrote: true,
+    })
   })
 
   it("does not confirm an account that failed in one portfolio though it saved in another", async () => {
@@ -247,39 +309,35 @@ describe("saveSection", () => {
         : Promise.resolve(),
     )
     const d = deps({ saveBalances })
-    await saveSection(
-      section,
+    await saveValues(
+      assets,
       [
         balanceChange("a1", core),
         balanceChange("a1", kids),
         balanceChange("a3", core),
       ],
       [],
+      ids("a1", "a3"),
       d,
     )
     // One request per portfolio, so one portfolio's failure is known on its own.
     expect(saveBalances).toHaveBeenCalledTimes(2)
-    expect(d.confirm).toHaveBeenCalledWith(["a3", "f1"])
+    expect(d.confirm).toHaveBeenCalledWith(["a3"])
   })
 
   it("does not confirm a fund whose price failed, and still writes the others", async () => {
-    const other = makeUnplacedValuation({
-      assetId: "f2",
-      name: "Other fund",
-      institutionId: "i1",
-      institutionName: "Example Bank",
-    })
-    const [both] = valuationSections([placedFund, other])
+    const other = makeUnplacedValuation({ assetId: "f2", name: "Other fund" })
     const savePrices = jest.fn((changes: PriceChange[]) =>
       changes[0].assetId === "f1"
         ? Promise.reject(new Error("Failed to save the price for Bank fund"))
         : Promise.resolve(),
     )
     const d = deps({ savePrices })
-    const result = await saveSection(
-      both,
+    const result = await saveValues(
+      [placedFund, other],
       [],
       [priceChange("f1"), priceChange("f2")],
+      ids("f1", "f2"),
       d,
     )
     expect(savePrices).toHaveBeenCalledTimes(2)
@@ -287,28 +345,33 @@ describe("saveSection", () => {
     expect(result.errors).toEqual(["Failed to save the price for Bank fund"])
   })
 
-  it("confirms nothing when every asset's write failed", async () => {
-    const [only] = valuationSections([savings])
+  it("confirms nothing when every write failed", async () => {
     const d = deps({
       saveBalances: jest.fn().mockRejectedValue(new Error("nope")),
     })
-    const result = await saveSection(only, [balanceChange("a1")], [], d)
+    const result = await saveValues(
+      assets,
+      [balanceChange("a1")],
+      [],
+      ids("a1"),
+      d,
+    )
     expect(d.confirm).not.toHaveBeenCalled()
-    expect(result).toEqual({
-      valuations: undefined,
-      errors: ["nope"],
-      confirmedCount: 0,
-      wrote: true,
-    })
+    expect(result).toEqual({ errors: ["nope"], confirmedCount: 0, wrote: true })
   })
 
   it("reports a failed confirm; what was written stays written", async () => {
     const d = deps({
       confirm: jest.fn().mockRejectedValue(new Error("svc-data is down")),
     })
-    const result = await saveSection(section, [balanceChange("a1")], [], d)
+    const result = await saveValues(
+      assets,
+      [balanceChange("a1")],
+      [],
+      ids("a1"),
+      d,
+    )
     expect(result).toEqual({
-      valuations: undefined,
       errors: ["Could not mark the assets as checked: svc-data is down"],
       confirmedCount: 0,
       wrote: true,
@@ -316,10 +379,58 @@ describe("saveSection", () => {
   })
 })
 
-describe("hideZeroBalanceAccounts", () => {
-  const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
+describe("ownPortfolioRows", () => {
+  const managed = makePortfolio({ id: "pf-managed", name: "Managed" })
+  const rowOf = (assetId: string, portfolio = core): BalanceRow => ({
+    key: `${assetId}:${portfolio.id}`,
+    account: { id: assetId, name: assetId, currency: "SGD" },
+    portfolio,
+    currency: "SGD",
+    balance: 10,
+  })
+  const keysOf = (rows: BalanceRow[] | undefined): string[] | undefined =>
+    rows?.map((r) => r.key)
+
+  it("keeps only the rows in a portfolio svc-data lists for the asset", () => {
+    const rows = [
+      rowOf("a1"),
+      rowOf("a1", managed),
+      rowOf("a2", managed),
+      rowOf("a2"),
+    ]
+    expect(keysOf(ownPortfolioRows([savings, fund], rows))).toEqual([
+      "a1:pf-core",
+      "a2:pf-core",
+    ])
+  })
+
+  it("reads each asset's own list, not one list for all", () => {
+    const both = { ...savings, portfolioIds: ["pf-core", "pf-kids"] }
+    const rows = [rowOf("a1", kids), rowOf("a3", kids), rowOf("a3")]
+    expect(keysOf(ownPortfolioRows([both, cheque], rows))).toEqual([
+      "a1:pf-kids",
+      "a3:pf-core",
+    ])
+  })
+
+  it("leaves an asset with no row when none of its rows is in its list", () => {
+    expect(ownPortfolioRows([savings], [rowOf("a1", managed)])).toEqual([])
+    expect(
+      ownPortfolioRows([{ ...savings, portfolioIds: [] }], [rowOf("a1")]),
+    ).toEqual([])
+  })
+
+  it("drops a row for an asset that is not listed", () => {
+    expect(ownPortfolioRows([savings], [rowOf("elsewhere")])).toEqual([])
+  })
+
+  it("stays unloaded while the rows have not loaded", () => {
+    expect(ownPortfolioRows([savings], undefined)).toBeUndefined()
+  })
+})
+
+describe("hideZeroBalances", () => {
   const other = makePortfolio({ id: "pf-other", code: "OTHER", name: "Other" })
-  const cheque = makeAssetValuation({ assetId: "a3", name: "Cheque" })
   const rowOf = (
     assetId: string,
     balance: number,
@@ -331,84 +442,201 @@ describe("hideZeroBalanceAccounts", () => {
     currency: "SGD",
     balance,
   })
-  const idsOf = (sections: { assets: { assetId: string }[] }[]): string[][] =>
-    sections.map((s) => s.assets.map((a) => a.assetId))
+  const idsOf = (assets: { assetId: string }[]): string[] =>
+    assets.map((a) => a.assetId)
+  const keysOf = (rows: BalanceRow[] | undefined): string[] | undefined =>
+    rows?.map((r) => r.key)
 
-  it("hides an account whose loaded balance is zero and counts it", () => {
-    const result = hideZeroBalanceAccounts(
-      valuationSections([savings, cheque]),
-      [rowOf("a1", 0), rowOf("a3", 40)],
+  it("hides each portfolio row whose loaded balance is zero, and counts the rows", () => {
+    const result = hideZeroBalances(
+      [savings, cheque],
+      [
+        rowOf("a1", 0),
+        rowOf("a1", 10, other),
+        rowOf("a1", 0, kids),
+        rowOf("a3", 40),
+      ],
     )
-    expect(idsOf(result.sections)).toEqual([["a3"]])
-    expect(result.hiddenCount).toBe(1)
+    expect(keysOf(result.rows)).toEqual(["a1:pf-other", "a3:pf-core"])
+    expect(idsOf(result.assets)).toEqual(["a1", "a3"])
+    expect(result.hiddenCount).toBe(2)
   })
 
-  it("keeps an account with a balance, whatever its sign", () => {
-    const sections = valuationSections([savings, cheque])
-    const result = hideZeroBalanceAccounts(sections, [
-      rowOf("a1", 0.01),
-      rowOf("a3", -5),
-    ])
-    expect(result.sections).toEqual(sections)
+  it("drops an account whose every row is hidden", () => {
+    const result = hideZeroBalances(
+      [savings, cheque],
+      [rowOf("a1", 0), rowOf("a1", 0, other), rowOf("a3", 40)],
+    )
+    expect(idsOf(result.assets)).toEqual(["a3"])
+    expect(keysOf(result.rows)).toEqual(["a3:pf-core"])
+    expect(result.hiddenCount).toBe(2)
+  })
+
+  it("keeps a row with a balance, whatever its sign", () => {
+    const assets = [savings, cheque]
+    const rows = [rowOf("a1", 0.01), rowOf("a3", -5)]
+    const result = hideZeroBalances(assets, rows)
+    expect(result.assets).toEqual(assets)
+    expect(result.rows).toEqual(rows)
     expect(result.hiddenCount).toBe(0)
   })
 
-  it("never hides a fund, even when a zero balance row carries its id", () => {
-    const result = hideZeroBalanceAccounts(valuationSections([fund]), [
-      rowOf(fund.assetId, 0),
-    ])
-    expect(idsOf(result.sections)).toEqual([[fund.assetId]])
+  it("never hides a fund or any of its rows, even one holding no units", () => {
+    const rows = [rowOf(fund.assetId, 0), rowOf(fund.assetId, 5, other)]
+    const result = hideZeroBalances([fund], rows)
+    expect(idsOf(result.assets)).toEqual([fund.assetId])
+    expect(result.rows).toEqual(rows)
     expect(result.hiddenCount).toBe(0)
   })
 
   it("hides nothing while the balances have not loaded or failed to load", () => {
-    const sections = valuationSections([savings, cheque, fund])
-    const result = hideZeroBalanceAccounts(sections, undefined)
-    expect(result.sections).toEqual(sections)
+    const assets = [savings, cheque, fund]
+    const result = hideZeroBalances(assets, undefined)
+    expect(result.assets).toEqual(assets)
+    expect(result.rows).toBeUndefined()
     expect(result.hiddenCount).toBe(0)
   })
 
   it("keeps an account that no portfolio holds: no balance is not a zero balance", () => {
-    const result = hideZeroBalanceAccounts(valuationSections([savings]), [])
-    expect(idsOf(result.sections)).toEqual([["a1"]])
+    const result = hideZeroBalances([savings], [])
+    expect(idsOf(result.assets)).toEqual(["a1"])
     expect(result.hiddenCount).toBe(0)
   })
 
-  it("keeps an account held in two portfolios unless both balances are zero", () => {
-    const sections = valuationSections([savings, cheque])
-    const result = hideZeroBalanceAccounts(sections, [
-      rowOf("a1", 0),
-      rowOf("a1", 10, other),
-      rowOf("a3", 0),
-      rowOf("a3", 0, other),
-    ])
-    expect(idsOf(result.sections)).toEqual([["a1"]])
-    expect(result.hiddenCount).toBe(1)
-  })
-
-  it("drops a section left with nothing to show, and counts across sections", () => {
-    const elsewhere = makeAssetValuation({
-      assetId: "z1",
-      institutionId: "i9",
-      institutionName: "Zed Bank",
-    })
-    const result = hideZeroBalanceAccounts(
-      valuationSections([elsewhere, savings, cheque, fund]),
-      [rowOf("z1", 0), rowOf("a1", 0), rowOf("a3", 40)],
+  it("keeps what is left in the order it arrived", () => {
+    const result = hideZeroBalances(
+      [fund, cheque, savings],
+      [rowOf("a3", 0), rowOf("a1", 5)],
     )
-    expect(result.sections.map((s) => s.name)).toEqual([
+    expect(idsOf(result.assets)).toEqual(["a2", "a1"])
+  })
+})
+
+describe("hiddenBalancesText", () => {
+  it("counts the hidden rows, in the singular and the plural", () => {
+    expect(hiddenBalancesText(1)).toBe("1 zero balance is hidden")
+    expect(hiddenBalancesText(3)).toBe("3 zero balances are hidden")
+  })
+})
+
+describe("changesOnShow", () => {
+  it("keeps only the changes to rows on show, so a hidden row is never written", () => {
+    const shown = balanceChange("a1", core)
+    const hidden = balanceChange("a1", kids)
+    expect(changesOnShow([shown, hidden], [shown.row])).toEqual([shown])
+    expect(changesOnShow([shown, hidden], undefined)).toEqual([])
+  })
+})
+
+describe("valuationGroups", () => {
+  const other = makeAssetValuation({
+    assetId: "a4",
+    name: "Term deposit",
+    institutionId: "i2",
+    institutionName: "Other Bank",
+    due: false,
+  })
+  const notDue = { ...cheque, due: false }
+
+  it("groups by institution in the order each first appears, rows in the order sent", () => {
+    const groups = valuationGroups([other, savings, fund, notDue])
+    expect(groups.map((g) => g.name)).toEqual([
+      "Other Bank",
       "Example Bank",
-      NO_INSTITUTION,
+      "No institution",
     ])
-    expect(result.hiddenCount).toBe(2)
+    expect(groups.map((g) => g.assets.map((a) => a.assetId))).toEqual([
+      ["a4"],
+      ["a1", "a3"],
+      ["a2"],
+    ])
   })
 
-  it("leaves the due count svc-data sent alone", () => {
-    const due = makeAssetValuation({ due: true })
-    const [section] = hideZeroBalanceAccounts(
-      valuationSections([due, { ...cheque, due: true }]),
-      [rowOf("a1", 0), rowOf("a3", 40)],
-    ).sections
-    expect(section.dueCount).toBe(2)
+  it("never sorts: an institution seen late keeps its late place", () => {
+    const groups = valuationGroups([fund, savings, other])
+    expect(groups.map((g) => g.name)).toEqual([
+      "No institution",
+      "Example Bank",
+      "Other Bank",
+    ])
+  })
+
+  it("puts every asset with no institution in one group, placed by its first", () => {
+    const loose = makeUnplacedValuation({ assetId: "a5", name: "Loose" })
+    const groups = valuationGroups([fund, savings, loose])
+    expect(groups).toHaveLength(2)
+    expect(groups[0].name).toBe("No institution")
+    expect(groups[0].assets.map((a) => a.assetId)).toEqual(["a2", "a5"])
+  })
+
+  it("keys a group by its institution id, and counts what svc-data marked due", () => {
+    const groups = valuationGroups([savings, notDue, other, fund])
+    expect(groups.map((g) => g.key)).toEqual(["i1", "i2", ""])
+    expect(groups.map((g) => g.dueCount)).toEqual([1, 0, 1])
+  })
+
+  it("has no group for no assets", () => {
+    expect(valuationGroups([])).toEqual([])
+  })
+})
+
+describe("which groups are open", () => {
+  const other = makeAssetValuation({
+    assetId: "a4",
+    institutionId: "i2",
+    institutionName: "Other Bank",
+    due: false,
+  })
+  const groups = valuationGroups([savings, other, fund])
+
+  it("starts a group with a due asset open and the rest closed", () => {
+    expect(groupsOpen({}, groups)).toEqual({ i1: true, i2: false, "": true })
+  })
+
+  it("keeps what is already known when the list is read again", () => {
+    const allChecked = valuationGroups(
+      [savings, other, fund].map((a) => ({ ...a, due: false })),
+    )
+    const known = { i1: true, i2: true, "": false }
+    // The same object: nothing new was seen, so there is nothing to store.
+    expect(groupsOpen(known, allChecked)).toBe(known)
+  })
+
+  it("adds only a group not seen before", () => {
+    expect(groupsOpen({ i1: false }, groups)).toEqual({
+      i1: false,
+      i2: false,
+      "": true,
+    })
+  })
+
+  it("flips one group and leaves the others", () => {
+    expect(groupToggled({ i1: true, i2: false }, "i2")).toEqual({
+      i1: true,
+      i2: true,
+    })
+    expect(groupToggled({ i1: true, i2: false }, "i1")).toEqual({
+      i1: false,
+      i2: false,
+    })
+  })
+
+  it("opens or closes every group on show, keeping one that is not", () => {
+    expect(groupsAllSet({ gone: true, i1: false }, groups, true)).toEqual({
+      gone: true,
+      i1: true,
+      i2: true,
+      "": true,
+    })
+    expect(groupsAllSet({}, groups, false)).toEqual({
+      i1: false,
+      i2: false,
+      "": false,
+    })
+  })
+
+  it("offers to collapse only when every group is open", () => {
+    expect(groupsToggleText(true)).toBe("Collapse all")
+    expect(groupsToggleText(false)).toBe("Expand all")
   })
 })

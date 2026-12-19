@@ -1,9 +1,16 @@
-import { useState } from "react"
+import React, { useState } from "react"
 import { mutate as mutateCache } from "swr"
-import type { AssetValuations, StoredPrice } from "types/beancounter"
+import type {
+  AssetValuation,
+  AssetValuations,
+  StoredPrice,
+} from "types/beancounter"
 import { useValuations } from "@hooks/useValuations"
+import { useAssetEditor } from "@components/features/holdings/useAssetEditor"
+import { readAsset } from "@utils/api/client/assets"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
+import { toErrorMessage } from "@lib/formatters"
 import {
   useBalanceEdits,
   useBalanceRows,
@@ -17,27 +24,41 @@ import {
   type PriceEdit,
 } from "@lib/assets/priceChanges"
 import {
-  hideZeroBalanceAccounts,
-  saveSection,
-  sectionReady,
-  valuationAccounts,
+  enteredAssetIds,
+  changesOnShow,
+  groupToggled,
+  groupsAllSet,
+  groupsOpen,
+  hideZeroBalances,
+  ownPortfolioRows,
+  saveReady,
+  saveValues,
   valuationFundIds,
-  valuationSections,
-  type SectionSaveResult,
-  type ValuationSection,
+  valuationGroups,
+  valuationHoldings,
+  type GroupsOpen,
+  type ValuationGroup,
+  type ValuesSaveResult,
 } from "@lib/assets/valuations"
 
 export interface UpdateValuesState {
   valuations: AssetValuations | undefined
   error: Error | undefined
-  /** The sections on show: all of them, less what the zero-balance filter hides. */
-  sections: ValuationSection[]
-  /** Whether accounts with a zero balance are hidden. On until the user turns it off. */
+  /** The assets on show, in svc-data's order, less what the zero-balance filter hides. */
+  assets: AssetValuation[]
+  /** Those assets by institution; a group with none on show is not here. */
+  groups: ValuationGroup[]
+  /** Whether a group's rows are on show. What was typed in a closed group is kept. */
+  isOpen: (key: string) => boolean
+  toggleGroup: (key: string) => void
+  allOpen: boolean
+  setAllOpen: (open: boolean) => void
+  /** Whether zero balances are hidden. On until the user turns it off. */
   hideZero: boolean
   setHideZero: (hide: boolean) => void
-  /** How many accounts the filter is hiding. */
+  /** How many portfolio rows the filter is hiding. */
   hiddenCount: number
-  /** Current balances: undefined until loaded, and the load's failure. */
+  /** Each asset's rows on show: undefined until loaded, and the load's failure. */
   balanceRows: BalanceRow[] | undefined
   balanceError: Error | undefined
   balanceEdits: Record<string, BalanceEdit>
@@ -46,82 +67,139 @@ export interface UpdateValuesState {
   /** Current prices: undefined until loaded, and the load's failure. */
   storedPrices: Map<string, StoredPrice> | undefined
   priceError: Error | undefined
-  priceEditOf: (assetId: string) => PriceEdit
+  /** The price typed for each fund; a fund never typed into has no entry. */
+  priceEdits: Record<string, PriceEdit>
   editPrice: (assetId: string, patch: Partial<PriceEdit>) => void
-  /** False until the current values a section shows have loaded. */
-  canSave: (section: ValuationSection) => boolean
-  /** The key of the section being saved; null when none is. */
-  savingKey: string | null
-  /** The outcome of each section's last Save, by section key. */
-  outcomes: Record<string, SectionSaveResult>
-  save: (section: ValuationSection) => Promise<void>
+  /** False until a row holds a value and the current values have loaded. */
+  canSave: boolean
+  saving: boolean
+  /** The outcome of the last Save. */
+  outcome: ValuesSaveResult | undefined
+  save: () => Promise<void>
+  /** Opens the asset's editor, where its institution is chosen. */
+  editAsset: (asset: AssetValuation) => Promise<void>
+  /** Why the editor could not be opened. */
+  editError: string | undefined
+  /** Render once; holds the editor while it is open. */
+  editDialogs: React.ReactElement
 }
 
 /**
  * Everything the "Update values" screen shows and does. It gathers svc-data's
- * list, the current balances and prices and what was typed against them, and
- * hands a section's Save to {@link saveSection}; it decides nothing itself.
+ * list, where each asset is held, the current prices and what was typed
+ * against them, and hands Save to {@link saveValues}; it decides
+ * nothing itself.
  */
 export function useUpdateValues(): UpdateValuesState {
-  const { valuations, error, store } = useValuations()
-  const assets = valuations?.assets ?? []
-  const balances = useBalanceRows(valuationAccounts(assets))
-  const prices = useStoredPrices(valuationFundIds(assets))
+  const { valuations, error, reread } = useValuations()
+  const listed = valuations?.assets ?? []
+  const balances = useBalanceRows(valuationHoldings(listed))
+  const prices = useStoredPrices(valuationFundIds(listed))
   const balanceEdits = useBalanceEdits(balances.loaded?.rows ?? [])
   const priceEdits = usePriceEdits(prices.stored)
   const [hideZero, setHideZero] = useState(true)
-  const [savingKey, setSavingKey] = useState<string | null>(null)
-  const [outcomes, setOutcomes] = useState<Record<string, SectionSaveResult>>(
-    {},
-  )
+  const [knownOpen, setKnownOpen] = useState<GroupsOpen>({})
+  const [saving, setSaving] = useState(false)
+  const [outcome, setOutcome] = useState<ValuesSaveResult>()
+  const [editError, setEditError] = useState<string>()
+  // A saved edit can move the asset, so the list is read again.
+  const editor = useAssetEditor(reread)
 
-  const save = async (section: ValuationSection): Promise<void> => {
-    setSavingKey(section.key)
+  // The list carries no asset to edit, so it is read when the editor is asked for.
+  const editAsset = async (listed: AssetValuation): Promise<void> => {
     try {
-      const result = await saveSection(
-        section,
-        balanceEdits.changes,
-        priceEdits.changes,
+      const asset = await readAsset(listed.assetId)
+      setEditError(undefined)
+      editor.handleEditAsset(asset)
+    } catch (err) {
+      setEditError(
+        `Could not open ${listed.name} to edit: ${toErrorMessage(err, "the asset could not be read")}`,
       )
-      if (result.valuations) await store(result.valuations)
-      if (result.wrote) {
-        // Whatever landed then shows as current, so it is no longer a change
-        // and a retry cannot post it twice.
-        await Promise.allSettled([balances.refresh(), prices.refresh()])
-        void mutateCache(aggregatedHoldingsTodayKey)
-        void refreshNetWorth()
-      }
-      setOutcomes((prev) => ({ ...prev, [section.key]: result }))
-    } finally {
-      setSavingKey(null)
     }
   }
 
-  const all = valuationSections(assets)
+  // Rows in a portfolio shared with the user go first, before any other rule.
+  const ownRows = ownPortfolioRows(listed, balances.loaded?.rows)
   const shown = hideZero
-    ? hideZeroBalanceAccounts(all, balances.loaded?.rows)
-    : { sections: all, hiddenCount: 0 }
+    ? hideZeroBalances(listed, ownRows)
+    : { assets: listed, rows: ownRows, hiddenCount: 0 }
+  const groups = valuationGroups(shown.assets)
+  // A group seen for the first time takes its starting state; storing it means
+  // the list read again after a Save cannot close a group that was open.
+  const open = groupsOpen(knownOpen, groups)
+  if (open !== knownOpen) setKnownOpen(open)
+  // Only what is on show counts: a value typed into a row since hidden is
+  // neither entered nor written.
+  const entered = enteredAssetIds(
+    shown.rows ?? [],
+    balanceEdits.edits,
+    priceEdits.edits,
+  )
+
+  const save = async (): Promise<void> => {
+    setSaving(true)
+    try {
+      const result = await saveValues(
+        shown.assets,
+        changesOnShow(balanceEdits.changes, shown.rows),
+        priceEdits.changes,
+        entered,
+      )
+      // Whatever landed then shows as current, so it is no longer a change and
+      // a retry cannot post it twice; the list comes back in its new order.
+      await Promise.allSettled([
+        reread(),
+        ...(result.wrote ? [balances.refresh(), prices.refresh()] : []),
+      ])
+      if (result.wrote) {
+        void mutateCache(aggregatedHoldingsTodayKey)
+        void refreshNetWorth()
+      }
+      // A clean save leaves nothing entered. After a failure what was typed
+      // stays to retry; what landed now equals the current value, so it is
+      // confirmed again without a second write.
+      if (result.errors.length === 0) {
+        balanceEdits.clear()
+        priceEdits.clear()
+      }
+      setOutcome(result)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return {
     valuations,
     error,
-    sections: shown.sections,
+    assets: shown.assets,
+    groups,
+    isOpen: (key) => open[key] ?? false,
+    toggleGroup: (key) => setKnownOpen(groupToggled(open, key)),
+    allOpen: groups.every((group) => open[group.key]),
+    setAllOpen: (value) => setKnownOpen(groupsAllSet(open, groups, value)),
     hideZero,
     setHideZero,
     hiddenCount: shown.hiddenCount,
-    balanceRows: balances.loaded?.rows,
+    balanceRows: shown.rows,
     balanceError: balances.error,
     balanceEdits: balanceEdits.edits,
     editBalance: balanceEdits.edit,
     balanceChangeOf: (key) => balanceEdits.changeByKey.get(key),
     storedPrices: prices.stored,
     priceError: prices.error,
-    priceEditOf: priceEdits.editOf,
+    priceEdits: priceEdits.edits,
     editPrice: priceEdits.edit,
-    canSave: (section) =>
-      sectionReady(section, Boolean(balances.loaded), Boolean(prices.stored)),
-    savingKey,
-    outcomes,
+    canSave: saveReady(
+      shown.assets,
+      entered,
+      Boolean(balances.loaded),
+      Boolean(prices.stored),
+    ),
+    saving,
+    outcome,
     save,
+    editAsset,
+    editError,
+    editDialogs: editor.assetEditDialogs,
   }
 }

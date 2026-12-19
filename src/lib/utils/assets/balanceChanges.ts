@@ -1,6 +1,6 @@
 import { useState } from "react"
 import useSwr from "swr"
-import { Asset, Portfolio } from "types/beancounter"
+import { Asset, AssetPositionsResponse, Portfolio } from "types/beancounter"
 import {
   calculateCashAdjustment,
   CashBalanceAdjustment,
@@ -28,13 +28,21 @@ export const balanceAccount = (asset: Asset): BalanceAccount => ({
   currency: getAssetCurrency(asset),
 })
 
-/** One bank account's balance in one portfolio that holds it. */
+/**
+ * One asset's holding in one portfolio that holds it. `balance` is the
+ * quantity held: a bank account's balance, a fund's units.
+ */
 export interface BalanceRow {
   key: string
   account: BalanceAccount
   portfolio: Portfolio
   currency: string
   balance: number
+  /**
+   * The holding's market value in the asset's trade currency, as svc-position
+   * worked it out. Absent when it sent no valued position.
+   */
+  value?: { amount: number; currency: string }
 }
 
 /** What was entered for a row: its new balance and the trn type chosen to reach it. */
@@ -64,12 +72,18 @@ async function loadBalanceRows(
       if (!response.ok) {
         throw new Error(`Failed to load balances for ${account.name}`)
       }
-      const body: {
-        data: { portfolio: Portfolio | null; balance: number }[]
-      } = await response.json()
+      const body: AssetPositionsResponse = await response.json()
       // A composite balance has no portfolio to post to, so it is not a row.
-      const positions = body.data.flatMap(({ portfolio, balance }) =>
-        portfolio ? [{ portfolio, balance }] : [],
+      const positions = body.data.flatMap(
+        ({ portfolio, position, balance }) => {
+          if (!portfolio) return []
+          const trade = position?.moneyValues?.TRADE
+          const value = trade && {
+            amount: trade.marketValue,
+            currency: trade.currency.code,
+          }
+          return [{ portfolio, balance, ...(value && { value }) }]
+        },
       )
       return { account, positions }
     }),
@@ -82,6 +96,7 @@ async function loadBalanceRows(
         portfolio: p.portfolio,
         currency: account.currency,
         balance: p.balance,
+        ...(p.value && { value: p.value }),
       })),
     )
     .sort(

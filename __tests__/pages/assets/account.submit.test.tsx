@@ -289,6 +289,61 @@ describe("Create Account page submission", () => {
     expect(mockPush).toHaveBeenCalledWith("/accounts")
   })
 
+  describe("cancelling with something entered", () => {
+    const PROMPT = "Discard your changes?"
+
+    it("does not ask when only the preselected category and currency are set", async () => {
+      mockQuery = { category: "ACCOUNT" }
+      mockPrefs = { reportingCurrencyCode: "NZD" }
+      const user = userEvent.setup()
+      render(<CreateAccount />)
+      await screen.findByText("institution:")
+      await user.click(screen.getByRole("button", { name: "Cancel" }))
+      expect(screen.queryByText(PROMPT)).toBeNull()
+      expect(mockPush).toHaveBeenCalledWith("/accounts")
+    })
+
+    it("asks before leaving when a field was filled in", async () => {
+      const user = userEvent.setup()
+      render(<CreateAccount />)
+      await user.type(screen.getByPlaceholderText(/Descriptive name/), "My")
+      await user.click(screen.getByRole("button", { name: "Cancel" }))
+      expect(screen.getByText(PROMPT)).toBeInTheDocument()
+      expect(mockPush).not.toHaveBeenCalled()
+    })
+
+    it("asks when only an institution was chosen", async () => {
+      mockQuery = { category: "ACCOUNT" }
+      const user = userEvent.setup()
+      render(<CreateAccount />)
+      await user.click(await screen.findByText("stub-pick-institution"))
+      await user.click(screen.getByRole("button", { name: "Cancel" }))
+      expect(screen.getByText(PROMPT)).toBeInTheDocument()
+      expect(mockPush).not.toHaveBeenCalled()
+    })
+
+    it("stays, with what was typed, on Keep editing", async () => {
+      const user = userEvent.setup()
+      render(<CreateAccount />)
+      await user.type(screen.getByPlaceholderText(/Descriptive name/), "My")
+      await user.click(screen.getByRole("button", { name: "Cancel" }))
+      await user.click(screen.getByRole("button", { name: "Keep editing" }))
+      expect(screen.queryByText(PROMPT)).toBeNull()
+      expect(screen.getByPlaceholderText(/Descriptive name/)).toHaveValue("My")
+      expect(mockPush).not.toHaveBeenCalled()
+    })
+
+    it("leaves without creating anything on Discard", async () => {
+      const user = userEvent.setup()
+      render(<CreateAccount />)
+      await user.type(screen.getByPlaceholderText(/Descriptive name/), "My")
+      await user.click(screen.getByRole("button", { name: "Cancel" }))
+      await user.click(screen.getByRole("button", { name: "Discard" }))
+      expect(mockPush).toHaveBeenCalledWith("/accounts")
+      expect(mockCreateAssets).not.toHaveBeenCalled()
+    })
+  })
+
   it("classifies a mutual fund by the chosen sector", async () => {
     const user = userEvent.setup()
     render(<CreateAccount />)

@@ -17,8 +17,6 @@ export interface AddInstitutionState {
   error: string | null
   /** Adds the typed name; resolves to what was added, or undefined if it failed. */
   submit: () => Promise<Institution | undefined>
-  /** Empties the name and drops the error. */
-  reset: () => void
   clearError: () => void
 }
 
@@ -31,18 +29,13 @@ export function useAddInstitution(
   const [error, setError] = useState<string | null>(null)
   const name = cleanInstitutionName(newName)
 
-  const reset = (): void => {
-    setNewName("")
-    setError(null)
-  }
-
   const submit = async (): Promise<Institution | undefined> => {
     if (!name) return undefined
     setIsAdding(true)
     setError(null)
     try {
       const created = await add(name)
-      reset()
+      setNewName("")
       return created
     } catch (err) {
       setError(toErrorMessage(err, "Failed to add the institution"))
@@ -59,7 +52,6 @@ export function useAddInstitution(
     isAdding,
     error,
     submit,
-    reset,
     clearError: () => setError(null),
   }
 }

@@ -23,6 +23,8 @@ export interface AccountingType {
   settlementDays?: number
 }
 
+export type AssetStatus = "Active" | "Inactive"
+
 export interface Asset {
   id: string
   code: string
@@ -31,7 +33,7 @@ export interface Asset {
   market: Market
   priceSymbol?: string // Currency code for ACCOUNT/CASH assets
   accountingType?: AccountingType // V11: replaces priceSymbol for CASH/PRIVATE assets
-  status?: string // "Active" | "Inactive"
+  status?: AssetStatus // Inactive: no longer in use, and left out of Update values
   reportCategory?: string // Higher-level category for reporting (nullable, for backward compatibility)
   effectiveReportCategory?: string // Computed: reportCategory if set, otherwise mapped from assetCategory
   sector?: string // Sector classification (e.g., "Technology", "Health Care")
@@ -40,13 +42,13 @@ export interface Asset {
   classificationCheckedAt?: string // ISO date: last time a classification provider was checked for this asset, even when it returned nothing
   institutionId?: string // The Institution a bank account or private fund is held with
   valuedAt?: string // ISO date: the last day its balance or price was set or confirmed
-  skipValuation: boolean // No longer in use: svc-data leaves it out of the valuations list
   // Read-only traits svc-data derives (AssetTraits); read them, never re-derive.
   chartable: boolean // Has a market price worth charting
   watchable: boolean // Can go on a watchlist
   hasNews: boolean // News, and an AI review built on it, can be found
   displayCode: string // The code a user reads: private owner prefix dropped
   cashLike: boolean // Currency cash or a bank account (category CASH or ACCOUNT)
+  takesInstitution: boolean // Can be held with an Institution: a private asset other than cash or real estate
 }
 
 export interface AssetCategory {
@@ -75,7 +77,7 @@ export interface AssetInput {
   owner: string
   expectedReturnRate?: number // Expected annual return rate (decimal, e.g., 0.03 for 3%)
   institutionId?: string // Omitted leaves it unchanged, "" clears it, an id sets it
-  skipValuation?: boolean // Omitted leaves the current setting
+  status?: AssetStatus // Omitted leaves it unchanged
 }
 
 // What the edit-asset dialog hands back to be saved. `sector` goes to the
@@ -88,7 +90,7 @@ export interface AssetEdits {
   sector?: string
   expectedReturnRate?: number // Decimal, e.g. 0.03 for 3%
   institutionId?: string // An id sets it, "" clears it, absent leaves it
-  skipValuation?: boolean // True takes it out of Update values; absent leaves it
+  status?: AssetStatus // Sent only when it changed; absent leaves it
 }
 
 // Request wrapper for bulk asset operations

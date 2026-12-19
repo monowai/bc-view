@@ -168,7 +168,11 @@ function AccountsPage(): React.ReactElement {
       // Its institution, whether it is in use, and a change of type all shape
       // what is due a value.
       if (
-        valuationsMayChange(editData?.asset.assetCategory?.id, asset.category)
+        valuationsMayChange(
+          editData?.asset.assetCategory?.id,
+          asset.category,
+          asset.status,
+        )
       )
         void mutate(valuationsKey)
       await refreshAfterWrite(true)

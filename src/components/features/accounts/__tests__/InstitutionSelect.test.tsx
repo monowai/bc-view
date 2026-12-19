@@ -1,5 +1,5 @@
 import React, { useState } from "react"
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import { SWRConfig } from "swr"
@@ -102,74 +102,131 @@ describe("InstitutionSelect", () => {
     expect(onChange).toHaveBeenCalledWith("")
   })
 
-  it("adds a new institution by name and selects it", async () => {
-    renderSelect()
-    await screen.findByRole("option", { name: "Example Bank" })
-    await userEvent.click(screen.getByRole("button", { name: "Add new" }))
-    list = makeInstitutionsResponse([
-      ...list.data,
-      makeInstitution({ id: "i3", name: "Credit Union" }),
-    ])
-    await userEvent.type(
-      screen.getByLabelText("New institution name"),
-      " Credit Union ",
-    )
-    await userEvent.click(screen.getByRole("button", { name: "Add" }))
+  describe("adding a new institution", () => {
+    const modal = (): HTMLElement =>
+      screen.getByRole("dialog", { name: "Add institution" })
+    const openModal = async (initial = ""): Promise<void> => {
+      renderSelect(initial)
+      await screen.findByRole("option", { name: "Example Bank" })
+      await userEvent.click(screen.getByRole("button", { name: "Add new" }))
+    }
 
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith("i3"))
-    const post = fetchMock.mock.calls.find(
-      ([, init]) => init?.method === "POST",
-    )
-    expect(JSON.parse(post[1].body)).toEqual({ name: "Credit Union" })
-    await waitFor(() =>
-      expect(screen.getByLabelText("Institution")).toHaveValue("i3"),
-    )
-    expect(screen.queryByLabelText("New institution name")).toBeNull()
-  })
+    it("opens a modal for the name, not a form in the page", async () => {
+      renderSelect()
+      await screen.findByRole("option", { name: "Example Bank" })
+      expect(screen.queryByLabelText("New institution name")).toBeNull()
+      await userEvent.click(screen.getByRole("button", { name: "Add new" }))
+      expect(
+        within(modal()).getByLabelText("New institution name"),
+      ).toHaveFocus()
+      expect(
+        within(modal()).getByRole("button", { name: "Add" }),
+      ).toBeDisabled()
+    })
 
-  it("locks an open add form while the parent form is submitting", async () => {
-    onChange.mockReset()
-    const tree = (disabled: boolean): React.ReactElement => (
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <Harness initial="" disabled={disabled} />
-      </SWRConfig>
-    )
-    const { rerender } = render(tree(false))
-    await screen.findByRole("option", { name: "Example Bank" })
-    await userEvent.click(screen.getByRole("button", { name: "Add new" }))
-    await userEvent.type(
-      screen.getByLabelText("New institution name"),
-      "Credit Union",
-    )
+    it("adds it, selects it and closes the modal", async () => {
+      await openModal()
+      list = makeInstitutionsResponse([
+        ...list.data,
+        makeInstitution({ id: "i3", name: "Credit Union" }),
+      ])
+      await userEvent.type(
+        screen.getByLabelText("New institution name"),
+        " Credit Union ",
+      )
+      await userEvent.click(screen.getByRole("button", { name: "Add" }))
 
-    rerender(tree(true))
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith("i3"))
+      const post = fetchMock.mock.calls.find(
+        ([, init]) => init?.method === "POST",
+      )
+      expect(JSON.parse(post[1].body)).toEqual({ name: "Credit Union" })
+      await waitFor(() =>
+        expect(screen.getByLabelText("Institution")).toHaveValue("i3"),
+      )
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
 
-    expect(screen.getByLabelText("New institution name")).toBeDisabled()
-    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled()
-  })
+    it("adds on Enter, without submitting a form it sits inside", async () => {
+      const onSubmit = jest.fn((e: React.FormEvent) => e.preventDefault())
+      onChange.mockReset()
+      render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <form onSubmit={onSubmit}>
+            <Harness initial="" />
+            <button type="submit">{"Submit"}</button>
+          </form>
+        </SWRConfig>,
+      )
+      await screen.findByRole("option", { name: "Example Bank" })
+      await userEvent.click(screen.getByRole("button", { name: "Add new" }))
+      await userEvent.type(
+        screen.getByLabelText("New institution name"),
+        "Credit Union{Enter}",
+      )
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith("i3"))
+      expect(onSubmit).not.toHaveBeenCalled()
+    })
 
-  it("will not add a blank name", async () => {
-    renderSelect()
-    await screen.findByRole("option", { name: "Example Bank" })
-    await userEvent.click(screen.getByRole("button", { name: "Add new" }))
-    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled()
-  })
+    it("shows why it could not be added, in the modal, and stays open", async () => {
+      createReply = { status: 409, body: { message: "Name already used" } }
+      await openModal()
+      await userEvent.type(
+        screen.getByLabelText("New institution name"),
+        "Example Bank",
+      )
+      await userEvent.click(screen.getByRole("button", { name: "Add" }))
+      expect(await within(modal()).findByRole("alert")).toHaveTextContent(
+        "Name already used",
+      )
+      expect(screen.getByLabelText("New institution name")).toHaveValue(
+        "Example Bank",
+      )
+      expect(onChange).not.toHaveBeenCalled()
+    })
 
-  it("shows why a new institution could not be added", async () => {
-    createReply = { status: 409, body: { message: "Name already used" } }
-    renderSelect()
-    await screen.findByRole("option", { name: "Example Bank" })
-    await userEvent.click(screen.getByRole("button", { name: "Add new" }))
-    await userEvent.type(
-      screen.getByLabelText("New institution name"),
-      "Example Bank",
-    )
-    await userEvent.click(screen.getByRole("button", { name: "Add" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Name already used",
-    )
-    expect(onChange).not.toHaveBeenCalled()
+    it.each([
+      [
+        "Cancel",
+        () => userEvent.click(screen.getByRole("button", { name: "Cancel" })),
+      ],
+      ["Escape", () => userEvent.keyboard("{Escape}")],
+    ])("leaves the selection alone on %s", async (_, dismiss) => {
+      await openModal("i2")
+      await userEvent.type(
+        screen.getByLabelText("New institution name"),
+        "Credit Union",
+      )
+      await dismiss()
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(screen.getByLabelText("Institution")).toHaveValue("i2")
+      expect(onChange).not.toHaveBeenCalled()
+      expect(
+        fetchMock.mock.calls.some(([, init]) => init?.method === "POST"),
+      ).toBe(false)
+    })
+
+    it("starts empty again after a cancelled name", async () => {
+      await openModal()
+      await userEvent.type(
+        screen.getByLabelText("New institution name"),
+        "Credit Union",
+      )
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }))
+      await userEvent.click(screen.getByRole("button", { name: "Add new" }))
+      expect(screen.getByLabelText("New institution name")).toHaveValue("")
+    })
+
+    it("is not offered while the parent form is submitting", async () => {
+      onChange.mockReset()
+      render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <Harness initial="" disabled />
+        </SWRConfig>,
+      )
+      await screen.findByRole("option", { name: "Example Bank" })
+      expect(screen.getByRole("button", { name: "Add new" })).toBeDisabled()
+    })
   })
 
   it("says the institutions could not be loaded", async () => {

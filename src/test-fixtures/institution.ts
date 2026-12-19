@@ -7,6 +7,9 @@ import {
   InstitutionsResponse,
 } from "types/beancounter"
 
+/** The caller's own portfolio that holds the fixture assets. */
+export const OWN_PORTFOLIO_ID = "pf-core"
+
 /** An institution, as svc-data's `/institutions` sends one. */
 export function makeInstitution(
   overrides: Partial<Institution> = {},
@@ -46,6 +49,7 @@ export function makeAssetValuation(
     institutionName: "Example Bank",
     valuedAt: "2026-11-01",
     due: true,
+    portfolioIds: [OWN_PORTFOLIO_ID],
     ...overrides,
   }
 }
@@ -61,6 +65,7 @@ export function makeUnplacedValuation(
     category: "MUTUAL FUND",
     currency: "USD",
     due: true,
+    portfolioIds: [OWN_PORTFOLIO_ID],
     ...overrides,
   }
 }

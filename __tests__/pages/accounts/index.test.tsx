@@ -89,15 +89,12 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
         onClick={() =>
           p.onSave(
             "a1",
-            makeAssetEdits({
-              category: "ACCOUNT",
-              institutionId: "",
-              skipValuation: true,
-            }),
+            // Real estate is never on Update values: the status alone asks for the reread.
+            makeAssetEdits({ status: "Inactive" }),
           )
         }
       >
-        {"save-not-in-use"}
+        {"save-inactive"}
       </button>
       <button onClick={p.onClose}>{"close-edit"}</button>
     </div>
@@ -452,6 +449,49 @@ describe("Custom Assets page", () => {
     expect(screen.getByText("No Real Estate assets yet.")).toBeInTheDocument()
   })
 
+  describe("the institution hint", () => {
+    const HINT = "Add an institution"
+
+    it("opens the editor for a policy that takes an institution and has none", async () => {
+      setSwr({
+        assets: {
+          data: { a2: house, a3: { ...pension, takesInstitution: true } },
+        },
+      })
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("tab", { name: "Policy 1" }))
+      await user.click(
+        within(rows()).getByRole("button", {
+          name: "Add an institution to Pension Pot",
+        }),
+      )
+      expect(screen.getByText("editing Pension Pot")).toBeInTheDocument()
+    })
+
+    it("shows no hint once the asset has an institution", async () => {
+      setSwr({
+        assets: {
+          data: {
+            a3: { ...pension, takesInstitution: true, institutionId: "i1" },
+          },
+        },
+      })
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("tab", { name: "Policy 1" }))
+      expect(screen.queryByText(HINT)).toBeNull()
+    })
+
+    it("never hints at real estate", async () => {
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
+      expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
+      expect(screen.queryByText(HINT)).toBeNull()
+    })
+  })
+
   describe("edit", () => {
     async function openEdit(): Promise<ReturnType<typeof userEvent.setup>> {
       const user = userEvent.setup()
@@ -492,28 +532,26 @@ describe("Custom Assets page", () => {
       )
     })
 
-    it("saves an asset as no longer in use and rereads what is due a value", async () => {
+    it("saves an asset as inactive and rereads what is due a value", async () => {
       const user = await openEdit()
-      await user.click(screen.getByText("save-not-in-use"))
+      await user.click(screen.getByText("save-inactive"))
       await waitFor(() => expect(mockUpdateAsset).toHaveBeenCalled())
       expect(mockUpdateAsset.mock.calls[0][1]).toHaveProperty(
-        "skipValuation",
-        true,
+        "status",
+        "Inactive",
       )
       await waitFor(() =>
         expect(mutate).toHaveBeenCalledWith("/api/assets/valuations"),
       )
     })
 
-    it("sends no in-use setting when the dialog saved none, and leaves what is due alone", async () => {
+    it("sends no status when the dialog saved none, and leaves what is due alone", async () => {
       const user = await openEdit()
       await user.click(screen.getByText("save-no-sector"))
       await waitFor(() =>
         expect(screen.queryByText(/editing/)).not.toBeInTheDocument(),
       )
-      expect(mockUpdateAsset.mock.calls[0][1]).not.toHaveProperty(
-        "skipValuation",
-      )
+      expect(mockUpdateAsset.mock.calls[0][1]).not.toHaveProperty("status")
       // Real estate is never on Update values, so that list is not reread.
       expect(mutate).not.toHaveBeenCalledWith("/api/assets/valuations")
     })

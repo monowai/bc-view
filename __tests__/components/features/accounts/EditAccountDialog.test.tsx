@@ -215,37 +215,40 @@ describe("EditAccountDialog", () => {
           sector: undefined,
           expectedReturnRate: 0.045,
           institutionId: "",
-          skipValuation: false,
         }),
       )
       expect(mockSaveAssetConfig).not.toHaveBeenCalled()
     })
 
-    describe("no longer in use", () => {
-      const account = (skipValuation: boolean): ReturnType<typeof makeAsset> =>
+    describe("active", () => {
+      const account = (
+        status: "Active" | "Inactive",
+      ): ReturnType<typeof makeAsset> =>
         makeAsset({
           id: "a1",
           displayCode: "BANK",
           name: "Savings",
-          skipValuation,
+          status,
           assetCategory: { id: "ACCOUNT", name: "Bank Account" },
         })
       const box = (): HTMLElement =>
-        screen.getByRole("checkbox", { name: "No longer in use" })
-      const savedSkip = (onSave: jest.Mock): unknown =>
-        onSave.mock.calls[0][1].skipValuation
+        screen.getByRole("checkbox", { name: "Active" })
+      const saved = async (onSave: jest.Mock): Promise<object> => {
+        await waitFor(() => expect(onSave).toHaveBeenCalled())
+        return onSave.mock.calls[0][1]
+      }
 
-      it("is unticked for an asset in use, and says what ticking it does", () => {
-        renderDialog(account(false))
-        expect(box()).not.toBeChecked()
+      it("is ticked for an active asset, and says what inactive means", () => {
+        renderDialog(account("Active"))
+        expect(box()).toBeChecked()
         expect(
-          screen.getByText("Leave it out of Update values"),
+          screen.getByText("Inactive assets are left out of Update values"),
         ).toBeInTheDocument()
       })
 
-      it("is ticked for an asset already out of use", () => {
-        renderDialog(account(true))
-        expect(box()).toBeChecked()
+      it("is unticked for an inactive asset", () => {
+        renderDialog(account("Inactive"))
+        expect(box()).not.toBeChecked()
       })
 
       it("is offered for a mutual fund", () => {
@@ -257,34 +260,49 @@ describe("EditAccountDialog", () => {
             assetCategory: { id: "MUTUAL FUND", name: "Mutual Fund" },
           }),
         )
+        expect(box()).toBeChecked()
+      })
+
+      it("sends Inactive when unticked", async () => {
+        const { user, onSave } = renderDialog(account("Active"))
+        await user.click(box())
+        expect(box()).not.toBeChecked()
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        expect(await saved(onSave)).toHaveProperty("status", "Inactive")
+      })
+
+      it("toggles from its label as well, once per click", async () => {
+        const { user } = renderDialog(account("Active"))
+        await user.click(screen.getByText("Active"))
         expect(box()).not.toBeChecked()
       })
 
-      it("saves true when ticked", async () => {
-        const { user, onSave } = renderDialog(account(false))
+      it("sends Active when ticked, bringing the asset back", async () => {
+        const { user, onSave } = renderDialog(account("Inactive"))
         await user.click(box())
-        expect(box()).toBeChecked()
         await user.click(screen.getByRole("button", { name: "Save" }))
-        await waitFor(() => expect(onSave).toHaveBeenCalled())
-        expect(savedSkip(onSave)).toBe(true)
+        expect(await saved(onSave)).toHaveProperty("status", "Active")
       })
 
-      it("saves false when unticked, bringing the asset back", async () => {
-        const { user, onSave } = renderDialog(account(true))
+      it("sends no status when the checkbox was left alone", async () => {
+        const { user, onSave } = renderDialog(account("Inactive"))
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        expect(await saved(onSave)).not.toHaveProperty("status")
+      })
+
+      it("sends no status when ticked and unticked again", async () => {
+        const { user, onSave } = renderDialog(account("Active"))
+        await user.click(box())
         await user.click(box())
         await user.click(screen.getByRole("button", { name: "Save" }))
-        await waitFor(() => expect(onSave).toHaveBeenCalled())
-        expect(savedSkip(onSave)).toBe(false)
+        expect(await saved(onSave)).not.toHaveProperty("status")
       })
 
       it("is not offered for real estate, and nothing is saved for it", async () => {
         const { user, onSave } = renderDialog(reAsset)
-        expect(
-          screen.queryByRole("checkbox", { name: "No longer in use" }),
-        ).toBeNull()
+        expect(screen.queryByRole("checkbox", { name: "Active" })).toBeNull()
         await user.click(screen.getByRole("button", { name: "Save" }))
-        await waitFor(() => expect(onSave).toHaveBeenCalled())
-        expect(savedSkip(onSave)).toBeUndefined()
+        expect(await saved(onSave)).not.toHaveProperty("status")
       })
     })
 
@@ -359,11 +377,154 @@ describe("EditAccountDialog", () => {
       expect(await screen.findByText("Failed to save")).toBeInTheDocument()
     })
 
-    it("closes from Cancel, the header and the backdrop", async () => {
-      const { user, onClose } = renderDialog()
-      await user.click(screen.getByRole("button", { name: "Cancel" }))
-      await user.click(screen.getByRole("button", { name: "Close dialog" }))
-      expect(onClose).toHaveBeenCalledTimes(2)
+    describe("closing", () => {
+      const PROMPT = "Discard your changes?"
+      const backdrop = (): HTMLElement =>
+        document.querySelector(".bg-black") as HTMLElement
+      type User = ReturnType<typeof userEvent.setup>
+      const ways: [string, (user: User) => Promise<void>][] = [
+        [
+          "Cancel",
+          (u) => u.click(screen.getByRole("button", { name: "Cancel" })),
+        ],
+        [
+          "the header",
+          (u) => u.click(screen.getByRole("button", { name: "Close dialog" })),
+        ],
+        ["Escape", (u) => u.keyboard("{Escape}")],
+        ["the backdrop", (u) => u.click(backdrop())],
+      ]
+      const rename = async (user: User, text: string): Promise<void> => {
+        const [, name] = screen.getAllByRole("textbox")
+        await user.clear(name)
+        await user.type(name, text)
+      }
+
+      it.each(ways)(
+        "closes from %s without asking when nothing changed",
+        async (_, close) => {
+          const { user, onClose } = renderDialog()
+          await close(user)
+          expect(onClose).toHaveBeenCalledTimes(1)
+          expect(screen.queryByText(PROMPT)).toBeNull()
+        },
+      )
+
+      it.each(ways)(
+        "asks before closing from %s when a field changed",
+        async (_, close) => {
+          const { user, onClose } = renderDialog()
+          await rename(user, "Rainy day")
+          await close(user)
+          expect(screen.getByText(PROMPT)).toBeInTheDocument()
+          expect(onClose).not.toHaveBeenCalled()
+        },
+      )
+
+      it("asks when only the institution changed", async () => {
+        const { user, onClose } = renderDialog()
+        await user.click(screen.getByText("stub-pick-institution"))
+        await user.click(screen.getByRole("button", { name: "Cancel" }))
+        expect(screen.getByText(PROMPT)).toBeInTheDocument()
+        expect(onClose).not.toHaveBeenCalled()
+      })
+
+      it("asks when only the Active tick changed", async () => {
+        const { user } = renderDialog()
+        await user.click(screen.getByRole("checkbox", { name: "Active" }))
+        await user.click(screen.getByRole("button", { name: "Cancel" }))
+        expect(screen.getByText(PROMPT)).toBeInTheDocument()
+      })
+
+      it("does not ask once a changed field is put back", async () => {
+        const { user, onClose } = renderDialog()
+        await rename(user, "Rainy day")
+        await rename(user, "Savings")
+        await user.click(screen.getByRole("button", { name: "Cancel" }))
+        expect(screen.queryByText(PROMPT)).toBeNull()
+        expect(onClose).toHaveBeenCalledTimes(1)
+      })
+
+      it("keeps editing with the values intact", async () => {
+        const { user, onClose } = renderDialog()
+        await rename(user, "Rainy day")
+        await user.click(screen.getByRole("button", { name: "Cancel" }))
+        await user.click(screen.getByRole("button", { name: "Keep editing" }))
+        expect(screen.queryByText(PROMPT)).toBeNull()
+        expect(screen.getAllByRole("textbox")[1]).toHaveValue("Rainy day")
+        expect(onClose).not.toHaveBeenCalled()
+      })
+
+      it("discards and closes without saving", async () => {
+        const { user, onClose, onSave } = renderDialog()
+        await rename(user, "Rainy day")
+        await user.click(screen.getByRole("button", { name: "Cancel" }))
+        await user.click(screen.getByRole("button", { name: "Discard" }))
+        expect(onClose).toHaveBeenCalledTimes(1)
+        expect(onSave).not.toHaveBeenCalled()
+      })
+
+      it("closes only the question on Escape, leaving the edits", async () => {
+        const { user, onClose } = renderDialog()
+        await rename(user, "Rainy day")
+        await user.click(screen.getByRole("button", { name: "Cancel" }))
+        await user.keyboard("{Escape}")
+        expect(screen.queryByText(PROMPT)).toBeNull()
+        expect(onClose).not.toHaveBeenCalled()
+        expect(screen.getByText("Edit Asset")).toBeInTheDocument()
+        expect(screen.getAllByRole("textbox")[1]).toHaveValue("Rainy day")
+      })
+
+      it("does not ask while a save is under way", async () => {
+        const { user, onClose, onSave } = renderDialog()
+        onSave.mockReturnValue(new Promise(() => {}))
+        await rename(user, "Rainy day")
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        await waitFor(() => expect(onSave).toHaveBeenCalled())
+        await user.keyboard("{Escape}")
+        expect(screen.queryByText(PROMPT)).toBeNull()
+        expect(onClose).toHaveBeenCalledTimes(1)
+      })
+
+      it("does not ask after a successful save", async () => {
+        const { user, onClose } = renderDialog()
+        await rename(user, "Rainy day")
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        await screen.findByText("Saved")
+        await user.click(screen.getByRole("button", { name: "Close dialog" }))
+        expect(screen.queryByText(PROMPT)).toBeNull()
+        expect(onClose).toHaveBeenCalled()
+      })
+
+      it("does not take a stored sector for a change", async () => {
+        mockGetClassification.mockResolvedValue(
+          ok({ data: [{ level: "SECTOR", item: { name: "Tech" } }] }),
+        )
+        const { user, onClose } = renderDialog(
+          makeAsset({
+            id: "mf1",
+            displayCode: "FUND",
+            name: "Fund",
+            assetCategory: { id: "MUTUAL FUND", name: "Mutual Fund" },
+          }),
+        )
+        await screen.findByDisplayValue("Tech")
+        await user.click(screen.getByRole("button", { name: "Cancel" }))
+        expect(screen.queryByText(PROMPT)).toBeNull()
+        expect(onClose).toHaveBeenCalledTimes(1)
+      })
+
+      it("does not take a stored policy config for a change, but asks once it is edited", async () => {
+        mockGetAssetConfig.mockResolvedValue(
+          ok({ data: { isPension: true, payoutAge: 65, policyType: "CPF" } }),
+        )
+        const { user, onClose } = renderDialog(policyAsset)
+        await waitFor(() => expect(mockGetAssetConfig).toHaveBeenCalled())
+        await screen.findByRole("tab", { name: "Details" })
+        await user.click(screen.getByRole("button", { name: "Cancel" }))
+        expect(screen.queryByText(PROMPT)).toBeNull()
+        expect(onClose).toHaveBeenCalledTimes(1)
+      })
     })
 
     it("offers a sector for mutual funds and preselects the stored one", async () => {
@@ -395,7 +556,6 @@ describe("EditAccountDialog", () => {
           sector: "Tech",
           expectedReturnRate: undefined,
           institutionId: "",
-          skipValuation: false,
         }),
       )
     })
@@ -762,7 +922,6 @@ describe("EditAccountDialog", () => {
           sector: "Tech",
           expectedReturnRate: undefined,
           institutionId: "",
-          skipValuation: false,
         }),
       )
     })

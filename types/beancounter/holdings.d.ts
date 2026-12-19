@@ -161,3 +161,16 @@ export interface HoldingsInCurrency {
   holdings: Holdings
   valueIn: ValueIn
 }
+
+// One portfolio's holding of an asset, as bc-view's
+// GET /api/assets/{id}/positions sends it. `portfolio` is null for a composite
+// balance, `position` when svc-position sent none; `balance` is the quantity.
+export interface AssetPosition {
+  portfolio: Portfolio | null
+  position: Position | null
+  balance: number
+}
+
+export interface AssetPositionsResponse {
+  data: AssetPosition[]
+}

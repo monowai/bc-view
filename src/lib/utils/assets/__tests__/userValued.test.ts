@@ -1,6 +1,6 @@
 import {
+  isActive,
   isUserValued,
-  showsNotInUse,
   userValuedEdits,
   valuationsMayChange,
 } from "@lib/assets/userValued"
@@ -32,42 +32,54 @@ describe("valuationsMayChange", () => {
   })
 })
 
+describe("valuationsMayChange on a status change", () => {
+  it("is true when the save set a status, whatever the category", () => {
+    expect(valuationsMayChange("RE", "RE", "Inactive")).toBe(true)
+    expect(valuationsMayChange("POLICY", "POLICY", "Active")).toBe(true)
+  })
+})
+
+describe("isActive", () => {
+  it("reads svc-data's status, taking an asset with none as active", () => {
+    expect(isActive(makeAsset({ status: "Active" }))).toBe(true)
+    expect(isActive(makeAsset({ status: "Inactive" }))).toBe(false)
+    expect(isActive(makeAsset({ status: undefined }))).toBe(true)
+  })
+
+  it("defaults a fixture asset to active", () => {
+    expect(makeAsset().status).toBe("Active")
+  })
+})
+
 describe("userValuedEdits", () => {
-  it("sends the chosen institution and whether the asset is out of use", () => {
-    expect(userValuedEdits("ACCOUNT", "i1", true)).toEqual({
+  const active = makeAsset({ status: "Active" })
+  const inactive = makeAsset({ status: "Inactive" })
+
+  it("sends the chosen institution, and no status while it is unchanged", () => {
+    expect(userValuedEdits("ACCOUNT", "i1", active, true)).toEqual({
       institutionId: "i1",
-      skipValuation: true,
+    })
+    expect(userValuedEdits("ACCOUNT", "i1", inactive, false)).toEqual({
+      institutionId: "i1",
     })
   })
 
-  it("sends an empty institution id to clear it, and false to bring the asset back", () => {
-    expect(userValuedEdits("MUTUAL FUND", "", false)).toEqual({
+  it("sends Inactive when an active asset is unticked", () => {
+    expect(userValuedEdits("ACCOUNT", "i1", active, false)).toEqual({
+      institutionId: "i1",
+      status: "Inactive",
+    })
+  })
+
+  it("sends Active to bring an inactive asset back, and an empty institution id to clear it", () => {
+    expect(userValuedEdits("MUTUAL FUND", "", inactive, true)).toEqual({
       institutionId: "",
-      skipValuation: false,
+      status: "Active",
     })
   })
 
   it("sends neither for any other category, so both are left alone", () => {
-    expect(userValuedEdits("RE", "i1", true)).toEqual({})
-    expect(userValuedEdits("POLICY", "", false)).toEqual({})
-  })
-})
-
-describe("showsNotInUse", () => {
-  const of = (id: string, skipValuation: boolean): boolean =>
-    showsNotInUse(makeAsset({ assetCategory: { id, name: id }, skipValuation }))
-
-  it("marks a skipped bank account or fund", () => {
-    expect(of("ACCOUNT", true)).toBe(true)
-    expect(of("MUTUAL FUND", true)).toBe(true)
-  })
-
-  it("marks nothing that is in use, or that is never valued by the user", () => {
-    expect(of("ACCOUNT", false)).toBe(false)
-    expect(of("RE", true)).toBe(false)
-  })
-
-  it("defaults a fixture asset to in use", () => {
-    expect(makeAsset().skipValuation).toBe(false)
+    expect(userValuedEdits("RE", "i1", active, false)).toEqual({})
+    expect(userValuedEdits("POLICY", "", inactive, true)).toEqual({})
   })
 })

@@ -1,6 +1,6 @@
 /** How an institution is named. */
 
-/** Names the choice of no institution, and heads the assets held with none. */
+/** Names the choice of no institution. */
 export const NO_INSTITUTION = "No institution"
 
 /** A name fit to save: trimmed, or null when nothing is left. */
