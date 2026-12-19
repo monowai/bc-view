@@ -21,6 +21,7 @@ import {
   formatPrice,
 } from "@lib/formatters"
 import type { BalanceRow } from "@lib/assets/balanceChanges"
+import { INSTITUTIONS_PATH } from "@lib/assets/institutions"
 import {
   dueLabel,
   groupsToggleText,
@@ -451,11 +452,17 @@ function ListControls({
           {hiddenBalancesText(state.hiddenCount)}
         </p>
       )}
+      <Link
+        href={INSTITUTIONS_PATH}
+        className="ml-auto text-sm text-blue-700 hover:underline"
+      >
+        {"Manage institutions"}
+      </Link>
       {state.groups.length > 0 && (
         <button
           type="button"
           onClick={() => state.setAllOpen(!state.allOpen)}
-          className="ml-auto text-sm text-blue-700 hover:underline"
+          className="text-sm text-blue-700 hover:underline"
         >
           {groupsToggleText(state.allOpen)}
         </button>

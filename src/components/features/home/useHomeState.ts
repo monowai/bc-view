@@ -34,6 +34,7 @@ import {
   loggedSpendMonths,
   payslipRecurs,
   proposedPayslips,
+  needsInstitutionCount,
   valuationsDueCount,
   type HomeView,
 } from "@lib/home/homeState"
@@ -128,6 +129,7 @@ export function useHomeState(): HomeState {
       proposedPayslips: proposedPayslips(payslips.data.data),
       hideValues,
       valuationsDue: valuationsDueCount(valuations.valuations),
+      needsInstitution: needsInstitutionCount(valuations.valuations),
     }),
   }
 }

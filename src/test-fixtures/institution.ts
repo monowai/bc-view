@@ -1,4 +1,7 @@
 import {
+  AssetWithoutInstitution,
+  AssetsWithoutInstitution,
+  AssetsWithoutInstitutionResponse,
   AssetValuation,
   AssetValuations,
   AssetValuationsResponse,
@@ -87,6 +90,7 @@ export function makeAssetValuations(
   return {
     staleDays: 30,
     dueCount: 2,
+    needsInstitutionCount: 0,
     assets: [makeAssetValuation(), makeUnplacedValuation()],
     ...overrides,
   }
@@ -97,4 +101,32 @@ export function makeAssetValuationsResponse(
   overrides: Partial<AssetValuations> = {},
 ): AssetValuationsResponse {
   return { data: makeAssetValuations(overrides) }
+}
+
+/** A bank account svc-data lists as having no institution. */
+export function makeAssetWithoutInstitution(
+  overrides: Partial<AssetWithoutInstitution> = {},
+): AssetWithoutInstitution {
+  return {
+    assetId: "a1",
+    code: "SAVINGS",
+    name: "Everyday savings",
+    category: "ACCOUNT",
+    currency: "SGD",
+    ...overrides,
+  }
+}
+
+/** The body of svc-data `GET /assets/institutions/missing`, without its envelope. */
+export function makeAssetsWithoutInstitution(
+  assets: AssetWithoutInstitution[] = [makeAssetWithoutInstitution()],
+): AssetsWithoutInstitution {
+  return { count: assets.length, assets }
+}
+
+/** svc-data `GET /assets/institutions/missing`. */
+export function makeAssetsWithoutInstitutionResponse(
+  assets?: AssetWithoutInstitution[],
+): AssetsWithoutInstitutionResponse {
+  return { data: makeAssetsWithoutInstitution(assets) }
 }

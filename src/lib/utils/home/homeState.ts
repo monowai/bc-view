@@ -21,6 +21,10 @@ import {
 } from "@lib/portfolio/newPortfolioPath"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 import { UPDATE_VALUES_PATH } from "@lib/assets/updateValuesPath"
+import {
+  INSTITUTIONS_PATH,
+  needsInstitutionTitle,
+} from "@lib/assets/institutions"
 
 /** A recorded statement, as far as the home page reads it. */
 export type HomeStatement = Pick<
@@ -64,6 +68,8 @@ export interface HomeFacts {
   hideValues: boolean
   /** Bank accounts and funds svc-data says are due a fresh value. */
   valuationsDue: number
+  /** Assets svc-data says take an institution and have none. */
+  needsInstitution: number
 }
 
 /**
@@ -75,6 +81,16 @@ export function valuationsDueCount(
   valuations: { dueCount: number } | undefined,
 ): number {
   return valuations?.dueCount ?? 0
+}
+
+/**
+ * How many assets still need an institution, as svc-data counted them. Like
+ * {@link valuationsDueCount}, the page goes without it when it did not load.
+ */
+export function needsInstitutionCount(
+  valuations: { needsInstitutionCount: number } | undefined,
+): number {
+  return valuations?.needsInstitutionCount ?? 0
 }
 
 /** The current work scenario's payslip template; null without one. */
@@ -510,6 +526,13 @@ function panelItems(facts: HomeFacts): Record<HomeArea, PanelItem[]> {
           ? "1 account or fund needs a fresh value."
           : `${facts.valuationsDue} accounts and funds need a fresh value.`,
       action: { label: "Update values", target: link(UPDATE_VALUES_PATH) },
+    })
+  if (facts.needsInstitution > 0)
+    wealth.push({
+      id: "institutions",
+      title: needsInstitutionTitle(facts.needsInstitution),
+      text: "Update values groups your accounts and funds by institution.",
+      action: { label: "Choose institutions", target: link(INSTITUTIONS_PATH) },
     })
   return { wealth, independence }
 }

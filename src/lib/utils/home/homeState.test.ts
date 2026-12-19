@@ -9,6 +9,7 @@ import {
   PANEL_LINKS,
   payslipRecurs,
   proposedPayslips,
+  needsInstitutionCount,
   valuationsDueCount,
   type HomeFacts,
   type HomeStep,
@@ -31,6 +32,7 @@ const NEW_USER: HomeFacts = {
   proposedPayslips: [],
   hideValues: false,
   valuationsDue: 0,
+  needsInstitution: 0,
 }
 
 /** Steps 1 to 3 done, nothing waiting. */
@@ -453,6 +455,32 @@ describe("homeView: the two questions", () => {
     })
   })
 
+  describe("assets with no institution", () => {
+    it("points to the institutions page when svc-data counts some", () => {
+      expect(itemsOf({ needsInstitution: 3 })).toEqual([
+        {
+          id: "institutions",
+          title: "3 assets need an institution",
+          text: "Update values groups your accounts and funds by institution.",
+          action: {
+            label: "Choose institutions",
+            target: { kind: "link", href: "/accounts/institutions" },
+          },
+        },
+      ])
+    })
+
+    it("uses the singular for one", () => {
+      expect(itemsOf({ needsInstitution: 1 })[0].title).toBe(
+        "1 asset needs an institution",
+      )
+    })
+
+    it("says nothing when none do", () => {
+      expect(itemsOf({ needsInstitution: 0 })).toEqual([])
+    })
+  })
+
   describe("asset values due", () => {
     it("asks for fresh values when svc-data says some are due", () => {
       expect(itemsOf({ valuationsDue: 3 })).toEqual([
@@ -519,6 +547,7 @@ describe("homeView: the two questions", () => {
     statements: [statement, { ...statement, id: "st-2" }],
     proposedCount: 2,
     valuationsDue: 2,
+    needsInstitution: 2,
     payslipTemplate: { payDate: "2026-12-25" },
   }
 
@@ -627,10 +656,11 @@ describe("homeView: the two questions", () => {
     })
   })
 
-  it("puts proposed transactions, then asset values, under wealth", () => {
+  it("puts proposed transactions, then asset values, then institutions, under wealth", () => {
     expect(panelsOf(everything).wealth.map((i) => i.id)).toEqual([
       "proposed",
       "valuations",
+      "institutions",
     ])
   })
 
@@ -721,6 +751,17 @@ describe("payslipRecurs", () => {
 
   it("is false when the service has none", () => {
     expect(payslipRecurs(null)).toBe(false)
+  })
+})
+
+describe("needsInstitutionCount", () => {
+  it("is the count svc-data sent", () => {
+    expect(needsInstitutionCount({ needsInstitutionCount: 4 })).toBe(4)
+    expect(needsInstitutionCount({ needsInstitutionCount: 0 })).toBe(0)
+  })
+
+  it("is none when the valuations could not be loaded", () => {
+    expect(needsInstitutionCount(undefined)).toBe(0)
   })
 })
 

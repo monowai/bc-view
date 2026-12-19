@@ -14,9 +14,30 @@ export interface InstitutionsResponse {
   data: Institution[]
 }
 
-// svc-data POST /institutions and PATCH /institutions/{id}
+// svc-data POST /institutions, PATCH /institutions/{id} and
+// POST /institutions/{id}/merge (which answers with the one merged into)
 export interface InstitutionResponse {
   data: Institution
+}
+
+// An asset that can be held with an institution and names none.
+export interface AssetWithoutInstitution {
+  assetId: string
+  code: string
+  name: string
+  category: string
+  currency: string
+}
+
+// The caller's assets with no institution, as svc-data counted and listed them.
+export interface AssetsWithoutInstitution {
+  count: number
+  assets: AssetWithoutInstitution[]
+}
+
+// svc-data GET /assets/institutions/missing
+export interface AssetsWithoutInstitutionResponse {
+  data: AssetsWithoutInstitution
 }
 
 // One bank account or private mutual fund and when its value was last checked.
@@ -35,10 +56,12 @@ export interface AssetValuation {
 }
 
 // What svc-data says needs a fresh value: `dueCount` assets, by a window of
-// `staleDays` days (the user's preference, or the server default).
+// `staleDays` days (the user's preference, or the server default); and how
+// many of the caller's assets still need an institution.
 export interface AssetValuations {
   staleDays: number
   dueCount: number
+  needsInstitutionCount: number // The caller's assets that take an institution and have none
   assets: AssetValuation[]
 }
 

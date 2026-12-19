@@ -405,6 +405,13 @@ describe("/accounts/update-values", () => {
       ])
     })
 
+    it("links to the institutions page beside the list controls", async () => {
+      renderPage()
+      expect(
+        await screen.findByRole("link", { name: "Manage institutions" }),
+      ).toHaveAttribute("href", "/accounts/institutions")
+    })
+
     it("counts in a group only the assets on show", async () => {
       replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
       renderPage()

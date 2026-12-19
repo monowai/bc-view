@@ -517,6 +517,33 @@ describe("/ — the path, while setting up", () => {
     expect(screen.queryByText("Update asset values")).not.toBeInTheDocument()
   })
 
+  it("shows the institutions task while svc-data counts assets without one", () => {
+    mockApi({
+      ...SET_UP,
+      [valuationsKey]: makeAssetValuations({
+        dueCount: 0,
+        assets: [],
+        needsInstitutionCount: 2,
+      }),
+    })
+
+    render(<Home />)
+
+    const wealth = within(screen.getByRole("region", { name: "Wealth" }))
+    expect(wealth.getByText("2 assets need an institution")).toBeInTheDocument()
+    expect(
+      wealth.getByRole("link", { name: "Choose institutions" }),
+    ).toHaveAttribute("href", "/accounts/institutions")
+  })
+
+  it("shows no institutions task when the count is zero", () => {
+    mockApi({ ...SET_UP, [valuationsKey]: makeAssetValuations() })
+
+    render(<Home />)
+
+    expect(screen.queryByText(/an institution$/)).not.toBeInTheDocument()
+  })
+
   it("asks for fresh asset values in the wealth panel when some are due", () => {
     mockApi({ ...SET_UP, [valuationsKey]: makeAssetValuations() })
 
