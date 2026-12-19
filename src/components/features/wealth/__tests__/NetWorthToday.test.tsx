@@ -4,7 +4,7 @@ import "@testing-library/jest-dom"
 import type { TodayChange } from "@lib/wealth/liquidityGroups"
 import NetWorthToday from "../NetWorthToday"
 
-const mockHideValues = jest.fn(() => false)
+const mockHideValues = jest.fn<boolean, []>()
 jest.mock("@hooks/usePrivacyMode", () => ({
   usePrivacyMode: () => ({ hideValues: mockHideValues() }),
 }))
