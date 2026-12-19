@@ -1,0 +1,60 @@
+import React from "react"
+import { render, screen } from "@testing-library/react"
+import "@testing-library/jest-dom"
+import type { TodayChange } from "@lib/wealth/liquidityGroups"
+import NetWorthToday from "../NetWorthToday"
+
+const mockHideValues = jest.fn<boolean, []>()
+jest.mock("@hooks/usePrivacyMode", () => ({
+  usePrivacyMode: () => ({ hideValues: mockHideValues() }),
+}))
+
+const change = (overrides: Partial<TodayChange> = {}): TodayChange => ({
+  totalValue: 100_260,
+  totalGainOnDay: 260,
+  flowsOnDay: 0,
+  flowsInOnDay: 0,
+  flowsOutOnDay: 0,
+  ...overrides,
+})
+
+const renderToday = (c: TodayChange): void => {
+  render(<NetWorthToday change={c} symbol="$" />)
+}
+
+describe("NetWorthToday", () => {
+  beforeEach(() => mockHideValues.mockReturnValue(false))
+
+  it("shows the market's move against yesterday's total", () => {
+    renderToday(change())
+    expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
+      /^Today\s*\+\$260\s*\(\+0\.26%\)$/,
+    )
+  })
+
+  it("shows nothing on a day nothing moved", () => {
+    renderToday(change({ totalGainOnDay: 0 }))
+    expect(screen.queryByTestId("net-worth-today")).not.toBeInTheDocument()
+  })
+
+  it("leaves the whole line out in hide-values mode: its sign and colour would tell", () => {
+    mockHideValues.mockReturnValue(true)
+    renderToday(change())
+    expect(screen.queryByTestId("net-worth-today")).not.toBeInTheDocument()
+  })
+
+  it("drops the percent when there was nothing yesterday to measure it against", () => {
+    // A first deposit today: yesterday's total backs out to zero.
+    renderToday(
+      change({
+        totalValue: 5_100,
+        totalGainOnDay: 100,
+        flowsOnDay: 5_000,
+        flowsInOnDay: 5_000,
+      }),
+    )
+    const today = screen.getByTestId("net-worth-today")
+    expect(today).toHaveTextContent(/Markets\s*\+\$100(?!\.)/)
+    expect(today).not.toHaveTextContent(/%/)
+  })
+})

@@ -1,5 +1,5 @@
 import type { NetWorth } from "types/beancounter"
-import type { WealthSummary } from "@lib/wealth/liquidityGroups"
+import type { TodayChange, WealthSummary } from "@lib/wealth/liquidityGroups"
 
 export type SortConfig = {
   key: string | null
@@ -72,6 +72,17 @@ function comparePortfolioRows(
   }
 }
 
+/** Today's move of the total, with flows an older svc-position omits as none. */
+export function toTodayChange(netWorth: NetWorth): TodayChange {
+  return {
+    totalValue: netWorth.totalValue,
+    totalGainOnDay: netWorth.gainOnDay,
+    flowsOnDay: netWorth.flowsOnDay ?? 0,
+    flowsInOnDay: netWorth.flowsInOnDay ?? 0,
+    flowsOutOnDay: netWorth.flowsOutOnDay ?? 0,
+  }
+}
+
 /**
  * Adapts svc-position's net-worth payload to the `WealthSummary` shape the
  * wealth components render. Pure field mapping plus the table sort — every
@@ -92,11 +103,7 @@ export function toWealthSummary(
     .sort(comparePortfolioRows(sortConfig))
 
   return {
-    totalValue: netWorth.totalValue,
-    totalGainOnDay: netWorth.gainOnDay,
-    flowsOnDay: netWorth.flowsOnDay ?? 0,
-    flowsInOnDay: netWorth.flowsInOnDay ?? 0,
-    flowsOutOnDay: netWorth.flowsOutOnDay ?? 0,
+    ...toTodayChange(netWorth),
     portfolioCount: netWorth.portfolioCount,
     healthcareReserve: netWorth.healthcareReserve,
     classificationBreakdown: netWorth.classificationBreakdown,

@@ -41,13 +41,13 @@ describe("WealthHeroSection direction", () => {
 
   it("puts a loss sign before the currency symbol", () => {
     const text = renderHero(-250).textContent
-    expect(text).toContain("-$250.00")
+    expect(text).toMatch(/-\$250(?![.\d])/)
     expect(text).toContain("(-0.25%)")
   })
 
   it("signs a gain and its percentage", () => {
     const text = renderHero(1000).textContent
-    expect(text).toContain("+$1,000.00")
+    expect(text).toMatch(/\+\$1,000(?![.\d])/)
     expect(text).toContain("(+1.01%)")
   })
 })
