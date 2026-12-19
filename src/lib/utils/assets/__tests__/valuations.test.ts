@@ -3,6 +3,10 @@ import {
   enteredAssetIds,
   dueLabel,
   changesOnShow,
+  groupsToggleText,
+  groupToggled,
+  groupsAllSet,
+  groupsOpen,
   hiddenBalancesText,
   hideZeroBalances,
   lastValued,
@@ -11,6 +15,7 @@ import {
   saveValues,
   staleWindowText,
   valuationFundIds,
+  valuationGroups,
   valuationHoldings,
   type ValuesSaveDeps,
 } from "@lib/assets/valuations"
@@ -520,5 +525,118 @@ describe("changesOnShow", () => {
     const hidden = balanceChange("a1", kids)
     expect(changesOnShow([shown, hidden], [shown.row])).toEqual([shown])
     expect(changesOnShow([shown, hidden], undefined)).toEqual([])
+  })
+})
+
+describe("valuationGroups", () => {
+  const other = makeAssetValuation({
+    assetId: "a4",
+    name: "Term deposit",
+    institutionId: "i2",
+    institutionName: "Other Bank",
+    due: false,
+  })
+  const notDue = { ...cheque, due: false }
+
+  it("groups by institution in the order each first appears, rows in the order sent", () => {
+    const groups = valuationGroups([other, savings, fund, notDue])
+    expect(groups.map((g) => g.name)).toEqual([
+      "Other Bank",
+      "Example Bank",
+      "No institution",
+    ])
+    expect(groups.map((g) => g.assets.map((a) => a.assetId))).toEqual([
+      ["a4"],
+      ["a1", "a3"],
+      ["a2"],
+    ])
+  })
+
+  it("never sorts: an institution seen late keeps its late place", () => {
+    const groups = valuationGroups([fund, savings, other])
+    expect(groups.map((g) => g.name)).toEqual([
+      "No institution",
+      "Example Bank",
+      "Other Bank",
+    ])
+  })
+
+  it("puts every asset with no institution in one group, placed by its first", () => {
+    const loose = makeUnplacedValuation({ assetId: "a5", name: "Loose" })
+    const groups = valuationGroups([fund, savings, loose])
+    expect(groups).toHaveLength(2)
+    expect(groups[0].name).toBe("No institution")
+    expect(groups[0].assets.map((a) => a.assetId)).toEqual(["a2", "a5"])
+  })
+
+  it("keys a group by its institution id, and counts what svc-data marked due", () => {
+    const groups = valuationGroups([savings, notDue, other, fund])
+    expect(groups.map((g) => g.key)).toEqual(["i1", "i2", ""])
+    expect(groups.map((g) => g.dueCount)).toEqual([1, 0, 1])
+  })
+
+  it("has no group for no assets", () => {
+    expect(valuationGroups([])).toEqual([])
+  })
+})
+
+describe("which groups are open", () => {
+  const other = makeAssetValuation({
+    assetId: "a4",
+    institutionId: "i2",
+    institutionName: "Other Bank",
+    due: false,
+  })
+  const groups = valuationGroups([savings, other, fund])
+
+  it("starts a group with a due asset open and the rest closed", () => {
+    expect(groupsOpen({}, groups)).toEqual({ i1: true, i2: false, "": true })
+  })
+
+  it("keeps what is already known when the list is read again", () => {
+    const allChecked = valuationGroups(
+      [savings, other, fund].map((a) => ({ ...a, due: false })),
+    )
+    const known = { i1: true, i2: true, "": false }
+    // The same object: nothing new was seen, so there is nothing to store.
+    expect(groupsOpen(known, allChecked)).toBe(known)
+  })
+
+  it("adds only a group not seen before", () => {
+    expect(groupsOpen({ i1: false }, groups)).toEqual({
+      i1: false,
+      i2: false,
+      "": true,
+    })
+  })
+
+  it("flips one group and leaves the others", () => {
+    expect(groupToggled({ i1: true, i2: false }, "i2")).toEqual({
+      i1: true,
+      i2: true,
+    })
+    expect(groupToggled({ i1: true, i2: false }, "i1")).toEqual({
+      i1: false,
+      i2: false,
+    })
+  })
+
+  it("opens or closes every group on show, keeping one that is not", () => {
+    expect(groupsAllSet({ gone: true, i1: false }, groups, true)).toEqual({
+      gone: true,
+      i1: true,
+      i2: true,
+      "": true,
+    })
+    expect(groupsAllSet({}, groups, false)).toEqual({
+      i1: false,
+      i2: false,
+      "": false,
+    })
+  })
+
+  it("offers to collapse only when every group is open", () => {
+    expect(groupsToggleText(true)).toBe("Collapse all")
+    expect(groupsToggleText(false)).toBe("Expand all")
   })
 })

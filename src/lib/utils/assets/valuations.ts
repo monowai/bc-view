@@ -7,6 +7,7 @@
  */
 import type { AssetValuation } from "types/beancounter"
 import { ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
+import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
   saveBalanceChanges,
   type BalanceAccount,
@@ -160,6 +161,77 @@ export const assetsToConfirm = (
   assets
     .map((a) => a.assetId)
     .filter((id) => entered.has(id) && !failed.has(id))
+
+/** The assets held with one institution, or with none. */
+export interface ValuationGroup {
+  /** The institution's id; empty for the assets that have none. */
+  key: string
+  name: string
+  assets: AssetValuation[]
+  /** How many of them svc-data marked due. */
+  dueCount: number
+}
+
+/**
+ * The assets by institution. A group stands where its first asset stood in
+ * svc-data's order, which is oldest first, and its assets keep that order;
+ * nothing is sorted here.
+ */
+export function valuationGroups(assets: AssetValuation[]): ValuationGroup[] {
+  const groups = new Map<string, ValuationGroup>()
+  for (const asset of assets) {
+    const key = asset.institutionId ?? ""
+    const group = groups.get(key) ?? {
+      key,
+      name: asset.institutionName ?? NO_INSTITUTION,
+      assets: [],
+      dueCount: 0,
+    }
+    group.assets.push(asset)
+    if (asset.due) group.dueCount += 1
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+}
+
+/** Whether each group is open, by its key. */
+export type GroupsOpen = Record<string, boolean>
+
+/**
+ * [known], with each group not seen before added: open when it has a due
+ * asset. A group already known keeps its state whatever the list now says, so
+ * reading the list again never closes one. Returns [known] itself when no
+ * group is new.
+ */
+export function groupsOpen(
+  known: GroupsOpen,
+  groups: ValuationGroup[],
+): GroupsOpen {
+  const added = groups.filter((group) => !(group.key in known))
+  if (added.length === 0) return known
+  return {
+    ...known,
+    ...Object.fromEntries(added.map((g) => [g.key, g.dueCount > 0])),
+  }
+}
+
+export const groupToggled = (known: GroupsOpen, key: string): GroupsOpen => ({
+  ...known,
+  [key]: !known[key],
+})
+
+/** Every group on show opened, or closed. */
+export const groupsAllSet = (
+  known: GroupsOpen,
+  groups: ValuationGroup[],
+  open: boolean,
+): GroupsOpen => ({
+  ...known,
+  ...Object.fromEntries(groups.map((g) => [g.key, open])),
+})
+
+export const groupsToggleText = (allOpen: boolean): string =>
+  allOpen ? "Collapse all" : "Expand all"
 
 /** The day an asset's value was last set or confirmed. */
 export const lastValued = (asset: AssetValuation): string =>

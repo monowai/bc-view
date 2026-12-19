@@ -200,12 +200,218 @@ const retype = async (input: HTMLElement, text: string): Promise<void> => {
 }
 
 describe("/accounts/update-values", () => {
-  it("lists the rows in the order svc-data sent them, never grouped by institution", async () => {
-    renderPage()
-    await screen.findByLabelText(SAVINGS_BALANCE)
-    expect(rowOrder()).toEqual(["Everyday savings", "Example fund", "Cheque"])
-    expect(screen.queryByRole("region")).toBeNull()
-    expect(screen.getAllByRole("button", { name: /^Sav/ })).toHaveLength(1)
+  describe("groups by institution", () => {
+    // A third institution, up to date: its group starts closed.
+    const term = makeAssetValuation({
+      portfolioIds: own,
+      assetId: "a4",
+      code: "TERM",
+      name: "Term deposit",
+      institutionId: "i2",
+      institutionName: "Other Bank",
+      valuedAt: "2026-12-12",
+      due: false,
+    })
+    const TERM_BALANCE = "New balance for Term deposit in Core"
+    const withTerm = (assets = [...listed, term]): void => {
+      replies["GET /api/assets/valuations"] = {
+        body: makeAssetValuationsResponse({ assets }),
+      }
+      replies["GET /api/assets/a4/positions?date=today"] = positionsOf(70)
+    }
+    const group = (name: string): HTMLElement =>
+      screen.getByRole("button", { name: new RegExp(`^${name}`) })
+    /** The institution at the head of each group, top to bottom. */
+    const groupOrder = (): string[] =>
+      screen
+        .getAllByRole("button", { name: / assets?/ })
+        .map(
+          (button) => button.firstElementChild?.nextSibling?.textContent ?? "",
+        )
+
+    it("places each group by its first asset in svc-data's order, rows in the order sent", async () => {
+      withTerm()
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      expect(groupOrder()).toEqual([
+        "Example Bank",
+        "No institution",
+        "Other Bank",
+      ])
+      expect(rowOrder()).toEqual(["Everyday savings", "Cheque", "Example fund"])
+      expect(screen.getAllByRole("button", { name: /^Sav/ })).toHaveLength(1)
+    })
+
+    it("follows svc-data when it sends another order", async () => {
+      withTerm([term, fund, cheque, savings])
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      expect(groupOrder()).toEqual([
+        "Other Bank",
+        "No institution",
+        "Example Bank",
+      ])
+      expect(rowOrder()).toEqual(["Example fund", "Cheque", "Everyday savings"])
+    })
+
+    it("heads a group with its institution, how many assets it has and how many are due", async () => {
+      withTerm()
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      expect(group("Example Bank")).toHaveTextContent("2 assets")
+      expect(within(group("Example Bank")).getByText("1 due")).toHaveClass(
+        "bg-yellow-50",
+      )
+      expect(group("No institution")).toHaveTextContent("1 asset")
+      expect(group("Other Bank")).toHaveTextContent("1 asset")
+      expect(within(group("Other Bank")).queryByText(/due/)).toBeNull()
+      expect(
+        screen.queryByRole("columnheader", { name: "Institution" }),
+      ).toBeNull()
+    })
+
+    it("starts a group with a due asset open and the rest closed", async () => {
+      withTerm()
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      expect(group("Example Bank")).toHaveAttribute("aria-expanded", "true")
+      expect(group("No institution")).toHaveAttribute("aria-expanded", "true")
+      expect(group("Other Bank")).toHaveAttribute("aria-expanded", "false")
+      expect(screen.queryByLabelText(TERM_BALANCE)).toBeNull()
+    })
+
+    it("names what each header opens and closes", async () => {
+      withTerm()
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      for (const name of ["Example Bank", "Other Bank"]) {
+        const controls = group(name).getAttribute("aria-controls")
+        expect(controls).toBeTruthy()
+        expect(document.getElementById(controls ?? "")).toContainElement(
+          group(name),
+        )
+      }
+      expect(group("Example Bank").getAttribute("aria-controls")).not.toBe(
+        group("Other Bank").getAttribute("aria-controls"),
+      )
+    })
+
+    it("opens and closes a group from its header", async () => {
+      withTerm()
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      await userEvent.click(group("Other Bank"))
+      expect(group("Other Bank")).toHaveAttribute("aria-expanded", "true")
+      expect(await screen.findByLabelText(TERM_BALANCE)).toBeVisible()
+
+      await userEvent.click(group("Example Bank"))
+      expect(group("Example Bank")).toHaveAttribute("aria-expanded", "false")
+      expect(screen.queryByLabelText(SAVINGS_BALANCE)).toBeNull()
+      expect(rowOrder()).toEqual(["Example fund", "Term deposit"])
+    })
+
+    it("opens and closes every group at once", async () => {
+      withTerm()
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      await userEvent.click(screen.getByRole("button", { name: "Expand all" }))
+      expect(rowOrder()).toEqual([
+        "Everyday savings",
+        "Cheque",
+        "Example fund",
+        "Term deposit",
+      ])
+      await userEvent.click(
+        screen.getByRole("button", { name: "Collapse all" }),
+      )
+      expect(screen.queryByRole("rowheader")).toBeNull()
+      expect(groupOrder()).toHaveLength(3)
+      expect(
+        screen.getByRole("button", { name: "Expand all" }),
+      ).toBeInTheDocument()
+    })
+
+    it("keeps a value typed into a group since closed, and saves it", async () => {
+      renderPage()
+      await retype(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+      await priceLoaded()
+      await retype(screen.getByLabelText(FUND_PRICE), "2")
+      await userEvent.click(group("Example Bank"))
+      await userEvent.click(group("No institution"))
+      expect(screen.queryByRole("rowheader")).toBeNull()
+      await userEvent.click(saveButton())
+
+      await waitFor(() =>
+        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1", "a2"] }]),
+      )
+      expect(callsOf("POST", "/api/trns")).toBe(1)
+      expect(callsOf("POST", "/api/prices/write")).toBe(1)
+    })
+
+    it("shows a typed value again when its group is reopened", async () => {
+      renderPage()
+      await retype(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+      await userEvent.click(group("Example Bank"))
+      await userEvent.click(group("Example Bank"))
+      expect(screen.getByLabelText(SAVINGS_BALANCE)).toHaveValue("150")
+    })
+
+    it("leaves every group as it was when a save reads the list again", async () => {
+      withTerm()
+      renderPage()
+      await retype(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+      await userEvent.click(group("Other Bank"))
+      await userEvent.click(group("No institution"))
+      // Nothing is due any longer, in a new order.
+      replies["GET /api/assets/valuations"] = {
+        body: makeAssetValuationsResponse({
+          dueCount: 0,
+          assets: [term, cheque, fund, savings].map((a) => ({
+            ...a,
+            due: false,
+          })),
+        }),
+      }
+      await userEvent.click(saveButton())
+
+      await waitFor(() =>
+        expect(groupOrder()).toEqual([
+          "Other Bank",
+          "Example Bank",
+          "No institution",
+        ]),
+      )
+      expect(group("Other Bank")).toHaveAttribute("aria-expanded", "true")
+      expect(group("Example Bank")).toHaveAttribute("aria-expanded", "true")
+      expect(group("No institution")).toHaveAttribute("aria-expanded", "false")
+      expect(rowOrder()).toEqual(["Term deposit", "Cheque", "Everyday savings"])
+    })
+
+    it("drops a group whose every row is hidden, and still counts the row", async () => {
+      withTerm()
+      replies["GET /api/assets/a4/positions?date=today"] = positionsOf(0)
+      renderPage()
+      expect(
+        await screen.findByText("1 zero balance is hidden"),
+      ).toBeInTheDocument()
+      expect(groupOrder()).toEqual(["Example Bank", "No institution"])
+      await userEvent.click(
+        screen.getByRole("checkbox", { name: "Hide zero balances" }),
+      )
+      expect(groupOrder()).toEqual([
+        "Example Bank",
+        "No institution",
+        "Other Bank",
+      ])
+    })
+
+    it("counts in a group only the assets on show", async () => {
+      replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
+      renderPage()
+      await screen.findByText("1 zero balance is hidden")
+      expect(group("Example Bank")).toHaveTextContent("1 asset")
+      expect(group("Example Bank")).not.toHaveTextContent("1 assets")
+    })
   })
 
   it("keeps an asset's code and currency out of the row, in a tooltip on its name", async () => {
@@ -222,14 +428,11 @@ describe("/accounts/update-values", () => {
     expect(within(header).getAllByText(code)).toHaveLength(2)
   })
 
-  it("names each row's institution, and offers to add one where there is none", async () => {
+  it("offers to add an institution in the asset cell of a row that has none", async () => {
     renderPage()
-    const savingsRow = await screen.findByRole("row", {
-      name: /Everyday savings.*Core/,
-    })
-    expect(savingsRow).toHaveTextContent("Example Bank")
+    await screen.findByLabelText(SAVINGS_BALANCE)
     expect(
-      within(screen.getByRole("row", { name: /Example fund/ })).getByRole(
+      within(screen.getByRole("rowheader", { name: /Example fund/ })).getByRole(
         "button",
         { name: "Add an institution to Example fund" },
       ),
@@ -282,9 +485,14 @@ describe("/accounts/update-values", () => {
         expect(screen.queryByText("Add an institution")).toBeNull(),
       )
       expect(screen.queryByRole("dialog")).toBeNull()
+      // The fund has joined its institution's group; the group of none is gone.
+      expect(rowOrder()).toEqual(["Everyday savings", "Example fund", "Cheque"])
       expect(
-        screen.getByRole("row", { name: /Example fund/ }),
-      ).toHaveTextContent("Example Bank")
+        screen.getByRole("button", { name: /^Example Bank/ }),
+      ).toHaveTextContent("3 assets")
+      expect(
+        screen.queryByRole("button", { name: /^No institution/ }),
+      ).toBeNull()
     })
 
     it("says so when the asset cannot be read, and opens nothing", async () => {
@@ -490,7 +698,7 @@ describe("/accounts/update-values", () => {
       await screen.findByRole("row", { name: /Example fund.*Core/ }),
     ).toHaveTextContent("USD 1,234.50")
     expect(screen.getByRole("row", { name: "Kids USD 55.25" })).toBeVisible()
-    expect(rowOrder()).toEqual(["Everyday savings", "Example fund", "Cheque"])
+    expect(rowOrder()).toEqual(["Everyday savings", "Cheque", "Example fund"])
     expect(screen.getAllByLabelText(/^New price for/)).toHaveLength(1)
   })
 
@@ -676,8 +884,8 @@ describe("/accounts/update-values", () => {
     await waitFor(() =>
       expect(rowOrder()).toEqual([
         "Cheque",
-        "Example fund",
         "Everyday savings",
+        "Example fund",
       ]),
     )
     expect(callsOf("GET", "/api/assets/valuations")).toBe(2)
@@ -785,7 +993,7 @@ describe("/accounts/update-values", () => {
         screen.queryByLabelText("New balance for Everyday savings in Managed"),
       ).toBeNull()
       expect(screen.queryByText("Managed")).toBeNull()
-      expect(rowOrder()).toEqual(["Everyday savings", "Example fund", "Cheque"])
+      expect(rowOrder()).toEqual(["Everyday savings", "Cheque", "Example fund"])
       await userEvent.click(saveButton())
 
       await waitFor(() =>
@@ -880,8 +1088,8 @@ describe("/accounts/update-values", () => {
         ).toBeInTheDocument()
         expect(rowOrder()).toEqual([
           "Everyday savings",
-          "Example fund",
           "Cheque",
+          "Example fund",
         ])
       })
 
@@ -985,7 +1193,7 @@ describe("/accounts/update-values", () => {
       await screen.findByText(HIDDEN_LINE)
       expect(rowOrder()).toEqual(["Example fund", "Cheque"])
       await userEvent.click(screen.getByRole("checkbox", { name: HIDE }))
-      expect(rowOrder()).toEqual(["Everyday savings", "Example fund", "Cheque"])
+      expect(rowOrder()).toEqual(["Everyday savings", "Cheque", "Example fund"])
     })
 
     it("does not claim there is nothing to value when every account is hidden", async () => {

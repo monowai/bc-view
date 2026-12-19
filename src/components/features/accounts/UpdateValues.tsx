@@ -23,10 +23,12 @@ import {
 import type { BalanceRow } from "@lib/assets/balanceChanges"
 import {
   dueLabel,
+  groupsToggleText,
   hiddenBalancesText,
   lastValued,
   staleWindowText,
   takesBalance,
+  type ValuationGroup,
   type ValuesSaveResult,
 } from "@lib/assets/valuations"
 
@@ -40,6 +42,9 @@ const CELL = "px-3 py-2"
  */
 const LINE_CELL = `${CELL} align-top leading-8`
 const NOT_HELD = "Not held in any portfolio."
+const DUE_PILL =
+  "rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700"
+const COLUMNS = 6
 // Room on the left for the currency code; figures sit right, in tabular numerals.
 const AMOUNT_FIELD_CLASS = `w-40 pl-12 text-right tabular-nums ${FIELD_CLASS}`
 
@@ -49,8 +54,9 @@ interface RowProps {
 }
 
 /**
- * The cells every asset starts with: the asset, its institution or a way to
- * add one, and when it was last valued. They span every portfolio row of a fund.
+ * The cells every asset starts with: the asset, with a way to add an
+ * institution where it has none, and when it was last valued. They span every
+ * portfolio row of a fund.
  */
 function AssetCells({
   asset,
@@ -72,25 +78,20 @@ function AssetCells({
         <span className="sr-only">
           {asset.code} · {asset.currency}
         </span>
-      </th>
-      <td rowSpan={rowSpan} className={`${LINE_CELL} text-gray-600`}>
-        {asset.institutionName ?? (
+        {!asset.institutionId && (
           <AddInstitutionButton
             name={asset.name}
             onClick={() => void state.editAsset(asset)}
+            className="ml-2"
           />
         )}
-      </td>
+      </th>
       <td
         rowSpan={rowSpan}
         className={`${LINE_CELL} whitespace-nowrap text-gray-600`}
       >
         {lastValued(asset)}
-        {asset.due && (
-          <span className="ml-2 rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700">
-            {"Due"}
-          </span>
-        )}
+        {asset.due && <span className={`ml-2 ${DUE_PILL}`}>{"Due"}</span>}
       </td>
     </>
   )
@@ -326,7 +327,57 @@ function SaveOutcome({
   )
 }
 
-/** Every account and fund in svc-data's order, under the one Save. */
+/**
+ * One institution's assets: a header that opens and closes them, then their
+ * rows. A body of its own in the one table, so every group shares its columns.
+ */
+function GroupBody({
+  group,
+  state,
+}: {
+  group: ValuationGroup
+  state: UpdateValuesState
+}): React.ReactElement {
+  const id = useId()
+  const open = state.isOpen(group.key)
+  return (
+    <tbody id={id} className="divide-y divide-gray-200">
+      <tr className="bg-gray-50">
+        <td colSpan={COLUMNS} className="p-0">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => state.toggleGroup(group.key)}
+            className={`flex w-full items-center gap-2 ${CELL} text-left hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600`}
+          >
+            <i
+              aria-hidden="true"
+              className={`fas fa-chevron-right w-3 text-xs text-gray-500 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+            ></i>
+            <span className="font-medium text-gray-900">{group.name}</span>
+            <span className="text-xs text-gray-500">
+              {countOf(group.assets.length, "asset")}
+            </span>
+            {group.dueCount > 0 && (
+              <span className={DUE_PILL}>{dueLabel(group.dueCount)}</span>
+            )}
+          </button>
+        </td>
+      </tr>
+      {open &&
+        group.assets.map((asset) =>
+          takesBalance(asset) ? (
+            <AccountRows key={asset.assetId} asset={asset} state={state} />
+          ) : (
+            <FundRows key={asset.assetId} asset={asset} state={state} />
+          ),
+        )}
+    </tbody>
+  )
+}
+
+/** Every account and fund by institution, under the one Save. */
 function ValuesCard({
   state,
   dueCount,
@@ -337,13 +388,7 @@ function ValuesCard({
   return (
     <div className="bg-white shadow rounded-lg">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-gray-200">
-        <span
-          className={
-            dueCount > 0
-              ? "rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700"
-              : "text-xs text-gray-500"
-          }
-        >
+        <span className={dueCount > 0 ? DUE_PILL : "text-xs text-gray-500"}>
           {dueLabel(dueCount)}
         </span>
         <button
@@ -364,7 +409,6 @@ function ValuesCard({
           <thead className="bg-gray-50">
             <tr className="text-xs font-medium uppercase tracking-wider text-gray-500">
               <th className={`${CELL} text-left`}>{"Asset"}</th>
-              <th className={`${CELL} text-left`}>{"Institution"}</th>
               <th className={`${CELL} text-left`}>{"Last valued"}</th>
               <th className={`${CELL} text-left`}>{"Portfolio"}</th>
               <th className={`${CELL} text-right`}>{"Current"}</th>
@@ -372,23 +416,20 @@ function ValuesCard({
               <th className={`${CELL} text-left`}>{"Record as"}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-200">
-            {state.assets.map((asset) =>
-              takesBalance(asset) ? (
-                <AccountRows key={asset.assetId} asset={asset} state={state} />
-              ) : (
-                <FundRows key={asset.assetId} asset={asset} state={state} />
-              ),
-            )}
-          </tbody>
+          {state.groups.map((group) => (
+            <GroupBody key={group.key} group={group} state={state} />
+          ))}
         </table>
       </div>
     </div>
   )
 }
 
-/** The checkbox that hides zero balances, and how many rows it is hiding. */
-function HideZeroToggle({
+/**
+ * Above the table: the checkbox that hides zero balances with how many rows
+ * it is hiding, and the button that opens or closes every group.
+ */
+function ListControls({
   state,
 }: {
   state: UpdateValuesState
@@ -409,6 +450,15 @@ function HideZeroToggle({
         <p className="text-xs text-gray-500">
           {hiddenBalancesText(state.hiddenCount)}
         </p>
+      )}
+      {state.groups.length > 0 && (
+        <button
+          type="button"
+          onClick={() => state.setAllOpen(!state.allOpen)}
+          className="ml-auto text-sm text-blue-700 hover:underline"
+        >
+          {groupsToggleText(state.allOpen)}
+        </button>
       )}
     </div>
   )
@@ -447,7 +497,7 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
   }
   return (
     <>
-      <HideZeroToggle state={state} />
+      <ListControls state={state} />
       {state.assets.length > 0 && (
         <ValuesCard state={state} dueCount={state.valuations.dueCount} />
       )}

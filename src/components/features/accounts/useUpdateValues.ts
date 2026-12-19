@@ -25,12 +25,18 @@ import {
 import {
   enteredAssetIds,
   changesOnShow,
+  groupToggled,
+  groupsAllSet,
+  groupsOpen,
   hideZeroBalances,
   ownPortfolioRows,
   saveReady,
   saveValues,
   valuationFundIds,
+  valuationGroups,
   valuationHoldings,
+  type GroupsOpen,
+  type ValuationGroup,
   type ValuesSaveResult,
 } from "@lib/assets/valuations"
 
@@ -39,6 +45,13 @@ export interface UpdateValuesState {
   error: Error | undefined
   /** The assets on show, in svc-data's order, less what the zero-balance filter hides. */
   assets: AssetValuation[]
+  /** Those assets by institution; a group with none on show is not here. */
+  groups: ValuationGroup[]
+  /** Whether a group's rows are on show. What was typed in a closed group is kept. */
+  isOpen: (key: string) => boolean
+  toggleGroup: (key: string) => void
+  allOpen: boolean
+  setAllOpen: (open: boolean) => void
   /** Whether zero balances are hidden. On until the user turns it off. */
   hideZero: boolean
   setHideZero: (hide: boolean) => void
@@ -84,6 +97,7 @@ export function useUpdateValues(): UpdateValuesState {
   const balanceEdits = useBalanceEdits(balances.loaded?.rows ?? [])
   const priceEdits = usePriceEdits(prices.stored)
   const [hideZero, setHideZero] = useState(true)
+  const [knownOpen, setKnownOpen] = useState<GroupsOpen>({})
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<ValuesSaveResult>()
   const [editError, setEditError] = useState<string>()
@@ -102,6 +116,11 @@ export function useUpdateValues(): UpdateValuesState {
   const shown = hideZero
     ? hideZeroBalances(listed, ownRows)
     : { assets: listed, rows: ownRows, hiddenCount: 0 }
+  const groups = valuationGroups(shown.assets)
+  // A group seen for the first time takes its starting state; storing it means
+  // the list read again after a Save cannot close a group that was open.
+  const open = groupsOpen(knownOpen, groups)
+  if (open !== knownOpen) setKnownOpen(open)
   // Only what is on show counts: a value typed into a row since hidden is
   // neither entered nor written.
   const entered = enteredAssetIds(
@@ -144,6 +163,11 @@ export function useUpdateValues(): UpdateValuesState {
     valuations,
     error,
     assets: shown.assets,
+    groups,
+    isOpen: (key) => open[key] ?? false,
+    toggleGroup: (key) => setKnownOpen(groupToggled(open, key)),
+    allOpen: groups.every((group) => open[group.key]),
+    setAllOpen: (value) => setKnownOpen(groupsAllSet(open, groups, value)),
     hideZero,
     setHideZero,
     hiddenCount: shown.hiddenCount,
