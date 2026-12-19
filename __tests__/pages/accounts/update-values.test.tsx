@@ -52,6 +52,7 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
 
 const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
 const kids = makePortfolio({ id: "pf-kids", code: "KIDS", name: "Kids" })
+const spare = makePortfolio({ id: "pf-spare", code: "SPARE", name: "Spare" })
 
 const savings = makeAssetValuation()
 const cheque = makeAssetValuation({
@@ -760,9 +761,9 @@ describe("/accounts/update-values", () => {
     ).toHaveAttribute("href", "/accounts")
   })
 
-  describe("hiding accounts with a zero balance", () => {
-    const HIDE = "Hide accounts with a zero balance"
-    const HIDDEN_LINE = /with a zero balance (is|are) hidden/
+  describe("hiding zero balances", () => {
+    const HIDE = "Hide zero balances"
+    const HIDDEN_LINE = /zero balances? (is|are) hidden/
 
     it("hides a zero-balance account by default and says how many are hidden", async () => {
       replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
@@ -771,9 +772,99 @@ describe("/accounts/update-values", () => {
       expect(screen.getByRole("checkbox", { name: HIDE })).toBeChecked()
       expect(screen.queryByRole("row", { name: /Cheque/ })).toBeNull()
       expect(screen.getByRole("row", { name: /Example fund/ })).toBeVisible()
-      expect(
-        screen.getByText("1 account with a zero balance is hidden"),
-      ).toBeInTheDocument()
+      expect(screen.getByText("1 zero balance is hidden")).toBeInTheDocument()
+    })
+
+    describe("an account held in several portfolios", () => {
+      const KIDS_BALANCE = "New balance for Everyday savings in Kids"
+      const savingsHeaders = (): HTMLElement[] =>
+        screen
+          .getAllByRole("rowheader")
+          .filter((cell) => cell.textContent?.startsWith("Everyday savings"))
+
+      beforeEach(() => {
+        replies["GET /api/assets/a1/positions?date=today"] = {
+          body: makeAssetPositionsResponse([
+            makeAssetPosition({ portfolio: core, balance: 100 }),
+            makeAssetPosition({ portfolio: kids, balance: 0 }),
+            makeAssetPosition({ portfolio: spare, balance: 0 }),
+          ]),
+        }
+      })
+
+      it("shows only its rows with a balance, and counts the hidden rows", async () => {
+        renderPage()
+        await screen.findByLabelText(SAVINGS_BALANCE)
+        expect(screen.queryByLabelText(KIDS_BALANCE)).toBeNull()
+        expect(savingsHeaders()).toHaveLength(1)
+        expect(
+          screen.getByText("2 zero balances are hidden"),
+        ).toBeInTheDocument()
+        expect(rowOrder()).toEqual([
+          "Everyday savings",
+          "Example fund",
+          "Cheque",
+        ])
+      })
+
+      it("shows every row once unticked, each with its own lead cells", async () => {
+        renderPage()
+        await screen.findByText(HIDDEN_LINE)
+        await userEvent.click(screen.getByRole("checkbox", { name: HIDE }))
+        expect(screen.getByLabelText(KIDS_BALANCE)).toBeVisible()
+        expect(savingsHeaders()).toHaveLength(3)
+        expect(screen.queryByText(HIDDEN_LINE)).toBeNull()
+        // No cell spans a row that is not there, and no row lacks its asset.
+        for (const header of savingsHeaders()) {
+          expect(header).not.toHaveAttribute("rowspan")
+        }
+      })
+
+      it("does not count a value typed into a row that was then hidden", async () => {
+        renderPage()
+        const hide = await screen.findByRole("checkbox", { name: HIDE })
+        await screen.findByText(HIDDEN_LINE)
+        await priceLoaded()
+        await userEvent.click(hide)
+        await userEvent.type(screen.getByLabelText(KIDS_BALANCE), "5")
+        expect(saveButton()).toBeEnabled()
+        await userEvent.click(hide)
+        expect(saveButton()).toBeDisabled()
+      })
+
+      it("writes nothing for a hidden row when its account is saved", async () => {
+        renderPage()
+        const hide = await screen.findByRole("checkbox", { name: HIDE })
+        await screen.findByText(HIDDEN_LINE)
+        await userEvent.click(hide)
+        await userEvent.type(screen.getByLabelText(KIDS_BALANCE), "5")
+        await userEvent.click(hide)
+        await userEvent.type(screen.getByLabelText(SAVINGS_BALANCE), "150")
+        await userEvent.click(saveButton())
+
+        await waitFor(() =>
+          expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1"] }]),
+        )
+        const trns = bodiesOf("POST", "/api/trns") as { portfolioId: string }[]
+        expect(trns.map((t) => t.portfolioId)).toEqual(["pf-core"])
+      })
+    })
+
+    it("spans a fund's lead cells over exactly the rows that hold it", async () => {
+      replies["GET /api/assets/a2/positions?date=today"] = {
+        body: makeAssetPositionsResponse([
+          fundHolding(kids, 0, 0),
+          fundHolding(core, 800, 1234.5),
+        ]),
+      }
+      renderPage()
+      const header = (
+        await screen.findByRole("row", { name: /Example fund.*Core/ })
+      ).querySelector("th") as HTMLElement
+      expect(header).toHaveAttribute("rowspan", "2")
+      // A fund's row is never hidden, units or not.
+      expect(screen.getByRole("row", { name: /^Kids/ })).toBeVisible()
+      expect(screen.queryByText(HIDDEN_LINE)).toBeNull()
     })
 
     it("uses the plural for more than one hidden account", async () => {
@@ -781,7 +872,7 @@ describe("/accounts/update-values", () => {
       replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
       renderPage()
       expect(
-        await screen.findByText("2 accounts with a zero balance are hidden"),
+        await screen.findByText("2 zero balances are hidden"),
       ).toBeInTheDocument()
     })
 
@@ -826,7 +917,7 @@ describe("/accounts/update-values", () => {
       replies["GET /api/assets/a1/positions?date=today"] = positionsOf(0)
       renderPage()
       expect(
-        await screen.findByText("1 account with a zero balance is hidden"),
+        await screen.findByText("1 zero balance is hidden"),
       ).toBeInTheDocument()
       expect(screen.queryByRole("rowheader")).toBeNull()
       expect(screen.queryByText(/Nothing to value/)).toBeNull()

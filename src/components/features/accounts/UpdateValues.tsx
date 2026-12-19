@@ -23,7 +23,7 @@ import {
 import type { BalanceRow } from "@lib/assets/balanceChanges"
 import {
   dueLabel,
-  hiddenAccountsText,
+  hiddenBalancesText,
   lastValued,
   staleWindowText,
   takesBalance,
@@ -387,7 +387,7 @@ function ValuesCard({
   )
 }
 
-/** The checkbox that hides zero-balance accounts, and how many it is hiding. */
+/** The checkbox that hides zero balances, and how many rows it is hiding. */
 function HideZeroToggle({
   state,
 }: {
@@ -403,11 +403,11 @@ function HideZeroToggle({
           checked={state.hideZero}
           onChange={(e) => state.setHideZero(e.target.checked)}
         />
-        <label htmlFor={id}>{"Hide accounts with a zero balance"}</label>
+        <label htmlFor={id}>{"Hide zero balances"}</label>
       </div>
       {state.hiddenCount > 0 && (
         <p className="text-xs text-gray-500">
-          {hiddenAccountsText(state.hiddenCount)}
+          {hiddenBalancesText(state.hiddenCount)}
         </p>
       )}
     </div>

@@ -39,43 +39,58 @@ export const valuationHoldings = (assets: AssetValuation[]): BalanceAccount[] =>
 export const valuationFundIds = (assets: AssetValuation[]): string[] =>
   assets.filter(takesPrice).map((a) => a.assetId)
 
-/** The assets on show, and how many accounts were held back from them. */
-export interface ShownAssets {
+/** What is on show, and how many zero balances were held back from it. */
+export interface ShownValues {
   assets: AssetValuation[]
+  /** The rows on show; undefined while they have not loaded. */
+  rows: BalanceRow[] | undefined
+  /** How many portfolio rows are hidden. */
   hiddenCount: number
 }
 
 /**
- * [assets], in the order given, without the bank accounts whose balance is
- * zero. An account is hidden only when its balances have loaded, at least one
- * portfolio holds it and every one of those balances is zero: a balance that
- * never loaded is unknown, not zero. Zero is the loaded balance, never what
- * was typed. A fund is never hidden. What is hidden is also out of Save, which
- * works from the assets on show.
+ * [assets] and [rows], in the order given, without each bank account row
+ * whose balance is zero, and without an account left with no row on show. A
+ * row is hidden only once the balances have loaded: one that never loaded is
+ * unknown, not zero, and an account no portfolio holds has no zero to hide.
+ * Zero is the loaded balance, never what was typed. A fund and its rows are
+ * never hidden. What is hidden is also out of Save, which works from what is
+ * on show.
  */
-export function hideZeroBalanceAccounts(
+export function hideZeroBalances(
   assets: AssetValuation[],
   rows: BalanceRow[] | undefined,
-): ShownAssets {
-  if (!rows) return { assets, hiddenCount: 0 }
-  const held = new Set<string>()
-  const funded = new Set<string>()
-  for (const row of rows) {
-    held.add(row.account.id)
-    if (row.balance !== 0) funded.add(row.account.id)
-  }
-  const shown = assets.filter(
-    (asset) =>
-      !takesBalance(asset) ||
-      !held.has(asset.assetId) ||
-      funded.has(asset.assetId),
+): ShownValues {
+  if (!rows) return { assets, rows, hiddenCount: 0 }
+  const accounts = new Set(
+    assets.filter(takesBalance).map((asset) => asset.assetId),
   )
-  return { assets: shown, hiddenCount: assets.length - shown.length }
+  const shownRows = rows.filter(
+    (row) => row.balance !== 0 || !accounts.has(row.account.id),
+  )
+  const held = new Set(rows.map((row) => row.account.id))
+  const onShow = new Set(shownRows.map((row) => row.account.id))
+  return {
+    assets: assets.filter(
+      (asset) => !held.has(asset.assetId) || onShow.has(asset.assetId),
+    ),
+    rows: shownRows,
+    hiddenCount: rows.length - shownRows.length,
+  }
 }
 
-/** The quiet line saying how many accounts are hidden. */
-export const hiddenAccountsText = (hiddenCount: number): string =>
-  `${countOf(hiddenCount, "account")} with a zero balance ${hiddenCount === 1 ? "is" : "are"} hidden`
+/** The quiet line saying how many zero balances are hidden. */
+export const hiddenBalancesText = (hiddenCount: number): string =>
+  `${countOf(hiddenCount, "zero balance")} ${hiddenCount === 1 ? "is" : "are"} hidden`
+
+/** The balance changes to rows on show: a hidden row is never written. */
+export function changesOnShow(
+  changes: BalanceChange[],
+  rows: BalanceRow[] | undefined,
+): BalanceChange[] {
+  const keys = new Set(rows?.map((row) => row.key))
+  return changes.filter((change) => keys.has(change.row.key))
+}
 
 /**
  * The ids of the assets whose row holds a value: a balance typed against any

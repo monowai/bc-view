@@ -2,7 +2,9 @@ import {
   assetsToConfirm,
   enteredAssetIds,
   dueLabel,
-  hideZeroBalanceAccounts,
+  changesOnShow,
+  hiddenBalancesText,
+  hideZeroBalances,
   lastValued,
   saveReady,
   saveValues,
@@ -371,7 +373,7 @@ describe("saveValues", () => {
   })
 })
 
-describe("hideZeroBalanceAccounts", () => {
+describe("hideZeroBalances", () => {
   const other = makePortfolio({ id: "pf-other", code: "OTHER", name: "Other" })
   const rowOf = (
     assetId: string,
@@ -386,64 +388,86 @@ describe("hideZeroBalanceAccounts", () => {
   })
   const idsOf = (assets: { assetId: string }[]): string[] =>
     assets.map((a) => a.assetId)
+  const keysOf = (rows: BalanceRow[] | undefined): string[] | undefined =>
+    rows?.map((r) => r.key)
 
-  it("hides an account whose loaded balance is zero and counts it", () => {
-    const result = hideZeroBalanceAccounts(
+  it("hides each portfolio row whose loaded balance is zero, and counts the rows", () => {
+    const result = hideZeroBalances(
       [savings, cheque],
-      [rowOf("a1", 0), rowOf("a3", 40)],
+      [
+        rowOf("a1", 0),
+        rowOf("a1", 10, other),
+        rowOf("a1", 0, kids),
+        rowOf("a3", 40),
+      ],
     )
-    expect(idsOf(result.assets)).toEqual(["a3"])
-    expect(result.hiddenCount).toBe(1)
+    expect(keysOf(result.rows)).toEqual(["a1:pf-other", "a3:pf-core"])
+    expect(idsOf(result.assets)).toEqual(["a1", "a3"])
+    expect(result.hiddenCount).toBe(2)
   })
 
-  it("keeps an account with a balance, whatever its sign", () => {
+  it("drops an account whose every row is hidden", () => {
+    const result = hideZeroBalances(
+      [savings, cheque],
+      [rowOf("a1", 0), rowOf("a1", 0, other), rowOf("a3", 40)],
+    )
+    expect(idsOf(result.assets)).toEqual(["a3"])
+    expect(keysOf(result.rows)).toEqual(["a3:pf-core"])
+    expect(result.hiddenCount).toBe(2)
+  })
+
+  it("keeps a row with a balance, whatever its sign", () => {
     const assets = [savings, cheque]
-    const result = hideZeroBalanceAccounts(assets, [
-      rowOf("a1", 0.01),
-      rowOf("a3", -5),
-    ])
+    const rows = [rowOf("a1", 0.01), rowOf("a3", -5)]
+    const result = hideZeroBalances(assets, rows)
     expect(result.assets).toEqual(assets)
+    expect(result.rows).toEqual(rows)
     expect(result.hiddenCount).toBe(0)
   })
 
-  it("never hides a fund, even when no portfolio holds a unit of it", () => {
-    const result = hideZeroBalanceAccounts([fund], [rowOf(fund.assetId, 0)])
+  it("never hides a fund or any of its rows, even one holding no units", () => {
+    const rows = [rowOf(fund.assetId, 0), rowOf(fund.assetId, 5, other)]
+    const result = hideZeroBalances([fund], rows)
     expect(idsOf(result.assets)).toEqual([fund.assetId])
+    expect(result.rows).toEqual(rows)
     expect(result.hiddenCount).toBe(0)
   })
 
   it("hides nothing while the balances have not loaded or failed to load", () => {
     const assets = [savings, cheque, fund]
-    const result = hideZeroBalanceAccounts(assets, undefined)
+    const result = hideZeroBalances(assets, undefined)
     expect(result.assets).toEqual(assets)
+    expect(result.rows).toBeUndefined()
     expect(result.hiddenCount).toBe(0)
   })
 
   it("keeps an account that no portfolio holds: no balance is not a zero balance", () => {
-    const result = hideZeroBalanceAccounts([savings], [])
+    const result = hideZeroBalances([savings], [])
     expect(idsOf(result.assets)).toEqual(["a1"])
     expect(result.hiddenCount).toBe(0)
   })
 
-  it("keeps an account held in two portfolios unless both balances are zero", () => {
-    const result = hideZeroBalanceAccounts(
-      [savings, cheque],
-      [
-        rowOf("a1", 0),
-        rowOf("a1", 10, other),
-        rowOf("a3", 0),
-        rowOf("a3", 0, other),
-      ],
-    )
-    expect(idsOf(result.assets)).toEqual(["a1"])
-    expect(result.hiddenCount).toBe(1)
-  })
-
   it("keeps what is left in the order it arrived", () => {
-    const result = hideZeroBalanceAccounts(
+    const result = hideZeroBalances(
       [fund, cheque, savings],
       [rowOf("a3", 0), rowOf("a1", 5)],
     )
     expect(idsOf(result.assets)).toEqual(["a2", "a1"])
+  })
+})
+
+describe("hiddenBalancesText", () => {
+  it("counts the hidden rows, in the singular and the plural", () => {
+    expect(hiddenBalancesText(1)).toBe("1 zero balance is hidden")
+    expect(hiddenBalancesText(3)).toBe("3 zero balances are hidden")
+  })
+})
+
+describe("changesOnShow", () => {
+  it("keeps only the changes to rows on show, so a hidden row is never written", () => {
+    const shown = balanceChange("a1", core)
+    const hidden = balanceChange("a1", kids)
+    expect(changesOnShow([shown, hidden], [shown.row])).toEqual([shown])
+    expect(changesOnShow([shown, hidden], undefined)).toEqual([])
   })
 })

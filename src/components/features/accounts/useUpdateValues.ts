@@ -24,7 +24,8 @@ import {
 } from "@lib/assets/priceChanges"
 import {
   enteredAssetIds,
-  hideZeroBalanceAccounts,
+  changesOnShow,
+  hideZeroBalances,
   saveReady,
   saveValues,
   valuationFundIds,
@@ -37,12 +38,12 @@ export interface UpdateValuesState {
   error: Error | undefined
   /** The assets on show, in svc-data's order, less what the zero-balance filter hides. */
   assets: AssetValuation[]
-  /** Whether accounts with a zero balance are hidden. On until the user turns it off. */
+  /** Whether zero balances are hidden. On until the user turns it off. */
   hideZero: boolean
   setHideZero: (hide: boolean) => void
-  /** How many accounts the filter is hiding. */
+  /** How many portfolio rows the filter is hiding. */
   hiddenCount: number
-  /** Where each asset is held: undefined until loaded, and the load's failure. */
+  /** Each asset's rows on show: undefined until loaded, and the load's failure. */
   balanceRows: BalanceRow[] | undefined
   balanceError: Error | undefined
   balanceEdits: Record<string, BalanceEdit>
@@ -96,10 +97,12 @@ export function useUpdateValues(): UpdateValuesState {
   }
 
   const shown = hideZero
-    ? hideZeroBalanceAccounts(listed, balances.loaded?.rows)
-    : { assets: listed, hiddenCount: 0 }
+    ? hideZeroBalances(listed, balances.loaded?.rows)
+    : { assets: listed, rows: balances.loaded?.rows, hiddenCount: 0 }
+  // Only what is on show counts: a value typed into a row since hidden is
+  // neither entered nor written.
   const entered = enteredAssetIds(
-    balances.loaded?.rows ?? [],
+    shown.rows ?? [],
     balanceEdits.edits,
     priceEdits.edits,
   )
@@ -109,7 +112,7 @@ export function useUpdateValues(): UpdateValuesState {
     setSaving(true)
     const result = await saveValues(
       shown.assets,
-      balanceEdits.changes,
+      changesOnShow(balanceEdits.changes, shown.rows),
       priceEdits.changes,
       entered,
     )
@@ -141,7 +144,7 @@ export function useUpdateValues(): UpdateValuesState {
     hideZero,
     setHideZero,
     hiddenCount: shown.hiddenCount,
-    balanceRows: balances.loaded?.rows,
+    balanceRows: shown.rows,
     balanceError: balances.error,
     balanceEdits: balanceEdits.edits,
     editBalance: balanceEdits.edit,
