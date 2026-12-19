@@ -6,7 +6,8 @@ import { SWRConfig } from "swr"
 import UpdateValuesPage from "@pages/accounts/update-values"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
 import { formatDate, todayIso } from "@lib/formatters"
-import { USD } from "@test-fixtures/asset"
+import type { Asset, AssetEdits } from "types/beancounter"
+import { USD, makeAsset, makeAssetEdits } from "@test-fixtures/asset"
 import {
   makeAssetPosition,
   makeAssetPositionsResponse,
@@ -18,6 +19,31 @@ import {
   makeUnplacedValuation,
 } from "@test-fixtures/institution"
 import { makePortfolio } from "@test-fixtures/portfolio"
+
+jest.mock("@hooks/usePermissions", () => ({
+  usePermissions: () => ({ admin: false, isLoading: false }),
+}))
+jest.mock("@components/features/accounts/EditAccountDialog", () => ({
+  __esModule: true,
+  default: (p: {
+    asset: Asset
+    onSave: (assetId: string, edits: AssetEdits) => Promise<void>
+  }) => (
+    <div role="dialog">
+      <span>{`editing ${p.asset.name}`}</span>
+      <button
+        onClick={() =>
+          void p.onSave(
+            p.asset.id,
+            makeAssetEdits({ category: "MUTUAL FUND", institutionId: "i1" }),
+          )
+        }
+      >
+        {"save-institution"}
+      </button>
+    </div>
+  ),
+}))
 
 const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
 const kids = makePortfolio({ id: "pf-kids", code: "KIDS", name: "Kids" })
@@ -156,15 +182,79 @@ describe("/accounts/update-values", () => {
     expect(screen.getAllByRole("button", { name: /^Sav/ })).toHaveLength(1)
   })
 
-  it("names each row's institution, or says it has none", async () => {
+  it("names each row's institution, and offers to add one where there is none", async () => {
     renderPage()
     const savingsRow = await screen.findByRole("row", {
       name: /Everyday savings.*Core/,
     })
     expect(savingsRow).toHaveTextContent("Example Bank")
-    expect(screen.getByRole("row", { name: /Example fund/ })).toHaveTextContent(
-      "No institution",
-    )
+    expect(
+      within(screen.getByRole("row", { name: /Example fund/ })).getByRole(
+        "button",
+        { name: "Add an institution to Example fund" },
+      ),
+    ).toHaveTextContent("Add an institution")
+    expect(screen.getAllByText("Add an institution")).toHaveLength(1)
+  })
+
+  describe("adding an institution from a row", () => {
+    const fundAsset = makeAsset({
+      id: "a2",
+      code: "FUNDX",
+      name: "Example fund",
+      assetCategory: { id: "MUTUAL FUND", name: "Mutual Fund" },
+      market: { code: "PRIVATE", name: "Private", currency: USD },
+      takesInstitution: true,
+    })
+    const openEditor = async (): Promise<void> => {
+      renderPage()
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: "Add an institution to Example fund",
+        }),
+      )
+    }
+
+    it("opens the asset's editor", async () => {
+      replies["GET /api/assets/a2"] = { body: { data: fundAsset } }
+      await openEditor()
+      expect(await screen.findByRole("dialog")).toHaveTextContent(
+        "editing Example fund",
+      )
+    })
+
+    it("reads the list again once the editor saves", async () => {
+      replies["GET /api/assets/a2"] = { body: { data: fundAsset } }
+      replies["PATCH /api/assets/a2"] = { body: { data: fundAsset } }
+      await openEditor()
+      await screen.findByRole("dialog")
+      replies["GET /api/assets/valuations"] = {
+        body: makeAssetValuationsResponse({
+          assets: [
+            savings,
+            { ...fund, institutionId: "i1", institutionName: "Example Bank" },
+            cheque,
+          ],
+        }),
+      }
+      await userEvent.click(screen.getByText("save-institution"))
+      await waitFor(() =>
+        expect(screen.queryByText("Add an institution")).toBeNull(),
+      )
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(
+        screen.getByRole("row", { name: /Example fund/ }),
+      ).toHaveTextContent("Example Bank")
+    })
+
+    it("says so when the asset cannot be read, and opens nothing", async () => {
+      replies["GET /api/assets/a2"] = { status: 500, body: {} }
+      await openEditor()
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Could not open Example fund to edit",
+      )
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
   })
 
   it("shows how many are due and the window svc-data applied", async () => {

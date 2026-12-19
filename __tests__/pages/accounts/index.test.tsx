@@ -452,6 +452,49 @@ describe("Custom Assets page", () => {
     expect(screen.getByText("No Real Estate assets yet.")).toBeInTheDocument()
   })
 
+  describe("the institution hint", () => {
+    const HINT = "Add an institution"
+
+    it("opens the editor for a policy that takes an institution and has none", async () => {
+      setSwr({
+        assets: {
+          data: { a2: house, a3: { ...pension, takesInstitution: true } },
+        },
+      })
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("tab", { name: "Policy 1" }))
+      await user.click(
+        within(rows()).getByRole("button", {
+          name: "Add an institution to Pension Pot",
+        }),
+      )
+      expect(screen.getByText("editing Pension Pot")).toBeInTheDocument()
+    })
+
+    it("shows no hint once the asset has an institution", async () => {
+      setSwr({
+        assets: {
+          data: {
+            a3: { ...pension, takesInstitution: true, institutionId: "i1" },
+          },
+        },
+      })
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("tab", { name: "Policy 1" }))
+      expect(screen.queryByText(HINT)).toBeNull()
+    })
+
+    it("never hints at real estate", async () => {
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("tab", { name: "Real Estate 1" }))
+      expect(within(rows()).getByText("Family Home")).toBeInTheDocument()
+      expect(screen.queryByText(HINT)).toBeNull()
+    })
+  })
+
   describe("edit", () => {
     async function openEdit(): Promise<ReturnType<typeof userEvent.setup>> {
       const user = userEvent.setup()

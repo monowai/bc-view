@@ -5,6 +5,7 @@ import { categoryLabel } from "@components/features/accounts/accountTypes"
 import AssetRowActions from "@components/features/accounts/AssetRowActions"
 import EmptyState from "@components/ui/EmptyState"
 import NotInUseBadge from "@components/features/accounts/NotInUseBadge"
+import InstitutionHint from "@components/features/accounts/InstitutionHint"
 
 interface AssetTableProps {
   accounts: Asset[]
@@ -73,6 +74,7 @@ const AssetTable: React.FC<AssetTableProps> = ({
                 {getAssetCurrency(account) || "-"}
               </span>
               <NotInUseBadge asset={account} />
+              <InstitutionHint asset={account} onEdit={onEdit} />
             </div>
             {actionsFor(account, "flex gap-3 text-sm font-medium")}
           </div>
@@ -111,6 +113,7 @@ const AssetTable: React.FC<AssetTableProps> = ({
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {account.name}
                     <NotInUseBadge asset={account} />
+                    <InstitutionHint asset={account} onEdit={onEdit} />
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {categoryLabel(account)}

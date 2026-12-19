@@ -199,6 +199,30 @@ describe("AllAssetsTable", () => {
     expect(screen.getAllByText("Not in use")).toHaveLength(1)
   })
 
+  it("hints at an asset that takes an institution and has none, and opens its editor", async () => {
+    const unplaced = {
+      ...asset("zeta", "Zeta Saver", bank),
+      takesInstitution: true,
+    }
+    renderTable([
+      unplaced,
+      {
+        ...asset("alpha", "Alpha Cheque", bank),
+        takesInstitution: true,
+        institutionId: "i1",
+      },
+      asset("home", "Family Home", { id: "RE", name: "Real Estate" }),
+    ])
+    const zeta = await screen.findByRole("row", { name: /Zeta Saver/ })
+    expect(screen.getAllByText("Add an institution")).toHaveLength(1)
+    await userEvent.click(
+      within(zeta).getByRole("button", {
+        name: "Add an institution to Zeta Saver",
+      }),
+    )
+    expect(callbacks.onEdit).toHaveBeenCalledWith(unplaced)
+  })
+
   it("offers Edit and Delete on every row", async () => {
     renderTable()
     await loaded()

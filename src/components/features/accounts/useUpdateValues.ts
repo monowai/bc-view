@@ -1,4 +1,4 @@
-import { useState } from "react"
+import React, { useState } from "react"
 import { mutate as mutateCache } from "swr"
 import type {
   AssetValuation,
@@ -6,6 +6,8 @@ import type {
   StoredPrice,
 } from "types/beancounter"
 import { useValuations } from "@hooks/useValuations"
+import { useAssetEditor } from "@components/features/holdings/useAssetEditor"
+import { findAsset } from "@utils/api/client/assets"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
 import {
@@ -64,6 +66,12 @@ export interface UpdateValuesState {
   /** The outcome of the last Save. */
   outcome: ValuesSaveResult | undefined
   save: () => Promise<void>
+  /** Opens the asset's editor, where its institution is chosen. */
+  editAsset: (asset: AssetValuation) => Promise<void>
+  /** Why the editor could not be opened. */
+  editError: string | undefined
+  /** Render once; holds the editor while it is open. */
+  editDialogs: React.ReactElement
 }
 
 /**
@@ -83,6 +91,16 @@ export function useUpdateValues(): UpdateValuesState {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<ValuesSaveResult>()
+  const [editError, setEditError] = useState<string>()
+  // A saved edit can move the asset, so the list is read again.
+  const editor = useAssetEditor(reread)
+
+  // The list carries no asset to edit, so it is read when the editor is asked for.
+  const editAsset = async (listed: AssetValuation): Promise<void> => {
+    const asset = await findAsset(listed.assetId)
+    setEditError(asset ? undefined : `Could not open ${listed.name} to edit`)
+    if (asset) editor.handleEditAsset(asset)
+  }
 
   const shown = hideZero
     ? hideZeroBalanceAccounts(listed, balances.loaded?.rows)
@@ -149,5 +167,8 @@ export function useUpdateValues(): UpdateValuesState {
     saving,
     outcome,
     save,
+    editAsset,
+    editError,
+    editDialogs: editor.assetEditDialogs,
   }
 }

@@ -47,6 +47,7 @@ export interface Asset {
   hasNews: boolean // News, and an AI review built on it, can be found
   displayCode: string // The code a user reads: private owner prefix dropped
   cashLike: boolean // Currency cash or a bank account (category CASH or ACCOUNT)
+  takesInstitution: boolean // Can be held with an Institution: a private asset other than cash or real estate
 }
 
 export interface AssetCategory {

@@ -2,6 +2,7 @@ import React, { useId } from "react"
 import Link from "next/link"
 import type { AssetValuation } from "types/beancounter"
 import Alert from "@components/ui/Alert"
+import { AddInstitutionButton } from "@components/features/accounts/InstitutionHint"
 import EmptyState from "@components/ui/EmptyState"
 import MathInput from "@components/ui/MathInput"
 import Spinner from "@components/ui/Spinner"
@@ -22,7 +23,6 @@ import type { BalanceRow } from "@lib/assets/balanceChanges"
 import {
   dueLabel,
   hiddenAccountsText,
-  institutionOf,
   lastValued,
   staleWindowText,
   takesBalance,
@@ -40,16 +40,14 @@ interface RowProps {
 }
 
 /**
- * The cells every asset starts with: the asset, its institution and when it
- * was last valued. They span every portfolio row of a fund.
+ * The cells every asset starts with: the asset, its institution or a way to
+ * add one, and when it was last valued. They span every portfolio row of a fund.
  */
 function AssetCells({
   asset,
+  state,
   rowSpan,
-}: {
-  asset: AssetValuation
-  rowSpan?: number
-}): React.ReactElement {
+}: RowProps & { rowSpan?: number }): React.ReactElement {
   return (
     <>
       <th
@@ -63,7 +61,12 @@ function AssetCells({
         </span>
       </th>
       <td rowSpan={rowSpan} className={`${CELL} align-top text-gray-600`}>
-        {institutionOf(asset)}
+        {asset.institutionName ?? (
+          <AddInstitutionButton
+            name={asset.name}
+            onClick={() => void state.editAsset(asset)}
+          />
+        )}
       </td>
       <td
         rowSpan={rowSpan}
@@ -115,7 +118,7 @@ function NoteRow({
 }: RowProps & { note: string }): React.ReactElement {
   return (
     <tr>
-      <AssetCells asset={asset} />
+      <AssetCells asset={asset} state={state} />
       <td colSpan={4} className={`${CELL} text-gray-500`}>
         {note}
       </td>
@@ -155,7 +158,7 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
         const change = state.balanceChangeOf(row.key)
         return (
           <tr key={row.key}>
-            <AssetCells asset={asset} />
+            <AssetCells asset={asset} state={state} />
             <td className={`${CELL} text-gray-600`}>{row.portfolio.name}</td>
             <td className={`${CELL} text-right tabular-nums whitespace-nowrap`}>
               {row.currency} {formatCurrency(row.balance)}
@@ -226,7 +229,7 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
   return (
     <>
       <tr>
-        <AssetCells asset={asset} rowSpan={rowSpan} />
+        <AssetCells asset={asset} state={state} rowSpan={rowSpan} />
         {first ? (
           <HoldingCells row={first} />
         ) : (
@@ -329,6 +332,7 @@ function ValuesCard({
       </div>
 
       {state.outcome && <SaveOutcome outcome={state.outcome} />}
+      {state.editError && <Alert className="m-4">{state.editError}</Alert>}
 
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-gray-200 text-sm">
@@ -459,6 +463,7 @@ export default function UpdateValues(): React.ReactElement {
         </p>
       </div>
       <Body state={state} />
+      {state.editDialogs}
     </div>
   )
 }

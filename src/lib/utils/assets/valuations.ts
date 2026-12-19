@@ -7,7 +7,6 @@
  */
 import type { AssetValuation } from "types/beancounter"
 import { ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
-import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
   saveBalanceChanges,
   type BalanceAccount,
@@ -34,10 +33,6 @@ export const valuationHoldings = (assets: AssetValuation[]): BalanceAccount[] =>
 /** The ids of the funds among [assets], as their stored prices are loaded. */
 export const valuationFundIds = (assets: AssetValuation[]): string[] =>
   assets.filter(takesPrice).map((a) => a.assetId)
-
-/** The institution svc-data named for an asset, or that it has none. */
-export const institutionOf = (asset: AssetValuation): string =>
-  asset.institutionName ?? NO_INSTITUTION
 
 /** The assets on show, and how many accounts were held back from them. */
 export interface ShownAssets {

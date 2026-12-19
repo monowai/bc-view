@@ -152,6 +152,7 @@ function assetOptionToAsset(option: AssetOption): Asset {
     displayCode: option.displayCode ?? option.symbol,
     cashLike: false, // Search finds listed assets, never cash or accounts
     skipValuation: false,
+    takesInstitution: false,
   }
 }
 

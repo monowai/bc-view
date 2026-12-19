@@ -1,11 +1,9 @@
-import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
   assetsToConfirm,
   changedAssetIds,
   clearTick,
   dueLabel,
   hideZeroBalanceAccounts,
-  institutionOf,
   lastValued,
   saveReady,
   saveValues,
@@ -54,11 +52,6 @@ describe("what a row says", () => {
   it("shows the day an asset was last valued, or never", () => {
     expect(lastValued(savings)).toBe(formatDate("2026-11-01"))
     expect(lastValued(fund)).toBe("never")
-  })
-
-  it("names an asset's institution as svc-data sent it, or says it has none", () => {
-    expect(institutionOf(savings)).toBe("Example Bank")
-    expect(institutionOf(fund)).toBe(NO_INSTITUTION)
   })
 
   it("says how many are due, or that all are up to date", () => {
