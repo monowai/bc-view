@@ -1,7 +1,7 @@
 import React, { useEffect } from "react"
 import { Asset } from "types/beancounter"
 import EmptyState from "@components/ui/EmptyState"
-import NotInUseBadge from "@components/features/accounts/NotInUseBadge"
+import InactiveBadge from "@components/features/accounts/InactiveBadge"
 import InstitutionHint from "@components/features/accounts/InstitutionHint"
 import AssetRowActions from "@components/features/accounts/AssetRowActions"
 import {
@@ -105,7 +105,7 @@ const MutualFundPriceTable: React.FC<MutualFundPriceTableProps> = ({
                   </td>
                   <td className="px-4 py-2 text-gray-700">
                     {fund.name}
-                    <NotInUseBadge asset={fund} />
+                    <InactiveBadge asset={fund} />
                     <InstitutionHint asset={fund} onEdit={onEdit} />
                   </td>
                   <td className="px-4 py-2 text-gray-500">

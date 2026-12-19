@@ -116,7 +116,13 @@ export function useAssetEditor(
       // Refresh holdings (this page) and the assets list (accounts page cache)
       await refreshHoldings()
       await globalMutate(assetsKey)
-      if (valuationsMayChange(editAsset?.assetCategory?.id, asset.category))
+      if (
+        valuationsMayChange(
+          editAsset?.assetCategory?.id,
+          asset.category,
+          asset.status,
+        )
+      )
         void globalMutate(valuationsKey)
       setEditAsset(undefined)
     },

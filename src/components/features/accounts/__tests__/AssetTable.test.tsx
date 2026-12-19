@@ -7,24 +7,24 @@ import { makeAsset } from "@test-fixtures/asset"
 const account = (
   id: string,
   name: string,
-  skipValuation: boolean,
+  status: "Active" | "Inactive",
 ): ReturnType<typeof makeAsset> =>
   makeAsset({
     id,
     code: id,
     displayCode: id,
     name,
-    skipValuation,
+    status,
     assetCategory: { id: "ACCOUNT", name: "Bank Account" },
   })
 
 describe("AssetTable", () => {
-  it("marks an account that is no longer in use, in the table and on its card", () => {
+  it("marks an inactive account, in the table and on its card", () => {
     render(
       <AssetTable
         accounts={[
-          account("OLD", "Old Saver", true),
-          account("NOW", "Cheque", false),
+          account("OLD", "Old Saver", "Inactive"),
+          account("NOW", "Cheque", "Active"),
         ]}
         onEdit={jest.fn()}
         onDelete={jest.fn()}
@@ -34,12 +34,12 @@ describe("AssetTable", () => {
       />,
     )
     const row = screen.getByRole("row", { name: /Old Saver/ })
-    expect(within(row).getByText("Not in use")).toBeInTheDocument()
+    expect(within(row).getByText("Inactive")).toBeInTheDocument()
     // Once in the desktop row, once on the mobile card; never for Cheque.
-    expect(screen.getAllByText("Not in use")).toHaveLength(2)
+    expect(screen.getAllByText("Inactive")).toHaveLength(2)
     expect(
       within(screen.getByRole("row", { name: /Cheque/ })).queryByText(
-        "Not in use",
+        "Inactive",
       ),
     ).toBeNull()
   })

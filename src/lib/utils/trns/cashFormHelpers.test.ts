@@ -46,7 +46,6 @@ const makeAsset = (
   watchable: false,
   hasNews: false,
   cashLike: true,
-  skipValuation: false,
   takesInstitution: false,
   market: {
     code: marketCode,

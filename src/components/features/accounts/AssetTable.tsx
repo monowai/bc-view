@@ -4,7 +4,7 @@ import { compareByName, getAssetCurrency } from "@lib/assets/assetUtils"
 import { categoryLabel } from "@components/features/accounts/accountTypes"
 import AssetRowActions from "@components/features/accounts/AssetRowActions"
 import EmptyState from "@components/ui/EmptyState"
-import NotInUseBadge from "@components/features/accounts/NotInUseBadge"
+import InactiveBadge from "@components/features/accounts/InactiveBadge"
 import InstitutionHint from "@components/features/accounts/InstitutionHint"
 
 interface AssetTableProps {
@@ -73,7 +73,7 @@ const AssetTable: React.FC<AssetTableProps> = ({
               <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
                 {getAssetCurrency(account) || "-"}
               </span>
-              <NotInUseBadge asset={account} />
+              <InactiveBadge asset={account} />
               <InstitutionHint asset={account} onEdit={onEdit} />
             </div>
             {actionsFor(account, "flex gap-3 text-sm font-medium")}
@@ -112,7 +112,7 @@ const AssetTable: React.FC<AssetTableProps> = ({
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {account.name}
-                    <NotInUseBadge asset={account} />
+                    <InactiveBadge asset={account} />
                     <InstitutionHint asset={account} onEdit={onEdit} />
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">

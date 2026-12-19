@@ -89,15 +89,12 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
         onClick={() =>
           p.onSave(
             "a1",
-            makeAssetEdits({
-              category: "ACCOUNT",
-              institutionId: "",
-              skipValuation: true,
-            }),
+            // Real estate is never on Update values: the status alone asks for the reread.
+            makeAssetEdits({ status: "Inactive" }),
           )
         }
       >
-        {"save-not-in-use"}
+        {"save-inactive"}
       </button>
       <button onClick={p.onClose}>{"close-edit"}</button>
     </div>
@@ -535,28 +532,26 @@ describe("Custom Assets page", () => {
       )
     })
 
-    it("saves an asset as no longer in use and rereads what is due a value", async () => {
+    it("saves an asset as inactive and rereads what is due a value", async () => {
       const user = await openEdit()
-      await user.click(screen.getByText("save-not-in-use"))
+      await user.click(screen.getByText("save-inactive"))
       await waitFor(() => expect(mockUpdateAsset).toHaveBeenCalled())
       expect(mockUpdateAsset.mock.calls[0][1]).toHaveProperty(
-        "skipValuation",
-        true,
+        "status",
+        "Inactive",
       )
       await waitFor(() =>
         expect(mutate).toHaveBeenCalledWith("/api/assets/valuations"),
       )
     })
 
-    it("sends no in-use setting when the dialog saved none, and leaves what is due alone", async () => {
+    it("sends no status when the dialog saved none, and leaves what is due alone", async () => {
       const user = await openEdit()
       await user.click(screen.getByText("save-no-sector"))
       await waitFor(() =>
         expect(screen.queryByText(/editing/)).not.toBeInTheDocument(),
       )
-      expect(mockUpdateAsset.mock.calls[0][1]).not.toHaveProperty(
-        "skipValuation",
-      )
+      expect(mockUpdateAsset.mock.calls[0][1]).not.toHaveProperty("status")
       // Real estate is never on Update values, so that list is not reread.
       expect(mutate).not.toHaveBeenCalledWith("/api/assets/valuations")
     })

@@ -147,7 +147,6 @@ function toChartAsset(item: DisplayItem): Asset {
     hasNews: false,
     displayCode: item.assetCode || item.assetId,
     cashLike: false,
-    skipValuation: false,
     takesInstitution: false,
   }
 }

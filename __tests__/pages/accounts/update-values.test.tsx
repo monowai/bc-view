@@ -574,9 +574,9 @@ describe("/accounts/update-values", () => {
     }
     renderPage()
     expect(await screen.findByText("Nothing to value here")).toBeInTheDocument()
-    // Every account may be marked not in use: say how to bring one back.
+    // Every account may be inactive: say how to bring one back.
     expect(
-      screen.getByText(/edit one marked Not in use to bring it back/),
+      screen.getByText(/edit one marked Inactive to bring it back/),
     ).toBeInTheDocument()
     expect(
       screen.getByRole("link", { name: "Go to Custom Assets" }),

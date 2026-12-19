@@ -9,7 +9,7 @@ import CompositeAssetEditor from "@components/features/assets/CompositeAssetEdit
 import { CategoryOption, SectorOption } from "./accountTypes"
 import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
 import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
-import { isUserValued, userValuedEdits } from "@lib/assets/userValued"
+import { isActive, isUserValued, userValuedEdits } from "@lib/assets/userValued"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import { useModalFocus } from "@hooks/useModalFocus"
@@ -137,8 +137,8 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const [category, setCategory] = useState(asset.assetCategory?.id || "ACCOUNT")
   const [sector, setSector] = useState("")
   const [institutionId, setInstitutionId] = useState(asset.institutionId ?? "")
-  const [notInUse, setNotInUse] = useState(asset.skipValuation)
-  const notInUseId = useId()
+  const [active, setActive] = useState(isActive(asset))
+  const activeId = useId()
   // Expected return rate as percentage (e.g., 3.0 for 3%)
   const [expectedReturnRate, setExpectedReturnRate] = useState(
     asset.expectedReturnRate ? (asset.expectedReturnRate * 100).toString() : "",
@@ -507,7 +507,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
         category,
         sector: sector || undefined,
         expectedReturnRate: returnRate,
-        ...userValuedEdits(category, institutionId, notInUse),
+        ...userValuedEdits(category, institutionId, asset, active),
       })
 
       // Save private asset config for RE and POLICY categories
@@ -709,25 +709,25 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 <div className="flex items-start">
                   <input
                     type="checkbox"
-                    id={notInUseId}
-                    checked={notInUse}
-                    onChange={(e) => setNotInUse(e.target.checked)}
+                    id={activeId}
+                    checked={active}
+                    onChange={(e) => setActive(e.target.checked)}
                     disabled={isSubmitting}
-                    aria-describedby={`${notInUseId}-help`}
+                    aria-describedby={`${activeId}-help`}
                     className="mt-0.5 h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-600"
                   />
                   <div className="ml-2">
                     <label
-                      htmlFor={notInUseId}
+                      htmlFor={activeId}
                       className="block text-sm font-medium text-gray-700"
                     >
-                      {"No longer in use"}
+                      {"Active"}
                     </label>
                     <p
-                      id={`${notInUseId}-help`}
+                      id={`${activeId}-help`}
                       className="text-xs text-gray-500"
                     >
-                      {"Leave it out of Update values"}
+                      {"Inactive assets are left out of Update values"}
                     </p>
                   </div>
                 </div>

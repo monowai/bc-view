@@ -215,37 +215,40 @@ describe("EditAccountDialog", () => {
           sector: undefined,
           expectedReturnRate: 0.045,
           institutionId: "",
-          skipValuation: false,
         }),
       )
       expect(mockSaveAssetConfig).not.toHaveBeenCalled()
     })
 
-    describe("no longer in use", () => {
-      const account = (skipValuation: boolean): ReturnType<typeof makeAsset> =>
+    describe("active", () => {
+      const account = (
+        status: "Active" | "Inactive",
+      ): ReturnType<typeof makeAsset> =>
         makeAsset({
           id: "a1",
           displayCode: "BANK",
           name: "Savings",
-          skipValuation,
+          status,
           assetCategory: { id: "ACCOUNT", name: "Bank Account" },
         })
       const box = (): HTMLElement =>
-        screen.getByRole("checkbox", { name: "No longer in use" })
-      const savedSkip = (onSave: jest.Mock): unknown =>
-        onSave.mock.calls[0][1].skipValuation
+        screen.getByRole("checkbox", { name: "Active" })
+      const saved = async (onSave: jest.Mock): Promise<object> => {
+        await waitFor(() => expect(onSave).toHaveBeenCalled())
+        return onSave.mock.calls[0][1]
+      }
 
-      it("is unticked for an asset in use, and says what ticking it does", () => {
-        renderDialog(account(false))
-        expect(box()).not.toBeChecked()
+      it("is ticked for an active asset, and says what inactive means", () => {
+        renderDialog(account("Active"))
+        expect(box()).toBeChecked()
         expect(
-          screen.getByText("Leave it out of Update values"),
+          screen.getByText("Inactive assets are left out of Update values"),
         ).toBeInTheDocument()
       })
 
-      it("is ticked for an asset already out of use", () => {
-        renderDialog(account(true))
-        expect(box()).toBeChecked()
+      it("is unticked for an inactive asset", () => {
+        renderDialog(account("Inactive"))
+        expect(box()).not.toBeChecked()
       })
 
       it("is offered for a mutual fund", () => {
@@ -257,34 +260,49 @@ describe("EditAccountDialog", () => {
             assetCategory: { id: "MUTUAL FUND", name: "Mutual Fund" },
           }),
         )
+        expect(box()).toBeChecked()
+      })
+
+      it("sends Inactive when unticked", async () => {
+        const { user, onSave } = renderDialog(account("Active"))
+        await user.click(box())
+        expect(box()).not.toBeChecked()
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        expect(await saved(onSave)).toHaveProperty("status", "Inactive")
+      })
+
+      it("toggles from its label as well, once per click", async () => {
+        const { user } = renderDialog(account("Active"))
+        await user.click(screen.getByText("Active"))
         expect(box()).not.toBeChecked()
       })
 
-      it("saves true when ticked", async () => {
-        const { user, onSave } = renderDialog(account(false))
+      it("sends Active when ticked, bringing the asset back", async () => {
+        const { user, onSave } = renderDialog(account("Inactive"))
         await user.click(box())
-        expect(box()).toBeChecked()
         await user.click(screen.getByRole("button", { name: "Save" }))
-        await waitFor(() => expect(onSave).toHaveBeenCalled())
-        expect(savedSkip(onSave)).toBe(true)
+        expect(await saved(onSave)).toHaveProperty("status", "Active")
       })
 
-      it("saves false when unticked, bringing the asset back", async () => {
-        const { user, onSave } = renderDialog(account(true))
+      it("sends no status when the checkbox was left alone", async () => {
+        const { user, onSave } = renderDialog(account("Inactive"))
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        expect(await saved(onSave)).not.toHaveProperty("status")
+      })
+
+      it("sends no status when ticked and unticked again", async () => {
+        const { user, onSave } = renderDialog(account("Active"))
+        await user.click(box())
         await user.click(box())
         await user.click(screen.getByRole("button", { name: "Save" }))
-        await waitFor(() => expect(onSave).toHaveBeenCalled())
-        expect(savedSkip(onSave)).toBe(false)
+        expect(await saved(onSave)).not.toHaveProperty("status")
       })
 
       it("is not offered for real estate, and nothing is saved for it", async () => {
         const { user, onSave } = renderDialog(reAsset)
-        expect(
-          screen.queryByRole("checkbox", { name: "No longer in use" }),
-        ).toBeNull()
+        expect(screen.queryByRole("checkbox", { name: "Active" })).toBeNull()
         await user.click(screen.getByRole("button", { name: "Save" }))
-        await waitFor(() => expect(onSave).toHaveBeenCalled())
-        expect(savedSkip(onSave)).toBeUndefined()
+        expect(await saved(onSave)).not.toHaveProperty("status")
       })
     })
 
@@ -395,7 +413,6 @@ describe("EditAccountDialog", () => {
           sector: "Tech",
           expectedReturnRate: undefined,
           institutionId: "",
-          skipValuation: false,
         }),
       )
     })
@@ -762,7 +779,6 @@ describe("EditAccountDialog", () => {
           sector: "Tech",
           expectedReturnRate: undefined,
           institutionId: "",
-          skipValuation: false,
         }),
       )
     })

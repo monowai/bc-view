@@ -43,13 +43,13 @@ export function makeAsset(overrides: Partial<Asset> = {}): Asset {
     hasNews: true,
     displayCode: overrides.code ?? "AAPL",
     cashLike: category === "CASH" || category === "ACCOUNT",
-    skipValuation: false,
+    status: "Active",
     takesInstitution: false,
     ...overrides,
   } as Asset
 }
 
-/** What the edit dialog saves for a property: no institution, no in-use flag. */
+/** What the edit dialog saves for a property: no institution, no status. */
 export function makeAssetEdits(
   overrides: Partial<AssetEdits> = {},
 ): AssetEdits {
