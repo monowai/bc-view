@@ -757,23 +757,14 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                     checked={active}
                     onChange={(e) => setActive(e.target.checked)}
                     disabled={isSubmitting}
-                    aria-describedby={`${activeId}-help`}
                     className="mt-0.5 h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-600"
                   />
-                  <div className="ml-2">
-                    <label
-                      htmlFor={activeId}
-                      className="block text-sm font-medium text-gray-700"
-                    >
-                      {"Active"}
-                    </label>
-                    <p
-                      id={`${activeId}-help`}
-                      className="text-xs text-gray-500"
-                    >
-                      {"Inactive assets are left out of Update values"}
-                    </p>
-                  </div>
+                  <label
+                    htmlFor={activeId}
+                    className="ml-2 block text-sm font-medium text-gray-700"
+                  >
+                    {"Active"}
+                  </label>
                 </div>
               </>
             )}

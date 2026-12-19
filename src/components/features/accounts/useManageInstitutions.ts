@@ -29,8 +29,8 @@ export interface ManageInstitutionsState {
   /** The institution picked for each of them, by asset id. */
   picks: InstitutionPicks
   pick: (assetId: string, institutionId: string) => void
-  /** Something is picked and not yet saved. */
-  hasPicks: boolean
+  /** How many assets have a pick not yet saved. */
+  pickCount: number
   saving: boolean
   /** What the last Save of the picks did. */
   outcome: AssignResult | undefined
@@ -123,7 +123,7 @@ export function useManageInstitutions(): ManageInstitutionsState {
     picks,
     pick: (assetId, institutionId) =>
       setPicks((before) => ({ ...before, [assetId]: institutionId })),
-    hasPicks: pickedCount(picks) > 0,
+    pickCount: pickedCount(picks),
     saving,
     outcome,
     save,

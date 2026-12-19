@@ -238,12 +238,11 @@ describe("EditAccountDialog", () => {
         return onSave.mock.calls[0][1]
       }
 
-      it("is ticked for an active asset, and says what inactive means", () => {
+      it("is ticked for an active asset, with no help text under it", () => {
         renderDialog(account("Active"))
         expect(box()).toBeChecked()
-        expect(
-          screen.getByText("Inactive assets are left out of Update values"),
-        ).toBeInTheDocument()
+        expect(box()).not.toHaveAccessibleDescription()
+        expect(screen.queryByText(/left out of Update values/)).toBeNull()
       })
 
       it("is unticked for an inactive asset", () => {

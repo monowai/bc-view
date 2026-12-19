@@ -444,7 +444,7 @@ describe("/accounts/update-values", () => {
       renderPage()
       expect(
         await screen.findByRole("link", { name: "Manage institutions" }),
-      ).toHaveAttribute("href", "/accounts/institutions")
+      ).toHaveAttribute("href", "/accounts?tab=institutions")
     })
 
     it("counts in a group only the assets on show", async () => {

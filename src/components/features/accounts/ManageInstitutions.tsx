@@ -1,6 +1,4 @@
-import React, { useId, useState } from "react"
-import Link from "next/link"
-import { useRouter } from "next/router"
+import React, { useEffect, useId, useState } from "react"
 import type { AssetWithoutInstitution, Institution } from "types/beancounter"
 import Alert from "@components/ui/Alert"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
@@ -22,7 +20,6 @@ import {
   useManageInstitutions,
   type ManageInstitutionsState,
 } from "@components/features/accounts/useManageInstitutions"
-import { useDiscardPrompt } from "@hooks/useDiscardPrompt"
 import { usePermissions } from "@hooks/usePermissions"
 import {
   canMerge,
@@ -37,7 +34,6 @@ import type { InstitutionChange } from "@utils/api/client/institutions"
 import { countryName } from "@lib/countries"
 import { countOf } from "@lib/formatters"
 
-const ACCOUNTS_PATH = "/accounts"
 const CELL = "px-3 py-2"
 /** Every row lines up on the 32px line of its field, as on Update values. */
 const LINE_CELL = `${CELL} align-top leading-8`
@@ -162,7 +158,7 @@ function MissingSection({
       <button
         type="button"
         onClick={() => void state.save()}
-        disabled={state.saving || !state.hasPicks}
+        disabled={state.saving || state.pickCount === 0}
         className={`ml-auto ${PRIMARY_BUTTON}`}
       >
         {state.saving ? "Saving..." : "Save"}
@@ -600,17 +596,24 @@ interface Merging {
 }
 
 /**
- * Institutions in one place: give the assets without one theirs, and edit the
- * name and country of, merge or delete the user's own. The shared catalogue is read-only unless
- * svc-data marks an entry editable.
+ * Institutions in one place, the body of the Custom Assets tab: give the
+ * assets without one theirs, and edit the name and country of, merge or
+ * delete the user's own. The shared catalogue is read-only unless svc-data
+ * marks an entry editable. Picks not yet saved are reported through
+ * [onDirtyChange], so the page asks before the tab is left.
  */
-export default function ManageInstitutions(): React.ReactElement {
+export default function ManageInstitutions({
+  onDirtyChange,
+}: {
+  /** Told how many picks are unsaved, whenever that changes. */
+  onDirtyChange?: (count: number) => void
+}): React.ReactElement {
   const state = useManageInstitutions()
-  const router = useRouter()
   const { admin } = usePermissions()
-  const discard = useDiscardPrompt(state.hasPicks, () => {
-    void router.push(ACCOUNTS_PATH)
-  })
+  const { pickCount } = state
+  useEffect(() => {
+    onDirtyChange?.(pickCount)
+  }, [pickCount, onDirtyChange])
   const [deleting, setDeleting] = useState<Institution | null>(null)
   const [merging, setMerging] = useState<Merging | null>(null)
 
@@ -644,25 +647,12 @@ export default function ManageInstitutions(): React.ReactElement {
   const confirming = deleting !== null || merging !== null
 
   return (
-    <div className="p-4">
-      <div className="mb-4">
-        <Link
-          href={ACCOUNTS_PATH}
-          onClick={(e) => {
-            e.preventDefault()
-            discard.requestClose()
-          }}
-          className="text-sm text-blue-700 hover:underline"
-        >
-          {"← Custom Assets"}
-        </Link>
-        <h1 className="mt-1 text-2xl font-semibold">{"Institutions"}</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          {
-            "The banks and fund houses your accounts and funds are held with. Update values groups them by institution."
-          }
-        </p>
-      </div>
+    <div>
+      <p className="mb-4 text-sm text-gray-600">
+        {
+          "The banks and fund houses your accounts and funds are held with. Update values groups them by institution."
+        }
+      </p>
 
       <MissingSection state={state} />
       {state.changeError && !confirming && (
@@ -696,7 +686,6 @@ export default function ManageInstitutions(): React.ReactElement {
           onCancel={() => setMerging(null)}
         />
       )}
-      {discard.prompt}
     </div>
   )
 }

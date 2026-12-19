@@ -35,7 +35,25 @@ jest.mock("@utils/api/client/prices", () => ({
 jest.mock("@utils/api/client/holdings", () => ({
   aggregatedHoldingsTodayKey: "/api/holdings/aggregated",
 }))
-jest.mock("next/router", () => ({ useRouter: () => ({ push: jest.fn() }) }))
+// The tab the page opens on comes from `?tab=`, once the router is ready.
+const mockRouter: { isReady: boolean; query: Record<string, string> } = {
+  isReady: true,
+  query: {},
+}
+jest.mock("next/router", () => ({
+  useRouter: () => ({ push: jest.fn(), ...mockRouter }),
+}))
+jest.mock("@components/features/accounts/ManageInstitutions", () => ({
+  __esModule: true,
+  default: (p: { onDirtyChange?: (count: number) => void }) => (
+    <div>
+      <span>{"institutions-body"}</span>
+      <button onClick={() => p.onDirtyChange?.(1)}>
+        {"dirty-institutions"}
+      </button>
+    </div>
+  ),
+}))
 
 // Dialogs and overview have their own tests; expose just the callbacks the page wires.
 jest.mock("@components/features/accounts/OverviewTab", () => ({
@@ -261,6 +279,8 @@ const rows = (): HTMLElement => screen.getAllByRole("table")[0]
 describe("Custom Assets page", () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockRouter.isReady = true
+    mockRouter.query = {}
     jest.spyOn(console, "error").mockImplementation(() => {})
     setSwr({ assets: { data: { a1: bank, a2: house, a3: pension } } })
     mockUpdateAsset.mockResolvedValue({ ok: true })
@@ -398,12 +418,52 @@ describe("Custom Assets page", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("links to the institutions page", () => {
-    render(<AccountsPage />)
-    expect(screen.getByRole("link", { name: /Institutions/ })).toHaveAttribute(
-      "href",
-      "/accounts/institutions",
-    )
+  describe("the Institutions tab", () => {
+    it("comes after the categories and holds the institutions", async () => {
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      const tabs = screen.getAllByRole("tab")
+      expect(tabs[tabs.length - 1]).toHaveTextContent("Institutions")
+      expect(screen.queryByRole("link", { name: /Institutions/ })).toBeNull()
+      await user.click(screen.getByRole("tab", { name: "Institutions" }))
+      expect(screen.getByText("institutions-body")).toBeInTheDocument()
+    })
+
+    it("opens on the tab named in the link", () => {
+      mockRouter.query = { tab: "institutions" }
+      render(<AccountsPage />)
+      expect(screen.getByText("institutions-body")).toBeInTheDocument()
+      expect(screen.getByRole("tab", { name: "Institutions" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      )
+    })
+
+    it("waits for the router before reading the link", () => {
+      mockRouter.isReady = false
+      mockRouter.query = { tab: "institutions" }
+      render(<AccountsPage />)
+      expect(screen.queryByText("institutions-body")).toBeNull()
+    })
+
+    it("ignores a tab it does not know", () => {
+      mockRouter.query = { tab: "nonsense" }
+      render(<AccountsPage />)
+      expect(screen.getByText("overview-pick-RE")).toBeInTheDocument()
+    })
+
+    it("asks first when leaving it with an unsaved pick", async () => {
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      await user.click(screen.getByRole("tab", { name: "Institutions" }))
+      await user.click(screen.getByText("dirty-institutions"))
+      await user.click(screen.getByRole("tab", { name: "Overview" }))
+      expect(
+        screen.getByText("Discard 1 unsaved change(s)?"),
+      ).toBeInTheDocument()
+      await user.click(screen.getByRole("button", { name: "Keep editing" }))
+      expect(screen.getByText("institutions-body")).toBeInTheDocument()
+    })
   })
 
   it("prices mutual funds in a table on the Mutual Fund tab", async () => {

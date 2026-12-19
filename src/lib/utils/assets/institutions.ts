@@ -3,8 +3,14 @@ import type { AssetWithoutInstitution, Institution } from "types/beancounter"
 import { countOf, toErrorMessage } from "@lib/formatters"
 import { countryName } from "@lib/countries"
 
-/** Where institutions are managed and assets without one are given theirs. */
-export const INSTITUTIONS_PATH = "/accounts/institutions"
+/** The Custom Assets tab that holds institutions. */
+export const INSTITUTIONS_TAB = "institutions"
+
+/**
+ * Where institutions are managed and assets without one are given theirs:
+ * the Institutions tab of Custom Assets.
+ */
+export const INSTITUTIONS_PATH = `/accounts?tab=${INSTITUTIONS_TAB}`
 
 /** Names the choice of no institution. */
 export const NO_INSTITUTION = "No institution"
