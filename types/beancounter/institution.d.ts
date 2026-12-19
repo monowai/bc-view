@@ -56,12 +56,10 @@ export interface AssetValuation {
 }
 
 // What svc-data says needs a fresh value: `dueCount` assets, by a window of
-// `staleDays` days (the user's preference, or the server default); and how
-// many of the caller's assets still need an institution.
+// `staleDays` days (the user's preference, or the server default).
 export interface AssetValuations {
   staleDays: number
   dueCount: number
-  needsInstitutionCount: number // The caller's assets that take an institution and have none
   assets: AssetValuation[]
 }
 

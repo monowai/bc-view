@@ -30,13 +30,11 @@ import {
 import {
   enteredAssetIds,
   changesOnShow,
-  groupOpened,
   groupToggled,
   groupsAllSet,
   groupsOpen,
   hideZeroBalances,
   moveFailedText,
-  movedAsset,
   moveTargets,
   movesAsset,
   ownPortfolioRows,
@@ -133,17 +131,10 @@ export function useUpdateValues(): UpdateValuesState {
   // A saved edit can move the asset, so the list is read again.
   const editor = useAssetEditor(reread)
   const catalogue = useInstitutions()
-  const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
+  // One move at a time: the asset being moved, if any.
+  const [movingId, setMovingId] = useState<string>()
   const [moveError, setMoveError] = useState<string>()
   const [dragging, setDragging] = useState<AssetValuation>()
-
-  const setMovingOf = (assetId: string, on: boolean): void =>
-    setMoving((before) => {
-      const after = new Set(before)
-      if (on) after.add(assetId)
-      else after.delete(assetId)
-      return after
-    })
 
   // The asset goes where svc-data lists it once read again; nothing is placed
   // here. What was typed is kept by asset, so it follows the asset.
@@ -151,25 +142,25 @@ export function useUpdateValues(): UpdateValuesState {
     asset: AssetValuation,
     key: string,
   ): Promise<void> => {
-    if (!movesAsset(asset, key) || moving.has(asset.assetId)) return
-    setMovingOf(asset.assetId, true)
+    if (!movesAsset(asset, key) || movingId !== undefined) return
+    setMovingId(asset.assetId)
     setMoveError(undefined)
     try {
-      await assignInstitution(movedAsset(asset), key)
+      await assignInstitution(asset, key)
       // Opened before the read, so the group it lands in is open when it appears.
-      setKnownOpen((known) => groupOpened(known, key))
-      await Promise.allSettled([reread(), catalogue.reread()])
+      setKnownOpen((known) => ({ ...known, [key]: true }))
+      await Promise.allSettled([reread(), catalogue.mutate()])
       void mutateCache(missingInstitutionsKey)
       void mutateCache(assetsKey)
     } catch (err) {
       setMoveError(moveFailedText(asset.name, err))
     }
-    setMovingOf(asset.assetId, false)
+    setMovingId(undefined)
   }
 
   const canDropOn = (key: string): boolean =>
     dragging !== undefined &&
-    !moving.has(dragging.assetId) &&
+    movingId === undefined &&
     movesAsset(dragging, key)
 
   // The list carries no asset to edit, so it is read when the editor is asked for.
@@ -263,7 +254,7 @@ export function useUpdateValues(): UpdateValuesState {
     moveTargetsOf: (asset) => moveTargets(catalogue.institutions, asset),
     targetsLoaded: Boolean(catalogue.institutions),
     moveAsset,
-    isMoving: (assetId) => moving.has(assetId),
+    isMoving: (assetId) => movingId === assetId,
     moveError,
     dragging,
     startDrag: setDragging,

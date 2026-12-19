@@ -180,7 +180,10 @@ describe("InstitutionSelect", () => {
       const post = fetchMock.mock.calls.find(
         ([, init]) => init?.method === "POST",
       )
-      expect(JSON.parse(post[1].body)).toEqual({ name: "Credit Union" })
+      expect(JSON.parse(post[1].body)).toEqual({
+        name: "Credit Union",
+        shared: false,
+      })
       await waitFor(() =>
         expect(screen.getByLabelText("Institution")).toHaveValue("i3"),
       )

@@ -1395,10 +1395,9 @@ describe("/accounts/update-values", () => {
       await ready()
       handle("Everyday savings").focus()
       await userEvent.keyboard("{Enter}")
-      const menu = screen.getByRole("menu", {
-        name: /Move Everyday savings to/,
-      })
-      expect(within(menu).getByText("Move to…")).toBeInTheDocument()
+      expect(
+        screen.getByRole("menu", { name: "Move Everyday savings" }),
+      ).toBeInTheDocument()
       savingsMovedTo("i3", "Third Bank")
       await userEvent.keyboard("{ArrowDown}{Enter}")
 

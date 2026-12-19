@@ -52,10 +52,13 @@ describe("institutions client", () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe("/api/institutions")
     expect(init.method).toBe("POST")
-    expect(JSON.parse(init.body)).toEqual({ name: "Example Bank" })
+    expect(JSON.parse(init.body)).toEqual({
+      name: "Example Bank",
+      shared: false,
+    })
   })
 
-  it("asks for a shared one only when told to", async () => {
+  it("asks for a shared one when told to", async () => {
     fetchMock.mockResolvedValue(
       reply(201, makeInstitutionResponse({ shared: true })),
     )

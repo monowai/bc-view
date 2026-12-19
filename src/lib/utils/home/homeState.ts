@@ -83,16 +83,6 @@ export function valuationsDueCount(
   return valuations?.dueCount ?? 0
 }
 
-/**
- * How many assets still need an institution, as svc-data counted them. Like
- * {@link valuationsDueCount}, the page goes without it when it did not load.
- */
-export function needsInstitutionCount(
-  valuations: { needsInstitutionCount: number } | undefined,
-): number {
-  return valuations?.needsInstitutionCount ?? 0
-}
-
 /** The current work scenario's payslip template; null without one. */
 export function currentPayslipTemplate(
   scenarios: {

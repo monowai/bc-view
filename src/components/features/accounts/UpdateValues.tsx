@@ -70,8 +70,6 @@ function MoveHandle({ asset, state }: RowProps): React.ReactElement {
   return (
     <ActionMenu
       label={`Move ${asset.name}`}
-      menuLabel={`Move ${asset.name} to`}
-      heading="Move to…"
       emptyText={
         state.targetsLoaded
           ? "No other institution. Add one under Manage institutions."

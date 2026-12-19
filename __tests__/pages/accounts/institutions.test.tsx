@@ -432,7 +432,9 @@ describe("/accounts/institutions", () => {
       await waitFor(() => expect(own().queryByText("Another Bank")).toBeNull())
       expect(callsOf("DELETE", "/api/institutions/i2")).toBe(1)
       // Its assets now have none, so the list of those is read again.
-      expect(callsOf("GET", "/api/assets/institutions/missing")).toBe(2)
+      await waitFor(() =>
+        expect(callsOf("GET", "/api/assets/institutions/missing")).toBe(2),
+      )
     })
 
     it("says so when the user has none of their own", async () => {
@@ -513,10 +515,9 @@ describe("/accounts/institutions", () => {
       await waitFor(() => expect(callsOf("GET", "/api/institutions")).toBe(2))
     })
 
-    it("offers the add wherever svc-data marks a shared one editable", async () => {
-      replies[LIST] = {
-        body: makeInstitutionsResponse([{ ...catalogue, editable: true }]),
-      }
+    it("offers an admin the add while the catalogue is empty", async () => {
+      admin = true
+      replies[LIST] = { body: makeInstitutionsResponse([mine, spare]) }
       renderPage()
       await loaded()
       expect(

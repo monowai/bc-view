@@ -24,8 +24,6 @@ export default function ActionMenu({
   align = "right",
   triggerClassName,
   icon = "fa-ellipsis",
-  menuLabel = label,
-  heading,
   emptyText,
   className = "relative",
   triggerProps,
@@ -36,15 +34,14 @@ export default function ActionMenu({
   triggerClassName?: string
   /** The trigger's FontAwesome icon. */
   icon?: string
-  /** Names the open menu, when it differs from the trigger. */
-  menuLabel?: string
-  /** A quiet line at the top of the open menu. */
-  heading?: string
   /** Shown in the open menu when there is nothing to choose; without it, no menu at all. */
   emptyText?: string
   /** The wrapper's classes; it must stay a positioning context. */
   className?: string
-  /** More for the trigger, such as `draggable` or `disabled`; the click stays the menu's. */
+  /**
+   * More for the trigger, such as `draggable` or `disabled`. Spread first, so
+   * its type, popup attributes, label and click stay the menu's.
+   */
   triggerProps?: React.ButtonHTMLAttributes<HTMLButtonElement>
 }): React.ReactElement | null {
   const [open, setOpen] = useState(false)
@@ -133,7 +130,7 @@ export default function ActionMenu({
         <div
           id={menuId}
           role="menu"
-          aria-label={menuLabel}
+          aria-label={label}
           onKeyDown={onMenuKeyDown}
           className={`menu-panel animate-menu-in absolute z-30 mt-1.5 min-w-56 ${
             align === "right"
@@ -141,14 +138,6 @@ export default function ActionMenu({
               : "left-0 origin-top-left"
           }`}
         >
-          {heading && (
-            <div
-              aria-hidden="true"
-              className="px-2.5 py-1 text-xs text-gray-500"
-            >
-              {heading}
-            </div>
-          )}
           {items.length === 0 && (
             <p className="px-2.5 py-1.5 text-sm text-gray-600">{emptyText}</p>
           )}

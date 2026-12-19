@@ -470,8 +470,6 @@ function CatalogueSections({
     return error ? <Alert>{error.message}</Alert> : <Loading />
   }
   const { own, shared } = institutionSections(institutions)
-  // svc-data marks what the user may change; an admin may also add the first.
-  const canAddShared = admin || shared.some((i) => i.editable)
   return (
     <>
       <Section title="Your institutions">
@@ -506,9 +504,10 @@ function CatalogueSections({
             actions={actions}
           />
         )}
-        {canAddShared && (
+        {/* Only an admin adds to the catalogue, the first one included. */}
+        {admin && (
           <AddRow
-            add={state.catalogue.addShared}
+            add={(name) => state.catalogue.add(name, true)}
             label="New shared institution name"
             busy={actions.busy}
           />
@@ -551,7 +550,7 @@ export default function ManageInstitutions(): React.ReactElement {
 
   const confirmDelete = async (institution: Institution): Promise<void> => {
     await state.change(
-      () => state.remove(institution.id),
+      () => state.catalogue.remove(institution.id),
       "Failed to delete the institution",
     )
     setDeleting(null)

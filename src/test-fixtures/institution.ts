@@ -90,7 +90,6 @@ export function makeAssetValuations(
   return {
     staleDays: 30,
     dueCount: 2,
-    needsInstitutionCount: 0,
     assets: [makeAssetValuation(), makeUnplacedValuation()],
     ...overrides,
   }

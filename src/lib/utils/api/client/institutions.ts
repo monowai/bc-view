@@ -38,10 +38,7 @@ export async function createInstitution(
   shared = false,
 ): Promise<Institution> {
   return dataOrThrow(
-    await fetch(
-      institutionsKey,
-      jsonInit("POST", shared ? { name, shared } : { name }),
-    ),
+    await fetch(institutionsKey, jsonInit("POST", { name, shared })),
     "Failed to add the institution",
   )
 }
@@ -88,15 +85,22 @@ export async function deleteInstitution(id: string): Promise<void> {
 
 /**
  * Gives [asset] the institution, through the asset update its editor uses:
- * the asset's own code, name, currency and category go back as they came.
+ * the asset's own code, name, currency and category go back as they came, and
+ * nothing else it carries is sent.
  */
 export async function assignInstitution(
-  asset: AssetWithoutInstitution,
+  { assetId, code, name, category, currency }: AssetWithoutInstitution,
   institutionId: string,
 ): Promise<void> {
-  const { assetId, ...same } = asset
   await throwIfFailed(
-    await updateAsset(assetId, { market: "PRIVATE", ...same, institutionId }),
+    await updateAsset(assetId, {
+      market: "PRIVATE",
+      code,
+      name,
+      category,
+      currency,
+      institutionId,
+    }),
     "Failed to update the asset",
   )
 }

@@ -9,7 +9,6 @@ import {
   PANEL_LINKS,
   payslipRecurs,
   proposedPayslips,
-  needsInstitutionCount,
   valuationsDueCount,
   type HomeFacts,
   type HomeStep,
@@ -751,17 +750,6 @@ describe("payslipRecurs", () => {
 
   it("is false when the service has none", () => {
     expect(payslipRecurs(null)).toBe(false)
-  })
-})
-
-describe("needsInstitutionCount", () => {
-  it("is the count svc-data sent", () => {
-    expect(needsInstitutionCount({ needsInstitutionCount: 4 })).toBe(4)
-    expect(needsInstitutionCount({ needsInstitutionCount: 0 })).toBe(0)
-  })
-
-  it("is none when the valuations could not be loaded", () => {
-    expect(needsInstitutionCount(undefined)).toBe(0)
   })
 })
 

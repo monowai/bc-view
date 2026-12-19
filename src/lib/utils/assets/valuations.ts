@@ -5,11 +5,7 @@
  * are due and the window they are due by are svc-data's; nothing here sorts
  * the list or reads a date to decide them.
  */
-import type {
-  AssetValuation,
-  AssetWithoutInstitution,
-  Institution,
-} from "types/beancounter"
+import type { AssetValuation, Institution } from "types/beancounter"
 import { ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
 import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
@@ -225,21 +221,6 @@ export function moveTargets(
 export const movesAsset = (asset: AssetValuation, key: string): boolean =>
   (asset.institutionId ?? "") !== key
 
-/** The fields the asset update sends back as they came, so only the institution changes. */
-export const movedAsset = ({
-  assetId,
-  code,
-  name,
-  category,
-  currency,
-}: AssetValuation): AssetWithoutInstitution => ({
-  assetId,
-  code,
-  name,
-  category,
-  currency,
-})
-
 /** Says the move of [name] did not happen, and why. */
 export const moveFailedText = (name: string, err: unknown): string =>
   `${name} was not moved: ${toErrorMessage(err, "the update failed")}. It stays where it was.`
@@ -268,12 +249,6 @@ export function groupsOpen(
 export const groupToggled = (known: GroupsOpen, key: string): GroupsOpen => ({
   ...known,
   [key]: !known[key],
-})
-
-/** [known] with the group [key] open, as an asset moved into it is seen land. */
-export const groupOpened = (known: GroupsOpen, key: string): GroupsOpen => ({
-  ...known,
-  [key]: true,
 })
 
 /** Every group on show opened, or closed. */

@@ -35,8 +35,6 @@ export interface ManageInstitutionsState {
   /** What the last Save of the picks did. */
   outcome: AssignResult | undefined
   save: () => Promise<void>
-  /** Deletes one; its assets now have none, so that list is read again. */
-  remove: (id: string) => Promise<void>
   /** A rename, merge, delete or shared add is running. */
   changing: boolean
   /** Why the last of those failed. */
@@ -71,7 +69,7 @@ export function useManageInstitutions(): ManageInstitutionsState {
       assignInstitution,
     )
     // The assets given one leave the list, and their institution is now used.
-    await Promise.allSettled([missing.mutate(), catalogue.reread()])
+    await Promise.allSettled([missing.mutate(), catalogue.mutate()])
     void mutateCache(valuationsKey)
     void mutateCache(assetsKey)
     // What failed keeps its pick, to try again.
@@ -112,10 +110,6 @@ export function useManageInstitutions(): ManageInstitutionsState {
     saving,
     outcome,
     save,
-    remove: async (id) => {
-      await catalogue.remove(id)
-      await missing.mutate()
-    },
     changing,
     changeError,
     change,

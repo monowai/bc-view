@@ -1,5 +1,9 @@
 import useSwr from "swr"
-import type { PayslipsResponse, Portfolio } from "types/beancounter"
+import type {
+  AssetsWithoutInstitution,
+  PayslipsResponse,
+  Portfolio,
+} from "types/beancounter"
 import type {
   IndependencePlansResponse,
   RecordedStatement,
@@ -16,6 +20,10 @@ import {
   recurringPayslipKey,
   type RecurringPayslipResponse,
 } from "@utils/api/client/payslips"
+import {
+  fetchMissingInstitutions,
+  missingInstitutionsKey,
+} from "@utils/api/client/institutions"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { useSpendSheets } from "@components/features/wealth/useSpendLog"
 import { useRegistration } from "@contexts/RegistrationContext"
@@ -34,7 +42,6 @@ import {
   loggedSpendMonths,
   payslipRecurs,
   proposedPayslips,
-  needsInstitutionCount,
   valuationsDueCount,
   type HomeView,
 } from "@lib/home/homeState"
@@ -86,6 +93,11 @@ export function useHomeState(): HomeState {
   )
   // Never makes the page unavailable: failed, the page goes without its item.
   const valuations = useValuations()
+  // The institutions page reads it under the same key; failed, the same.
+  const missing = useSwr<AssetsWithoutInstitution, Error>(
+    missingInstitutionsKey,
+    fetchMissingInstitutions,
+  )
 
   // A failed refresh keeps what was already loaded: only a fact never
   // loaded makes the page unavailable.
@@ -109,7 +121,8 @@ export function useHomeState(): HomeState {
     !recurring.data ||
     !statements.data ||
     proposed.count === undefined ||
-    (!valuations.valuations && !valuations.error)
+    (!valuations.valuations && !valuations.error) ||
+    (!missing.data && !missing.error)
   )
     return { view: undefined, unavailable }
 
@@ -129,7 +142,7 @@ export function useHomeState(): HomeState {
       proposedPayslips: proposedPayslips(payslips.data.data),
       hideValues,
       valuationsDue: valuationsDueCount(valuations.valuations),
-      needsInstitution: needsInstitutionCount(valuations.valuations),
+      needsInstitution: missing.data?.count ?? 0,
     }),
   }
 }
