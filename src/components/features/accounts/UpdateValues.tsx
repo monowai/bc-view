@@ -32,6 +32,12 @@ import {
 const ACCOUNTS_PATH = "/accounts"
 const NONE = "—"
 const CELL = "px-3 py-2"
+/**
+ * Every row lines up on one line: the 32px line of its new-value field. Cells
+ * sit at the top and give their first line of text that height, so a name, a
+ * date or a figure reads level with the figure typed beside it.
+ */
+const LINE_CELL = `${CELL} align-top leading-8`
 const NOT_HELD = "Not held in any portfolio."
 // Room on the left for the currency code; figures sit right, in tabular numerals.
 const AMOUNT_FIELD_CLASS = `w-40 pl-12 text-right tabular-nums ${FIELD_CLASS}`
@@ -57,12 +63,14 @@ function AssetCells({
         rowSpan={rowSpan}
         className={`${CELL} text-left align-top font-normal`}
       >
-        <span className="block font-medium text-gray-900">{asset.name}</span>
+        <span className="block font-medium leading-8 text-gray-900">
+          {asset.name}
+        </span>
         <span className="block text-xs text-gray-500">
           {asset.code} · {asset.currency}
         </span>
       </th>
-      <td rowSpan={rowSpan} className={`${CELL} align-top text-gray-600`}>
+      <td rowSpan={rowSpan} className={`${LINE_CELL} text-gray-600`}>
         {asset.institutionName ?? (
           <AddInstitutionButton
             name={asset.name}
@@ -72,7 +80,7 @@ function AssetCells({
       </td>
       <td
         rowSpan={rowSpan}
-        className={`${CELL} align-top whitespace-nowrap text-gray-600`}
+        className={`${LINE_CELL} whitespace-nowrap text-gray-600`}
       >
         {lastValued(asset)}
         {asset.due && (
@@ -101,7 +109,7 @@ function AmountField({
   disabled: boolean
 }): React.ReactElement {
   return (
-    <span className="relative inline-block">
+    <span className="relative inline-flex h-8 items-center">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 left-0 flex w-12 items-center pl-2 text-xs text-gray-500"
@@ -122,7 +130,7 @@ function NoteRow({
   return (
     <tr>
       <AssetCells asset={asset} state={state} />
-      <td colSpan={4} className={`${CELL} text-gray-500`}>
+      <td colSpan={4} className={`${LINE_CELL} text-gray-500`}>
         {note}
       </td>
     </tr>
@@ -161,11 +169,15 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
         return (
           <tr key={row.key}>
             <AssetCells asset={asset} state={state} />
-            <td className={`${CELL} text-gray-600`}>{row.portfolio.name}</td>
-            <td className={`${CELL} text-right tabular-nums whitespace-nowrap`}>
+            <td className={`${LINE_CELL} text-gray-600`}>
+              {row.portfolio.name}
+            </td>
+            <td
+              className={`${LINE_CELL} text-right tabular-nums whitespace-nowrap`}
+            >
               {row.currency} {formatCurrency(row.balance)}
             </td>
-            <td className={CELL}>
+            <td className={`${CELL} align-top`}>
               <AmountField
                 currency={row.currency}
                 aria-label={`New balance for ${asset.name} in ${row.portfolio.name}`}
@@ -177,7 +189,7 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
                 disabled={state.saving}
               />
             </td>
-            <td className={`${CELL} min-w-48`}>
+            <td className={`${CELL} min-w-48 align-top`}>
               {change && (
                 <SegmentedChoice
                   name={`trn-type-${row.key}`}
@@ -201,8 +213,8 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
 function HoldingCells({ row }: { row: BalanceRow }): React.ReactElement {
   return (
     <>
-      <td className={`${CELL} text-gray-600`}>{row.portfolio.name}</td>
-      <td className={`${CELL} text-right tabular-nums whitespace-nowrap`}>
+      <td className={`${LINE_CELL} text-gray-600`}>{row.portfolio.name}</td>
+      <td className={`${LINE_CELL} text-right tabular-nums whitespace-nowrap`}>
         {row.value
           ? `${row.value.currency} ${formatCurrency(row.value.amount)}`
           : NONE}
@@ -228,7 +240,7 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
         {first ? (
           <HoldingCells row={first} />
         ) : (
-          <td colSpan={2} className={`${CELL} text-gray-500`}>
+          <td colSpan={2} className={`${LINE_CELL} text-gray-500`}>
             {held
               ? NOT_HELD
               : state.balanceError
