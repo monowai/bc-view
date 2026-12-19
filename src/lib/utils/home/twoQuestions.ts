@@ -36,7 +36,7 @@ export interface ProportionBar {
   segments: BarSegment[]
 }
 
-/** A move of the total: an arrow and a word as well as a colour, never colour alone. */
+/** The 30-day move: an arrow and a word as well as a colour, never colour alone. */
 export interface WealthChange {
   arrow: "▲" | "▼" | ""
   word: "Up" | "Down" | ""
@@ -64,9 +64,6 @@ export type WealthAnswer =
   | {
       kind: "ready"
       total: number
-      /** Today's move: the market's gain plus the day's cash flows. */
-      dayChange: WealthChange | null
-      /** The 30-day move. */
       change: WealthChange | null
       /** What follows the change, or stands alone without one. */
       spread: WealthSpread
@@ -106,19 +103,18 @@ const DIRECTION: Record<string, Pick<WealthChange, "arrow" | "word">> = {
   "": { arrow: "", word: "" },
 }
 
-function wealthChange(move: number): WealthChange {
+function wealthChange(monthChange: number): WealthChange {
   return {
-    ...DIRECTION[signOf(move)],
-    amount: Math.abs(move),
-    tone: signClass(move),
+    ...DIRECTION[signOf(monthChange)],
+    amount: Math.abs(monthChange),
+    tone: signClass(monthChange),
   }
 }
 
 /**
- * "What do I have?": the backend's total, today's move as the wealth page
- * nets it (markets plus cash flows), its 30-day move when known, and how many
- * portfolios it spans. In hide-values mode both moves are left out whole:
- * their arrows and colours would tell what the hidden amounts do not.
+ * "What do I have?": the backend's total, its 30-day move when known, and how
+ * many portfolios it spans. In hide-values mode the move is left out whole:
+ * its arrow and colour would tell what the hidden amount does not.
  */
 export function wealthAnswer({
   netWorth,
@@ -140,13 +136,9 @@ export function wealthAnswer({
     netWorth.monthChange == null || hidden
       ? null
       : wealthChange(netWorth.monthChange)
-  const dayChange = hidden
-    ? null
-    : wealthChange(netWorth.gainOnDay + (netWorth.flowsOnDay ?? 0))
   return {
     kind: "ready",
     total: netWorth.totalValue,
-    dayChange,
     change,
     spread: {
       lead: change ? "in the last 30 days, across" : "Across",

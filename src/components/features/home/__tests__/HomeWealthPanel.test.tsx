@@ -14,9 +14,10 @@ jest.mock("@hooks/usePrivacyMode", () => ({
 
 jest.mock("../useHomeWealth", () => ({
   useHomeWealth: () => ({
+    // Yesterday 100,000; markets +260 today, no cash moved.
     netWorth: makeNetWorth({
-      gainOnDay: 1200,
-      flowsOnDay: -200,
+      totalValue: 100_260,
+      gainOnDay: 260,
       monthChange: 18420,
     }),
     failed: false,
@@ -26,13 +27,15 @@ jest.mock("../useHomeWealth", () => ({
 }))
 
 describe("HomeWealthPanel", () => {
-  it("shows today's move ahead of the 30-day move", () => {
+  it("shows today's move as the wealth page does, ahead of the 30-day move", () => {
     render(<HomeWealthPanel items={[]} onOpen={jest.fn()} />)
 
-    const today = screen.getByTestId("home-day-change")
-    expect(today).toHaveTextContent("Up ▲ $1,000")
-    expect(today).toHaveClass("text-gain")
-    expect(today.parentElement).toHaveTextContent(/^Today Up ▲ \$1,000$/)
+    const today = screen.getByTestId("net-worth-today")
+    expect(today).toHaveTextContent(/^Today\s*\+\$260\.00\s*\(\+0\.26%\)$/)
     expect(screen.getByTestId("home-change")).toHaveTextContent(/Up.*\$18,420/)
+    expect(
+      today.compareDocumentPosition(screen.getByTestId("home-change")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 })
