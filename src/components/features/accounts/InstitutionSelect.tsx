@@ -7,20 +7,23 @@ interface InstitutionSelectProps {
   /** The chosen institution's id; empty for none. */
   value: string
   onChange: (institutionId: string) => void
+  /** The asset being edited, whose country leads the list; none for a new one. */
+  assetId?: string
   disabled?: boolean
 }
 
 /**
  * The institution field of an asset form: picks the one a bank account or
- * fund is held with, or none, or adds a new one by name.
+ * fund is held with, or none, or adds a new one by name and country.
  */
 export default function InstitutionSelect({
   value,
   onChange,
+  assetId,
   disabled = false,
 }: InstitutionSelectProps): React.ReactElement {
   const selectId = useId()
-  const { institutions, error: loadError, add } = useInstitutions()
+  const { institutions, error: loadError, add } = useInstitutions(assetId)
 
   return (
     <div>
@@ -36,6 +39,7 @@ export default function InstitutionSelect({
         onChange={onChange}
         institutions={institutions}
         add={add}
+        forAsset={Boolean(assetId)}
         disabled={disabled}
       />
       {loadError && <Alert className="mt-2">{loadError.message}</Alert>}

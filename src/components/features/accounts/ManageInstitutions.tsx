@@ -6,12 +6,18 @@ import Alert from "@components/ui/Alert"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import Spinner from "@components/ui/Spinner"
 import InstitutionPicker from "@components/features/accounts/InstitutionPicker"
-import { FIELD_CLASS } from "@components/features/accounts/BulkEditParts"
+import {
+  DUE_PILL,
+  FIELD_CLASS,
+} from "@components/features/accounts/BulkEditParts"
 import {
   AddInstitutionFields,
+  CountrySelect,
   QUIET_BUTTON,
   useAddInstitution,
+  type AddInstitution,
 } from "@components/features/accounts/AddInstitution"
+import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import {
   useManageInstitutions,
   type ManageInstitutionsState,
@@ -23,8 +29,11 @@ import {
   cleanInstitutionName,
   institutionSections,
   mergeTargets,
+  needsCountryCount,
   type AssignResult,
 } from "@lib/assets/institutions"
+import type { InstitutionChange } from "@utils/api/client/institutions"
+import { countryName } from "@lib/countries"
 import { countOf } from "@lib/formatters"
 
 const ACCOUNTS_PATH = "/accounts"
@@ -113,6 +122,8 @@ function MissingRow({
   asset: AssetWithoutInstitution
   state: ManageInstitutionsState
 }): React.ReactElement {
+  // The list in this asset's order, its country first after the used ones.
+  const list = useInstitutions(asset.assetId)
   return (
     <tr>
       <th scope="row" className={`${LINE_CELL} text-left font-normal`}>
@@ -127,8 +138,9 @@ function MissingRow({
           aria-label={`Institution for ${asset.name}`}
           value={state.picks[asset.assetId] ?? ""}
           onChange={(institutionId) => state.pick(asset.assetId, institutionId)}
-          institutions={state.catalogue.institutions}
-          add={state.catalogue.add}
+          institutions={list.institutions}
+          add={list.add}
+          forAsset
           disabled={state.saving}
           className={SELECT_CLASS}
         />
@@ -190,14 +202,47 @@ function MissingSection({
 
 interface RowActions {
   busy: boolean
-  /** Resolves to whether the rename worked. */
-  onRename: (institution: Institution, name: string) => Promise<boolean>
+  /** Resolves to why the edit failed, or null when it worked. */
+  onEdit: (
+    institution: Institution,
+    change: InstitutionChange,
+  ) => Promise<string | null>
   onMerge: (source: Institution, target: Institution) => void
   onDelete: (institution: Institution) => void
 }
 
-/** Renaming one in place: its name to edit, then Save or Cancel. */
-function RenameCells({
+/** Its country's name, or a pill saying it has none yet. */
+function CountryCell({
+  institution,
+}: {
+  institution: Institution
+}): React.ReactElement {
+  return (
+    <td className={`${LINE_CELL} whitespace-nowrap text-gray-600`}>
+      {institution.country ? (
+        countryName(institution.country)
+      ) : (
+        <span className={DUE_PILL}>{"Needs a country"}</span>
+      )}
+    </td>
+  )
+}
+
+/** What the edit changes: only the fields that differ from [institution]. */
+const changeOf = (
+  institution: Institution,
+  name: string,
+  country: string,
+): InstitutionChange => ({
+  ...(name !== institution.name && { name }),
+  ...(country !== (institution.country ?? "") && { country }),
+})
+
+/**
+ * Editing one in place: its name and country, then Save or Cancel. A save
+ * svc-data refuses, such as a name and country another one has, says why here.
+ */
+function EditCells({
   institution,
   busy,
   onSave,
@@ -205,14 +250,21 @@ function RenameCells({
 }: {
   institution: Institution
   busy: boolean
-  onSave: (name: string) => void
+  onSave: (change: InstitutionChange) => Promise<string | null>
   onCancel: () => void
 }): React.ReactElement {
   const [draft, setDraft] = useState(institution.name)
+  const [country, setCountry] = useState(institution.country ?? "")
+  const [error, setError] = useState<string | null>(null)
   const name = cleanInstitutionName(draft)
+  const change = name ? changeOf(institution, name, country) : {}
+  const ready = Boolean(name && country) && Object.keys(change).length > 0
+  const save = async (): Promise<void> => {
+    if (ready) setError(await onSave(change))
+  }
   return (
     <>
-      <th scope="row" className={`${CELL} text-left font-normal`}>
+      <th scope="row" className={`${CELL} align-top text-left font-normal`}>
         <input
           type="text"
           aria-label={`Name of ${institution.name}`}
@@ -220,22 +272,31 @@ function RenameCells({
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") onCancel()
-            if (e.key === "Enter" && name && name !== institution.name)
-              onSave(name)
+            if (e.key === "Enter") void save()
           }}
           disabled={busy}
-          // The user just asked to rename it.
+          // The user just asked to edit it.
           autoFocus
           className={`h-8 w-full max-w-xs ${FIELD_CLASS}`}
         />
+        {error && <Alert className="mt-2 max-w-xs">{error}</Alert>}
       </th>
-      <td className={`${CELL} text-right whitespace-nowrap`}>
+      <td className={`${CELL} align-top`}>
+        <CountrySelect
+          value={country}
+          onChange={setCountry}
+          label={`Country of ${institution.name}`}
+          disabled={busy}
+          className={`h-8 w-full max-w-[14rem] ${FIELD_CLASS}`}
+        />
+      </td>
+      <td className={`${CELL} align-top text-right whitespace-nowrap`}>
         <span className="inline-flex gap-2">
           <button
             type="button"
-            aria-label="Save name"
-            onClick={() => name && onSave(name)}
-            disabled={busy || !name || name === institution.name}
+            aria-label="Save changes"
+            onClick={() => void save()}
+            disabled={busy || !ready}
             className={`${PRIMARY_BUTTON} py-1`}
           >
             {"Save"}
@@ -275,6 +336,7 @@ function MergeCells({
       <th scope="row" className={`${LINE_CELL} text-left font-normal`}>
         <span className="font-medium text-gray-900">{institution.name}</span>
       </th>
+      <CountryCell institution={institution} />
       <td className={`${CELL} text-right whitespace-nowrap`}>
         <span className="inline-flex items-center gap-2">
           <select
@@ -314,8 +376,8 @@ function MergeCells({
 }
 
 /**
- * One institution. svc-data's `editable` decides whether it can be renamed or
- * deleted; only the user's own is ever merged away.
+ * One institution. svc-data's `editable` decides whether its name and country
+ * can be changed, or it deleted; only the user's own is ever merged away.
  */
 function InstitutionRow({
   institution,
@@ -326,18 +388,20 @@ function InstitutionRow({
   all: Institution[]
   actions: RowActions
 }): React.ReactElement {
-  const [mode, setMode] = useState<"rest" | "rename" | "merge">("rest")
+  const [mode, setMode] = useState<"rest" | "edit" | "merge">("rest")
   const { busy } = actions
   const rest = (): void => setMode("rest")
   return (
     <tr>
-      {mode === "rename" ? (
-        <RenameCells
+      {mode === "edit" ? (
+        <EditCells
           institution={institution}
           busy={busy}
-          onSave={(name) =>
-            void actions.onRename(institution, name).then((ok) => ok && rest())
-          }
+          onSave={async (change) => {
+            const failure = await actions.onEdit(institution, change)
+            if (!failure) rest()
+            return failure
+          }}
           onCancel={rest}
         />
       ) : mode === "merge" ? (
@@ -355,17 +419,18 @@ function InstitutionRow({
               {institution.name}
             </span>
           </th>
+          <CountryCell institution={institution} />
           <td className={`${CELL} text-right whitespace-nowrap`}>
             {institution.editable && (
               <span className="inline-flex gap-2">
                 <button
                   type="button"
-                  aria-label={`Rename ${institution.name}`}
-                  onClick={() => setMode("rename")}
+                  aria-label={`Edit ${institution.name}`}
+                  onClick={() => setMode("edit")}
                   disabled={busy}
                   className={ROW_BUTTON}
                 >
-                  {"Rename"}
+                  {"Edit"}
                 </button>
                 {canMerge(institution) && (
                   <button
@@ -410,8 +475,8 @@ function InstitutionTable({
       <tbody className="divide-y divide-gray-200">
         {institutions.map((institution) => (
           <InstitutionRow
-            // A rename gives the row its new name to start from.
-            key={`${institution.id}:${institution.name}`}
+            // An edit gives the row its new name and country to start from.
+            key={`${institution.id}:${institution.name}:${institution.country}`}
             institution={institution}
             all={all}
             actions={actions}
@@ -422,21 +487,23 @@ function InstitutionTable({
   )
 }
 
-/** A name field and its Add, at the foot of a section. */
+/** A name field, its country and its Add, at the foot of a section. */
 function AddRow({
   add,
   label,
+  countryLabel,
   busy,
 }: {
-  add: (name: string) => Promise<Institution>
+  add: AddInstitution
   label: string
+  countryLabel: string
   busy: boolean
 }): React.ReactElement {
   const adder = useAddInstitution(add)
   return (
     <div className="border-t border-gray-200 px-4 py-3">
       <div
-        className="flex max-w-md gap-2"
+        className="flex max-w-2xl gap-2"
         onKeyDown={(e) => {
           if (e.key !== "Enter") return
           e.preventDefault()
@@ -448,6 +515,7 @@ function AddRow({
           onAdd={() => void adder.submit()}
           disabled={busy}
           label={label}
+          countryLabel={countryLabel}
         />
       </div>
       {adder.error && <Alert className="mt-2">{adder.error}</Alert>}
@@ -470,12 +538,18 @@ function CatalogueSections({
     return error ? <Alert>{error.message}</Alert> : <Loading />
   }
   const { own, shared } = institutionSections(institutions)
+  const needCountry = needsCountryCount(own)
   return (
     <>
       <Section title="Your institutions">
         <p className="px-4 pt-3 text-sm text-gray-600">
           {"Only you see these."}
         </p>
+        {needCountry > 0 && (
+          <p className="px-4 pt-1 text-sm text-gray-600">
+            {`${countOf(needCountry, "institution")} ${needCountry === 1 ? "needs" : "need"} a country.`}
+          </p>
+        )}
         {own.length === 0 ? (
           <EmptyNote text="You have not added an institution of your own." />
         ) : (
@@ -488,6 +562,7 @@ function CatalogueSections({
         <AddRow
           add={state.catalogue.add}
           label="New institution name"
+          countryLabel="Country of new institution"
           busy={actions.busy}
         />
       </Section>
@@ -507,8 +582,9 @@ function CatalogueSections({
         {/* Only an admin adds to the catalogue, the first one included. */}
         {admin && (
           <AddRow
-            add={(name) => state.catalogue.add(name, true)}
+            add={(name, country) => state.catalogue.add(name, country, true)}
             label="New shared institution name"
+            countryLabel="Country of new shared institution"
             busy={actions.busy}
           />
         )}
@@ -523,8 +599,8 @@ interface Merging {
 }
 
 /**
- * Institutions in one place: give the assets without one theirs, and rename,
- * merge or delete the user's own. The shared catalogue is read-only unless
+ * Institutions in one place: give the assets without one theirs, and edit the
+ * name and country of, merge or delete the user's own. The shared catalogue is read-only unless
  * svc-data marks an entry editable.
  */
 export default function ManageInstitutions(): React.ReactElement {
@@ -539,10 +615,10 @@ export default function ManageInstitutions(): React.ReactElement {
 
   const actions: RowActions = {
     busy: state.changing || state.saving,
-    onRename: (institution, name) =>
-      state.change(
-        () => state.catalogue.rename(institution.id, name),
-        "Failed to rename the institution",
+    onEdit: (institution, change) =>
+      state.attempt(
+        () => state.catalogue.update(institution.id, change),
+        "Failed to change the institution",
       ),
     onMerge: (source, target) => setMerging({ source, target }),
     onDelete: setDeleting,

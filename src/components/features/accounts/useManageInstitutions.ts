@@ -35,12 +35,20 @@ export interface ManageInstitutionsState {
   /** What the last Save of the picks did. */
   outcome: AssignResult | undefined
   save: () => Promise<void>
-  /** A rename, merge, delete or shared add is running. */
+  /** An edit, merge, delete or shared add is running. */
   changing: boolean
-  /** Why the last of those failed. */
+  /** Why the last change run through {@link change} failed. */
   changeError: string | null
   /** Runs one of those; resolves to whether it worked. */
   change: (run: () => Promise<unknown>, fallback: string) => Promise<boolean>
+  /**
+   * Runs one whose failure is shown where it was asked for, not on the page;
+   * resolves to why it failed, or null.
+   */
+  attempt: (
+    run: () => Promise<unknown>,
+    fallback: string,
+  ) => Promise<string | null>
 }
 
 /**
@@ -85,18 +93,26 @@ export function useManageInstitutions(): ManageInstitutionsState {
     setSaving(false)
   }
 
-  const change = async (
+  const attempt = async (
     run: () => Promise<unknown>,
     fallback: string,
-  ): Promise<boolean> => {
+  ): Promise<string | null> => {
     setChanging(true)
-    setChangeError(null)
     const failure = await run().then(
       () => null,
       (err: unknown) => toErrorMessage(err, fallback),
     )
-    setChangeError(failure)
     setChanging(false)
+    return failure
+  }
+
+  const change = async (
+    run: () => Promise<unknown>,
+    fallback: string,
+  ): Promise<boolean> => {
+    setChangeError(null)
+    const failure = await attempt(run, fallback)
+    setChangeError(failure)
     return failure === null
   }
 
@@ -114,5 +130,6 @@ export function useManageInstitutions(): ManageInstitutionsState {
     changing,
     changeError,
     change,
+    attempt,
   }
 }

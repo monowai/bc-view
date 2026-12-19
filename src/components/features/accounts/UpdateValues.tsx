@@ -10,7 +10,10 @@ import MathInput from "@components/ui/MathInput"
 import Spinner from "@components/ui/Spinner"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import { QuickTooltip } from "@components/ui/Tooltip"
-import { FIELD_CLASS } from "@components/features/accounts/BulkEditParts"
+import {
+  DUE_PILL,
+  FIELD_CLASS,
+} from "@components/features/accounts/BulkEditParts"
 import {
   useUpdateValues,
   type UpdateValuesState,
@@ -23,6 +26,7 @@ import {
 } from "@lib/formatters"
 import type { BalanceRow } from "@lib/assets/balanceChanges"
 import { INSTITUTIONS_PATH } from "@lib/assets/institutions"
+import { countryName } from "@lib/countries"
 import {
   dueLabel,
   groupsToggleText,
@@ -54,8 +58,6 @@ function notHeldNote(
   if (error) return "Could not load where it is held"
   return "Loading holdings…"
 }
-const DUE_PILL =
-  "rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700"
 const COLUMNS = 6
 // Room on the left for the currency code; figures sit right, in tabular numerals.
 const AMOUNT_FIELD_CLASS = `w-40 pl-12 text-right tabular-nums ${FIELD_CLASS}`
@@ -399,6 +401,7 @@ function GroupBody({
 }): React.ReactElement {
   const id = useId()
   const open = state.isOpen(group.key)
+  const country = state.countryOf(group.key)
   const [over, setOver] = useState(false)
   // A drag that ended anywhere leaves no group marked for the next one.
   if (over && !state.dragging) setOver(false)
@@ -446,6 +449,9 @@ function GroupBody({
               className={`fas fa-chevron-right w-3 text-xs text-gray-500 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
             ></i>
             <span className="font-medium text-gray-900">{group.name}</span>
+            {country && (
+              <span className="text-xs text-gray-500">{`· ${countryName(country)}`}</span>
+            )}
             <span className="text-xs text-gray-500">
               {countOf(group.assets.length, "asset")}
             </span>

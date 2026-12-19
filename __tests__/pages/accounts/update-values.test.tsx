@@ -258,6 +258,20 @@ describe("/accounts/update-values", () => {
       expect(screen.getAllByRole("button", { name: /^Sav/ })).toHaveLength(1)
     })
 
+    it("names each institution's country quietly beside it", async () => {
+      replies["GET /api/institutions"] = {
+        body: makeInstitutionsResponse([
+          makeInstitution({ id: "i1", name: "Example Bank", used: true }),
+        ]),
+      }
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      expect(group("Example Bank")).toHaveTextContent(
+        /^Example Bank· Singapore/,
+      )
+      expect(group("No institution")).not.toHaveTextContent("·")
+    })
+
     it("follows svc-data when it sends another order", async () => {
       withTerm([term, fund, cheque, savings])
       renderPage()

@@ -26,6 +26,7 @@ export function makeInstitution(
     shared: false,
     editable: true,
     used: false,
+    country: "SG",
     ...overrides,
   }
 }

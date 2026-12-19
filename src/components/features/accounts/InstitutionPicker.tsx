@@ -6,10 +6,12 @@ import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogP
 import {
   AddInstitutionFields,
   useAddInstitution,
+  type AddInstitution,
 } from "@components/features/accounts/AddInstitution"
 import {
   choiceLabel,
-  institutionChoices,
+  defaultCountry,
+  institutionGroups,
   NO_INSTITUTION,
 } from "@lib/assets/institutions"
 
@@ -17,19 +19,22 @@ import {
 const ADD = "__add__"
 
 /**
- * Names a new institution and adds it. Stays open, with the reason, when the
- * add fails; mounted per opening, so it always starts empty.
+ * Names a new institution, with its country, and adds it. Stays open, with
+ * the reason, when the add fails; mounted per opening, so it always starts
+ * with no name and on [country].
  */
 function AddInstitutionDialog({
   add,
+  country,
   onAdded,
   onClose,
 }: {
-  add: (name: string) => Promise<Institution>
+  add: AddInstitution
+  country: string
   onAdded: (institution: Institution) => void
   onClose: () => void
 }): React.ReactElement {
-  const adder = useAddInstitution(add)
+  const adder = useAddInstitution(add, country)
   const handleAdd = async (): Promise<void> => {
     const created = await adder.submit()
     if (created) onAdded(created)
@@ -44,7 +49,7 @@ function AddInstitutionDialog({
     >
       {/* Enter adds here; it must not submit a form this sits inside. */}
       <div
-        className="flex gap-2"
+        className="flex flex-col gap-2 [&>button]:self-end"
         onKeyDown={(e) => {
           if (e.key !== "Enter") return
           e.preventDefault()
@@ -64,8 +69,16 @@ interface InstitutionPickerProps {
   onChange: (institutionId: string) => void
   /** In svc-data's order; undefined until loaded. */
   institutions: Institution[] | undefined
-  /** Adds one by name; svc-data may answer with one that already has the name. */
-  add: (name: string) => Promise<Institution>
+  /**
+   * Adds one by name and country; svc-data may answer with one that already
+   * has both.
+   */
+  add: AddInstitution
+  /**
+   * Whether [institutions] is in an asset's order, so the first one the user
+   * does not use is in that asset's country: a new one starts on it.
+   */
+  forAsset?: boolean
   disabled?: boolean
   id?: string
   "aria-label"?: string
@@ -74,20 +87,22 @@ interface InstitutionPickerProps {
 
 /**
  * The dropdown of institutions: none, those the user's assets already name,
- * then all the others, in svc-data's order. Its last option adds one by name
- * in a modal and selects what svc-data answers with.
+ * then the others under a heading per country, in svc-data's order. Its last
+ * option adds one by name and country in a modal and selects what svc-data
+ * answers with.
  */
 export default function InstitutionPicker({
   value,
   onChange,
   institutions,
   add,
+  forAsset = false,
   disabled = false,
   className = ASSET_FORM_INPUT_CLASS,
   ...select
 }: InstitutionPickerProps): React.ReactElement {
   const [adding, setAdding] = useState(false)
-  const { used, others } = institutionChoices(institutions ?? [])
+  const groups = institutionGroups(institutions ?? [])
   return (
     <>
       <select
@@ -100,29 +115,22 @@ export default function InstitutionPicker({
         className={className}
       >
         <option value="">{NO_INSTITUTION}</option>
-        {used.length > 0 && (
-          <optgroup label="Used by you">
-            {used.map((institution) => (
+        {groups.map((group) => (
+          // One country can head two runs, so the first id keys the group.
+          <optgroup key={group.institutions[0].id} label={group.label}>
+            {group.institutions.map((institution) => (
               <option key={institution.id} value={institution.id}>
-                {institution.name}
+                {institution.used ? institution.name : choiceLabel(institution)}
               </option>
             ))}
           </optgroup>
-        )}
-        {others.length > 0 && (
-          <optgroup label="All institutions">
-            {others.map((institution) => (
-              <option key={institution.id} value={institution.id}>
-                {choiceLabel(institution)}
-              </option>
-            ))}
-          </optgroup>
-        )}
+        ))}
         <option value={ADD}>{"Add institution…"}</option>
       </select>
       {adding && (
         <AddInstitutionDialog
           add={add}
+          country={forAsset ? defaultCountry(institutions) : ""}
           onAdded={(institution) => {
             onChange(institution.id)
             setAdding(false)

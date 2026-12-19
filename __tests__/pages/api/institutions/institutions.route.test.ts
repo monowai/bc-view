@@ -79,14 +79,28 @@ describe("/api/institutions", () => {
     expect(res.json).toHaveBeenCalledWith(makeInstitutionsResponse())
   })
 
-  it("creates an institution from its name", async () => {
+  it("forwards the asset whose country leads the list", async () => {
+    mockFetch.mockResolvedValue(ok(makeInstitutionsResponse()))
+    await call(institutionsHandler, "GET", { assetId: "a 1", other: "x" })
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://data.test/institutions?assetId=a+1",
+      expect.objectContaining({ method: "GET" }),
+    )
+  })
+
+  it("creates an institution from its name and country", async () => {
     mockFetch.mockResolvedValue(ok(makeInstitutionResponse()))
-    const res = await call(institutionsHandler, "POST", {}, { name: "A Bank" })
+    const res = await call(
+      institutionsHandler,
+      "POST",
+      {},
+      { name: "A Bank", country: "SG" },
+    )
     expect(mockFetch).toHaveBeenCalledWith(
       "http://data.test/institutions",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ name: "A Bank" }),
+        body: JSON.stringify({ name: "A Bank", country: "SG" }),
       }),
     )
     expect(res.json).toHaveBeenCalledWith(makeInstitutionResponse())

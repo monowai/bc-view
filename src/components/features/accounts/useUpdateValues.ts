@@ -91,6 +91,8 @@ export interface UpdateValuesState {
   editError: string | undefined
   /** Render once; holds the editor while it is open. */
   editDialogs: React.ReactElement
+  /** The country of the institution [key]; undefined for none, or until loaded. */
+  countryOf: (key: string) => string | undefined
   /** Where an asset can be moved, in svc-data's order; empty until loaded. */
   moveTargetsOf: (asset: AssetValuation) => MoveTarget[]
   /** Whether the institutions to move to have loaded. */
@@ -260,6 +262,8 @@ export function useUpdateValues(): UpdateValuesState {
     editAsset,
     editError,
     editDialogs: editor.assetEditDialogs,
+    countryOf: (key) =>
+      catalogue.institutions?.find((i) => i.id === key)?.country ?? undefined,
     moveTargetsOf: (asset) => moveTargets(catalogue.institutions, asset),
     targetsLoaded: Boolean(catalogue.institutions),
     moveAsset,

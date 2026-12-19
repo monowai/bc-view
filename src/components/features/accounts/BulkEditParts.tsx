@@ -8,6 +8,9 @@ import { PriceEdit } from "@lib/assets/priceChanges"
 export const FIELD_CLASS =
   "border-gray-300 rounded-md shadow-sm px-2 py-1 border focus:ring-blue-500 focus:border-blue-500"
 export const AMOUNT_INPUT_CLASS = `w-32 text-right ${FIELD_CLASS}`
+/** The yellow status pill for what is waiting on the user: Due, or a missing country. */
+export const DUE_PILL =
+  "rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700"
 
 /** The checkbox that reveals zero balances, with how many there are. */
 export function ShowZeroToggle({

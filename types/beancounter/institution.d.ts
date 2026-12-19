@@ -1,12 +1,14 @@
 // A bank, fund house or other provider the user holds accounts and funds with,
 // as the caller sees it (svc-data InstitutionView). svc-data orders the list:
-// the caller's used ones first, most recently valued leading, then by name.
+// the caller's used ones first; then, when asked for an asset, that asset's
+// country; then other countries A-Z; within a country by name; no country last.
 export interface Institution {
   id: string
   name: string
   shared: boolean // In the catalogue every user picks from; false for the caller's own
   editable: boolean // The caller may rename or delete it
   used: boolean // One of the caller's assets names it
+  country: string | null // ISO 3166-1 alpha-2; null on one nobody has placed yet
 }
 
 // svc-data GET /institutions

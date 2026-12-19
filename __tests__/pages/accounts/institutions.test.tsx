@@ -69,7 +69,10 @@ beforeEach(() => {
   }
   fetchMock.mockReset()
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-    const reply = replies[`${init?.method ?? "GET"} ${url}`]
+    // Each asset's picker reads the list in that asset's order.
+    const reply =
+      replies[`${init?.method ?? "GET"} ${url}`] ??
+      (url.startsWith("/api/institutions?assetId=") ? replies[LIST] : undefined)
     if (!reply) return Promise.reject(new Error(`unrouted fetch ${url}`))
     const status = reply.status ?? 200
     return Promise.resolve({
@@ -109,11 +112,14 @@ const FUND_PICKER = "Institution for Example fund"
 const saveButton = (): HTMLElement =>
   within(section(MISSING_SECTION)).getByRole("button", { name: "Save" })
 
-/** The page has loaded both of its lists. */
+/** The page has loaded both of its lists, and each asset's picker its own. */
 const loaded = (): Promise<void> =>
   waitFor(() => {
     expect(section(SHARED_SECTION)).toBeInTheDocument()
     expect(screen.queryByText("Loading…")).toBeNull()
+    within(section(MISSING_SECTION))
+      .queryAllByRole("combobox")
+      .forEach((picker) => expect(picker).toBeEnabled())
   })
 
 describe("/accounts/institutions", () => {
@@ -133,6 +139,13 @@ describe("/accounts/institutions", () => {
           name: "Save",
         }),
       ).toHaveLength(1)
+    })
+
+    it("reads each asset's picker in that asset's order", async () => {
+      renderPage()
+      await loaded()
+      expect(callsOf("GET", "/api/institutions?assetId=a1")).toBe(1)
+      expect(callsOf("GET", "/api/institutions?assetId=a2")).toBe(1)
     })
 
     it("offers Save only once an institution is picked", async () => {
@@ -317,14 +330,22 @@ describe("/accounts/institutions", () => {
       ).toEqual(["Example Bank", "Another Bank"])
     })
 
-    it("renames one inline and reads the list again", async () => {
+    it("shows each one's country", async () => {
+      renderPage()
+      await loaded()
+      const row = own().getByRole("row", { name: /Another Bank/ })
+      expect(within(row).getByText("Singapore")).toBeInTheDocument()
+    })
+
+    it("edits the name inline, sends only what changed and reads the list again", async () => {
       renderPage()
       await loaded()
       await userEvent.click(
-        own().getByRole("button", { name: "Rename Another Bank" }),
+        own().getByRole("button", { name: "Edit Another Bank" }),
       )
       const input = own().getByLabelText("Name of Another Bank")
       expect(input).toHaveValue("Another Bank")
+      expect(own().getByLabelText("Country of Another Bank")).toHaveValue("SG")
       await userEvent.clear(input)
       await userEvent.type(input, " Credit Union ")
       replies[LIST] = {
@@ -334,7 +355,7 @@ describe("/accounts/institutions", () => {
           { ...spare, name: "Credit Union" },
         ]),
       }
-      await userEvent.click(own().getByRole("button", { name: "Save name" }))
+      await userEvent.click(own().getByRole("button", { name: "Save changes" }))
 
       expect(await own().findByText("Credit Union")).toBeInTheDocument()
       expect(bodiesOf("PATCH", "/api/institutions/i2")).toEqual([
@@ -343,37 +364,140 @@ describe("/accounts/institutions", () => {
       expect(own().queryByLabelText(/^Name of/)).toBeNull()
     })
 
-    it("does not offer to save a blank or unchanged name, and cancels back", async () => {
+    it("edits the country", async () => {
+      replies["PATCH /api/institutions/i2"] = {
+        body: makeInstitutionResponse({ ...spare, country: "GB" }),
+      }
       renderPage()
       await loaded()
       await userEvent.click(
-        own().getByRole("button", { name: "Rename Another Bank" }),
+        own().getByRole("button", { name: "Edit Another Bank" }),
       )
-      expect(own().getByRole("button", { name: "Save name" })).toBeDisabled()
+      await userEvent.selectOptions(
+        own().getByLabelText("Country of Another Bank"),
+        "United Kingdom",
+      )
+      replies[LIST] = {
+        body: makeInstitutionsResponse([
+          mine,
+          catalogue,
+          { ...spare, country: "GB" },
+        ]),
+      }
+      await userEvent.click(own().getByRole("button", { name: "Save changes" }))
+
+      await waitFor(() => expect(own().queryByLabelText(/^Name of/)).toBeNull())
+      expect(bodiesOf("PATCH", "/api/institutions/i2")).toEqual([
+        { country: "GB" },
+      ])
+      const row = own().getByRole("row", { name: /Another Bank/ })
+      expect(within(row).getByText("United Kingdom")).toBeInTheDocument()
+    })
+
+    it("does not offer to save a blank or unchanged edit, and cancels back", async () => {
+      renderPage()
+      await loaded()
+      await userEvent.click(
+        own().getByRole("button", { name: "Edit Another Bank" }),
+      )
+      const save = own().getByRole("button", { name: "Save changes" })
+      expect(save).toBeDisabled()
       await userEvent.clear(own().getByLabelText("Name of Another Bank"))
-      expect(own().getByRole("button", { name: "Save name" })).toBeDisabled()
+      expect(save).toBeDisabled()
       await userEvent.click(own().getByRole("button", { name: "Cancel" }))
       expect(own().queryByLabelText(/^Name of/)).toBeNull()
       expect(callsOf("PATCH", "/api/institutions/i2")).toBe(0)
     })
 
-    it("shows why a rename failed and stays on the name", async () => {
+    it("shows a clash with another of the same name and country in the row, and stays on the edit", async () => {
       replies["PATCH /api/institutions/i2"] = {
-        status: 409,
-        body: { message: "Name already used" },
+        status: 400,
+        body: { message: "Example Bank already exists in Singapore" },
       }
       renderPage()
       await loaded()
       await userEvent.click(
-        own().getByRole("button", { name: "Rename Another Bank" }),
+        own().getByRole("button", { name: "Edit Another Bank" }),
       )
-      await userEvent.type(own().getByLabelText("Name of Another Bank"), "x")
-      await userEvent.click(own().getByRole("button", { name: "Save name" }))
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Name already used",
+      const input = own().getByLabelText("Name of Another Bank")
+      await userEvent.clear(input)
+      await userEvent.type(input, "Example Bank")
+      await userEvent.click(own().getByRole("button", { name: "Save changes" }))
+      const row = input.closest("tr") as HTMLElement
+      expect(await within(row).findByRole("alert")).toHaveTextContent(
+        "Example Bank already exists in Singapore",
       )
-      expect(own().getByLabelText("Name of Another Bank")).toHaveValue(
-        "Another Bankx",
+      expect(screen.getAllByRole("alert")).toHaveLength(1)
+      expect(input).toHaveValue("Example Bank")
+    })
+
+    it("marks those with no country and counts them, and a country must be chosen to save", async () => {
+      replies[LIST] = {
+        body: makeInstitutionsResponse([
+          mine,
+          catalogue,
+          { ...spare, country: null },
+        ]),
+      }
+      replies["PATCH /api/institutions/i2"] = {
+        body: makeInstitutionResponse({ ...spare, country: "NZ" }),
+      }
+      renderPage()
+      await loaded()
+      expect(
+        own().getByText("1 institution needs a country."),
+      ).toBeInTheDocument()
+      const row = own().getByRole("row", { name: /Another Bank/ })
+      expect(within(row).getByText("Needs a country")).toBeInTheDocument()
+      expect(
+        within(own().getByRole("row", { name: /Example Bank/ })).queryByText(
+          "Needs a country",
+        ),
+      ).toBeNull()
+
+      await userEvent.click(
+        own().getByRole("button", { name: "Edit Another Bank" }),
+      )
+      const country = own().getByLabelText("Country of Another Bank")
+      expect(country).toHaveValue("")
+      await userEvent.type(own().getByLabelText("Name of Another Bank"), "s")
+      expect(own().getByRole("button", { name: "Save changes" })).toBeDisabled()
+      await userEvent.selectOptions(country, "New Zealand")
+      await userEvent.click(own().getByRole("button", { name: "Save changes" }))
+      await waitFor(() =>
+        expect(bodiesOf("PATCH", "/api/institutions/i2")).toEqual([
+          { name: "Another Banks", country: "NZ" },
+        ]),
+      )
+    })
+
+    it("says nothing about countries when every one has one", async () => {
+      renderPage()
+      await loaded()
+      expect(own().queryByText(/needs? a country/)).toBeNull()
+    })
+
+    it("adds one of the user's own with its country", async () => {
+      replies["POST /api/institutions"] = {
+        body: makeInstitutionResponse({ id: "i8", name: "Credit Union" }),
+      }
+      renderPage()
+      await loaded()
+      await userEvent.type(
+        own().getByLabelText("New institution name"),
+        "Credit Union",
+      )
+      const add = own().getByRole("button", { name: "Add" })
+      expect(add).toBeDisabled()
+      await userEvent.selectOptions(
+        own().getByLabelText("Country of new institution"),
+        "Singapore",
+      )
+      await userEvent.click(add)
+      await waitFor(() =>
+        expect(bodiesOf("POST", "/api/institutions")).toEqual([
+          { name: "Credit Union", country: "SG", shared: false },
+        ]),
       )
     })
 
@@ -507,7 +631,21 @@ describe("/accounts/institutions", () => {
       expect(shared().queryByRole("textbox")).toBeNull()
     })
 
-    it("offers rename and delete, never merge, on one svc-data marks editable", async () => {
+    it("marks a shared one with no country, which only those who may change it can edit", async () => {
+      replies[LIST] = {
+        body: makeInstitutionsResponse([
+          mine,
+          { ...catalogue, country: null },
+          spare,
+        ]),
+      }
+      renderPage()
+      await loaded()
+      expect(shared().getByText("Needs a country")).toBeInTheDocument()
+      expect(shared().queryByRole("button")).toBeNull()
+    })
+
+    it("offers edit and delete, never merge, on one svc-data marks editable", async () => {
       replies[LIST] = {
         body: makeInstitutionsResponse([
           mine,
@@ -525,12 +663,14 @@ describe("/accounts/institutions", () => {
       ).toBeInTheDocument()
       expect(shared().queryByRole("button", { name: /^Merge/ })).toBeNull()
       await userEvent.click(
-        shared().getByRole("button", { name: "Rename Alpha Shared" }),
+        shared().getByRole("button", { name: "Edit Alpha Shared" }),
       )
       const input = shared().getByLabelText("Name of Alpha Shared")
       await userEvent.clear(input)
       await userEvent.type(input, "Alpha Group")
-      await userEvent.click(shared().getByRole("button", { name: "Save name" }))
+      await userEvent.click(
+        shared().getByRole("button", { name: "Save changes" }),
+      )
       await waitFor(() =>
         expect(bodiesOf("PATCH", "/api/institutions/i5")).toEqual([
           { name: "Alpha Group" },
@@ -554,10 +694,16 @@ describe("/accounts/institutions", () => {
         shared().getByLabelText("New shared institution name"),
         " Beta Shared ",
       )
-      await userEvent.click(shared().getByRole("button", { name: "Add" }))
+      const add = shared().getByRole("button", { name: "Add" })
+      expect(add).toBeDisabled()
+      await userEvent.selectOptions(
+        shared().getByLabelText("Country of new shared institution"),
+        "United Kingdom",
+      )
+      await userEvent.click(add)
       await waitFor(() =>
         expect(bodiesOf("POST", "/api/institutions")).toEqual([
-          { name: "Beta Shared", shared: true },
+          { name: "Beta Shared", country: "GB", shared: true },
         ]),
       )
       await waitFor(() => expect(callsOf("GET", "/api/institutions")).toBe(2))
