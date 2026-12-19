@@ -162,15 +162,6 @@ jest.mock("@components/features/holdings/SetBalanceDialog", () => ({
     </div>
   ),
 }))
-jest.mock("@components/features/accounts/InstitutionsDialog", () => ({
-  __esModule: true,
-  default: (p: { onClose: () => void }) => (
-    <div>
-      <span>{"institutions dialog"}</span>
-      <button onClick={p.onClose}>{"close-institutions"}</button>
-    </div>
-  ),
-}))
 jest.mock("@components/features/accounts/MutualFundPriceTable", () => ({
   __esModule: true,
   default: (p: { funds: Asset[]; onDirtyChange: (n: number) => void }) => (
@@ -407,14 +398,12 @@ describe("Custom Assets page", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("opens and closes the institutions list", async () => {
-    const user = userEvent.setup()
+  it("links to the institutions page", () => {
     render(<AccountsPage />)
-    expect(screen.queryByText("institutions dialog")).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: /Institutions/ }))
-    expect(screen.getByText("institutions dialog")).toBeInTheDocument()
-    await user.click(screen.getByText("close-institutions"))
-    expect(screen.queryByText("institutions dialog")).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /Institutions/ })).toHaveAttribute(
+      "href",
+      "/accounts/institutions",
+    )
   })
 
   it("prices mutual funds in a table on the Mutual Fund tab", async () => {

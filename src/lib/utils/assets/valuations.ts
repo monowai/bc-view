@@ -5,7 +5,7 @@
  * are due and the window they are due by are svc-data's; nothing here sorts
  * the list or reads a date to decide them.
  */
-import type { AssetValuation } from "types/beancounter"
+import type { AssetValuation, Institution } from "types/beancounter"
 import { ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
 import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
@@ -193,6 +193,37 @@ export function valuationGroups(assets: AssetValuation[]): ValuationGroup[] {
   }
   return [...groups.values()]
 }
+
+/** Where an asset can be moved: an institution's id, or empty for none. */
+export interface MoveTarget {
+  key: string
+  name: string
+}
+
+/**
+ * Where [asset] can be moved, in svc-data's order: every institution but its
+ * own, then no institution when it has one. svc-data clears an asset's
+ * institution when it is sent a blank one.
+ */
+export function moveTargets(
+  institutions: Institution[] | undefined,
+  asset: AssetValuation,
+): MoveTarget[] {
+  const others = (institutions ?? [])
+    .filter((i) => i.id !== asset.institutionId)
+    .map((i) => ({ key: i.id, name: i.name }))
+  return asset.institutionId
+    ? [...others, { key: "", name: NO_INSTITUTION }]
+    : others
+}
+
+/** Whether a move of [asset] to the group [key] would change anything. */
+export const movesAsset = (asset: AssetValuation, key: string): boolean =>
+  (asset.institutionId ?? "") !== key
+
+/** Says the move of [name] did not happen, and why. */
+export const moveFailedText = (name: string, err: unknown): string =>
+  `${name} was not moved: ${toErrorMessage(err, "the update failed")}. It stays where it was.`
 
 /** Whether each group is open, by its key. */
 export type GroupsOpen = Record<string, boolean>

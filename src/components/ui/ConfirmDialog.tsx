@@ -1,4 +1,5 @@
 import React from "react"
+import Alert from "./Alert"
 import Dialog from "./Dialog"
 
 interface ConfirmDialogProps {
@@ -15,6 +16,8 @@ interface ConfirmDialogProps {
   onCancel: () => void
   /** Stacking layer; raise above z-50 when confirming from inside a modal. */
   zClass?: string
+  /** Why the last confirm failed; shown under the message. */
+  error?: string | null
 }
 
 export default function ConfirmDialog({
@@ -28,6 +31,7 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
   zClass,
+  error,
 }: ConfirmDialogProps): React.ReactElement {
   return (
     <Dialog
@@ -49,6 +53,7 @@ export default function ConfirmDialog({
       }
     >
       <p className="text-gray-600">{message}</p>
+      {error && <Alert className="mt-3">{error}</Alert>}
     </Dialog>
   )
 }

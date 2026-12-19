@@ -1,4 +1,7 @@
 import {
+  AssetWithoutInstitution,
+  AssetsWithoutInstitution,
+  AssetsWithoutInstitutionResponse,
   AssetValuation,
   AssetValuations,
   AssetValuationsResponse,
@@ -10,11 +13,21 @@ import {
 /** The caller's own portfolio that holds the fixture assets. */
 export const OWN_PORTFOLIO_ID = "pf-core"
 
-/** An institution, as svc-data's `/institutions` sends one. */
+/**
+ * An institution, as svc-data's `/institutions` sends one (`InstitutionView`):
+ * by default the caller's own, which they may change, named by none of their assets.
+ */
 export function makeInstitution(
   overrides: Partial<Institution> = {},
 ): Institution {
-  return { id: "i1", name: "Example Bank", ...overrides }
+  return {
+    id: "i1",
+    name: "Example Bank",
+    shared: false,
+    editable: true,
+    used: false,
+    ...overrides,
+  }
 }
 
 /** svc-data `GET /institutions`, in its `data` envelope. */
@@ -87,4 +100,32 @@ export function makeAssetValuationsResponse(
   overrides: Partial<AssetValuations> = {},
 ): AssetValuationsResponse {
   return { data: makeAssetValuations(overrides) }
+}
+
+/** A bank account svc-data lists as having no institution. */
+export function makeAssetWithoutInstitution(
+  overrides: Partial<AssetWithoutInstitution> = {},
+): AssetWithoutInstitution {
+  return {
+    assetId: "a1",
+    code: "SAVINGS",
+    name: "Everyday savings",
+    category: "ACCOUNT",
+    currency: "SGD",
+    ...overrides,
+  }
+}
+
+/** The body of svc-data `GET /assets/institutions/missing`, without its envelope. */
+export function makeAssetsWithoutInstitution(
+  assets: AssetWithoutInstitution[] = [makeAssetWithoutInstitution()],
+): AssetsWithoutInstitution {
+  return { count: assets.length, assets }
+}
+
+/** svc-data `GET /assets/institutions/missing`. */
+export function makeAssetsWithoutInstitutionResponse(
+  assets?: AssetWithoutInstitution[],
+): AssetsWithoutInstitutionResponse {
+  return { data: makeAssetsWithoutInstitution(assets) }
 }

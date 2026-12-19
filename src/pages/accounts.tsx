@@ -12,7 +12,6 @@ import AccountActions from "@components/features/accounts/AccountActions"
 import OverviewTab from "@components/features/accounts/OverviewTab"
 import AssetTable from "@components/features/accounts/AssetTable"
 import AllAssetsTable from "@components/features/accounts/AllAssetsTable"
-import InstitutionsDialog from "@components/features/accounts/InstitutionsDialog"
 import MutualFundPriceTable from "@components/features/accounts/MutualFundPriceTable"
 import EditAccountDialog from "@components/features/accounts/EditAccountDialog"
 import DeleteAccountDialog from "@components/features/accounts/DeleteAccountDialog"
@@ -46,6 +45,7 @@ import { writePrice } from "@utils/api/client/prices"
 import { valuationsKey } from "@utils/api/client/valuations"
 import { valuationsMayChange } from "@lib/assets/userValued"
 import { UPDATE_VALUES_PATH } from "@lib/assets/updateValuesPath"
+import { INSTITUTIONS_PATH } from "@lib/assets/institutions"
 
 const categoryLabels: Record<string, string> = {
   PENSION: "Policies",
@@ -128,7 +128,6 @@ function AccountsPage(): React.ReactElement {
     SetBalanceData | undefined
   >(undefined)
   const [showImportDialog, setShowImportDialog] = useState(false)
-  const [showInstitutions, setShowInstitutions] = useState(false)
 
   const handleEdit = useCallback((asset: Asset) => {
     setEditData({ asset })
@@ -339,14 +338,13 @@ function AccountsPage(): React.ReactElement {
       </div>
 
       <div className="flex flex-wrap justify-end gap-2 mb-3">
-        <button
-          type="button"
-          onClick={() => setShowInstitutions(true)}
+        <Link
+          href={INSTITUTIONS_PATH}
           className="px-4 py-2 rounded-md text-sm font-medium border border-gray-300 bg-white text-gray-900 hover:bg-gray-50"
         >
           <i className="fas fa-university mr-2"></i>
           {"Institutions"}
-        </button>
+        </Link>
         <Link
           href={UPDATE_VALUES_PATH}
           className="px-4 py-2 rounded-md text-sm font-medium border border-gray-300 bg-white text-gray-900 hover:bg-gray-50"
@@ -439,10 +437,6 @@ function AccountsPage(): React.ReactElement {
           onClose={handleSetBalanceClose}
           onComplete={handleSetBalanceComplete}
         />
-      )}
-
-      {showInstitutions && (
-        <InstitutionsDialog onClose={() => setShowInstitutions(false)} />
       )}
 
       {pendingTab !== null && (

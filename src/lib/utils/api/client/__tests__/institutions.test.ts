@@ -2,7 +2,10 @@ import {
   createInstitution,
   deleteInstitution,
   fetchInstitutions,
+  fetchMissingInstitutions,
   institutionsKey,
+  mergeInstitution,
+  missingInstitutionsKey,
   renameInstitution,
 } from "@utils/api/client/institutions"
 import {
@@ -14,6 +17,8 @@ import { ApiError } from "@utils/api/client/request"
 import {
   makeAssetValuations,
   makeAssetValuationsResponse,
+  makeAssetsWithoutInstitution,
+  makeAssetsWithoutInstitutionResponse,
   makeInstitution,
   makeInstitutionResponse,
   makeInstitutionsResponse,
@@ -47,7 +52,45 @@ describe("institutions client", () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe("/api/institutions")
     expect(init.method).toBe("POST")
-    expect(JSON.parse(init.body)).toEqual({ name: "Example Bank" })
+    expect(JSON.parse(init.body)).toEqual({
+      name: "Example Bank",
+      shared: false,
+    })
+  })
+
+  it("asks for a shared one when told to", async () => {
+    fetchMock.mockResolvedValue(
+      reply(201, makeInstitutionResponse({ shared: true })),
+    )
+    await createInstitution("Example Bank", true)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      name: "Example Bank",
+      shared: true,
+    })
+  })
+
+  it("merges one into another, and returns the one that is left", async () => {
+    fetchMock.mockResolvedValue(
+      reply(200, makeInstitutionResponse({ id: "i2" })),
+    )
+    await expect(mergeInstitution("a/b", "i2")).resolves.toEqual(
+      makeInstitution({ id: "i2" }),
+    )
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe("/api/institutions/a%2Fb/merge")
+    expect(init.method).toBe("POST")
+    expect(JSON.parse(init.body)).toEqual({ into: "i2" })
+  })
+
+  it("reads the assets with no institution out of the data envelope", async () => {
+    fetchMock.mockResolvedValue(
+      reply(200, makeAssetsWithoutInstitutionResponse()),
+    )
+    await expect(fetchMissingInstitutions()).resolves.toEqual(
+      makeAssetsWithoutInstitution(),
+    )
+    expect(fetchMock).toHaveBeenCalledWith(missingInstitutionsKey)
+    expect(missingInstitutionsKey).toBe("/api/assets/institutions/missing")
   })
 
   it("renames one, encoding its id into the path", async () => {

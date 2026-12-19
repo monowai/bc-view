@@ -1,6 +1,7 @@
 import React, { useId, useState } from "react"
 import Link from "next/link"
 import type { AssetValuation } from "types/beancounter"
+import ActionMenu from "@components/ui/ActionMenu"
 import Alert from "@components/ui/Alert"
 import { AddInstitutionButton } from "@components/features/accounts/InstitutionHint"
 import EmptyState from "@components/ui/EmptyState"
@@ -21,6 +22,7 @@ import {
   formatPrice,
 } from "@lib/formatters"
 import type { BalanceRow } from "@lib/assets/balanceChanges"
+import { INSTITUTIONS_PATH } from "@lib/assets/institutions"
 import {
   dueLabel,
   groupsToggleText,
@@ -58,9 +60,59 @@ const COLUMNS = 6
 // Room on the left for the currency code; figures sit right, in tabular numerals.
 const AMOUNT_FIELD_CLASS = `w-40 pl-12 text-right tabular-nums ${FIELD_CLASS}`
 
+/** The drag's own type: dropped on a field, it types nothing. */
+const ASSET_DRAG_TYPE = "application/x-beancounter-asset"
+const HANDLE_CLASS =
+  "inline-flex h-8 w-6 items-center justify-center rounded-md text-gray-500 cursor-grab hover:bg-gray-100 hover:text-gray-700 active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-wait disabled:text-gray-400 disabled:hover:bg-transparent"
+
 interface RowProps {
   asset: AssetValuation
   state: UpdateValuesState
+}
+
+/**
+ * The grab handle at the left of an asset's name. Dragged, it carries the
+ * asset to another institution's group; activated, it opens a menu of where
+ * it can go, the way to move by keyboard or touch.
+ */
+function MoveHandle({ asset, state }: RowProps): React.ReactElement {
+  const busy = state.isMoving(asset.assetId)
+  return (
+    <ActionMenu
+      label={`Move ${asset.name}`}
+      emptyText={
+        state.targetsLoaded
+          ? "No other institution. Add one under Manage institutions."
+          : "Loading institutions…"
+      }
+      icon={
+        busy
+          ? "fa-circle-notch fa-spin motion-reduce:animate-none"
+          : "fa-grip-vertical"
+      }
+      align="left"
+      className="relative mr-1 inline-block align-top"
+      triggerClassName={HANDLE_CLASS}
+      triggerProps={{
+        draggable: !busy,
+        disabled: busy,
+        "aria-busy": busy,
+        onDragStart: (e) => {
+          e.dataTransfer.effectAllowed = "move"
+          e.dataTransfer.setData(ASSET_DRAG_TYPE, asset.assetId)
+          // The row goes with the pointer, not the handle alone.
+          const row = e.currentTarget.closest("tr")
+          if (row) e.dataTransfer.setDragImage?.(row, 16, 16)
+          state.startDrag(asset)
+        },
+        onDragEnd: () => state.endDrag(),
+      }}
+      items={state.moveTargetsOf(asset).map((target) => ({
+        label: target.name,
+        onSelect: () => void state.moveAsset(asset, target.key),
+      }))}
+    />
+  )
 }
 
 /**
@@ -80,6 +132,7 @@ function AssetCells({
         rowSpan={rowSpan}
         className={`${CELL} text-left align-top font-normal`}
       >
+        <MoveHandle asset={asset} state={state} />
         <QuickTooltip text={`${asset.code} · ${asset.currency}`}>
           <span className="font-medium leading-8 text-gray-900">
             {asset.name}
@@ -346,10 +399,41 @@ function GroupBody({
 }): React.ReactElement {
   const id = useId()
   const open = state.isOpen(group.key)
+  const [over, setOver] = useState(false)
+  // A drag that ended anywhere leaves no group marked for the next one.
+  if (over && !state.dragging) setOver(false)
+  const target = over && state.canDropOn(group.key)
+  // Only a group the dragged asset would move to takes the drop.
+  const onDragOver = (e: React.DragEvent): void => {
+    if (!state.canDropOn(group.key)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = "move"
+    if (!over) setOver(true)
+  }
   return (
-    <tbody id={id} className="divide-y divide-gray-200">
-      <tr className="bg-gray-50">
-        <td colSpan={COLUMNS} className="p-0">
+    <tbody
+      id={id}
+      className="divide-y divide-gray-200"
+      onDragEnter={onDragOver}
+      onDragOver={onDragOver}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setOver(false)
+        }
+      }}
+      onDrop={(e) => {
+        // A drop it does not take, such as text into a field, is the browser's.
+        if (!state.canDropOn(group.key)) return
+        e.preventDefault()
+        setOver(false)
+        state.dropOn(group.key)
+      }}
+    >
+      <tr className={target ? "bg-blue-50" : "bg-gray-50"}>
+        <td
+          colSpan={COLUMNS}
+          className={`p-0 ${target ? "ring-2 ring-inset ring-blue-600" : ""}`}
+        >
           <button
             type="button"
             aria-expanded={open}
@@ -409,6 +493,7 @@ function ValuesCard({
 
       {state.outcome && <SaveOutcome outcome={state.outcome} />}
       {state.editError && <Alert className="m-4">{state.editError}</Alert>}
+      {state.moveError && <Alert className="m-4">{state.moveError}</Alert>}
 
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-gray-200 text-sm">
@@ -457,11 +542,17 @@ function ListControls({
           {hiddenBalancesText(state.hiddenCount)}
         </p>
       )}
+      <Link
+        href={INSTITUTIONS_PATH}
+        className="ml-auto text-sm text-blue-700 hover:underline"
+      >
+        {"Manage institutions"}
+      </Link>
       {state.groups.length > 0 && (
         <button
           type="button"
           onClick={() => state.setAllOpen(!state.allOpen)}
-          className="ml-auto text-sm text-blue-700 hover:underline"
+          className="text-sm text-blue-700 hover:underline"
         >
           {groupsToggleText(state.allOpen)}
         </button>

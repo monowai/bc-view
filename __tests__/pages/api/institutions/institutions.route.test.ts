@@ -1,10 +1,13 @@
 import { NextApiHandler } from "next"
 import institutionsHandler from "@pages/api/institutions"
 import institutionHandler from "@pages/api/institutions/[id]"
+import mergeHandler from "@pages/api/institutions/[id]/merge"
+import missingHandler from "@pages/api/assets/institutions/missing"
 import valuationsHandler from "@pages/api/assets/valuations"
 import confirmHandler from "@pages/api/assets/valuations/confirm"
 import {
   makeAssetValuationsResponse,
+  makeAssetsWithoutInstitutionResponse,
   makeInstitutionResponse,
   makeInstitutionsResponse,
 } from "@test-fixtures/institution"
@@ -126,6 +129,54 @@ describe("/api/institutions/[id]", () => {
 
   it("rejects GET", async () => {
     const res = await call(institutionHandler, "GET", { id: "i1" })
+    expect(res.status).toHaveBeenCalledWith(405)
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe("/api/institutions/[id]/merge", () => {
+  it("merges the institution with that id into the one named", async () => {
+    const target = makeInstitutionResponse({ id: "i2" })
+    mockFetch.mockResolvedValue(ok(target))
+    const res = await call(mergeHandler, "POST", { id: "i1" }, { into: "i2" })
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://data.test/institutions/i1/merge",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ into: "i2" }),
+      }),
+    )
+    expect(res.json).toHaveBeenCalledWith(target)
+  })
+
+  it("refuses a path-traversing id", async () => {
+    const res = await call(mergeHandler, "POST", { id: ".." }, { into: "i2" })
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(400)
+  })
+
+  it("rejects GET", async () => {
+    const res = await call(mergeHandler, "GET", { id: "i1" })
+    expect(res.status).toHaveBeenCalledWith(405)
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe("/api/assets/institutions/missing", () => {
+  it("reads the assets svc-data says have no institution, passing no parameter of its own", async () => {
+    mockFetch.mockResolvedValue(ok(makeAssetsWithoutInstitutionResponse()))
+    const res = await call(missingHandler, "GET", { owner: "someone" })
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://data.test/assets/institutions/missing",
+      expect.objectContaining({ method: "GET" }),
+    )
+    expect(res.json).toHaveBeenCalledWith(
+      makeAssetsWithoutInstitutionResponse(),
+    )
+  })
+
+  it("rejects POST", async () => {
+    const res = await call(missingHandler, "POST", {}, {})
     expect(res.status).toHaveBeenCalledWith(405)
     expect(mockFetch).not.toHaveBeenCalled()
   })

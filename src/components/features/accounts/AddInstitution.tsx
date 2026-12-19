@@ -30,7 +30,8 @@ export function useAddInstitution(
   const name = cleanInstitutionName(newName)
 
   const submit = async (): Promise<Institution | undefined> => {
-    if (!name) return undefined
+    // A second Enter while the first add runs must not add it twice.
+    if (!name || isAdding) return undefined
     setIsAdding(true)
     setError(null)
     try {
@@ -61,18 +62,21 @@ export function AddInstitutionFields({
   state,
   onAdd,
   disabled = false,
+  label = "New institution name",
 }: {
   state: AddInstitutionState
   onAdd: () => void
   /** Something else is in flight, so neither can be used. */
   disabled?: boolean
+  /** What the name field is called. */
+  label?: string
 }): React.ReactElement {
   const busy = disabled || state.isAdding
   return (
     <>
       <input
         type="text"
-        aria-label="New institution name"
+        aria-label={label}
         value={state.newName}
         onChange={(e) => state.setNewName(e.target.value)}
         placeholder="Bank or fund house"

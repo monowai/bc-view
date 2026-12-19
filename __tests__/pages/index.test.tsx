@@ -101,7 +101,12 @@ import {
 } from "@utils/api/client/independence"
 import { proposedCountKey } from "@utils/api/client/trns"
 import { valuationsKey } from "@utils/api/client/valuations"
-import { makeAssetValuations } from "@test-fixtures/institution"
+import { missingInstitutionsKey } from "@utils/api/client/institutions"
+import {
+  makeAssetValuations,
+  makeAssetWithoutInstitution,
+  makeAssetsWithoutInstitution,
+} from "@test-fixtures/institution"
 import { netWorthUrl } from "@utils/api/client/holdings"
 import {
   makeCompositeProjection,
@@ -134,6 +139,7 @@ const NEW_USER: Api = {
   [independenceSettingsKey]: makeIndependenceSettings({ lifeExpectancy: 0 }),
   [proposedCountKey]: { count: 0 },
   [valuationsKey]: makeAssetValuations({ dueCount: 0, assets: [] }),
+  [missingInstitutionsKey]: makeAssetsWithoutInstitution([]),
 }
 
 const NET_WORTH = "/api/net-worth"
@@ -515,6 +521,52 @@ describe("/ — the path, while setting up", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     expect(screen.getByRole("region", { name: "Wealth" })).toBeInTheDocument()
     expect(screen.queryByText("Update asset values")).not.toBeInTheDocument()
+  })
+
+  it("shows the institutions task while svc-data counts assets without one", () => {
+    mockApi({
+      ...SET_UP,
+      [missingInstitutionsKey]: makeAssetsWithoutInstitution([
+        makeAssetWithoutInstitution(),
+        makeAssetWithoutInstitution({ assetId: "a2", code: "FUND" }),
+      ]),
+    })
+
+    render(<Home />)
+
+    const wealth = within(screen.getByRole("region", { name: "Wealth" }))
+    expect(wealth.getByText("2 assets need an institution")).toBeInTheDocument()
+    expect(
+      wealth.getByRole("link", { name: "Choose institutions" }),
+    ).toHaveAttribute("href", "/accounts/institutions")
+  })
+
+  it("waits for the assets without an institution rather than say none", () => {
+    mockApi({ ...SET_UP, [missingInstitutionsKey]: undefined })
+
+    render(<Home />)
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading")
+  })
+
+  it("keeps the page, without the institutions task, when that list cannot be loaded", () => {
+    mockApi({ ...SET_UP, [missingInstitutionsKey]: undefined }, [
+      missingInstitutionsKey,
+    ])
+
+    render(<Home />)
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Wealth" })).toBeInTheDocument()
+    expect(screen.queryByText(/an institution$/)).not.toBeInTheDocument()
+  })
+
+  it("shows no institutions task when the count is zero", () => {
+    mockApi({ ...SET_UP, [valuationsKey]: makeAssetValuations() })
+
+    render(<Home />)
+
+    expect(screen.queryByText(/an institution$/)).not.toBeInTheDocument()
   })
 
   it("asks for fresh asset values in the wealth panel when some are due", () => {

@@ -1,8 +1,12 @@
-// A bank, fund house or other provider the user holds accounts and funds with
-// (svc-data Institution). Owned by the user who made it.
+// A bank, fund house or other provider the user holds accounts and funds with,
+// as the caller sees it (svc-data InstitutionView). svc-data orders the list:
+// the caller's used ones first, most recently valued leading, then by name.
 export interface Institution {
   id: string
   name: string
+  shared: boolean // In the catalogue every user picks from; false for the caller's own
+  editable: boolean // The caller may rename or delete it
+  used: boolean // One of the caller's assets names it
 }
 
 // svc-data GET /institutions
@@ -10,9 +14,30 @@ export interface InstitutionsResponse {
   data: Institution[]
 }
 
-// svc-data POST /institutions and PATCH /institutions/{id}
+// svc-data POST /institutions, PATCH /institutions/{id} and
+// POST /institutions/{id}/merge (which answers with the one merged into)
 export interface InstitutionResponse {
   data: Institution
+}
+
+// An asset that can be held with an institution and names none.
+export interface AssetWithoutInstitution {
+  assetId: string
+  code: string
+  name: string
+  category: string
+  currency: string
+}
+
+// The caller's assets with no institution, as svc-data counted and listed them.
+export interface AssetsWithoutInstitution {
+  count: number
+  assets: AssetWithoutInstitution[]
+}
+
+// svc-data GET /assets/institutions/missing
+export interface AssetsWithoutInstitutionResponse {
+  data: AssetsWithoutInstitution
 }
 
 // One bank account or private mutual fund and when its value was last checked.

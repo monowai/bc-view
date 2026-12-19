@@ -1,5 +1,11 @@
 import React from "react"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import { SWRConfig } from "swr"
@@ -21,6 +27,8 @@ import { priceHistoryRange } from "@lib/assets/priceHistory"
 import {
   makeAssetValuation,
   makeAssetValuationsResponse,
+  makeInstitution,
+  makeInstitutionsResponse,
   makeUnplacedValuation,
 } from "@test-fixtures/institution"
 import { makePortfolio } from "@test-fixtures/portfolio"
@@ -87,6 +95,13 @@ const allChecked = makeAssetValuationsResponse({
   })),
 })
 
+/** svc-data's order of the institutions the user sees, used ones first. */
+const institutions = [
+  makeInstitution({ id: "i2", name: "Other Bank", used: true }),
+  makeInstitution({ id: "i1", name: "Example Bank", used: true }),
+  makeInstitution({ id: "i3", name: "Third Bank", shared: true }),
+]
+
 interface Reply {
   status?: number
   body: unknown
@@ -138,6 +153,7 @@ beforeEach(() => {
     "POST /api/trns": { body: { data: [] } },
     "POST /api/prices/write": { body: { data: {} } },
     "POST /api/assets/valuations/confirm": { body: allChecked },
+    "GET /api/institutions": { body: makeInstitutionsResponse(institutions) },
   }
   fetchMock.mockReset()
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
@@ -192,7 +208,7 @@ const saveButton = (): HTMLElement =>
 const rowOrder = (): string[] =>
   screen
     .getAllByRole("rowheader")
-    .map((cell) => cell.firstElementChild?.textContent ?? "")
+    .map((cell) => cell.querySelector(".font-medium")?.textContent ?? "")
 
 const retype = async (input: HTMLElement, text: string): Promise<void> => {
   await userEvent.clear(input)
@@ -403,6 +419,13 @@ describe("/accounts/update-values", () => {
         "No institution",
         "Other Bank",
       ])
+    })
+
+    it("links to the institutions page beside the list controls", async () => {
+      renderPage()
+      expect(
+        await screen.findByRole("link", { name: "Manage institutions" }),
+      ).toHaveAttribute("href", "/accounts/institutions")
     })
 
     it("counts in a group only the assets on show", async () => {
@@ -1252,6 +1275,270 @@ describe("/accounts/update-values", () => {
       ).toHaveLength(2)
       expect(screen.getByRole("row", { name: /Cheque/ })).toBeVisible()
       expect(screen.queryByText(HIDDEN_LINE)).toBeNull()
+    })
+  })
+
+  describe("moving an asset to another institution", () => {
+    const term = makeAssetValuation({
+      portfolioIds: own,
+      assetId: "a4",
+      code: "TERM",
+      name: "Term deposit",
+      institutionId: "i2",
+      institutionName: "Other Bank",
+      valuedAt: "2026-12-12",
+      due: false,
+    })
+    const ASSET_URL = "/api/assets/a1"
+    const VALUATIONS = "/api/assets/valuations"
+    const listWith = (assets: (typeof savings)[]): void => {
+      replies["GET /api/assets/valuations"] = {
+        body: makeAssetValuationsResponse({ assets }),
+      }
+    }
+    /** What svc-data lists once the savings account names [institution]. */
+    const savingsMovedTo = (
+      institutionId?: string,
+      institutionName?: string,
+    ): void =>
+      listWith([
+        fund,
+        cheque,
+        term,
+        { ...savings, institutionId, institutionName },
+      ])
+    const group = (name: string): HTMLElement =>
+      screen.getByRole("button", { name: new RegExp(`^${name}`) })
+    /** The asset names in the group headed [name], top to bottom. */
+    const assetsIn = (name: string): string[] =>
+      within(group(name).closest("tbody") as HTMLElement)
+        .queryAllByRole("rowheader")
+        .map((cell) => cell.querySelector(".font-medium")?.textContent ?? "")
+    const handle = (name: string): HTMLElement =>
+      screen.getAllByRole("button", { name: `Move ${name}` })[0]
+    const dataTransfer = (): Record<string, unknown> => {
+      const data: Record<string, string> = {}
+      return {
+        dropEffect: "none",
+        effectAllowed: "all",
+        types: [],
+        setData: (type: string, value: string) => {
+          data[type] = value
+        },
+        getData: (type: string) => data[type] ?? "",
+        setDragImage: () => undefined,
+      }
+    }
+    const drag = (asset: string, onto: string): void => {
+      const transfer = dataTransfer()
+      fireEvent.dragStart(handle(asset), { dataTransfer: transfer })
+      fireEvent.dragEnter(group(onto), { dataTransfer: transfer })
+      fireEvent.dragOver(group(onto), { dataTransfer: transfer })
+      fireEvent.drop(group(onto), { dataTransfer: transfer })
+      fireEvent.dragEnd(handle(asset), { dataTransfer: transfer })
+    }
+    const sent = (institutionId: string): unknown => ({
+      market: "PRIVATE",
+      code: "SAVINGS",
+      name: "Everyday savings",
+      category: "ACCOUNT",
+      currency: "SGD",
+      institutionId,
+    })
+    const ready = async (): Promise<void> => {
+      listWith([...listed, term])
+      replies["GET /api/assets/a4/positions?date=today"] = positionsOf(70)
+      replies[`PATCH ${ASSET_URL}`] = { body: { data: {} } }
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      await waitFor(() => expect(callsOf("GET", "/api/institutions")).toBe(1))
+    }
+
+    it("gives each asset a handle at the left of its name", async () => {
+      await ready()
+      const cell = screen.getByRole("rowheader", { name: /Everyday savings/ })
+      const move = within(cell).getByRole("button", {
+        name: "Move Everyday savings",
+      })
+      expect(move).toHaveAttribute("draggable", "true")
+      expect(cell.firstElementChild).toContainElement(move)
+    })
+
+    it("assigns the institution of the group it is dropped on, and reads the list again", async () => {
+      await ready()
+      const reads = callsOf("GET", VALUATIONS)
+      savingsMovedTo("i2", "Other Bank")
+      drag("Everyday savings", "Other Bank")
+
+      await waitFor(() =>
+        expect(assetsIn("Other Bank")).toEqual([
+          "Term deposit",
+          "Everyday savings",
+        ]),
+      )
+      expect(bodiesOf("PATCH", ASSET_URL)).toEqual([sent("i2")])
+      expect(callsOf("GET", VALUATIONS)).toBe(reads + 1)
+      expect(assetsIn("Example Bank")).toEqual(["Cheque"])
+    })
+
+    it("leaves a drop it does not take to the browser, so text dropped in a field still lands", async () => {
+      await ready()
+      const taken = fireEvent.drop(group("Other Bank"), {
+        dataTransfer: dataTransfer(),
+      })
+      expect(taken).toBe(true)
+      expect(bodiesOf("PATCH", ASSET_URL)).toEqual([])
+    })
+
+    it("sends nothing when dropped on its own group", async () => {
+      await ready()
+      drag("Everyday savings", "Example Bank")
+      // Dropped on another group after, so a move had its chance to be sent.
+      savingsMovedTo("i2", "Other Bank")
+      drag("Everyday savings", "Other Bank")
+      await waitFor(() => expect(bodiesOf("PATCH", ASSET_URL)).toHaveLength(1))
+      expect(bodiesOf("PATCH", ASSET_URL)).toEqual([sent("i2")])
+    })
+
+    it("opens a Move to menu from the handle by keyboard and assigns the choice", async () => {
+      await ready()
+      handle("Everyday savings").focus()
+      await userEvent.keyboard("{Enter}")
+      expect(
+        screen.getByRole("menu", { name: "Move Everyday savings" }),
+      ).toBeInTheDocument()
+      savingsMovedTo("i3", "Third Bank")
+      await userEvent.keyboard("{ArrowDown}{Enter}")
+
+      // Third Bank had no group on the page; it appears, open, with the asset.
+      await waitFor(() =>
+        expect(assetsIn("Third Bank")).toEqual(["Everyday savings"]),
+      )
+      expect(bodiesOf("PATCH", ASSET_URL)).toEqual([sent("i3")])
+      expect(screen.queryByRole("menu")).toBeNull()
+    })
+
+    it("lists the institutions in svc-data's order without the asset's own, then none", async () => {
+      await ready()
+      await userEvent.click(handle("Everyday savings"))
+      expect(
+        within(screen.getByRole("menu"))
+          .getAllByRole("menuitem")
+          .map((i) => i.textContent),
+      ).toEqual(["Other Bank", "Third Bank", "No institution"])
+    })
+
+    it("offers no 'No institution' for an asset that has none", async () => {
+      await ready()
+      await userEvent.click(handle("Example fund"))
+      expect(
+        within(screen.getByRole("menu"))
+          .getAllByRole("menuitem")
+          .map((i) => i.textContent),
+      ).toEqual(["Other Bank", "Example Bank", "Third Bank"])
+    })
+
+    it("closes the menu on Escape and returns focus to the handle", async () => {
+      await ready()
+      await userEvent.click(handle("Everyday savings"))
+      expect(screen.getByRole("menu")).toBeInTheDocument()
+      await userEvent.keyboard("{Escape}")
+      expect(screen.queryByRole("menu")).toBeNull()
+      expect(handle("Everyday savings")).toHaveFocus()
+      expect(bodiesOf("PATCH", ASSET_URL)).toEqual([])
+    })
+
+    it("clears the institution when dropped on No institution", async () => {
+      await ready()
+      savingsMovedTo(undefined, undefined)
+      drag("Everyday savings", "No institution")
+      await waitFor(() =>
+        expect(assetsIn("No institution")).toEqual([
+          "Example fund",
+          "Everyday savings",
+        ]),
+      )
+      expect(bodiesOf("PATCH", ASSET_URL)).toEqual([sent("")])
+    })
+
+    it("shows the handle busy while it saves, and takes no second move", async () => {
+      await ready()
+      let land: () => void = () => undefined
+      const patch = fetchMock.getMockImplementation()
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        init?.method === "PATCH"
+          ? new Promise((resolve) => {
+              land = () =>
+                resolve({
+                  ok: true,
+                  status: 200,
+                  json: () => Promise.resolve({}),
+                })
+            })
+          : patch?.(url, init),
+      )
+      drag("Everyday savings", "Other Bank")
+      await waitFor(() =>
+        expect(handle("Everyday savings")).toHaveAttribute("aria-busy", "true"),
+      )
+      expect(handle("Everyday savings")).toBeDisabled()
+      drag("Everyday savings", "No institution")
+      expect(bodiesOf("PATCH", ASSET_URL)).toEqual([sent("i2")])
+      savingsMovedTo("i2", "Other Bank")
+      land()
+      await waitFor(() =>
+        expect(handle("Everyday savings")).not.toHaveAttribute(
+          "aria-busy",
+          "true",
+        ),
+      )
+    })
+
+    it("says the move did not happen when it fails, and leaves the asset where it was", async () => {
+      await ready()
+      replies[`PATCH ${ASSET_URL}`] = {
+        status: 500,
+        body: { message: "Institution not found" },
+      }
+      const reads = callsOf("GET", VALUATIONS)
+      drag("Everyday savings", "Other Bank")
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /Everyday savings was not moved/,
+      )
+      expect(assetsIn("Example Bank")).toEqual(["Everyday savings", "Cheque"])
+      expect(callsOf("GET", VALUATIONS)).toBe(reads)
+      expect(group("Other Bank")).toHaveAttribute("aria-expanded", "false")
+    })
+
+    it("keeps a value typed before the move, and saves it", async () => {
+      await ready()
+      await retype(screen.getByLabelText(SAVINGS_BALANCE), "150")
+      savingsMovedTo("i2", "Other Bank")
+      drag("Everyday savings", "Other Bank")
+      await waitFor(() =>
+        expect(assetsIn("Other Bank")).toContain("Everyday savings"),
+      )
+      expect(screen.getByLabelText(SAVINGS_BALANCE)).toHaveValue("150")
+      await userEvent.click(saveButton())
+      await waitFor(() =>
+        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1"] }]),
+      )
+      expect(callsOf("POST", "/api/trns")).toBe(1)
+    })
+
+    it("opens the group it lands in and leaves the others as they were", async () => {
+      await ready()
+      await userEvent.click(group("No institution"))
+      expect(group("Other Bank")).toHaveAttribute("aria-expanded", "false")
+      savingsMovedTo("i2", "Other Bank")
+      drag("Everyday savings", "Other Bank")
+
+      await waitFor(() =>
+        expect(group("Other Bank")).toHaveAttribute("aria-expanded", "true"),
+      )
+      expect(group("Example Bank")).toHaveAttribute("aria-expanded", "true")
+      expect(group("No institution")).toHaveAttribute("aria-expanded", "false")
     })
   })
 

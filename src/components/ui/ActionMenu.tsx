@@ -23,11 +23,26 @@ export default function ActionMenu({
   label = "More actions",
   align = "right",
   triggerClassName,
+  icon = "fa-ellipsis",
+  emptyText,
+  className = "relative",
+  triggerProps,
 }: {
   items: ActionMenuItem[]
   label?: string
   align?: "left" | "right"
   triggerClassName?: string
+  /** The trigger's FontAwesome icon. */
+  icon?: string
+  /** Shown in the open menu when there is nothing to choose; without it, no menu at all. */
+  emptyText?: string
+  /** The wrapper's classes; it must stay a positioning context. */
+  className?: string
+  /**
+   * More for the trigger, such as `draggable` or `disabled`. Spread first, so
+   * its type, popup attributes, label and click stay the menu's.
+   */
+  triggerProps?: React.ButtonHTMLAttributes<HTMLButtonElement>
 }): React.ReactElement | null {
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -87,11 +102,12 @@ export default function ActionMenu({
     }
   }
 
-  if (items.length === 0) return null
+  if (items.length === 0 && !emptyText) return null
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className={className}>
       <button
+        {...triggerProps}
         ref={triggerRef}
         type="button"
         aria-haspopup="menu"
@@ -107,7 +123,7 @@ export default function ActionMenu({
           "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 text-gray-600 transition-colors duration-150 hover:bg-gray-50 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-independence-500 motion-reduce:transition-none dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
         }
       >
-        <i aria-hidden="true" className="fas fa-ellipsis" />
+        <i aria-hidden="true" className={`fas ${icon}`} />
       </button>
 
       {open && (
@@ -122,6 +138,9 @@ export default function ActionMenu({
               : "left-0 origin-top-left"
           }`}
         >
+          {items.length === 0 && (
+            <p className="px-2.5 py-1.5 text-sm text-gray-600">{emptyText}</p>
+          )}
           {items.map((item, idx) => {
             const dividerAbove =
               item.destructive && !items[idx - 1]?.destructive && idx > 0

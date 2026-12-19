@@ -1,5 +1,11 @@
 import React, { useState } from "react"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import { SWRConfig } from "swr"
@@ -11,17 +17,24 @@ import {
 } from "@test-fixtures/institution"
 
 const fetchMock = jest.fn()
-let list = makeInstitutionsResponse([
-  makeInstitution(),
-  makeInstitution({ id: "i2", name: "Another Bank" }),
-])
+/** svc-data's order: the ones the user's assets name first, then the rest. */
+const served = (): ReturnType<typeof makeInstitutionsResponse> =>
+  makeInstitutionsResponse([
+    makeInstitution({ used: true }),
+    makeInstitution({
+      id: "i4",
+      name: "Zeta Shared",
+      shared: true,
+      used: true,
+    }),
+    makeInstitution({ id: "i2", name: "Another Bank" }),
+    makeInstitution({ id: "i5", name: "Alpha Shared", shared: true }),
+  ])
+let list = served()
 let createReply: { status: number; body: unknown }
 
 beforeEach(() => {
-  list = makeInstitutionsResponse([
-    makeInstitution(),
-    makeInstitution({ id: "i2", name: "Another Bank" }),
-  ])
+  list = served()
   createReply = {
     status: 200,
     body: makeInstitutionResponse({ id: "i3", name: "Credit Union" }),
@@ -71,14 +84,38 @@ const renderSelect = (initial = ""): void => {
 }
 
 describe("InstitutionSelect", () => {
-  it("lists the user's institutions in the order svc-data sent them, after a no-institution option", async () => {
+  it("lists svc-data's order under two headings, after a no-institution option and before the add option", async () => {
     renderSelect()
     await screen.findByRole("option", { name: "Example Bank" })
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "No institution",
       "Example Bank",
-      "Another Bank",
+      "Zeta Shared",
+      "Another Bank (yours)",
+      "Alpha Shared",
+      "Add institution…",
     ])
+    const groups = screen.getAllByRole("group")
+    expect(groups.map((g) => g.getAttribute("label"))).toEqual([
+      "Used by you",
+      "All institutions",
+    ])
+    expect(
+      within(groups[0])
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Example Bank", "Zeta Shared"])
+  })
+
+  it("leaves out a heading with nothing under it", async () => {
+    list = makeInstitutionsResponse([
+      makeInstitution({ id: "i5", name: "Alpha Shared", shared: true }),
+    ])
+    renderSelect()
+    await screen.findByRole("option", { name: "Alpha Shared" })
+    expect(
+      screen.getAllByRole("group").map((g) => g.getAttribute("label")),
+    ).toEqual(["All institutions"])
   })
 
   it("picks an institution", async () => {
@@ -103,19 +140,28 @@ describe("InstitutionSelect", () => {
   })
 
   describe("adding a new institution", () => {
+    const chooseAdd = (): Promise<void> =>
+      userEvent.selectOptions(
+        screen.getByLabelText("Institution"),
+        "Add institution…",
+      )
     const modal = (): HTMLElement =>
       screen.getByRole("dialog", { name: "Add institution" })
     const openModal = async (initial = ""): Promise<void> => {
       renderSelect(initial)
       await screen.findByRole("option", { name: "Example Bank" })
-      await userEvent.click(screen.getByRole("button", { name: "Add new" }))
+      await chooseAdd()
     }
 
     it("opens a modal for the name, not a form in the page", async () => {
       renderSelect()
       await screen.findByRole("option", { name: "Example Bank" })
       expect(screen.queryByLabelText("New institution name")).toBeNull()
-      await userEvent.click(screen.getByRole("button", { name: "Add new" }))
+      expect(screen.queryByRole("button", { name: "Add new" })).toBeNull()
+      await chooseAdd()
+      // Choosing it opens the modal; it is never the institution chosen.
+      expect(onChange).not.toHaveBeenCalled()
+      expect(screen.getByLabelText("Institution")).toHaveValue("")
       expect(
         within(modal()).getByLabelText("New institution name"),
       ).toHaveFocus()
@@ -140,11 +186,40 @@ describe("InstitutionSelect", () => {
       const post = fetchMock.mock.calls.find(
         ([, init]) => init?.method === "POST",
       )
-      expect(JSON.parse(post[1].body)).toEqual({ name: "Credit Union" })
+      expect(JSON.parse(post[1].body)).toEqual({
+        name: "Credit Union",
+        shared: false,
+      })
       await waitFor(() =>
         expect(screen.getByLabelText("Institution")).toHaveValue("i3"),
       )
       expect(screen.queryByRole("dialog")).toBeNull()
+    })
+
+    it("selects the shared institution svc-data answers with, and shows no error", async () => {
+      // The name matched one in the shared catalogue: 200 with that one.
+      createReply = {
+        status: 200,
+        body: makeInstitutionResponse({
+          id: "i5",
+          name: "Alpha Shared",
+          shared: true,
+          editable: false,
+        }),
+      }
+      await openModal()
+      await userEvent.type(
+        screen.getByLabelText("New institution name"),
+        "alpha shared",
+      )
+      await userEvent.click(screen.getByRole("button", { name: "Add" }))
+
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith("i5"))
+      await waitFor(() =>
+        expect(screen.getByLabelText("Institution")).toHaveValue("i5"),
+      )
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(screen.queryByRole("alert")).toBeNull()
     })
 
     it("adds on Enter, without submitting a form it sits inside", async () => {
@@ -159,13 +234,26 @@ describe("InstitutionSelect", () => {
         </SWRConfig>,
       )
       await screen.findByRole("option", { name: "Example Bank" })
-      await userEvent.click(screen.getByRole("button", { name: "Add new" }))
+      await chooseAdd()
       await userEvent.type(
         screen.getByLabelText("New institution name"),
         "Credit Union{Enter}",
       )
       await waitFor(() => expect(onChange).toHaveBeenCalledWith("i3"))
       expect(onSubmit).not.toHaveBeenCalled()
+    })
+
+    it("adds once when Enter is pressed again while the add runs", async () => {
+      await openModal()
+      const posts = (): number =>
+        fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")
+          .length
+      fetchMock.mockImplementationOnce(() => new Promise(() => undefined))
+      const name = screen.getByLabelText("New institution name")
+      await userEvent.type(name, "Credit Union{Enter}")
+      await waitFor(() => expect(posts()).toBe(1))
+      fireEvent.keyDown(name.parentElement as HTMLElement, { key: "Enter" })
+      expect(posts()).toBe(1)
     })
 
     it("shows why it could not be added, in the modal, and stays open", async () => {
@@ -213,7 +301,7 @@ describe("InstitutionSelect", () => {
         "Credit Union",
       )
       await userEvent.click(screen.getByRole("button", { name: "Cancel" }))
-      await userEvent.click(screen.getByRole("button", { name: "Add new" }))
+      await chooseAdd()
       expect(screen.getByLabelText("New institution name")).toHaveValue("")
     })
 
@@ -225,7 +313,7 @@ describe("InstitutionSelect", () => {
         </SWRConfig>,
       )
       await screen.findByRole("option", { name: "Example Bank" })
-      expect(screen.getByRole("button", { name: "Add new" })).toBeDisabled()
+      expect(screen.getByLabelText("Institution")).toBeDisabled()
     })
   })
 
