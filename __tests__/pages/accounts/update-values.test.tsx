@@ -1381,6 +1381,15 @@ describe("/accounts/update-values", () => {
       expect(assetsIn("Example Bank")).toEqual(["Cheque"])
     })
 
+    it("leaves a drop it does not take to the browser, so text dropped in a field still lands", async () => {
+      await ready()
+      const taken = fireEvent.drop(group("Other Bank"), {
+        dataTransfer: dataTransfer(),
+      })
+      expect(taken).toBe(true)
+      expect(bodiesOf("PATCH", ASSET_URL)).toEqual([])
+    })
+
     it("sends nothing when dropped on its own group", async () => {
       await ready()
       drag("Everyday savings", "Example Bank")

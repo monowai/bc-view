@@ -422,6 +422,8 @@ function GroupBody({
         }
       }}
       onDrop={(e) => {
+        // A drop it does not take, such as text into a field, is the browser's.
+        if (!state.canDropOn(group.key)) return
         e.preventDefault()
         setOver(false)
         state.dropOn(group.key)

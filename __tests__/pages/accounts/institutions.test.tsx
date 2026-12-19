@@ -212,6 +212,28 @@ describe("/accounts/institutions", () => {
       expect(saveButton()).toBeEnabled()
     })
 
+    it("clears the last outcome while a new Save runs", async () => {
+      replies["PATCH /api/assets/a1"] = {
+        status: 400,
+        body: { message: "Not yours" },
+      }
+      renderPage()
+      await loaded()
+      await userEvent.selectOptions(
+        screen.getByLabelText(SAVINGS_PICKER),
+        "Example Bank",
+      )
+      await userEvent.click(saveButton())
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Everyday savings: Not yours",
+      )
+      fetchMock.mockImplementationOnce(() => new Promise(() => undefined))
+      await userEvent.click(saveButton())
+
+      await waitFor(() => expect(callsOf("PATCH", "/api/assets/a1")).toBe(2))
+      expect(screen.queryByRole("alert")).toBeNull()
+    })
+
     it("says so when every asset has an institution", async () => {
       replies[MISSING] = { body: makeAssetsWithoutInstitutionResponse([]) }
       renderPage()
@@ -435,6 +457,32 @@ describe("/accounts/institutions", () => {
       await waitFor(() =>
         expect(callsOf("GET", "/api/assets/institutions/missing")).toBe(2),
       )
+    })
+
+    it("keeps the confirm open with why a delete failed", async () => {
+      replies["DELETE /api/institutions/i2"] = {
+        status: 409,
+        body: { message: "Still in use" },
+      }
+      renderPage()
+      await loaded()
+      await userEvent.click(
+        own().getByRole("button", { name: "Delete Another Bank" }),
+      )
+      const confirm = screen.getByRole("dialog", {
+        name: "Delete Another Bank?",
+      })
+      await userEvent.click(
+        within(confirm).getByRole("button", { name: "Delete" }),
+      )
+
+      expect(await within(confirm).findByRole("alert")).toHaveTextContent(
+        "Still in use",
+      )
+      expect(
+        screen.getByRole("dialog", { name: "Delete Another Bank?" }),
+      ).toBeInTheDocument()
+      expect(screen.getAllByRole("alert")).toHaveLength(1)
     })
 
     it("says so when the user has none of their own", async () => {

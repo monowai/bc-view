@@ -30,7 +30,8 @@ export function useAddInstitution(
   const name = cleanInstitutionName(newName)
 
   const submit = async (): Promise<Institution | undefined> => {
-    if (!name) return undefined
+    // A second Enter while the first add runs must not add it twice.
+    if (!name || isAdding) return undefined
     setIsAdding(true)
     setError(null)
     try {

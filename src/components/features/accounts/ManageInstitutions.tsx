@@ -548,21 +548,23 @@ export default function ManageInstitutions(): React.ReactElement {
     onDelete: setDeleting,
   }
 
+  // A confirm that failed stays open, with the reason, until cancelled.
   const confirmDelete = async (institution: Institution): Promise<void> => {
-    await state.change(
+    const done = await state.change(
       () => state.catalogue.remove(institution.id),
       "Failed to delete the institution",
     )
-    setDeleting(null)
+    if (done) setDeleting(null)
   }
 
   const confirmMerge = async ({ source, target }: Merging): Promise<void> => {
-    await state.change(
+    const done = await state.change(
       () => state.catalogue.merge(source.id, target.id),
       "Failed to merge the institution",
     )
-    setMerging(null)
+    if (done) setMerging(null)
   }
+  const confirming = deleting !== null || merging !== null
 
   return (
     <div className="p-4">
@@ -586,7 +588,9 @@ export default function ManageInstitutions(): React.ReactElement {
       </div>
 
       <MissingSection state={state} />
-      {state.changeError && <Alert className="mb-4">{state.changeError}</Alert>}
+      {state.changeError && !confirming && (
+        <Alert className="mb-4">{state.changeError}</Alert>
+      )}
       <CatalogueSections state={state} admin={admin} actions={actions} />
 
       {deleting && (
@@ -597,6 +601,7 @@ export default function ManageInstitutions(): React.ReactElement {
           loadingLabel="Deleting..."
           isSubmitting={state.changing}
           variant="red"
+          error={state.changeError}
           onConfirm={() => void confirmDelete(deleting)}
           onCancel={() => setDeleting(null)}
         />
@@ -609,6 +614,7 @@ export default function ManageInstitutions(): React.ReactElement {
           loadingLabel="Merging..."
           isSubmitting={state.changing}
           variant="blue"
+          error={state.changeError}
           onConfirm={() => void confirmMerge(merging)}
           onCancel={() => setMerging(null)}
         />

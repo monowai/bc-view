@@ -1,5 +1,11 @@
 import React, { useState } from "react"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import { SWRConfig } from "swr"
@@ -235,6 +241,19 @@ describe("InstitutionSelect", () => {
       )
       await waitFor(() => expect(onChange).toHaveBeenCalledWith("i3"))
       expect(onSubmit).not.toHaveBeenCalled()
+    })
+
+    it("adds once when Enter is pressed again while the add runs", async () => {
+      await openModal()
+      const posts = (): number =>
+        fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")
+          .length
+      fetchMock.mockImplementationOnce(() => new Promise(() => undefined))
+      const name = screen.getByLabelText("New institution name")
+      await userEvent.type(name, "Credit Union{Enter}")
+      await waitFor(() => expect(posts()).toBe(1))
+      fireEvent.keyDown(name.parentElement as HTMLElement, { key: "Enter" })
+      expect(posts()).toBe(1)
     })
 
     it("shows why it could not be added, in the modal, and stays open", async () => {

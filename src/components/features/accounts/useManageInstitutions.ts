@@ -63,6 +63,7 @@ export function useManageInstitutions(): ManageInstitutionsState {
   // assignInstitutions never throws and each read settles, so `saving` clears.
   const save = async (): Promise<void> => {
     setSaving(true)
+    setOutcome(undefined)
     const result = await assignInstitutions(
       missing.data?.assets ?? [],
       picks,
