@@ -26,12 +26,14 @@ import {
 } from "@lib/formatters"
 import type { BalanceRow } from "@lib/assets/balanceChanges"
 import { INSTITUTIONS_PATH } from "@lib/assets/institutions"
+import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import { countryName } from "@lib/countries"
 import {
   dueLabel,
   groupsToggleText,
   hiddenBalancesText,
   lastValued,
+  moveTargets,
   staleWindowText,
   takesBalance,
   type ValuationGroup,
@@ -79,11 +81,13 @@ interface RowProps {
  */
 function MoveHandle({ asset, state }: RowProps): React.ReactElement {
   const busy = state.isMoving(asset.assetId)
+  // Its country's institutions first; every asset in that country shares the read.
+  const { institutions } = useInstitutions(asset.country)
   return (
     <ActionMenu
       label={`Move ${asset.name}`}
       emptyText={
-        state.targetsLoaded
+        institutions
           ? "No other institution. Add one under Manage institutions."
           : "Loading institutions…"
       }
@@ -109,7 +113,7 @@ function MoveHandle({ asset, state }: RowProps): React.ReactElement {
         },
         onDragEnd: () => state.endDrag(),
       }}
-      items={state.moveTargetsOf(asset).map((target) => ({
+      items={moveTargets(institutions, asset).map((target) => ({
         label: target.name,
         onSelect: () => void state.moveAsset(asset, target.key),
       }))}

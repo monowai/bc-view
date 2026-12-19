@@ -52,14 +52,11 @@ export function institutionGroups(
     : runs
 }
 
-/**
- * The country a new institution starts on: svc-data lists the asset's country
- * straight after the used ones, so it is the first of the rest. Empty when
- * there is no such one, or it has no country.
- */
-export const defaultCountry = (
-  institutions: Institution[] | undefined,
-): string => (institutions ?? []).find((i) => !i.used)?.country ?? ""
+/** Its name with its country's, so two of one name tell apart. */
+export const institutionLabel = (institution: Institution): string =>
+  institution.country
+    ? `${institution.name} · ${countryName(institution.country)}`
+    : institution.name
 
 /** How many have no country yet. */
 export const needsCountryCount = (institutions: Institution[]): number =>

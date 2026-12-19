@@ -34,17 +34,17 @@ export interface InstitutionsState {
 
 /**
  * The institutions the signed-in user sees, shared and their own, and the
- * changes made to them. Given [assetId], svc-data lists that asset's country
+ * changes made to them. Given [country], svc-data lists that country's
  * straight after the used ones. Each change rereads every list, whatever
- * asset it is ordered for, so each is always in svc-data's order; an edit,
+ * country it is ordered for, so each is always in svc-data's order; an edit,
  * merge or delete also rereads the valuations that name the institution, and
  * a merge or delete the assets that were held with it and the assets with none.
  */
-export function useInstitutions(assetId?: string): InstitutionsState {
+export function useInstitutions(country?: string | null): InstitutionsState {
   // The cache this hook reads from, so other keys are reread in the same one.
   const { mutate: mutateCache } = useSWRConfig()
   const { data, error, mutate } = useSwr<Institution[], Error>(
-    institutionsKeyFor(assetId),
+    institutionsKeyFor(country),
     fetchInstitutions,
   )
   const rereadLists = async (): Promise<void> => {

@@ -79,11 +79,11 @@ describe("/api/institutions", () => {
     expect(res.json).toHaveBeenCalledWith(makeInstitutionsResponse())
   })
 
-  it("forwards the asset whose country leads the list", async () => {
+  it("forwards the country that leads the list, and nothing else", async () => {
     mockFetch.mockResolvedValue(ok(makeInstitutionsResponse()))
-    await call(institutionsHandler, "GET", { assetId: "a 1", other: "x" })
+    await call(institutionsHandler, "GET", { country: "SG", assetId: "a1" })
     expect(mockFetch).toHaveBeenCalledWith(
-      "http://data.test/institutions?assetId=a+1",
+      "http://data.test/institutions?country=SG",
       expect.objectContaining({ method: "GET" }),
     )
   })

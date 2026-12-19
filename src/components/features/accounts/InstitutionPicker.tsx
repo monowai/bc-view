@@ -10,7 +10,6 @@ import {
 } from "@components/features/accounts/AddInstitution"
 import {
   choiceLabel,
-  defaultCountry,
   institutionGroups,
   NO_INSTITUTION,
 } from "@lib/assets/institutions"
@@ -74,11 +73,8 @@ interface InstitutionPickerProps {
    * has both.
    */
   add: AddInstitution
-  /**
-   * Whether [institutions] is in an asset's order, so the first one the user
-   * does not use is in that asset's country: a new one starts on it.
-   */
-  forAsset?: boolean
+  /** The country a new one starts on: the asset's, as svc-data decided it. */
+  defaultCountry?: string | null
   disabled?: boolean
   id?: string
   "aria-label"?: string
@@ -96,7 +92,7 @@ export default function InstitutionPicker({
   onChange,
   institutions,
   add,
-  forAsset = false,
+  defaultCountry = null,
   disabled = false,
   className = ASSET_FORM_INPUT_CLASS,
   ...select
@@ -130,7 +126,7 @@ export default function InstitutionPicker({
       {adding && (
         <AddInstitutionDialog
           add={add}
-          country={forAsset ? defaultCountry(institutions) : ""}
+          country={defaultCountry ?? ""}
           onAdded={(institution) => {
             onChange(institution.id)
             setAdding(false)

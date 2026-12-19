@@ -73,18 +73,15 @@ const onChange = jest.fn()
 function Harness({
   initial,
   disabled = false,
-  assetId,
 }: {
   initial: string
   disabled?: boolean
-  assetId?: string
 }): React.ReactElement {
   const [value, setValue] = useState(initial)
   return (
     <InstitutionSelect
       value={value}
       disabled={disabled}
-      assetId={assetId}
       onChange={(id) => {
         onChange(id)
         setValue(id)
@@ -93,11 +90,11 @@ function Harness({
   )
 }
 
-const renderSelect = (initial = "", assetId?: string): void => {
+const renderSelect = (initial = ""): void => {
   onChange.mockReset()
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <Harness initial={initial} assetId={assetId} />
+      <Harness initial={initial} />
     </SWRConfig>,
   )
 }
@@ -143,12 +140,12 @@ describe("InstitutionSelect", () => {
     ).toEqual(["Singapore"])
   })
 
-  it("asks for the list in the order of the asset it edits", async () => {
-    renderSelect("", "a/1")
+  it("reads the list in the default order: it edits no asset whose country it knows", async () => {
+    renderSelect()
     await screen.findByRole("option", { name: "Example Bank" })
-    const urls = fetchMock.mock.calls.map(([url]) => url)
-    expect(urls).toContain("/api/institutions?assetId=a%2F1")
-    expect(urls).not.toContain("/api/institutions")
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/institutions",
+    ])
   })
 
   it("picks an institution", async () => {
@@ -180,10 +177,16 @@ describe("InstitutionSelect", () => {
       )
     const modal = (): HTMLElement =>
       screen.getByRole("dialog", { name: "Add institution" })
-    const openModal = async (initial = "", assetId?: string): Promise<void> => {
-      renderSelect(initial, assetId)
+    /** Opens the add modal, on [country] when one is named. */
+    const openModal = async (initial = "", country?: string): Promise<void> => {
+      renderSelect(initial)
       await screen.findByRole("option", { name: "Example Bank" })
       await chooseAdd()
+      if (country)
+        await userEvent.selectOptions(
+          within(modal()).getByLabelText("Country"),
+          country,
+        )
     }
 
     it("opens a modal for the name, not a form in the page", async () => {
@@ -262,7 +265,7 @@ describe("InstitutionSelect", () => {
           editable: false,
         }),
       }
-      await openModal("", "a1")
+      await openModal("", "Singapore")
       await userEvent.type(
         screen.getByLabelText("New institution name"),
         "alpha shared",
@@ -277,34 +280,23 @@ describe("InstitutionSelect", () => {
       expect(screen.queryByRole("alert")).toBeNull()
     })
 
-    it("starts on the asset's country: the first svc-data lists after the used ones", async () => {
-      await openModal("", "a1")
-      expect(within(modal()).getByLabelText("Country")).toHaveValue("SG")
-      await userEvent.type(
-        screen.getByLabelText("New institution name"),
-        "Credit Union",
-      )
-      await userEvent.click(screen.getByRole("button", { name: "Add" }))
-      await waitFor(() => expect(onChange).toHaveBeenCalledWith("i3"))
-      const post = fetchMock.mock.calls.find(
-        ([, init]) => init?.method === "POST",
-      )
-      expect(JSON.parse(post[1].body)).toMatchObject({ country: "SG" })
-    })
-
     it("adds on Enter, without submitting a form it sits inside", async () => {
       const onSubmit = jest.fn((e: React.FormEvent) => e.preventDefault())
       onChange.mockReset()
       render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
           <form onSubmit={onSubmit}>
-            <Harness initial="" assetId="a1" />
+            <Harness initial="" />
             <button type="submit">{"Submit"}</button>
           </form>
         </SWRConfig>,
       )
       await screen.findByRole("option", { name: "Example Bank" })
       await chooseAdd()
+      await userEvent.selectOptions(
+        within(modal()).getByLabelText("Country"),
+        "Singapore",
+      )
       await userEvent.type(
         screen.getByLabelText("New institution name"),
         "Credit Union{Enter}",
@@ -314,7 +306,7 @@ describe("InstitutionSelect", () => {
     })
 
     it("adds once when Enter is pressed again while the add runs", async () => {
-      await openModal("", "a1")
+      await openModal("", "Singapore")
       const posts = (): number =>
         fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")
           .length
@@ -328,7 +320,7 @@ describe("InstitutionSelect", () => {
 
     it("shows why it could not be added, in the modal, and stays open", async () => {
       createReply = { status: 409, body: { message: "Name already used" } }
-      await openModal("", "a1")
+      await openModal("", "Singapore")
       await userEvent.type(
         screen.getByLabelText("New institution name"),
         "Example Bank",

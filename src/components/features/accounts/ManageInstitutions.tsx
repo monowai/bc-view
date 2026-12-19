@@ -27,6 +27,7 @@ import { usePermissions } from "@hooks/usePermissions"
 import {
   canMerge,
   cleanInstitutionName,
+  institutionLabel,
   institutionSections,
   mergeTargets,
   needsCountryCount,
@@ -122,8 +123,8 @@ function MissingRow({
   asset: AssetWithoutInstitution
   state: ManageInstitutionsState
 }): React.ReactElement {
-  // The list in this asset's order, its country first after the used ones.
-  const list = useInstitutions(asset.assetId)
+  // The list with the asset's country first, shared by every asset in it.
+  const list = useInstitutions(asset.country)
   return (
     <tr>
       <th scope="row" className={`${LINE_CELL} text-left font-normal`}>
@@ -140,7 +141,7 @@ function MissingRow({
           onChange={(institutionId) => state.pick(asset.assetId, institutionId)}
           institutions={list.institutions}
           add={list.add}
-          forAsset
+          defaultCountry={asset.country}
           disabled={state.saving}
           className={SELECT_CLASS}
         />
@@ -349,7 +350,7 @@ function MergeCells({
             <option value="">{"Choose…"}</option>
             {targets.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.name}
+                {institutionLabel(t)}
               </option>
             ))}
           </select>

@@ -3,8 +3,8 @@ import {
   canMerge,
   choiceLabel,
   cleanInstitutionName,
-  defaultCountry,
   institutionGroups,
+  institutionLabel,
   institutionSections,
   needsCountryCount,
   mergeTargets,
@@ -75,19 +75,20 @@ describe("institutionGroups", () => {
   })
 })
 
-describe("defaultCountry", () => {
-  it("is the country of the first one the user does not use, which svc-data puts the asset's country on", () => {
+describe("institutionLabel", () => {
+  it("names it with its country, so two of one name tell apart", () => {
+    expect(institutionLabel(makeInstitution({ name: "HSBC" }))).toBe(
+      "HSBC · Singapore",
+    )
     expect(
-      defaultCountry([
-        makeInstitution({ used: true, country: "GB" }),
-        makeInstitution({ id: "i2", country: "NZ" }),
-      ]),
-    ).toBe("NZ")
+      institutionLabel(makeInstitution({ name: "HSBC", country: "GB" })),
+    ).toBe("HSBC · United Kingdom")
   })
 
-  it("is empty when that one has no country, or there is none", () => {
-    expect(defaultCountry([makeInstitution({ country: null })])).toBe("")
-    expect(defaultCountry(undefined)).toBe("")
+  it("is the name alone with no country", () => {
+    expect(institutionLabel(makeInstitution({ country: null }))).toBe(
+      "Example Bank",
+    )
   })
 })
 

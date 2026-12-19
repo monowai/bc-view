@@ -11,6 +11,7 @@ import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import { assetsKey, readAsset } from "@utils/api/client/assets"
 import {
   assignInstitution,
+  isInstitutionsKey,
   missingInstitutionsKey,
 } from "@utils/api/client/institutions"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
@@ -36,7 +37,6 @@ import {
   groupsOpen,
   hideZeroBalances,
   moveFailedText,
-  moveTargets,
   movesAsset,
   ownPortfolioRows,
   saveReady,
@@ -45,7 +45,6 @@ import {
   valuationGroups,
   valuationHoldings,
   type GroupsOpen,
-  type MoveTarget,
   type ValuationGroup,
   type ValuesSaveResult,
 } from "@lib/assets/valuations"
@@ -93,10 +92,6 @@ export interface UpdateValuesState {
   editDialogs: React.ReactElement
   /** The country of the institution [key]; undefined for none, or until loaded. */
   countryOf: (key: string) => string | undefined
-  /** Where an asset can be moved, in svc-data's order; empty until loaded. */
-  moveTargetsOf: (asset: AssetValuation) => MoveTarget[]
-  /** Whether the institutions to move to have loaded. */
-  targetsLoaded: boolean
   /** Gives the asset the institution [key], or none when empty, then rereads the list. */
   moveAsset: (asset: AssetValuation, key: string) => Promise<void>
   /** Whether a move of the asset is being saved. */
@@ -152,7 +147,8 @@ export function useUpdateValues(): UpdateValuesState {
       await assignInstitution(asset, key)
       // Opened before the read, so the group it lands in is open when it appears.
       setKnownOpen((known) => ({ ...known, [key]: true }))
-      await Promise.allSettled([reread(), catalogue.mutate()])
+      // Every list, whatever country it leads with: the used ones changed.
+      await Promise.allSettled([reread(), mutateCache(isInstitutionsKey)])
       void mutateCache(missingInstitutionsKey)
       void mutateCache(assetsKey)
     } catch (err) {
@@ -264,8 +260,6 @@ export function useUpdateValues(): UpdateValuesState {
     editDialogs: editor.assetEditDialogs,
     countryOf: (key) =>
       catalogue.institutions?.find((i) => i.id === key)?.country ?? undefined,
-    moveTargetsOf: (asset) => moveTargets(catalogue.institutions, asset),
-    targetsLoaded: Boolean(catalogue.institutions),
     moveAsset,
     isMoving: (assetId) => movingId === assetId,
     moveError,

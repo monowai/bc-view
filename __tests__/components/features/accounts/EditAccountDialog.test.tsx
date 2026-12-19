@@ -82,14 +82,9 @@ jest.mock(
 
 jest.mock("@components/features/accounts/InstitutionSelect", () => ({
   __esModule: true,
-  default: (p: {
-    value: string
-    onChange: (id: string) => void
-    assetId?: string
-  }) => (
+  default: (p: { value: string; onChange: (id: string) => void }) => (
     <div>
       <span>{`institution:${p.value}`}</span>
-      <span>{`institution-order:${p.assetId}`}</span>
       <button type="button" onClick={() => p.onChange("i2")}>
         {"stub-pick-institution"}
       </button>
@@ -328,11 +323,6 @@ describe("EditAccountDialog", () => {
         await user.click(screen.getByRole("button", { name: "Save" }))
         await waitFor(() => expect(onSave).toHaveBeenCalled())
         expect(savedInstitution(onSave)).toBe("i1")
-      })
-
-      it("lists the institutions in the order of the asset it edits", () => {
-        renderDialog(placed)
-        expect(screen.getByText("institution-order:a1")).toBeInTheDocument()
       })
 
       it("saves another institution's id when one is picked", async () => {

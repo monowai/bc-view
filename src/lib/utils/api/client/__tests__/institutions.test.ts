@@ -45,13 +45,14 @@ describe("institutions client", () => {
     expect(fetchMock).toHaveBeenCalledWith(institutionsKey)
   })
 
-  it("asks for the list in an asset's order under a key of its own", async () => {
+  it("asks for the list with a country first under a key of its own", async () => {
     fetchMock.mockResolvedValue(reply(200, makeInstitutionsResponse()))
-    const key = institutionsKeyFor("a/1")
-    expect(key).toBe("/api/institutions?assetId=a%2F1")
+    const key = institutionsKeyFor("SG")
+    expect(key).toBe("/api/institutions?country=SG")
     expect(institutionsKeyFor(undefined)).toBe(institutionsKey)
+    expect(institutionsKeyFor(null)).toBe(institutionsKey)
     await fetchInstitutions(key)
-    expect(fetchMock).toHaveBeenCalledWith("/api/institutions?assetId=a%2F1")
+    expect(fetchMock).toHaveBeenCalledWith("/api/institutions?country=SG")
   })
 
   it("creates one by name and country and returns it", async () => {

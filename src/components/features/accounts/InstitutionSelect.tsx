@@ -7,8 +7,6 @@ interface InstitutionSelectProps {
   /** The chosen institution's id; empty for none. */
   value: string
   onChange: (institutionId: string) => void
-  /** The asset being edited, whose country leads the list; none for a new one. */
-  assetId?: string
   disabled?: boolean
 }
 
@@ -19,11 +17,10 @@ interface InstitutionSelectProps {
 export default function InstitutionSelect({
   value,
   onChange,
-  assetId,
   disabled = false,
 }: InstitutionSelectProps): React.ReactElement {
   const selectId = useId()
-  const { institutions, error: loadError, add } = useInstitutions(assetId)
+  const { institutions, error: loadError, add } = useInstitutions()
 
   return (
     <div>
@@ -39,7 +36,6 @@ export default function InstitutionSelect({
         onChange={onChange}
         institutions={institutions}
         add={add}
-        forAsset={Boolean(assetId)}
         disabled={disabled}
       />
       {loadError && <Alert className="mt-2">{loadError.message}</Alert>}

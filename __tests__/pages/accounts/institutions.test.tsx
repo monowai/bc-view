@@ -69,10 +69,10 @@ beforeEach(() => {
   }
   fetchMock.mockReset()
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-    // Each asset's picker reads the list in that asset's order.
+    // Each asset's picker reads the list with its country first.
     const reply =
       replies[`${init?.method ?? "GET"} ${url}`] ??
-      (url.startsWith("/api/institutions?assetId=") ? replies[LIST] : undefined)
+      (url.startsWith("/api/institutions?country=") ? replies[LIST] : undefined)
     if (!reply) return Promise.reject(new Error(`unrouted fetch ${url}`))
     const status = reply.status ?? 200
     return Promise.resolve({
@@ -141,11 +141,41 @@ describe("/accounts/institutions", () => {
       ).toHaveLength(1)
     })
 
-    it("reads each asset's picker in that asset's order", async () => {
+    it("reads one list for every asset in a country, with that country first", async () => {
       renderPage()
       await loaded()
-      expect(callsOf("GET", "/api/institutions?assetId=a1")).toBe(1)
-      expect(callsOf("GET", "/api/institutions?assetId=a2")).toBe(1)
+      expect(callsOf("GET", "/api/institutions?country=SG")).toBe(1)
+      expect(
+        fetchMock.mock.calls.filter(([url]) => String(url).includes("assetId")),
+      ).toEqual([])
+    })
+
+    it("starts a new institution on the asset's country", async () => {
+      renderPage()
+      await loaded()
+      await userEvent.selectOptions(
+        screen.getByLabelText(SAVINGS_PICKER),
+        "Add institution…",
+      )
+      const modal = screen.getByRole("dialog", { name: "Add institution" })
+      expect(within(modal).getByLabelText("Country")).toHaveValue("SG")
+    })
+
+    it("leaves the country to choose when svc-data cannot tell the asset's", async () => {
+      replies[MISSING] = {
+        body: makeAssetsWithoutInstitutionResponse([
+          savings,
+          { ...fund, country: null },
+        ]),
+      }
+      renderPage()
+      await loaded()
+      await userEvent.selectOptions(
+        screen.getByLabelText(FUND_PICKER),
+        "Add institution…",
+      )
+      const modal = screen.getByRole("dialog", { name: "Add institution" })
+      expect(within(modal).getByLabelText("Country")).toHaveValue("")
     })
 
     it("offers Save only once an institution is picked", async () => {
@@ -508,14 +538,18 @@ describe("/accounts/institutions", () => {
         own().getByRole("button", { name: "Merge Another Bank into…" }),
       )
       const target = own().getByLabelText("Merge Another Bank into")
-      // Every other institution, in svc-data's order; never itself.
+      // Every other institution, in svc-data's order, with its country; never itself.
       expect(
         within(target)
           .getAllByRole("option")
           .map((o: HTMLElement) => o.textContent),
-      ).toEqual(["Choose…", "Example Bank", "Alpha Shared"])
+      ).toEqual([
+        "Choose…",
+        "Example Bank · Singapore",
+        "Alpha Shared · Singapore",
+      ])
       expect(own().getByRole("button", { name: "Merge" })).toBeDisabled()
-      await userEvent.selectOptions(target, "Example Bank")
+      await userEvent.selectOptions(target, "Example Bank · Singapore")
       await userEvent.click(own().getByRole("button", { name: "Merge" }))
 
       const confirm = screen.getByRole("dialog", {
@@ -545,7 +579,7 @@ describe("/accounts/institutions", () => {
       )
       await userEvent.selectOptions(
         own().getByLabelText("Merge Another Bank into"),
-        "Alpha Shared",
+        "Alpha Shared · Singapore",
       )
       await userEvent.click(own().getByRole("button", { name: "Merge" }))
       await userEvent.click(

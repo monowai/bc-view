@@ -3,7 +3,7 @@
  * banks and fund houses the signed-in user's accounts and funds are held
  * with, from the shared catalogue or added by the user for themselves.
  *
- * `institutionsKey`, and {@link institutionsKeyFor} an asset, double as SWR
+ * `institutionsKey`, and {@link institutionsKeyFor} a country, double as SWR
  * cache keys, read with {@link fetchInstitutions}. Each call returns what svc-data sent, out of its
  * envelope, or throws `ApiError` with the server's reason.
  */
@@ -22,15 +22,18 @@ const institutionUrl = (id: string): string =>
   `${institutionsKey}/${encodeURIComponent(id)}`
 
 /**
- * The list in the order svc-data gives for [assetId]: its country straight
- * after the used ones. A key of its own, so each asset's order is cached apart.
+ * The list with [country] (ISO alpha-2) straight after the used ones; the
+ * default order for none. One key per country, so every asset in a country
+ * shares one read.
  */
-export const institutionsKeyFor = (assetId: string | undefined): string =>
-  assetId
-    ? `${institutionsKey}?assetId=${encodeURIComponent(assetId)}`
+export const institutionsKeyFor = (
+  country: string | null | undefined,
+): string =>
+  country
+    ? `${institutionsKey}?country=${encodeURIComponent(country)}`
     : institutionsKey
 
-/** Whether [key] is one of the lists, in any asset's order. */
+/** Whether [key] is one of the lists, in any country's order. */
 export const isInstitutionsKey = (key: unknown): boolean =>
   key === institutionsKey ||
   (typeof key === "string" && key.startsWith(`${institutionsKey}?`))

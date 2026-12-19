@@ -748,7 +748,6 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 <InstitutionSelect
                   value={institutionId}
                   onChange={setInstitutionId}
-                  assetId={asset.id}
                   disabled={isSubmitting}
                 />
                 <div className="flex items-start">

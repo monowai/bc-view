@@ -1,6 +1,6 @@
 // A bank, fund house or other provider the user holds accounts and funds with,
 // as the caller sees it (svc-data InstitutionView). svc-data orders the list:
-// the caller's used ones first; then, when asked for an asset, that asset's
+// the caller's used ones first; then, when asked for a country, that
 // country; then other countries A-Z; within a country by name; no country last.
 export interface Institution {
   id: string
@@ -29,6 +29,7 @@ export interface AssetWithoutInstitution {
   name: string
   category: string
   currency: string
+  country: string | null // ISO alpha-2, svc-data's decision; null when it cannot tell
 }
 
 // The caller's assets with no institution, as svc-data counted and listed them.
@@ -54,6 +55,7 @@ export interface AssetValuation {
   institutionName?: string
   valuedAt?: string // ISO date; absent when the asset was never valued
   due: boolean
+  country: string | null // ISO alpha-2, svc-data's decision; null when it cannot tell
   portfolioIds: string[] // The caller's own active portfolios that hold it; never a managed one
 }
 

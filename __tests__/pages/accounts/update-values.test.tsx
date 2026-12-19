@@ -157,7 +157,12 @@ beforeEach(() => {
   }
   fetchMock.mockReset()
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-    const reply = replies[`${init?.method ?? "GET"} ${url}`]
+    // A move menu reads the list with its asset's country first.
+    const reply =
+      replies[`${init?.method ?? "GET"} ${url}`] ??
+      (url.startsWith("/api/institutions?country=")
+        ? replies["GET /api/institutions"]
+        : undefined)
     if (!reply) return Promise.reject(new Error(`unrouted fetch ${url}`))
     const status = reply.status ?? 200
     return Promise.resolve({
@@ -1365,8 +1370,16 @@ describe("/accounts/update-values", () => {
       replies[`PATCH ${ASSET_URL}`] = { body: { data: {} } }
       renderPage()
       await screen.findByLabelText(SAVINGS_BALANCE)
-      await waitFor(() => expect(callsOf("GET", "/api/institutions")).toBe(1))
+      await waitFor(() =>
+        expect(callsOf("GET", "/api/institutions?country=SG")).toBe(1),
+      )
     }
+
+    it("reads one list for every asset in a country, with that country first", async () => {
+      await ready()
+      // Savings, cheque and the term deposit are all in Singapore.
+      expect(callsOf("GET", "/api/institutions?country=SG")).toBe(1)
+    })
 
     it("gives each asset a handle at the left of its name", async () => {
       await ready()
@@ -1439,7 +1452,11 @@ describe("/accounts/update-values", () => {
         within(screen.getByRole("menu"))
           .getAllByRole("menuitem")
           .map((i) => i.textContent),
-      ).toEqual(["Other Bank", "Third Bank", "No institution"])
+      ).toEqual([
+        "Other Bank · Singapore",
+        "Third Bank · Singapore",
+        "No institution",
+      ])
     })
 
     it("offers no 'No institution' for an asset that has none", async () => {
@@ -1449,7 +1466,11 @@ describe("/accounts/update-values", () => {
         within(screen.getByRole("menu"))
           .getAllByRole("menuitem")
           .map((i) => i.textContent),
-      ).toEqual(["Other Bank", "Example Bank", "Third Bank"])
+      ).toEqual([
+        "Other Bank · Singapore",
+        "Example Bank · Singapore",
+        "Third Bank · Singapore",
+      ])
     })
 
     it("closes the menu on Escape and returns focus to the handle", async () => {
