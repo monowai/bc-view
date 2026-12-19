@@ -10,11 +10,21 @@ import {
 /** The caller's own portfolio that holds the fixture assets. */
 export const OWN_PORTFOLIO_ID = "pf-core"
 
-/** An institution, as svc-data's `/institutions` sends one. */
+/**
+ * An institution, as svc-data's `/institutions` sends one (`InstitutionView`):
+ * by default the caller's own, which they may change, named by none of their assets.
+ */
 export function makeInstitution(
   overrides: Partial<Institution> = {},
 ): Institution {
-  return { id: "i1", name: "Example Bank", ...overrides }
+  return {
+    id: "i1",
+    name: "Example Bank",
+    shared: false,
+    editable: true,
+    used: false,
+    ...overrides,
+  }
 }
 
 /** svc-data `GET /institutions`, in its `data` envelope. */

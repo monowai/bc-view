@@ -1,8 +1,12 @@
-// A bank, fund house or other provider the user holds accounts and funds with
-// (svc-data Institution). Owned by the user who made it.
+// A bank, fund house or other provider the user holds accounts and funds with,
+// as the caller sees it (svc-data InstitutionView). svc-data orders the list:
+// the caller's used ones first, most recently valued leading, then by name.
 export interface Institution {
   id: string
   name: string
+  shared: boolean // In the catalogue every user picks from; false for the caller's own
+  editable: boolean // The caller may rename or delete it
+  used: boolean // One of the caller's assets names it
 }
 
 // svc-data GET /institutions

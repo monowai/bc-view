@@ -38,7 +38,7 @@ beforeEach(() => {
       body = {}
     } else if (method === "POST") {
       const { name } = JSON.parse(String(init?.body))
-      institutions = [...institutions, { id: "i3", name }]
+      institutions = [...institutions, makeInstitution({ id: "i3", name })]
       body = makeInstitutionResponse({ id: "i3", name })
     }
     return Promise.resolve({

@@ -11,7 +11,7 @@ import { valuationsKey } from "@utils/api/client/valuations"
 import { assetsKey } from "@utils/api/client/assets"
 
 export interface InstitutionsState {
-  /** As svc-data orders them, by name; undefined until loaded. */
+  /** In svc-data's order, the user's used ones first; undefined until loaded. */
   institutions: Institution[] | undefined
   error: Error | undefined
   add: (name: string) => Promise<Institution>
@@ -20,7 +20,8 @@ export interface InstitutionsState {
 }
 
 /**
- * The signed-in user's institutions and the changes made to them. Each change
+ * The institutions the signed-in user sees, shared and their own, and the
+ * changes made to them. Each change
  * rereads the list, so it is always in svc-data's order; a rename or delete also rereads the valuations that name
  * the institution, and a delete the assets that were held with it.
  */
