@@ -1,13 +1,14 @@
-import React, { useId } from "react"
+import React, { useId, useState } from "react"
 import Link from "next/link"
 import type { AssetValuation } from "types/beancounter"
 import Alert from "@components/ui/Alert"
 import { AddInstitutionButton } from "@components/features/accounts/InstitutionHint"
 import EmptyState from "@components/ui/EmptyState"
+import PriceHistoryDialog from "@components/features/accounts/PriceHistoryDialog"
 import MathInput from "@components/ui/MathInput"
 import Spinner from "@components/ui/Spinner"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
-import { AMOUNT_INPUT_CLASS } from "@components/features/accounts/BulkEditParts"
+import { FIELD_CLASS } from "@components/features/accounts/BulkEditParts"
 import {
   useUpdateValues,
   type UpdateValuesState,
@@ -16,7 +17,6 @@ import {
   amountOrBlank,
   countOf,
   formatCurrency,
-  formatDate,
   formatPrice,
 } from "@lib/formatters"
 import type { BalanceRow } from "@lib/assets/balanceChanges"
@@ -33,6 +33,8 @@ const ACCOUNTS_PATH = "/accounts"
 const NONE = "—"
 const CELL = "px-3 py-2"
 const NOT_HELD = "Not held in any portfolio."
+// Room on the left for the currency code; figures sit right, in tabular numerals.
+const AMOUNT_FIELD_CLASS = `w-40 pl-12 text-right tabular-nums ${FIELD_CLASS}`
 
 interface RowProps {
   asset: AssetValuation
@@ -110,6 +112,34 @@ function NoChangeCell({
   )
 }
 
+/**
+ * A new balance or price, with its currency set inside the field's left edge.
+ * One width and one inset for every row, so the figures line up down the column.
+ */
+function AmountField({
+  currency,
+  ...input
+}: {
+  currency: string
+  "aria-label": string
+  value: number | string
+  onChange: (value: number | undefined) => void
+  placeholder?: string
+  disabled: boolean
+}): React.ReactElement {
+  return (
+    <span className="relative inline-block">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 flex w-12 items-center pl-2 text-xs text-gray-500"
+      >
+        {currency}
+      </span>
+      <MathInput {...input} className={AMOUNT_FIELD_CLASS} />
+    </span>
+  )
+}
+
 /** An account with no balance to enter: why, across the remaining columns. */
 function NoteRow({
   asset,
@@ -164,14 +194,14 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
               {row.currency} {formatCurrency(row.balance)}
             </td>
             <td className={CELL}>
-              <MathInput
+              <AmountField
+                currency={row.currency}
                 aria-label={`New balance for ${asset.name} in ${row.portfolio.name}`}
                 value={state.balanceEdits[row.key]?.target ?? row.balance}
                 onChange={(value) =>
                   state.editBalance(row, { target: amountOrBlank(value) })
                 }
                 placeholder={formatCurrency(row.balance)}
-                className={AMOUNT_INPUT_CLASS}
                 disabled={state.saving}
               />
             </td>
@@ -214,15 +244,11 @@ function HoldingCells({ row }: { row: BalanceRow }): React.ReactElement {
 
 /**
  * A fund: each portfolio that holds it with its value there, and one new
- * price for the fund, beside its currency and the price it has now.
+ * price for the fund, which starts empty over the price it has now.
  */
 function FundRows({ asset, state }: RowProps): React.ReactElement {
+  const [showHistory, setShowHistory] = useState(false)
   const current = state.storedPrices?.get(asset.assetId)
-  const unknown = state.priceError
-    ? "Could not load the current price"
-    : state.storedPrices
-      ? "No price yet"
-      : "Loading price…"
   const held = state.balanceRows?.filter((r) => r.account.id === asset.assetId)
   const [first, ...rest] = held ?? []
   const rowSpan = rest.length + 1
@@ -242,23 +268,39 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
           </td>
         )}
         <td rowSpan={rowSpan} className={`${CELL} align-top`}>
-          <span className="flex items-center gap-2">
-            <span className="text-gray-600">{asset.currency}</span>
-            <MathInput
+          <span className="flex items-center gap-1">
+            <AmountField
+              currency={asset.currency}
               aria-label={`New price for ${asset.name}`}
-              value={state.priceEditOf(asset.assetId).price}
+              value={state.priceEdits[asset.assetId]?.price ?? ""}
               onChange={(value) =>
                 state.editPrice(asset.assetId, { price: value ?? "" })
               }
-              className={AMOUNT_INPUT_CLASS}
+              placeholder={current ? formatPrice(current.close) : undefined}
               disabled={state.saving}
             />
+            <button
+              type="button"
+              aria-label={`Price history for ${asset.name}`}
+              onClick={() => setShowHistory(true)}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <i className="fas fa-clock-rotate-left" aria-hidden="true"></i>
+            </button>
           </span>
-          <span className="mt-1 block text-xs text-gray-500">
-            {current
-              ? `Price ${formatPrice(current.close)} on ${formatDate(current.priceDate)}`
-              : unknown}
-          </span>
+          {state.priceError && (
+            <span className="mt-1 block text-xs text-gray-500">
+              {"Could not load the current price"}
+            </span>
+          )}
+          {showHistory && (
+            <PriceHistoryDialog
+              assetId={asset.assetId}
+              name={asset.name}
+              currency={asset.currency}
+              onClose={() => setShowHistory(false)}
+            />
+          )}
         </td>
         <td rowSpan={rowSpan} className={CELL}></td>
         <NoChangeCell asset={asset} state={state} rowSpan={rowSpan} />

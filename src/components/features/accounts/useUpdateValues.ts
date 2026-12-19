@@ -53,7 +53,8 @@ export interface UpdateValuesState {
   /** Current prices: undefined until loaded, and the load's failure. */
   storedPrices: Map<string, StoredPrice> | undefined
   priceError: Error | undefined
-  priceEditOf: (assetId: string) => PriceEdit
+  /** The price typed for each fund; a fund never typed into has no entry. */
+  priceEdits: Record<string, PriceEdit>
   editPrice: (assetId: string, patch: Partial<PriceEdit>) => void
   /** Whether the asset was given a new balance or price. */
   isChanged: (assetId: string) => boolean
@@ -148,7 +149,7 @@ export function useUpdateValues(): UpdateValuesState {
     balanceChangeOf: (key) => balanceEdits.changeByKey.get(key),
     storedPrices: prices.stored,
     priceError: prices.error,
-    priceEditOf: priceEdits.editOf,
+    priceEdits: priceEdits.edits,
     editPrice: (assetId, patch) => {
       setTicked((prev) => clearTick(prev, assetId))
       priceEdits.edit(assetId, patch)

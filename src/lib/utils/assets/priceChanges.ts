@@ -76,6 +76,8 @@ export const priceChanges = (
 
 /** The prices entered against [stored], and the changes they make. */
 export function usePriceEdits(stored: Map<string, StoredPrice> | undefined): {
+  /** What was typed, by asset id; an asset never typed into has no entry. */
+  edits: Record<string, PriceEdit>
   editOf: (assetId: string) => PriceEdit
   edit: (assetId: string, patch: Partial<PriceEdit>) => void
   changes: PriceChange[]
@@ -90,6 +92,7 @@ export function usePriceEdits(stored: Map<string, StoredPrice> | undefined): {
   })
 
   return {
+    edits,
     editOf: (assetId) => edits[assetId] ?? untouched(assetId),
     // Patch the latest edits, not this render's, so batched edits all land.
     edit: (assetId, patch) =>

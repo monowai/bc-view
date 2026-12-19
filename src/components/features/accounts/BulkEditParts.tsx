@@ -5,7 +5,7 @@ import Spinner from "@components/ui/Spinner"
 import { todayIso } from "@lib/formatters"
 import { PriceEdit } from "@lib/assets/priceChanges"
 
-const FIELD_CLASS =
+export const FIELD_CLASS =
   "border-gray-300 rounded-md shadow-sm px-2 py-1 border focus:ring-blue-500 focus:border-blue-500"
 export const AMOUNT_INPUT_CLASS = `w-32 text-right ${FIELD_CLASS}`
 

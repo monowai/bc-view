@@ -14,6 +14,11 @@ import {
   makePosition,
 } from "@test-fixtures/holdings"
 import {
+  makePriceHistoryResponse,
+  makePricePoint,
+} from "@test-fixtures/marketData"
+import { priceHistoryRange } from "@lib/assets/priceHistory"
+import {
   makeAssetValuation,
   makeAssetValuationsResponse,
   makeUnplacedValuation,
@@ -158,6 +163,16 @@ const callsOf = (method: string, url: string): number =>
 const CONFIRM = "/api/assets/valuations/confirm"
 const SAVINGS_BALANCE = "New balance for Everyday savings in Core"
 const HELD_FAILED = "Could not load where it is held"
+const FUND_PRICE = "New price for Example fund"
+
+/** The fund's stored price has arrived: it shows as the input's placeholder. */
+const priceLoaded = (): Promise<void> =>
+  waitFor(() =>
+    expect(screen.getByLabelText(FUND_PRICE)).toHaveAttribute(
+      "placeholder",
+      "1.5",
+    ),
+  )
 
 const saveButton = (): HTMLElement =>
   screen.getByRole("button", { name: "Save" })
@@ -289,16 +304,141 @@ describe("/accounts/update-values", () => {
     expect(within(fundRow).getByText("Due")).toBeInTheDocument()
   })
 
-  it("shows an account's balance per portfolio and a fund's price and its date", async () => {
+  it("shows an account's balance per portfolio", async () => {
     renderPage()
     const savingsRow = await screen.findByRole("row", {
       name: /Everyday savings.*Core/,
     })
     expect(savingsRow).toHaveTextContent("SGD 100.00")
-    const fundRow = await screen.findByRole("row", {
-      name: /Example fund.*1\.5/,
+  })
+
+  it("starts a fund's price empty, with its last price as the placeholder and no caption", async () => {
+    renderPage()
+    const price = await screen.findByLabelText(FUND_PRICE)
+    await priceLoaded()
+    expect(price).toHaveValue("")
+    const fundRow = screen.getByRole("row", { name: /Example fund/ })
+    expect(fundRow).not.toHaveTextContent(/Price 1\.5/)
+    expect(fundRow).not.toHaveTextContent(formatDate("2026-11-20"))
+    expect(price).not.toHaveAttribute("title")
+  })
+
+  it("does not take an untouched fund for a change, nor one typed into and cleared", async () => {
+    renderPage()
+    const price = await screen.findByLabelText(FUND_PRICE)
+    await priceLoaded()
+    expect(saveButton()).toBeDisabled()
+    await userEvent.type(price, "1.75")
+    expect(saveButton()).toBeEnabled()
+    await userEvent.clear(price)
+    expect(saveButton()).toBeDisabled()
+  })
+
+  it("sends nothing for an untouched fund when another row is saved", async () => {
+    renderPage()
+    await retype(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+    await priceLoaded()
+    await userEvent.click(saveButton())
+    await waitFor(() =>
+      expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1"] }]),
+    )
+    expect(bodiesOf("POST", "/api/prices/write")).toEqual([])
+  })
+
+  it("names each input for what it takes, with its currency set inside the field", async () => {
+    renderPage()
+    const balance = await screen.findByLabelText(
+      "New balance for Everyday savings in Core",
+    )
+    const price = screen.getByLabelText("New price for Example fund")
+    expect(balance.parentElement).toHaveTextContent("SGD")
+    expect(price.parentElement).toHaveTextContent("USD")
+    for (const input of [balance, price]) {
+      expect(input).toHaveClass("text-right", "tabular-nums")
+    }
+  })
+
+  describe("a fund's price history", () => {
+    const HISTORY = "Price history for Example fund"
+    const { from, to } = priceHistoryRange(todayIso())
+    const historyUrl = `GET /api/prices/history/a2?from=${from}&to=${to}`
+    const openHistory = async (): Promise<HTMLElement> => {
+      renderPage()
+      await userEvent.click(
+        await screen.findByRole("button", { name: HISTORY }),
+      )
+      return screen.findByRole("dialog", { name: /Price history/ })
+    }
+
+    it("is offered on a fund and not on a bank account", async () => {
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      expect(
+        screen.getAllByRole("button", { name: /^Price history/ }),
+      ).toHaveLength(1)
     })
-    expect(fundRow).toHaveTextContent(formatDate("2026-11-20"))
+
+    it("lists the stored prices newest first, in the fund's currency", async () => {
+      replies[historyUrl] = {
+        body: makePriceHistoryResponse([
+          makePricePoint({ priceDate: "2026-09-30", close: 1.25 }),
+          makePricePoint({ priceDate: "2026-11-20", close: 1.5 }),
+          makePricePoint({ priceDate: "2026-10-31", close: 1.4 }),
+        ]),
+      }
+      const dialog = await openHistory()
+      expect(dialog).toHaveTextContent("Example fund")
+      expect(dialog).toHaveTextContent("USD")
+      const rows = await within(dialog).findAllByRole("listitem")
+      expect(rows.map((r) => r.textContent)).toEqual([
+        `${formatDate("2026-11-20")}1.5`,
+        `${formatDate("2026-10-31")}1.4`,
+        `${formatDate("2026-09-30")}1.25`,
+      ])
+      expect(within(dialog).queryByText(/Showing the latest/)).toBeNull()
+    })
+
+    it("shows the latest 24 and says so when there are more", async () => {
+      replies[historyUrl] = {
+        body: makePriceHistoryResponse(
+          Array.from({ length: 30 }, (_, i) =>
+            makePricePoint({
+              priceDate: `2025-01-${String(i + 1).padStart(2, "0")}`,
+            }),
+          ),
+        ),
+      }
+      const dialog = await openHistory()
+      expect(await within(dialog).findAllByRole("listitem")).toHaveLength(24)
+      expect(
+        within(dialog).getByText("Showing the latest 24 of 30 prices."),
+      ).toBeInTheDocument()
+    })
+
+    it("says when no price has been recorded", async () => {
+      replies[historyUrl] = { body: makePriceHistoryResponse([]) }
+      const dialog = await openHistory()
+      expect(
+        await within(dialog).findByText("No prices recorded yet"),
+      ).toBeInTheDocument()
+    })
+
+    it("says when the history could not be loaded", async () => {
+      replies[historyUrl] = { status: 500, body: { message: "boom" } }
+      const dialog = await openHistory()
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Could not load the price history",
+      )
+    })
+
+    it("closes back to the page with nothing changed", async () => {
+      replies[historyUrl] = { body: makePriceHistoryResponse() }
+      const dialog = await openHistory()
+      await within(dialog).findAllByRole("listitem")
+      await userEvent.keyboard("{Escape}")
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(saveButton()).toBeDisabled()
+    })
   })
 
   it("shows where a fund is held, at the value svc-position sent, and its currency by the price", async () => {
@@ -354,7 +494,7 @@ describe("/accounts/update-values", () => {
   it("offers Save only once a row is changed or ticked", async () => {
     renderPage()
     const input = await screen.findByLabelText(SAVINGS_BALANCE)
-    await screen.findByRole("row", { name: /Example fund.*1\.5/ })
+    await priceLoaded()
     expect(saveButton()).toBeDisabled()
     await retype(input, "150")
     expect(saveButton()).toBeEnabled()
@@ -436,8 +576,8 @@ describe("/accounts/update-values", () => {
 
   it("clears a fund's tick when a new price is typed", async () => {
     renderPage()
-    const price = await screen.findByLabelText("New price for Example fund")
-    await screen.findByRole("row", { name: /Example fund.*1\.5/ })
+    const price = await screen.findByLabelText(FUND_PRICE)
+    await priceLoaded()
     const tick = screen.getByLabelText("No change to Example fund")
     await userEvent.click(tick)
     await retype(price, "1.75")

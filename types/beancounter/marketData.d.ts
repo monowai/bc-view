@@ -56,3 +56,16 @@ export interface StoredPrice {
 export interface BulkPriceResponse {
   data: Record<string, StoredPrice[]>
 }
+
+// One stored closing price of an asset: svc-data PricePoint.
+export interface PricePoint {
+  priceDate: string // ISO date
+  close: number
+}
+
+// svc-data GET /prices/{assetId}/history: the asset's stored prices between
+// two dates, oldest first. No `data` envelope.
+export interface PriceHistoryResponse {
+  asset: { id: string; code: string; name?: string }
+  prices: PricePoint[]
+}
