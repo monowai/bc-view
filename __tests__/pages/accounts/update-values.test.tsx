@@ -440,11 +440,12 @@ describe("/accounts/update-values", () => {
       ])
     })
 
-    it("links to the institutions page beside the list controls", async () => {
+    it("leaves managing institutions to the Institutions tab", async () => {
       renderPage()
+      await screen.findByText("Example Bank")
       expect(
-        await screen.findByRole("link", { name: "Manage institutions" }),
-      ).toHaveAttribute("href", "/accounts?tab=institutions")
+        screen.queryByRole("link", { name: "Manage institutions" }),
+      ).not.toBeInTheDocument()
     })
 
     it("counts in a group only the assets on show", async () => {

@@ -25,7 +25,6 @@ import {
   formatPrice,
 } from "@lib/formatters"
 import type { BalanceRow } from "@lib/assets/balanceChanges"
-import { INSTITUTIONS_PATH } from "@lib/assets/institutions"
 import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import { countryName } from "@lib/countries"
 import {
@@ -88,7 +87,7 @@ function MoveHandle({ asset, state }: RowProps): React.ReactElement {
       label={`Move ${asset.name}`}
       emptyText={
         institutions
-          ? "No other institution. Add one under Manage institutions."
+          ? "No other institution. Add one on the Institutions tab."
           : "Loading institutions…"
       }
       icon={
@@ -552,17 +551,11 @@ function ListControls({
           {hiddenBalancesText(state.hiddenCount)}
         </p>
       )}
-      <Link
-        href={INSTITUTIONS_PATH}
-        className="ml-auto text-sm text-blue-700 hover:underline"
-      >
-        {"Manage institutions"}
-      </Link>
       {state.groups.length > 0 && (
         <button
           type="button"
           onClick={() => state.setAllOpen(!state.allOpen)}
-          className="text-sm text-blue-700 hover:underline"
+          className="ml-auto text-sm text-blue-700 hover:underline"
         >
           {groupsToggleText(state.allOpen)}
         </button>
