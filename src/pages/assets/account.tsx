@@ -32,6 +32,8 @@ import { createTrns } from "@utils/api/client/trns"
 import { sectorsKey, setAssetSector } from "@utils/api/client/classifications"
 import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
 import { isUserValued } from "@lib/assets/userValued"
+import { formChanged } from "@lib/formChanged"
+import { useDiscardPrompt } from "@hooks/useDiscardPrompt"
 
 interface SectorInfo {
   code: string
@@ -150,34 +152,69 @@ export default withPageAuthRequired(
       }))
     }, [sectorsResponse.data?.data])
 
-    // Set default currency from user preferences
+    // The user's reporting currency, preselected once both have loaded
+    const defaultCurrency = useMemo(() => {
+      if (!preferences?.reportingCurrencyCode || !ccyResponse.data?.data)
+        return undefined
+      return currencyOptions(ccyResponse.data.data).find(
+        (c: CurrencyOption) => c.value === preferences.reportingCurrencyCode,
+      )
+    }, [preferences?.reportingCurrencyCode, ccyResponse.data?.data])
     useEffect(() => {
-      if (preferences?.reportingCurrencyCode && ccyResponse.data?.data) {
-        const ccyOpts = currencyOptions(ccyResponse.data.data)
-        const defaultCurrency = ccyOpts.find(
-          (c: CurrencyOption) => c.value === preferences.reportingCurrencyCode,
-        )
-        if (defaultCurrency) {
-          setValue("currency", defaultCurrency)
-        }
-      }
-    }, [preferences?.reportingCurrencyCode, ccyResponse.data?.data, setValue])
+      if (defaultCurrency) setValue("currency", defaultCurrency)
+    }, [defaultCurrency, setValue])
 
-    // Set default category from query param
-    useEffect(() => {
-      if (categoryFromQuery && categoryOptions.length > 0) {
-        const matchingCategory = categoryOptions.find(
+    // The category named in the query, preselected when it is one on offer
+    const defaultCategory = useMemo(
+      () =>
+        categoryOptions.find(
           (c: CategoryOption) => c.value === categoryFromQuery,
-        )
-        if (matchingCategory) {
-          setValue("category", matchingCategory)
-        }
-      }
-    }, [categoryFromQuery, categoryOptions, setValue])
+        ),
+      [categoryFromQuery, categoryOptions],
+    )
+    useEffect(() => {
+      if (defaultCategory) setValue("category", defaultCategory)
+    }, [defaultCategory, setValue])
 
     const goToAccounts = (): void => {
       router.push("/accounts").then()
     }
+
+    // Cancel asks first once the form holds more than it opened with: the
+    // preselected category and currency, and nothing else.
+    const entered = watch()
+    const { requestClose, prompt: discardPrompt } = useDiscardPrompt(
+      formChanged(
+        {
+          code: "",
+          name: "",
+          category: defaultCategory?.value,
+          currency: defaultCurrency?.value,
+          institutionId: "",
+          lockedUntilDate: "",
+          subAccounts: [],
+        },
+        {
+          code: entered.code ?? "",
+          name: entered.name ?? "",
+          category: entered.category?.value,
+          currency: entered.currency?.value,
+          sector: entered.sector?.value,
+          institutionId,
+          policyType,
+          lockedUntilDate,
+          subAccounts,
+          cpfLifePlan,
+          cpfPayoutStartAge,
+          taxTreatment,
+          employeeDeferralPercent,
+          employerMatchPercent,
+          employerMatchCapPercent,
+          withdrawalTaxRate,
+        },
+      ),
+      goToAccounts,
+    )
 
     const postLink = async (
       portfolioId: string,
@@ -490,13 +527,15 @@ export default withPageAuthRequired(
               className="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
               onClick={(e) => {
                 e.preventDefault()
-                router.push("/accounts").then()
+                requestClose()
               }}
             >
               {"Cancel"}
             </button>
           </div>
         </form>
+
+        {discardPrompt}
 
         {pendingLink && (
           <PortfolioPickerDialog
