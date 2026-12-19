@@ -3,16 +3,16 @@ import { requestInit } from "@utils/api/fetchHelper"
 import { getDataUrl, getPositionsUrl } from "@utils/api/bcConfig"
 import { fetchError } from "@utils/api/responseWriter"
 import { NextApiRequest, NextApiResponse } from "next"
-import { Asset, Portfolio, Position } from "types/beancounter"
+import {
+  Asset,
+  AssetPosition,
+  AssetPositionsResponse,
+  Portfolio,
+  Position,
+} from "types/beancounter"
 
 const dataUrl = getDataUrl()
 const positionUrl = getPositionsUrl()
-
-interface AssetPosition {
-  portfolio: Portfolio | null
-  position: Position | null
-  balance: number
-}
 
 // Response from svc-position /positions/composite/{assetId}
 interface CompositePositionResponse {
@@ -46,10 +46,6 @@ async function fetchCompositeBalance(
   } catch {
     return null
   }
-}
-
-interface AssetPositionsResponse {
-  data: AssetPosition[]
 }
 
 // Response from bc-position endpoint

@@ -1,5 +1,7 @@
 import {
   Asset,
+  AssetPosition,
+  AssetPositionsResponse,
   Holdings,
   HoldingGroup,
   MoneyValues,
@@ -227,4 +229,23 @@ export function makeHoldings(options: MakeHoldingsOptions = {}): Holdings {
       ...totals,
     },
   } as unknown as Holdings
+}
+
+/** One portfolio's holding of an asset; svc-position sent no position. */
+export function makeAssetPosition(
+  overrides: Partial<AssetPosition> = {},
+): AssetPosition {
+  return {
+    portfolio: makePortfolio(),
+    position: null,
+    balance: 100,
+    ...overrides,
+  }
+}
+
+/** bc-view `GET /api/assets/{id}/positions`. */
+export function makeAssetPositionsResponse(
+  positions: AssetPosition[] = [makeAssetPosition()],
+): AssetPositionsResponse {
+  return { data: positions }
 }

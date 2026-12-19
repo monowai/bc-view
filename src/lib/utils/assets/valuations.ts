@@ -1,10 +1,11 @@
 /**
- * The rules of the "Update values" screen: how the user's bank accounts and
- * private funds are grouped by institution, and what one section's Save does.
- * Which assets are listed, which are due and the window they are due by are
- * svc-data's; nothing here reads a date to decide them.
+ * The rules of the "Update values" screen: which of the user's bank accounts
+ * and private funds are on show, what the "No change" tick means, and what the
+ * page's Save writes and confirms. Which assets are listed, their order, which
+ * are due and the window they are due by are svc-data's; nothing here sorts
+ * the list or reads a date to decide them.
  */
-import type { AssetValuation, AssetValuations } from "types/beancounter"
+import type { AssetValuation } from "types/beancounter"
 import { ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
 import { NO_INSTITUTION } from "@lib/assets/institutions"
 import {
@@ -23,112 +24,123 @@ export const takesBalance = (asset: AssetValuation): boolean =>
 export const takesPrice = (asset: AssetValuation): boolean =>
   asset.category === MUTUAL_FUND_CATEGORY
 
-/** The bank accounts among [assets], as their balance rows are loaded. */
-export const valuationAccounts = (assets: AssetValuation[]): BalanceAccount[] =>
-  assets
-    .filter(takesBalance)
-    .map((a) => ({ id: a.assetId, name: a.name, currency: a.currency }))
+/**
+ * Every asset, account or fund, as the portfolios that hold it are loaded: an
+ * account's balance and a fund's value both come from where it is held.
+ */
+export const valuationHoldings = (assets: AssetValuation[]): BalanceAccount[] =>
+  assets.map((a) => ({ id: a.assetId, name: a.name, currency: a.currency }))
 
 /** The ids of the funds among [assets], as their stored prices are loaded. */
 export const valuationFundIds = (assets: AssetValuation[]): string[] =>
   assets.filter(takesPrice).map((a) => a.assetId)
 
-/** The assets held with one institution, or with none. */
-export interface ValuationSection {
-  /** The institution's id; empty for the assets with none. */
-  key: string
-  name: string
+/** The institution svc-data named for an asset, or that it has none. */
+export const institutionOf = (asset: AssetValuation): string =>
+  asset.institutionName ?? NO_INSTITUTION
+
+/** The assets on show, and how many accounts were held back from them. */
+export interface ShownAssets {
   assets: AssetValuation[]
-  /** How many of them svc-data flags as due. */
-  dueCount: number
-}
-
-/**
- * One section per institution, then the assets with no institution. Sections
- * and their assets keep the order svc-data sent them in: by institution name,
- * then asset name.
- */
-export function valuationSections(
-  assets: AssetValuation[],
-): ValuationSection[] {
-  const byKey = new Map<string, ValuationSection>()
-  for (const asset of assets) {
-    const key = asset.institutionId ?? ""
-    const section = byKey.get(key) ?? {
-      key,
-      name: asset.institutionName ?? NO_INSTITUTION,
-      assets: [],
-      dueCount: 0,
-    }
-    section.assets.push(asset)
-    if (asset.due) section.dueCount += 1
-    byKey.set(key, section)
-  }
-  const sections = [...byKey.values()]
-  return [
-    ...sections.filter((s) => s.key !== ""),
-    ...sections.filter((s) => s.key === ""),
-  ]
-}
-
-/** The sections on show, and how many accounts were held back from them. */
-export interface ShownSections {
-  sections: ValuationSection[]
   hiddenCount: number
 }
 
 /**
- * [sections] without the bank accounts whose balance is zero, and without any
- * section that leaves empty. An account is hidden only when its balances have
- * loaded, at least one portfolio holds it and every one of those balances is
- * zero: a balance that never loaded is unknown, not zero. Zero is the loaded
- * balance, never what was typed. A fund is never hidden. What is hidden is
- * also out of the section's Save, which works from the section's assets. A
- * section keeps the due count svc-data sent.
+ * [assets], in the order given, without the bank accounts whose balance is
+ * zero. An account is hidden only when its balances have loaded, at least one
+ * portfolio holds it and every one of those balances is zero: a balance that
+ * never loaded is unknown, not zero. Zero is the loaded balance, never what
+ * was typed. A fund is never hidden. What is hidden is also out of Save, which
+ * works from the assets on show.
  */
 export function hideZeroBalanceAccounts(
-  sections: ValuationSection[],
+  assets: AssetValuation[],
   rows: BalanceRow[] | undefined,
-): ShownSections {
-  if (!rows) return { sections, hiddenCount: 0 }
+): ShownAssets {
+  if (!rows) return { assets, hiddenCount: 0 }
   const held = new Set<string>()
   const funded = new Set<string>()
   for (const row of rows) {
     held.add(row.account.id)
     if (row.balance !== 0) funded.add(row.account.id)
   }
-  const isHidden = (asset: AssetValuation): boolean =>
-    takesBalance(asset) && held.has(asset.assetId) && !funded.has(asset.assetId)
-  let hiddenCount = 0
-  const shown = sections.flatMap((section) => {
-    const assets = section.assets.filter((asset) => !isHidden(asset))
-    hiddenCount += section.assets.length - assets.length
-    if (assets.length === 0) return []
-    return [
-      assets.length === section.assets.length
-        ? section
-        : { ...section, assets },
-    ]
-  })
-  return { sections: shown, hiddenCount }
+  const shown = assets.filter(
+    (asset) =>
+      !takesBalance(asset) ||
+      !held.has(asset.assetId) ||
+      funded.has(asset.assetId),
+  )
+  return { assets: shown, hiddenCount: assets.length - shown.length }
 }
 
 /** The quiet line saying how many accounts are hidden. */
 export const hiddenAccountsText = (hiddenCount: number): string =>
   `${countOf(hiddenCount, "account")} with a zero balance ${hiddenCount === 1 ? "is" : "are"} hidden`
 
+/** The ids of the assets given a new balance, in any portfolio, or a new price. */
+export const changedAssetIds = (
+  balanceChanges: BalanceChange[],
+  priceChanges: PriceChange[],
+): Set<string> =>
+  new Set([
+    ...balanceChanges.map((change) => change.row.account.id),
+    ...priceChanges.map((change) => change.assetId),
+  ])
+
 /**
- * A section can be saved once the current value of everything in it is on
- * show: its Save marks what was left alone as checked, and a value that never
- * loaded was not checked.
+ * [ticked] with the asset's "No change" tick flipped. An asset whose value was
+ * changed cannot be ticked: a row is changed or unchanged, never both.
  */
-export const sectionReady = (
-  section: ValuationSection,
-  balancesLoaded: boolean,
+export function toggleTick(
+  ticked: ReadonlySet<string>,
+  assetId: string,
+  changed: ReadonlySet<string>,
+): Set<string> {
+  const next = new Set(ticked)
+  if (!next.delete(assetId) && !changed.has(assetId)) next.add(assetId)
+  return next
+}
+
+/** [ticked] once the asset is typed into, which takes its tick away. */
+export const clearTick = (
+  ticked: ReadonlySet<string>,
+  assetId: string,
+): ReadonlySet<string> =>
+  ticked.has(assetId)
+    ? new Set([...ticked].filter((id) => id !== assetId))
+    : ticked
+
+/**
+ * Save has something to do once a row on show is changed or ticked, and may
+ * run once the current values are on show: where every asset is held, and the
+ * price of any fund.
+ */
+export const saveReady = (
+  assets: AssetValuation[],
+  changed: ReadonlySet<string>,
+  ticked: ReadonlySet<string>,
+  holdingsLoaded: boolean,
   pricesLoaded: boolean,
 ): boolean =>
-  (balancesLoaded || !section.assets.some(takesBalance)) &&
-  (pricesLoaded || !section.assets.some(takesPrice))
+  holdingsLoaded &&
+  (pricesLoaded || !assets.some(takesPrice)) &&
+  assets.some((a) => changed.has(a.assetId) || ticked.has(a.assetId))
+
+/**
+ * The assets a Save marks as valued today, in list order: each one on show
+ * that the user acted on. That is a changed asset whose writes all landed, or
+ * one ticked as unchanged. An asset left alone is never confirmed, nor is one
+ * with a failed write, ticked or not.
+ */
+export const assetsToConfirm = (
+  assets: AssetValuation[],
+  changed: ReadonlySet<string>,
+  failed: ReadonlySet<string>,
+  ticked: ReadonlySet<string>,
+): string[] =>
+  assets
+    .map((a) => a.assetId)
+    .filter((id) => !failed.has(id) && (changed.has(id) || ticked.has(id)))
 
 /** The day an asset's value was last set or confirmed. */
 export const lastValued = (asset: AssetValuation): string =>
@@ -141,28 +153,26 @@ export const dueLabel = (dueCount: number): string =>
 export const staleWindowText = (staleDays: number): string =>
   `A value is due a fresh look after ${countOf(staleDays, "day")}.`
 
-/** What a section's Save calls; passed in so a test can stand in for them. */
-export interface SectionSaveDeps {
+/** What Save calls; passed in so a test can stand in for them. */
+export interface ValuesSaveDeps {
   saveBalances: (changes: BalanceChange[]) => Promise<void>
   savePrices: (
     changes: PriceChange[],
     nameOf: (assetId: string) => string,
   ) => Promise<void>
-  confirm: (assetIds: string[]) => Promise<AssetValuations>
+  confirm: (assetIds: string[]) => Promise<unknown>
   /** The `yyyy-MM-dd` date a new price is written for. */
   today: string
 }
 
-const liveDeps = (): SectionSaveDeps => ({
+const liveDeps = (): ValuesSaveDeps => ({
   saveBalances: saveBalanceChanges,
   savePrices: savePriceChanges,
   confirm: confirmValuations,
   today: todayIso(),
 })
 
-export interface SectionSaveResult {
-  /** The list after the confirm; undefined when nothing was confirmed. */
-  valuations: AssetValuations | undefined
+export interface ValuesSaveResult {
   /** Each write that failed, and a failed confirm. Empty when all went well. */
   errors: string[]
   confirmedCount: number
@@ -171,26 +181,26 @@ export interface SectionSaveResult {
 }
 
 /**
- * Saves one section: its changed balances, then its changed prices dated
- * today, then confirms every asset whose writes all landed, so an asset left
- * untouched still counts as checked. An asset with a failed write is not
- * confirmed. Balances post one request per portfolio and prices one per fund,
- * so one failure does not stop the others. Never throws: failures come back
- * in `errors`.
+ * Saves the page: the changed balances of the [assets] on show, then their
+ * changed prices dated today, then confirms what {@link assetsToConfirm}
+ * names. Balances post one request per portfolio and prices one per fund, so
+ * one failure does not stop the others. Never throws: failures come back in
+ * `errors`.
  */
-export async function saveSection(
-  section: ValuationSection,
+export async function saveValues(
+  assets: AssetValuation[],
   balanceChanges: BalanceChange[],
   priceChanges: PriceChange[],
-  deps: SectionSaveDeps = liveDeps(),
-): Promise<SectionSaveResult> {
-  const names = new Map(section.assets.map((a) => [a.assetId, a.name]))
+  ticked: ReadonlySet<string>,
+  deps: ValuesSaveDeps = liveDeps(),
+): Promise<ValuesSaveResult> {
+  const names = new Map(assets.map((a) => [a.assetId, a.name]))
   const errors: string[] = []
   const failed = new Set<string>()
 
+  const balances = balanceChanges.filter((c) => names.has(c.row.account.id))
   const byPortfolio = new Map<string, BalanceChange[]>()
-  for (const change of balanceChanges) {
-    if (!names.has(change.row.account.id)) continue
+  for (const change of balances) {
     const id = change.row.portfolio.id
     byPortfolio.set(id, [...(byPortfolio.get(id) ?? []), change])
   }
@@ -216,17 +226,21 @@ export async function saveSection(
     }
   }
 
-  const wrote = byPortfolio.size > 0 || prices.length > 0
-  const toConfirm = [...names.keys()].filter((id) => !failed.has(id))
-  if (toConfirm.length === 0)
-    return { valuations: undefined, errors, confirmedCount: 0, wrote }
+  const wrote = balances.length > 0 || prices.length > 0
+  const toConfirm = assetsToConfirm(
+    assets,
+    changedAssetIds(balances, prices),
+    failed,
+    ticked,
+  )
+  if (toConfirm.length === 0) return { errors, confirmedCount: 0, wrote }
   try {
-    const valuations = await deps.confirm(toConfirm)
-    return { valuations, errors, confirmedCount: toConfirm.length, wrote }
+    await deps.confirm(toConfirm)
+    return { errors, confirmedCount: toConfirm.length, wrote }
   } catch (err) {
     errors.push(
       `Could not mark the assets as checked: ${toErrorMessage(err, "try again")}`,
     )
-    return { valuations: undefined, errors, confirmedCount: 0, wrote }
+    return { errors, confirmedCount: 0, wrote }
   }
 }

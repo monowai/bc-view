@@ -6,8 +6,8 @@ export interface ValuationsState {
   /** Undefined until loaded, and when the load failed. */
   valuations: AssetValuations | undefined
   error: Error | undefined
-  /** Stores the list a confirm returned, without reading it again. */
-  store: (valuations: AssetValuations) => Promise<unknown>
+  /** Reads the list again, so each row takes the place svc-data gives it. */
+  reread: () => Promise<unknown>
 }
 
 /** svc-data's valuations, read under one key by every screen that shows them. */
@@ -19,6 +19,6 @@ export function useValuations(): ValuationsState {
   return {
     valuations: data,
     error,
-    store: (valuations) => mutate(valuations, { revalidate: false }),
+    reread: () => mutate(),
   }
 }

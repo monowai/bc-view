@@ -1,6 +1,10 @@
 import { useState } from "react"
 import { mutate as mutateCache } from "swr"
-import type { AssetValuations, StoredPrice } from "types/beancounter"
+import type {
+  AssetValuation,
+  AssetValuations,
+  StoredPrice,
+} from "types/beancounter"
 import { useValuations } from "@hooks/useValuations"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
@@ -17,111 +21,133 @@ import {
   type PriceEdit,
 } from "@lib/assets/priceChanges"
 import {
+  changedAssetIds,
+  clearTick,
   hideZeroBalanceAccounts,
-  saveSection,
-  sectionReady,
-  valuationAccounts,
+  saveReady,
+  saveValues,
+  toggleTick,
   valuationFundIds,
-  valuationSections,
-  type SectionSaveResult,
-  type ValuationSection,
+  valuationHoldings,
+  type ValuesSaveResult,
 } from "@lib/assets/valuations"
 
 export interface UpdateValuesState {
   valuations: AssetValuations | undefined
   error: Error | undefined
-  /** The sections on show: all of them, less what the zero-balance filter hides. */
-  sections: ValuationSection[]
+  /** The assets on show, in svc-data's order, less what the zero-balance filter hides. */
+  assets: AssetValuation[]
   /** Whether accounts with a zero balance are hidden. On until the user turns it off. */
   hideZero: boolean
   setHideZero: (hide: boolean) => void
   /** How many accounts the filter is hiding. */
   hiddenCount: number
-  /** Current balances: undefined until loaded, and the load's failure. */
+  /** Where each asset is held: undefined until loaded, and the load's failure. */
   balanceRows: BalanceRow[] | undefined
   balanceError: Error | undefined
   balanceEdits: Record<string, BalanceEdit>
-  editBalance: (key: string, patch: Partial<BalanceEdit>) => void
+  editBalance: (row: BalanceRow, patch: Partial<BalanceEdit>) => void
   balanceChangeOf: (key: string) => BalanceChange | undefined
   /** Current prices: undefined until loaded, and the load's failure. */
   storedPrices: Map<string, StoredPrice> | undefined
   priceError: Error | undefined
   priceEditOf: (assetId: string) => PriceEdit
   editPrice: (assetId: string, patch: Partial<PriceEdit>) => void
-  /** False until the current values a section shows have loaded. */
-  canSave: (section: ValuationSection) => boolean
-  /** The key of the section being saved; null when none is. */
-  savingKey: string | null
-  /** The outcome of each section's last Save, by section key. */
-  outcomes: Record<string, SectionSaveResult>
-  save: (section: ValuationSection) => Promise<void>
+  /** Whether the asset was given a new balance or price. */
+  isChanged: (assetId: string) => boolean
+  /** Whether the asset is ticked "No change". */
+  isTicked: (assetId: string) => boolean
+  toggleTick: (assetId: string) => void
+  /** False until a row is changed or ticked and the current values have loaded. */
+  canSave: boolean
+  saving: boolean
+  /** The outcome of the last Save. */
+  outcome: ValuesSaveResult | undefined
+  save: () => Promise<void>
 }
 
 /**
  * Everything the "Update values" screen shows and does. It gathers svc-data's
- * list, the current balances and prices and what was typed against them, and
- * hands a section's Save to {@link saveSection}; it decides nothing itself.
+ * list, where each asset is held, the current prices and what was typed or
+ * ticked against them, and hands Save to {@link saveValues}; it decides
+ * nothing itself.
  */
 export function useUpdateValues(): UpdateValuesState {
-  const { valuations, error, store } = useValuations()
-  const assets = valuations?.assets ?? []
-  const balances = useBalanceRows(valuationAccounts(assets))
-  const prices = useStoredPrices(valuationFundIds(assets))
+  const { valuations, error, reread } = useValuations()
+  const listed = valuations?.assets ?? []
+  const balances = useBalanceRows(valuationHoldings(listed))
+  const prices = useStoredPrices(valuationFundIds(listed))
   const balanceEdits = useBalanceEdits(balances.loaded?.rows ?? [])
   const priceEdits = usePriceEdits(prices.stored)
   const [hideZero, setHideZero] = useState(true)
-  const [savingKey, setSavingKey] = useState<string | null>(null)
-  const [outcomes, setOutcomes] = useState<Record<string, SectionSaveResult>>(
-    {},
-  )
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const [saving, setSaving] = useState(false)
+  const [outcome, setOutcome] = useState<ValuesSaveResult>()
 
-  const save = async (section: ValuationSection): Promise<void> => {
-    setSavingKey(section.key)
-    try {
-      const result = await saveSection(
-        section,
-        balanceEdits.changes,
-        priceEdits.changes,
-      )
-      if (result.valuations) await store(result.valuations)
-      if (result.wrote) {
-        // Whatever landed then shows as current, so it is no longer a change
-        // and a retry cannot post it twice.
-        await Promise.allSettled([balances.refresh(), prices.refresh()])
-        void mutateCache(aggregatedHoldingsTodayKey)
-        void refreshNetWorth()
-      }
-      setOutcomes((prev) => ({ ...prev, [section.key]: result }))
-    } finally {
-      setSavingKey(null)
-    }
-  }
-
-  const all = valuationSections(assets)
   const shown = hideZero
-    ? hideZeroBalanceAccounts(all, balances.loaded?.rows)
-    : { sections: all, hiddenCount: 0 }
+    ? hideZeroBalanceAccounts(listed, balances.loaded?.rows)
+    : { assets: listed, hiddenCount: 0 }
+  const changed = changedAssetIds(balanceEdits.changes, priceEdits.changes)
+
+  // saveValues never throws and each read settles, so `saving` always clears.
+  const save = async (): Promise<void> => {
+    setSaving(true)
+    const result = await saveValues(
+      shown.assets,
+      balanceEdits.changes,
+      priceEdits.changes,
+      ticked,
+    )
+    // Whatever landed then shows as current, so it is no longer a change and
+    // a retry cannot post it twice; the list comes back in its new order.
+    await Promise.allSettled([
+      reread(),
+      ...(result.wrote ? [balances.refresh(), prices.refresh()] : []),
+    ])
+    if (result.wrote) {
+      void mutateCache(aggregatedHoldingsTodayKey)
+      void refreshNetWorth()
+    }
+    if (result.confirmedCount > 0) setTicked(new Set())
+    setOutcome(result)
+    setSaving(false)
+  }
 
   return {
     valuations,
     error,
-    sections: shown.sections,
+    assets: shown.assets,
     hideZero,
     setHideZero,
     hiddenCount: shown.hiddenCount,
     balanceRows: balances.loaded?.rows,
     balanceError: balances.error,
     balanceEdits: balanceEdits.edits,
-    editBalance: balanceEdits.edit,
+    editBalance: (row, patch) => {
+      setTicked((prev) => clearTick(prev, row.account.id))
+      balanceEdits.edit(row.key, patch)
+    },
     balanceChangeOf: (key) => balanceEdits.changeByKey.get(key),
     storedPrices: prices.stored,
     priceError: prices.error,
     priceEditOf: priceEdits.editOf,
-    editPrice: priceEdits.edit,
-    canSave: (section) =>
-      sectionReady(section, Boolean(balances.loaded), Boolean(prices.stored)),
-    savingKey,
-    outcomes,
+    editPrice: (assetId, patch) => {
+      setTicked((prev) => clearTick(prev, assetId))
+      priceEdits.edit(assetId, patch)
+    },
+    isChanged: (assetId) => changed.has(assetId),
+    isTicked: (assetId) => ticked.has(assetId),
+    toggleTick: (assetId) =>
+      setTicked((prev) => toggleTick(prev, assetId, changed)),
+    canSave: saveReady(
+      shown.assets,
+      changed,
+      ticked,
+      Boolean(balances.loaded),
+      Boolean(prices.stored),
+    ),
+    saving,
+    outcome,
     save,
   }
 }

@@ -4,7 +4,14 @@ import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import { SWRConfig } from "swr"
 import UpdateValuesPage from "@pages/accounts/update-values"
+import { ValueIn } from "@components/features/holdings/GroupByOptions"
 import { formatDate, todayIso } from "@lib/formatters"
+import { USD } from "@test-fixtures/asset"
+import {
+  makeAssetPosition,
+  makeAssetPositionsResponse,
+  makePosition,
+} from "@test-fixtures/holdings"
 import {
   makeAssetValuation,
   makeAssetValuationsResponse,
@@ -13,6 +20,7 @@ import {
 import { makePortfolio } from "@test-fixtures/portfolio"
 
 const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
+const kids = makePortfolio({ id: "pf-kids", code: "KIDS", name: "Kids" })
 
 const savings = makeAssetValuation()
 const cheque = makeAssetValuation({
@@ -24,10 +32,13 @@ const cheque = makeAssetValuation({
 })
 const fund = makeUnplacedValuation()
 
-/** What svc-data sends once everything has been confirmed. */
+/** svc-data's order: one institution's accounts either side of an unplaced fund. */
+const listed = [savings, fund, cheque]
+
+/** What svc-data sends once everything has been confirmed, in its new order. */
 const allChecked = makeAssetValuationsResponse({
   dueCount: 0,
-  assets: [savings, cheque, fund].map((a) => ({
+  assets: [cheque, fund, savings].map((a) => ({
     ...a,
     valuedAt: "2026-12-17",
     due: false,
@@ -43,16 +54,38 @@ const fetchMock = jest.fn()
 let replies: Record<string, Reply>
 
 const positionsOf = (balance: number): Reply => ({
-  body: { data: [{ portfolio: core, position: null, balance }] },
+  body: makeAssetPositionsResponse([
+    makeAssetPosition({ portfolio: core, balance }),
+  ]),
 })
+
+/** A fund holding: units, and the value svc-position worked out for them. */
+const fundHolding = (
+  portfolio: typeof core,
+  units: number,
+  marketValue: number,
+): ReturnType<typeof makeAssetPosition> =>
+  makeAssetPosition({
+    portfolio,
+    balance: units,
+    position: makePosition({
+      buckets: [ValueIn.TRADE],
+      moneyValues: { marketValue, currency: USD },
+      quantityValues: { total: units },
+    }),
+  })
 
 beforeEach(() => {
   replies = {
     "GET /api/assets/valuations": {
-      body: makeAssetValuationsResponse({ assets: [savings, cheque, fund] }),
+      body: makeAssetValuationsResponse({ assets: listed }),
     },
     "GET /api/assets/a1/positions?date=today": positionsOf(100),
     "GET /api/assets/a3/positions?date=today": positionsOf(40),
+    // 800 units at the stored 1.5 would be 1,200: the value shown is the server's.
+    "GET /api/assets/a2/positions?date=today": {
+      body: makeAssetPositionsResponse([fundHolding(core, 800, 1234.5)]),
+    },
     "POST /api/prices/bulk": {
       body: {
         data: {
@@ -91,8 +124,23 @@ const bodiesOf = (method: string, url: string): unknown[] =>
     .filter(([u, init]) => u === url && (init?.method ?? "GET") === method)
     .map(([, init]) => JSON.parse(init.body))
 
-const section = (name: string): HTMLElement =>
-  screen.getByRole("region", { name })
+const callsOf = (method: string, url: string): number =>
+  fetchMock.mock.calls.filter(
+    ([u, init]) => u === url && (init?.method ?? "GET") === method,
+  ).length
+
+const CONFIRM = "/api/assets/valuations/confirm"
+const SAVINGS_BALANCE = "New balance for Everyday savings in Core"
+const HELD_FAILED = "Could not load where it is held"
+
+const saveButton = (): HTMLElement =>
+  screen.getByRole("button", { name: "Save" })
+
+/** The asset named at the head of each row, top to bottom. */
+const rowOrder = (): string[] =>
+  screen
+    .getAllByRole("rowheader")
+    .map((cell) => cell.firstElementChild?.textContent ?? "")
 
 const retype = async (input: HTMLElement, text: string): Promise<void> => {
   await userEvent.clear(input)
@@ -100,17 +148,40 @@ const retype = async (input: HTMLElement, text: string): Promise<void> => {
 }
 
 describe("/accounts/update-values", () => {
-  it("lists each institution with its due count, and the rest last", async () => {
+  it("lists the rows in the order svc-data sent them, never grouped by institution", async () => {
     renderPage()
-    const bank = await screen.findByRole("region", { name: "Example Bank" })
-    expect(
-      screen.getAllByRole("region").map((r) => r.getAttribute("aria-label")),
-    ).toEqual(["Example Bank", "No institution"])
-    expect(within(bank).getByText("1 due")).toBeInTheDocument()
-    expect(within(section("No institution")).getByText("1 due")).toBeVisible()
+    await screen.findByLabelText(SAVINGS_BALANCE)
+    expect(rowOrder()).toEqual(["Everyday savings", "Example fund", "Cheque"])
+    expect(screen.queryByRole("region")).toBeNull()
+    expect(screen.getAllByRole("button", { name: /^Sav/ })).toHaveLength(1)
+  })
+
+  it("names each row's institution, or says it has none", async () => {
+    renderPage()
+    const savingsRow = await screen.findByRole("row", {
+      name: /Everyday savings.*Core/,
+    })
+    expect(savingsRow).toHaveTextContent("Example Bank")
+    expect(screen.getByRole("row", { name: /Example fund/ })).toHaveTextContent(
+      "No institution",
+    )
+  })
+
+  it("shows how many are due and the window svc-data applied", async () => {
+    renderPage()
+    expect(await screen.findByText("2 due")).toBeInTheDocument()
     expect(
       screen.getByText(/A value is due a fresh look after 30 days\./),
     ).toBeInTheDocument()
+  })
+
+  it("says Save marks only what was changed or ticked", async () => {
+    renderPage()
+    await screen.findByLabelText(SAVINGS_BALANCE)
+    expect(
+      screen.getByText(/Save marks only those rows as checked/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/what you left alone/)).toBeNull()
   })
 
   it("shows when each asset was last valued and marks the ones that are due", async () => {
@@ -140,54 +211,160 @@ describe("/accounts/update-values", () => {
     expect(fundRow).toHaveTextContent(formatDate("2026-11-20"))
   })
 
-  it("saves a new balance, confirms the whole section and shows the returned list", async () => {
+  it("shows where a fund is held, at the value svc-position sent, and its currency by the price", async () => {
     renderPage()
-    const input = await screen.findByLabelText(
-      "New balance for Everyday savings in Core",
-    )
-    await retype(input, "150")
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save Example Bank" }),
-    )
-
-    await waitFor(() =>
-      expect(bodiesOf("POST", "/api/assets/valuations/confirm")).toEqual([
-        // Cheque was not touched and is still confirmed as checked.
-        { assetIds: ["a1", "a3"] },
-      ]),
-    )
-    const [trns] = bodiesOf("POST", "/api/trns") as [
-      { portfolioId: string; data: { assetId: string; tradeAmount: number }[] },
-    ]
-    expect(trns.portfolioId).toBe("pf-core")
-    expect(trns.data).toHaveLength(1)
-    expect(trns.data[0].assetId).toBe("a1")
-    expect(bodiesOf("POST", "/api/prices/write")).toEqual([])
-
-    const bank = section("Example Bank")
-    expect(await within(bank).findByText("Up to date")).toBeInTheDocument()
-    expect(within(bank).getByRole("status")).toHaveTextContent(
-      "Saved. 2 assets marked as checked.",
-    )
-    expect(
-      screen.getByRole("row", { name: /Everyday savings/ }),
-    ).toHaveTextContent(formatDate("2026-12-17"))
+    const fundRow = await screen.findByRole("row", {
+      name: /Example fund.*Core/,
+    })
+    expect(fundRow).toHaveTextContent("USD 1,234.50")
+    expect(fundRow).not.toHaveTextContent("1,200")
+    const price = screen.getByLabelText("New price for Example fund")
+    expect(price.closest("td")).toHaveTextContent("USD")
   })
 
-  it("writes a new fund price dated today, then confirms the fund", async () => {
+  it("lists each portfolio that holds a fund, under one price", async () => {
+    replies["GET /api/assets/a2/positions?date=today"] = {
+      body: makeAssetPositionsResponse([
+        fundHolding(kids, 10, 55.25),
+        fundHolding(core, 800, 1234.5),
+      ]),
+    }
+    renderPage()
+    expect(
+      await screen.findByRole("row", { name: /Example fund.*Core/ }),
+    ).toHaveTextContent("USD 1,234.50")
+    expect(screen.getByRole("row", { name: "Kids USD 55.25" })).toBeVisible()
+    expect(rowOrder()).toEqual(["Everyday savings", "Example fund", "Cheque"])
+    expect(screen.getAllByLabelText(/^New price for/)).toHaveLength(1)
+  })
+
+  it("shows a fund's portfolio without a value when svc-position sent none", async () => {
+    replies["GET /api/assets/a2/positions?date=today"] = positionsOf(800)
+    renderPage()
+    const fundRow = await screen.findByRole("row", {
+      name: /Example fund.*Core/,
+    })
+    expect(fundRow).not.toHaveTextContent("800")
+    expect(fundRow).not.toHaveTextContent("1,200")
+  })
+
+  it("says a fund is held nowhere, and still takes its price", async () => {
+    replies["GET /api/assets/a2/positions?date=today"] = {
+      body: makeAssetPositionsResponse([]),
+    }
+    renderPage()
+    const fundRow = await screen.findByRole("row", {
+      name: /Example fund.*Not held in any portfolio/,
+    })
+    expect(
+      within(fundRow).getByLabelText("New price for Example fund"),
+    ).toBeEnabled()
+  })
+
+  it("offers Save only once a row is changed or ticked", async () => {
+    renderPage()
+    const input = await screen.findByLabelText(SAVINGS_BALANCE)
+    await screen.findByRole("row", { name: /Example fund.*1\.5/ })
+    expect(saveButton()).toBeDisabled()
+    await retype(input, "150")
+    expect(saveButton()).toBeEnabled()
+    await retype(input, "100")
+    expect(saveButton()).toBeDisabled()
+    await userEvent.click(screen.getByLabelText("No change to Cheque"))
+    expect(saveButton()).toBeEnabled()
+  })
+
+  it("saves one changed balance and confirms that account alone", async () => {
+    renderPage()
+    await retype(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+    await userEvent.click(saveButton())
+
+    await waitFor(() =>
+      expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1"] }]),
+    )
+    const trns = bodiesOf("POST", "/api/trns") as {
+      portfolioId: string
+      data: { assetId: string }[]
+    }[]
+    expect(trns).toHaveLength(1)
+    expect(trns[0].portfolioId).toBe("pf-core")
+    expect(trns[0].data.map((d) => d.assetId)).toEqual(["a1"])
+    expect(bodiesOf("POST", "/api/prices/write")).toEqual([])
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Saved. 1 asset marked as checked.",
+    )
+  })
+
+  it("confirms a row ticked No change along with the changed one, with one write", async () => {
+    renderPage()
+    await retype(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+    await userEvent.click(screen.getByLabelText("No change to Example fund"))
+    await userEvent.click(saveButton())
+
+    await waitFor(() =>
+      expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1", "a2"] }]),
+    )
+    expect(bodiesOf("POST", "/api/trns")).toHaveLength(1)
+    expect(bodiesOf("POST", "/api/prices/write")).toEqual([])
+  })
+
+  it("never confirms a row that was left alone", async () => {
+    renderPage()
+    await screen.findByLabelText(SAVINGS_BALANCE)
+    await userEvent.click(screen.getByLabelText("No change to Cheque"))
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+    await userEvent.click(saveButton())
+
+    await waitFor(() => expect(bodiesOf("POST", CONFIRM)).toHaveLength(1))
+    const [{ assetIds }] = bodiesOf("POST", CONFIRM) as [{ assetIds: string[] }]
+    expect(assetIds).toEqual(["a3"])
+    expect(assetIds).not.toContain("a1")
+    expect(assetIds).not.toContain("a2")
+    expect(bodiesOf("POST", "/api/trns")).toEqual([])
+  })
+
+  it("ticks No change from its label as well, once per click", async () => {
+    renderPage()
+    await screen.findByLabelText(SAVINGS_BALANCE)
+    const tick = screen.getByLabelText("No change to Cheque")
+    const cell = tick.closest("td") as HTMLElement
+    await userEvent.click(within(cell).getByText("No change"))
+    expect(tick).toBeChecked()
+  })
+
+  it("clears a row's tick when a new value is typed, and holds it off while changed", async () => {
+    renderPage()
+    const input = await screen.findByLabelText(SAVINGS_BALANCE)
+    const tick = screen.getByLabelText("No change to Everyday savings")
+    await userEvent.click(tick)
+    expect(tick).toBeChecked()
+    await retype(input, "150")
+    expect(tick).not.toBeChecked()
+    expect(tick).toBeDisabled()
+    expect(screen.getByLabelText("No change to Cheque")).toBeEnabled()
+  })
+
+  it("clears a fund's tick when a new price is typed", async () => {
+    renderPage()
+    const price = await screen.findByLabelText("New price for Example fund")
+    await screen.findByRole("row", { name: /Example fund.*1\.5/ })
+    const tick = screen.getByLabelText("No change to Example fund")
+    await userEvent.click(tick)
+    await retype(price, "1.75")
+    expect(tick).not.toBeChecked()
+    expect(tick).toBeDisabled()
+  })
+
+  it("writes a new fund price dated today, then confirms the fund alone", async () => {
     renderPage()
     await retype(
       await screen.findByLabelText("New price for Example fund"),
       "1.75",
     )
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save No institution" }),
-    )
+    await userEvent.click(saveButton())
 
     await waitFor(() =>
-      expect(bodiesOf("POST", "/api/assets/valuations/confirm")).toEqual([
-        { assetIds: ["a2"] },
-      ]),
+      expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a2"] }]),
     )
     expect(bodiesOf("POST", "/api/prices/write")).toEqual([
       { assetId: "a2", date: todayIso(), closePrice: 1.75 },
@@ -195,57 +372,74 @@ describe("/accounts/update-values", () => {
     expect(bodiesOf("POST", "/api/trns")).toEqual([])
   })
 
-  it("shows a failed balance and does not confirm that account", async () => {
+  it("shows a failed balance, leaves that account unconfirmed and saves the rest", async () => {
     replies["POST /api/trns"] = {
       status: 500,
       body: { message: "Ledger is closed" },
     }
     renderPage()
-    await retype(
-      await screen.findByLabelText("New balance for Everyday savings in Core"),
-      "150",
-    )
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save Example Bank" }),
-    )
+    await retype(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+    await retype(screen.getByLabelText("New price for Example fund"), "1.75")
+    await userEvent.click(saveButton())
 
-    const bank = section("Example Bank")
-    expect(await within(bank).findByRole("alert")).toHaveTextContent(
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(
       "Failed to set balances in Core: Ledger is closed",
     )
-    expect(bodiesOf("POST", "/api/assets/valuations/confirm")).toEqual([
-      { assetIds: ["a3"] },
-    ])
+    expect(alert).toHaveTextContent("1 other asset marked as checked")
+    expect(bodiesOf("POST", "/api/prices/write")).toHaveLength(1)
+    expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a2"] }])
     // What was typed is still there to retry.
-    expect(
-      screen.getByLabelText("New balance for Everyday savings in Core"),
-    ).toHaveValue("150")
+    expect(screen.getByLabelText(SAVINGS_BALANCE)).toHaveValue("150")
   })
 
-  it("disables every Save while one is running", async () => {
+  it("reads the list again after a save, so a row just valued takes its new place", async () => {
+    renderPage()
+    await retype(await screen.findByLabelText(SAVINGS_BALANCE), "150")
+    expect(callsOf("GET", "/api/assets/valuations")).toBe(1)
+    replies["GET /api/assets/valuations"] = { body: allChecked }
+    await userEvent.click(saveButton())
+
+    await waitFor(() =>
+      expect(rowOrder()).toEqual([
+        "Cheque",
+        "Example fund",
+        "Everyday savings",
+      ]),
+    )
+    expect(callsOf("GET", "/api/assets/valuations")).toBe(2)
+    expect(
+      screen.getByRole("row", { name: /Everyday savings/ }),
+    ).toHaveTextContent(formatDate("2026-12-17"))
+    expect(screen.getByText("Up to date")).toBeInTheDocument()
+  })
+
+  it("holds Save and every input while a save is running", async () => {
     let release: (value: unknown) => void = () => {}
     renderPage()
-    const save = await screen.findByRole("button", {
-      name: "Save Example Bank",
-    })
+    await screen.findByLabelText(SAVINGS_BALANCE)
+    const tick = screen.getByLabelText("No change to Cheque")
+    await userEvent.click(tick)
     const routed = fetchMock.getMockImplementation()!
     fetchMock.mockImplementation((url: string, init?: RequestInit) =>
-      url === "/api/assets/valuations/confirm"
+      url === CONFIRM
         ? new Promise((resolve) => {
             release = resolve
           })
         : routed(url, init),
     )
-    await userEvent.click(save)
-    await waitFor(() => expect(save).toBeDisabled())
-    expect(
-      screen.getByRole("button", { name: "Save No institution" }),
-    ).toBeDisabled()
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+    await userEvent.click(saveButton())
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled(),
+    )
+    expect(screen.getByLabelText(SAVINGS_BALANCE)).toBeDisabled()
+    expect(tick).toBeDisabled()
     release({ ok: true, status: 200, json: () => Promise.resolve(allChecked) })
-    await waitFor(() => expect(save).toBeEnabled())
+    await waitFor(() => expect(tick).not.toBeChecked())
   })
 
-  it("offers no Save for a section whose current balances could not be loaded", async () => {
+  it("offers no Save when the current balances could not be loaded", async () => {
     replies["GET /api/assets/a1/positions?date=today"] = {
       status: 500,
       body: {},
@@ -253,15 +447,23 @@ describe("/accounts/update-values", () => {
     renderPage()
     expect(
       await screen.findAllByText("Could not load the current balance"),
-    ).not.toHaveLength(0)
+    ).toHaveLength(2)
+    await userEvent.click(screen.getByLabelText("No change to Example fund"))
+    expect(saveButton()).toBeDisabled()
+  })
+
+  it("treats a fund's failed holdings as it does an account's", async () => {
+    replies["GET /api/assets/a2/positions?date=today"] = {
+      status: 500,
+      body: {},
+    }
+    renderPage()
+    expect(await screen.findByText(HELD_FAILED)).toBeInTheDocument()
     expect(
-      screen.getByRole("button", { name: "Save Example Bank" }),
-    ).toBeDisabled()
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Save No institution" }),
-      ).toBeEnabled(),
-    )
+      screen.getAllByText("Could not load the current balance"),
+    ).toHaveLength(2)
+    await userEvent.click(screen.getByLabelText("No change to Example fund"))
+    expect(saveButton()).toBeDisabled()
   })
 
   it("says the list could not be loaded, not that there is nothing to value", async () => {
@@ -341,16 +543,13 @@ describe("/accounts/update-values", () => {
       expect(screen.getByRole("checkbox", { name: HIDE })).not.toBeChecked()
     })
 
-    it("does not render a section whose only rows are hidden accounts", async () => {
+    it("leaves the rows that are not hidden in svc-data's order", async () => {
       replies["GET /api/assets/a1/positions?date=today"] = positionsOf(0)
-      replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
       renderPage()
       await screen.findByText(HIDDEN_LINE)
-      expect(
-        screen.getAllByRole("region").map((r) => r.getAttribute("aria-label")),
-      ).toEqual(["No institution"])
+      expect(rowOrder()).toEqual(["Example fund", "Cheque"])
       await userEvent.click(screen.getByRole("checkbox", { name: HIDE }))
-      expect(section("Example Bank")).toBeVisible()
+      expect(rowOrder()).toEqual(["Everyday savings", "Example fund", "Cheque"])
     })
 
     it("does not claim there is nothing to value when every account is hidden", async () => {
@@ -362,9 +561,28 @@ describe("/accounts/update-values", () => {
       expect(
         await screen.findByText("1 account with a zero balance is hidden"),
       ).toBeInTheDocument()
-      expect(screen.queryByRole("region")).toBeNull()
+      expect(screen.queryByRole("rowheader")).toBeNull()
       expect(screen.queryByText(/Nothing to value/)).toBeNull()
       expect(screen.getByRole("checkbox", { name: HIDE })).toBeChecked()
+    })
+
+    it("leaves a ticked account out of the confirm once it is hidden", async () => {
+      replies["GET /api/assets/a3/positions?date=today"] = positionsOf(0)
+      renderPage()
+      const hide = await screen.findByRole("checkbox", { name: HIDE })
+      await screen.findByText(HIDDEN_LINE)
+      await userEvent.click(hide)
+      await userEvent.click(screen.getByLabelText("No change to Cheque"))
+      await userEvent.click(hide)
+      expect(saveButton()).toBeDisabled()
+      await userEvent.click(
+        screen.getByLabelText("No change to Everyday savings"),
+      )
+      await userEvent.click(saveButton())
+
+      await waitFor(() =>
+        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1"] }]),
+      )
     })
 
     it("leaves a hidden account out of Save: no balance write and no confirm", async () => {
@@ -376,18 +594,11 @@ describe("/accounts/update-values", () => {
       await userEvent.click(hide)
       await retype(screen.getByLabelText("New balance for Cheque in Core"), "5")
       await userEvent.click(hide)
-      await retype(
-        screen.getByLabelText("New balance for Everyday savings in Core"),
-        "150",
-      )
-      await userEvent.click(
-        screen.getByRole("button", { name: "Save Example Bank" }),
-      )
+      await retype(screen.getByLabelText(SAVINGS_BALANCE), "150")
+      await userEvent.click(saveButton())
 
       await waitFor(() =>
-        expect(bodiesOf("POST", "/api/assets/valuations/confirm")).toEqual([
-          { assetIds: ["a1"] },
-        ]),
+        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a1"] }]),
       )
       const trns = bodiesOf("POST", "/api/trns") as {
         data: { assetId: string }[]

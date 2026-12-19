@@ -18,30 +18,57 @@ import {
   formatDate,
   formatPrice,
 } from "@lib/formatters"
+import type { BalanceRow } from "@lib/assets/balanceChanges"
 import {
   dueLabel,
   hiddenAccountsText,
+  institutionOf,
   lastValued,
   staleWindowText,
   takesBalance,
-  type ValuationSection,
+  type ValuesSaveResult,
 } from "@lib/assets/valuations"
 
 const ACCOUNTS_PATH = "/accounts"
 const NONE = "—"
 const CELL = "px-3 py-2"
+const NOT_HELD = "Not held in any portfolio."
 
-/** The cells every row starts with: the asset, and when it was last valued. */
-function AssetCells({ asset }: { asset: AssetValuation }): React.ReactElement {
+interface RowProps {
+  asset: AssetValuation
+  state: UpdateValuesState
+}
+
+/**
+ * The cells every asset starts with: the asset, its institution and when it
+ * was last valued. They span every portfolio row of a fund.
+ */
+function AssetCells({
+  asset,
+  rowSpan,
+}: {
+  asset: AssetValuation
+  rowSpan?: number
+}): React.ReactElement {
   return (
     <>
-      <th scope="row" className={`${CELL} text-left font-normal`}>
+      <th
+        scope="row"
+        rowSpan={rowSpan}
+        className={`${CELL} text-left align-top font-normal`}
+      >
         <span className="block font-medium text-gray-900">{asset.name}</span>
         <span className="block text-xs text-gray-500">
           {asset.code} · {asset.currency}
         </span>
       </th>
-      <td className={`${CELL} whitespace-nowrap text-gray-600`}>
+      <td rowSpan={rowSpan} className={`${CELL} align-top text-gray-600`}>
+        {institutionOf(asset)}
+      </td>
+      <td
+        rowSpan={rowSpan}
+        className={`${CELL} align-top whitespace-nowrap text-gray-600`}
+      >
         {lastValued(asset)}
         {asset.due && (
           <span className="ml-2 rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700">
@@ -53,38 +80,57 @@ function AssetCells({ asset }: { asset: AssetValuation }): React.ReactElement {
   )
 }
 
-/** A row that has nothing to enter: why, across the remaining columns. */
+/**
+ * The "No change" tick: the value was checked and is still right. One per
+ * asset, off and out of reach once the asset is given a new value.
+ */
+function NoChangeCell({
+  asset,
+  state,
+  rowSpan,
+}: RowProps & { rowSpan?: number }): React.ReactElement {
+  const id = useId()
+  return (
+    <td rowSpan={rowSpan} className={`${CELL} align-top whitespace-nowrap`}>
+      <span className="flex items-center gap-2 text-gray-600">
+        <input
+          id={id}
+          type="checkbox"
+          aria-label={`No change to ${asset.name}`}
+          checked={state.isTicked(asset.assetId)}
+          onChange={() => state.toggleTick(asset.assetId)}
+          disabled={state.saving || state.isChanged(asset.assetId)}
+        />
+        <label htmlFor={id}>{"No change"}</label>
+      </span>
+    </td>
+  )
+}
+
+/** An account with no balance to enter: why, across the remaining columns. */
 function NoteRow({
   asset,
+  state,
   note,
-}: {
-  asset: AssetValuation
-  note: string
-}): React.ReactElement {
+}: RowProps & { note: string }): React.ReactElement {
   return (
     <tr>
       <AssetCells asset={asset} />
       <td colSpan={4} className={`${CELL} text-gray-500`}>
         {note}
       </td>
+      <NoChangeCell asset={asset} state={state} />
     </tr>
   )
 }
 
 /** A bank account: one row per portfolio that holds it, each with a new balance. */
-function AccountRows({
-  asset,
-  state,
-  disabled,
-}: {
-  asset: AssetValuation
-  state: UpdateValuesState
-  disabled: boolean
-}): React.ReactElement {
+function AccountRows({ asset, state }: RowProps): React.ReactElement {
   if (!state.balanceRows) {
     return (
       <NoteRow
         asset={asset}
+        state={state}
         note={
           state.balanceError
             ? "Could not load the current balance"
@@ -98,13 +144,14 @@ function AccountRows({
     return (
       <NoteRow
         asset={asset}
-        note="Not held in any portfolio. Use Set Balances on Custom Assets to add it to one."
+        state={state}
+        note={`${NOT_HELD} Use Set Balances on Custom Assets to add it to one.`}
       />
     )
   }
   return (
     <>
-      {rows.map((row) => {
+      {rows.map((row, index) => {
         const change = state.balanceChangeOf(row.key)
         return (
           <tr key={row.key}>
@@ -118,11 +165,11 @@ function AccountRows({
                 aria-label={`New balance for ${asset.name} in ${row.portfolio.name}`}
                 value={state.balanceEdits[row.key]?.target ?? row.balance}
                 onChange={(value) =>
-                  state.editBalance(row.key, { target: amountOrBlank(value) })
+                  state.editBalance(row, { target: amountOrBlank(value) })
                 }
                 placeholder={formatCurrency(row.balance)}
                 className={AMOUNT_INPUT_CLASS}
-                disabled={disabled}
+                disabled={state.saving}
               />
             </td>
             <td className={`${CELL} min-w-48`}>
@@ -133,11 +180,14 @@ function AccountRows({
                   value={change.type}
                   options={change.options}
                   onChange={(value) =>
-                    state.editBalance(row.key, { chosenType: value })
+                    state.editBalance(row, { chosenType: value })
                   }
                 />
               )}
             </td>
+            {index === 0 && (
+              <NoChangeCell asset={asset} state={state} rowSpan={rows.length} />
+            )}
           </tr>
         )
       })}
@@ -145,145 +195,167 @@ function AccountRows({
   )
 }
 
-/** A fund: its current price and that price's date, and a new price. */
-function FundRow({
-  asset,
-  state,
-  disabled,
-}: {
-  asset: AssetValuation
-  state: UpdateValuesState
-  disabled: boolean
-}): React.ReactElement {
+/** Where a fund is held: the portfolio, and the value svc-position gave it. */
+function HoldingCells({ row }: { row: BalanceRow }): React.ReactElement {
+  return (
+    <>
+      <td className={`${CELL} text-gray-600`}>{row.portfolio.name}</td>
+      <td className={`${CELL} text-right tabular-nums whitespace-nowrap`}>
+        {row.value
+          ? `${row.value.currency} ${formatCurrency(row.value.amount)}`
+          : NONE}
+      </td>
+    </>
+  )
+}
+
+/**
+ * A fund: each portfolio that holds it with its value there, and one new
+ * price for the fund, beside its currency and the price it has now.
+ */
+function FundRows({ asset, state }: RowProps): React.ReactElement {
   const current = state.storedPrices?.get(asset.assetId)
   const unknown = state.priceError
     ? "Could not load the current price"
     : state.storedPrices
       ? "No price yet"
       : "Loading price…"
+  const held = state.balanceRows?.filter((r) => r.account.id === asset.assetId)
+  const [first, ...rest] = held ?? []
+  const rowSpan = rest.length + 1
   return (
-    <tr>
-      <AssetCells asset={asset} />
-      <td className={`${CELL} text-gray-500`}>{NONE}</td>
-      <td className={`${CELL} text-right whitespace-nowrap`}>
-        {current ? (
-          <>
-            <span className="block tabular-nums">
-              {formatPrice(current.close)}
-            </span>
-            <span className="block text-xs text-gray-500">
-              {formatDate(current.priceDate)}
-            </span>
-          </>
+    <>
+      <tr>
+        <AssetCells asset={asset} rowSpan={rowSpan} />
+        {first ? (
+          <HoldingCells row={first} />
         ) : (
-          <span className="text-gray-500">{unknown}</span>
+          <td colSpan={2} className={`${CELL} text-gray-500`}>
+            {held
+              ? NOT_HELD
+              : state.balanceError
+                ? "Could not load where it is held"
+                : "Loading holdings…"}
+          </td>
         )}
-      </td>
-      <td className={CELL}>
-        <MathInput
-          aria-label={`New price for ${asset.name}`}
-          value={state.priceEditOf(asset.assetId).price}
-          onChange={(value) =>
-            state.editPrice(asset.assetId, { price: value ?? "" })
-          }
-          className={AMOUNT_INPUT_CLASS}
-          disabled={disabled}
-        />
-      </td>
-      <td className={CELL}></td>
-    </tr>
+        <td rowSpan={rowSpan} className={`${CELL} align-top`}>
+          <span className="flex items-center gap-2">
+            <span className="text-gray-600">{asset.currency}</span>
+            <MathInput
+              aria-label={`New price for ${asset.name}`}
+              value={state.priceEditOf(asset.assetId).price}
+              onChange={(value) =>
+                state.editPrice(asset.assetId, { price: value ?? "" })
+              }
+              className={AMOUNT_INPUT_CLASS}
+              disabled={state.saving}
+            />
+          </span>
+          <span className="mt-1 block text-xs text-gray-500">
+            {current
+              ? `Price ${formatPrice(current.close)} on ${formatDate(current.priceDate)}`
+              : unknown}
+          </span>
+        </td>
+        <td rowSpan={rowSpan} className={CELL}></td>
+        <NoChangeCell asset={asset} state={state} rowSpan={rowSpan} />
+      </tr>
+      {rest.map((row) => (
+        <tr key={row.key}>
+          <HoldingCells row={row} />
+        </tr>
+      ))}
+    </>
   )
 }
 
-/** One institution's accounts and funds, with the Save that covers them all. */
-function SectionCard({
-  section,
-  state,
+/** What the last Save did: what failed, and how many assets were marked. */
+function SaveOutcome({
+  outcome,
 }: {
-  section: ValuationSection
-  state: UpdateValuesState
+  outcome: ValuesSaveResult
 }): React.ReactElement {
-  const saving = state.savingKey === section.key
-  const busy = state.savingKey !== null
-  const outcome = state.outcomes[section.key]
+  if (outcome.errors.length === 0) {
+    return (
+      <Alert variant="success" className="m-4">
+        {`Saved. ${countOf(outcome.confirmedCount, "asset")} marked as checked.`}
+      </Alert>
+    )
+  }
   return (
-    <section aria-label={section.name} className="bg-white shadow rounded-lg">
+    <Alert className="m-4">
+      <ul className="space-y-1">
+        {outcome.errors.map((error) => (
+          <li key={error}>{error}</li>
+        ))}
+      </ul>
+      <p className="mt-1">
+        {outcome.confirmedCount > 0
+          ? `${countOf(outcome.confirmedCount, "other asset")} marked as checked. What failed was not.`
+          : "Nothing was marked as checked."}
+      </p>
+    </Alert>
+  )
+}
+
+/** Every account and fund in svc-data's order, under the one Save. */
+function ValuesCard({
+  state,
+  dueCount,
+}: {
+  state: UpdateValuesState
+  dueCount: number
+}): React.ReactElement {
+  return (
+    <div className="bg-white shadow rounded-lg">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-gray-200">
-        <h2 className="text-lg font-semibold text-gray-900">{section.name}</h2>
         <span
           className={
-            section.dueCount > 0
+            dueCount > 0
               ? "rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700"
               : "text-xs text-gray-500"
           }
         >
-          {dueLabel(section.dueCount)}
+          {dueLabel(dueCount)}
         </span>
         <button
           type="button"
-          aria-label={`Save ${section.name}`}
-          onClick={() => void state.save(section)}
-          disabled={busy || !state.canSave(section)}
+          onClick={() => void state.save()}
+          disabled={state.saving || !state.canSave}
           className="ml-auto px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
         >
-          {saving ? "Saving..." : "Save"}
+          {state.saving ? "Saving..." : "Save"}
         </button>
       </div>
 
-      {outcome && outcome.errors.length > 0 && (
-        <Alert className="m-4">
-          <ul className="space-y-1">
-            {outcome.errors.map((error) => (
-              <li key={error}>{error}</li>
-            ))}
-          </ul>
-          <p className="mt-1">
-            {outcome.confirmedCount > 0
-              ? `${countOf(outcome.confirmedCount, "other asset")} marked as checked. What failed was not.`
-              : "Nothing was marked as checked."}
-          </p>
-        </Alert>
-      )}
-      {outcome && outcome.errors.length === 0 && (
-        <Alert variant="success" className="m-4">
-          {`Saved. ${countOf(outcome.confirmedCount, "asset")} marked as checked.`}
-        </Alert>
-      )}
+      {state.outcome && <SaveOutcome outcome={state.outcome} />}
 
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-gray-200 text-sm">
           <thead className="bg-gray-50">
             <tr className="text-xs font-medium uppercase tracking-wider text-gray-500">
               <th className={`${CELL} text-left`}>{"Asset"}</th>
+              <th className={`${CELL} text-left`}>{"Institution"}</th>
               <th className={`${CELL} text-left`}>{"Last valued"}</th>
               <th className={`${CELL} text-left`}>{"Portfolio"}</th>
               <th className={`${CELL} text-right`}>{"Current"}</th>
               <th className={`${CELL} text-left`}>{"New value"}</th>
               <th className={`${CELL} text-left`}>{"Record as"}</th>
+              <th className={`${CELL} text-left`}>{"Checked"}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
-            {section.assets.map((asset) =>
+            {state.assets.map((asset) =>
               takesBalance(asset) ? (
-                <AccountRows
-                  key={asset.assetId}
-                  asset={asset}
-                  state={state}
-                  disabled={busy}
-                />
+                <AccountRows key={asset.assetId} asset={asset} state={state} />
               ) : (
-                <FundRow
-                  key={asset.assetId}
-                  asset={asset}
-                  state={state}
-                  disabled={busy}
-                />
+                <FundRows key={asset.assetId} asset={asset} state={state} />
               ),
             )}
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
   )
 }
 
@@ -327,7 +399,7 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
       </p>
     )
   }
-  // Nothing listed at all; sections can also be empty because every one is hidden.
+  // Nothing listed at all; the table can also be empty because every row is hidden.
   if (state.valuations.assets.length === 0) {
     return (
       <EmptyState
@@ -348,18 +420,16 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
   return (
     <>
       <HideZeroToggle state={state} />
-      <div className="space-y-6">
-        {state.sections.map((section) => (
-          <SectionCard key={section.key} section={section} state={state} />
-        ))}
-      </div>
+      {state.assets.length > 0 && (
+        <ValuesCard state={state} dueCount={state.valuations.dueCount} />
+      )}
     </>
   )
 }
 
 /**
- * Bank balances and fund prices, institution by institution. A section's Save
- * records what changed and marks the rest as checked.
+ * Bank balances and fund prices in one list. Save records what changed and
+ * marks as checked only the rows that were changed or ticked "No change".
  */
 export default function UpdateValues(): React.ReactElement {
   const state = useUpdateValues()
@@ -375,7 +445,7 @@ export default function UpdateValues(): React.ReactElement {
         <h1 className="mt-1 text-2xl font-semibold">{"Update values"}</h1>
         <p className="mt-1 text-sm text-gray-600">
           {
-            "Enter the balances and prices that changed, then save each institution. Save also marks what you left alone as checked. Record interest as Income and fees as a Deduction."
+            "Enter the balances and prices that changed, tick No change where a value is still right, then save. Save marks only those rows as checked. Record interest as Income and fees as a Deduction."
           }
           {state.valuations && (
             <>
