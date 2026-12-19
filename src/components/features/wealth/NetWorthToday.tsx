@@ -1,7 +1,13 @@
 import React from "react"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
-import { formatSignedNumber, signClass, signOf } from "@lib/formatters"
+import {
+  formatSignedNumber,
+  formatSignedPercent,
+  signClass,
+  signOf,
+} from "@lib/formatters"
+import type { TodayChange } from "@lib/wealth/liquidityGroups"
 
 /** "+$1,234.56" as plain text, for a tooltip: the symbol goes after the sign. */
 const signedText = (value: number, symbol: string): string => {
@@ -63,35 +69,29 @@ const Term: React.FC<{
  * it: the market's move with its percent, and when cash moved, Markets + Cash
  * flow = Net. Nothing shows on a day nothing moved, or in hide-values mode.
  */
-const NetWorthToday: React.FC<{
-  totalValue: number
-  gainOnDay: number
-  flowsOnDay: number
-  flowsInOnDay: number
-  flowsOutOnDay: number
-  symbol: string
-}> = ({
-  totalValue,
-  gainOnDay: gain,
-  flowsOnDay: flows,
-  flowsInOnDay,
-  flowsOutOnDay,
+const NetWorthToday: React.FC<{ change: TodayChange; symbol: string }> = ({
+  change: {
+    totalValue,
+    totalGainOnDay: gain,
+    flowsOnDay: flows,
+    flowsInOnDay,
+    flowsOutOnDay,
+  },
   symbol,
 }) => {
   const { hideValues } = usePrivacyMode()
-  // Today's change = market movement (gainOnDay, cash excluded) + external cash
+  if ((gain === 0 && flows === 0) || hideValues) return null
+  // Today's change = market movement (gain, cash excluded) + external cash
   // flows (deposits, income, withdrawals, spending). Yesterday's net worth backs
   // both out, so the market percent is not distorted by today's spending.
   const previousValue = totalValue - gain - flows
   const gainPercent =
     previousValue > 0 ? (
       <span className="ml-1.5 font-normal">
-        ({signOf(gain)}
-        {((Math.abs(gain) / previousValue) * 100).toFixed(2)}%)
+        ({formatSignedPercent(gain / previousValue)})
       </span>
     ) : null
 
-  if ((gain === 0 && flows === 0) || hideValues) return null
   return (
     <p
       data-testid="net-worth-today"

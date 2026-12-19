@@ -33,6 +33,16 @@ export function isLiquidPortfolio(portfolio: Portfolio): boolean {
   return true
 }
 
+/** What today's change line reads: the total and how it moved today. */
+export type TodayChange = Pick<
+  WealthSummary,
+  | "totalValue"
+  | "totalGainOnDay"
+  | "flowsOnDay"
+  | "flowsInOnDay"
+  | "flowsOutOnDay"
+>
+
 export interface WealthSummary {
   totalValue: number
   totalGainOnDay: number

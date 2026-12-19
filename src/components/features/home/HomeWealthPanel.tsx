@@ -13,6 +13,7 @@ import HomePanel, {
 } from "./HomePanel"
 import { useHomeWealth } from "./useHomeWealth"
 import NetWorthToday from "@components/features/wealth/NetWorthToday"
+import { toTodayChange } from "@lib/wealth/wealthSummary"
 
 /** "What do I have?": the total, its moves today and over 30 days, and how it is split. */
 export default function HomeWealthPanel({
@@ -48,14 +49,7 @@ export default function HomeWealthPanel({
             </Link>
           </p>
           {netWorth && (
-            <NetWorthToday
-              totalValue={netWorth.totalValue}
-              gainOnDay={netWorth.gainOnDay}
-              flowsOnDay={netWorth.flowsOnDay ?? 0}
-              flowsInOnDay={netWorth.flowsInOnDay ?? 0}
-              flowsOutOnDay={netWorth.flowsOutOnDay ?? 0}
-              symbol={symbol}
-            />
+            <NetWorthToday change={toTodayChange(netWorth)} symbol={symbol} />
           )}
           <p className="mt-1 text-sm text-gray-600">
             {answer.change && (

@@ -143,14 +143,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
           </select>
         )}
       </div>
-      <NetWorthToday
-        totalValue={summary.totalValue}
-        gainOnDay={summary.totalGainOnDay}
-        flowsOnDay={summary.flowsOnDay}
-        flowsInOnDay={summary.flowsInOnDay}
-        flowsOutOnDay={summary.flowsOutOnDay}
-        symbol={displayCurrency?.symbol ?? ""}
-      />
+      <NetWorthToday change={summary} symbol={displayCurrency?.symbol ?? ""} />
       {summary.healthcareReserve > 0 && (
         <p
           className="mt-1 text-sm text-gray-500"
