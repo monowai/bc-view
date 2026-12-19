@@ -28,7 +28,7 @@ describe("NetWorthToday", () => {
   it("shows the market's move against yesterday's total", () => {
     renderToday(change())
     expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
-      /^Today\s*\+\$260\.00\s*\(\+0\.26%\)$/,
+      /^Today\s*\+\$260\s*\(\+0\.26%\)$/,
     )
   })
 
@@ -54,7 +54,7 @@ describe("NetWorthToday", () => {
       }),
     )
     const today = screen.getByTestId("net-worth-today")
-    expect(today).toHaveTextContent(/Markets\s*\+\$100\.00/)
+    expect(today).toHaveTextContent(/Markets\s*\+\$100(?!\.)/)
     expect(today).not.toHaveTextContent(/%/)
   })
 })

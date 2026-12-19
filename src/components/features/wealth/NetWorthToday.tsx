@@ -9,13 +9,13 @@ import {
 } from "@lib/formatters"
 import type { TodayChange } from "@lib/wealth/liquidityGroups"
 
-/** "+$1,234.56" as plain text, for a tooltip: the symbol goes after the sign. */
+/** "+$1,235" as plain text, for a tooltip: the symbol goes after the sign. */
 const signedText = (value: number, symbol: string): string => {
-  const signed = formatSignedNumber(value)
+  const signed = formatSignedNumber(value, 0)
   return `${signed[0]}${symbol}${signed.slice(1)}`
 }
 
-/** "+$1,234.56" with the privacy-aware amount. */
+/** "+$1,235" with the privacy-aware amount. */
 const SignedMoney: React.FC<{ value: number; symbol: string }> = ({
   value,
   symbol,
@@ -23,7 +23,7 @@ const SignedMoney: React.FC<{ value: number; symbol: string }> = ({
   <>
     {signOf(value)}
     {symbol}
-    <FormatValue value={Math.abs(value)} />
+    <FormatValue value={Math.abs(value)} scale={0} />
   </>
 )
 
