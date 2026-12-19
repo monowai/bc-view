@@ -184,15 +184,26 @@ export default withPageAuthRequired(
     // preselected category and currency, and nothing else.
     const entered = watch()
     const { requestClose, prompt: discardPrompt } = useDiscardPrompt(
+      // Both sides list every field in the same order; the opened side holds
+      // each field's starting value.
       formChanged(
         {
           code: "",
           name: "",
           category: defaultCategory?.value,
           currency: defaultCurrency?.value,
+          sector: undefined,
           institutionId: "",
+          policyType: undefined,
           lockedUntilDate: "",
           subAccounts: [],
+          cpfLifePlan: undefined,
+          cpfPayoutStartAge: undefined,
+          taxTreatment: undefined,
+          employeeDeferralPercent: undefined,
+          employerMatchPercent: undefined,
+          employerMatchCapPercent: undefined,
+          withdrawalTaxRate: undefined,
         },
         {
           code: entered.code ?? "",

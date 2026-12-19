@@ -500,8 +500,9 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     config.expectedReturnRate,
   ])
 
-  // Nothing is left to lose once a save has landed.
+  // Nothing is left to lose once a save is under way or has landed.
   const changed =
+    !isSubmitting &&
     !submitSuccess &&
     formChanged(
       {

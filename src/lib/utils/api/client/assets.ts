@@ -4,10 +4,11 @@
  * Keys are SWR cache keys as well as URLs: keep them byte-identical, since
  * `mutate(key)` elsewhere relies on the exact string. Request functions own
  * the URL, method, headers and body and return the raw `Response`, so each
- * caller keeps its own error wording.
+ * caller keeps its own error wording. The readers (`readAsset`,
+ * `resolveCashAssetId`) read the reply instead, and throw when it failed.
  */
 import type { Asset } from "types/beancounter"
-import { jsonInit } from "@utils/api/client/request"
+import { dataOrThrow, jsonInit } from "@utils/api/client/request"
 
 export const assetsKey = "/api/assets"
 export const accountsKey = `${assetsKey}?category=ACCOUNT`
@@ -49,16 +50,9 @@ export function getAsset(assetId: string): Promise<Response> {
   return fetch(assetKey(assetId))
 }
 
-/** The asset, out of its envelope; undefined when it could not be read. */
-export async function findAsset(assetId: string): Promise<Asset | undefined> {
-  try {
-    const response = await getAsset(assetId)
-    if (!response.ok) return undefined
-    const body: { data?: Asset } = await response.json()
-    return body.data
-  } catch {
-    return undefined
-  }
+/** The asset, out of its envelope; throws ApiError when it could not be read. */
+export async function readAsset(assetId: string): Promise<Asset> {
+  return dataOrThrow<Asset>(await getAsset(assetId), "Failed to read the asset")
 }
 
 /** POST `{ data: { [code]: AssetInput } }`: creates or finds each asset. */

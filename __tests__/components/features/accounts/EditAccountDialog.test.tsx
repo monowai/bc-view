@@ -475,6 +475,17 @@ describe("EditAccountDialog", () => {
         expect(screen.getAllByRole("textbox")[1]).toHaveValue("Rainy day")
       })
 
+      it("does not ask while a save is under way", async () => {
+        const { user, onClose, onSave } = renderDialog()
+        onSave.mockReturnValue(new Promise(() => {}))
+        await rename(user, "Rainy day")
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        await waitFor(() => expect(onSave).toHaveBeenCalled())
+        await user.keyboard("{Escape}")
+        expect(screen.queryByText(PROMPT)).toBeNull()
+        expect(onClose).toHaveBeenCalledTimes(1)
+      })
+
       it("does not ask after a successful save", async () => {
         const { user, onClose } = renderDialog()
         await rename(user, "Rainy day")
