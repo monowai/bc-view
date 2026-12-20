@@ -25,7 +25,11 @@ import {
   neighbours,
   orderWith,
 } from "@lib/assets/valuations"
-import type { BalanceChange, BalanceRow } from "@lib/assets/balanceChanges"
+import type {
+  BalanceChange,
+  BalanceRow,
+  UnitChange,
+} from "@lib/assets/balanceChanges"
 import type { PriceChange } from "@lib/assets/priceChanges"
 import type { AssetValuation } from "types/beancounter"
 import { formatDate } from "@lib/formatters"
@@ -251,6 +255,23 @@ describe("saveValues", () => {
     confirm: jest.fn().mockResolvedValue(confirmed),
     today: "2026-12-17",
     ...overrides,
+  })
+
+  it("writes no units for a fund with no price, and leaves it unconfirmed", async () => {
+    const d = deps()
+    const unpriced: UnitChange = {
+      row: { ...balanceChange("f1").row },
+      quantity: 10,
+      type: "ADD",
+      price: 0,
+    }
+    const result = await saveValues(assets, [], [], [unpriced], ids("f1"), d)
+    expect(d.saveUnits).not.toHaveBeenCalled()
+    expect(d.confirm).not.toHaveBeenCalled()
+    expect(result.errors).toEqual([
+      "Bank fund has no price: enter one to change its units",
+    ])
+    expect(result.wrote).toBe(false)
   })
 
   it("writes and confirms nothing when no row holds a value", async () => {
@@ -730,5 +751,9 @@ describe("orderWith", () => {
 
   it("sends only the asset's own institution, every one of its assets", () => {
     expect(orderWith(listed, second, "a3")).toEqual(["a1", "a3", "a2"])
+  })
+
+  it("keeps the order when the target is not in the asset's institution", () => {
+    expect(orderWith(listed, third, "x1")).toEqual(["a1", "a2", "a3"])
   })
 })

@@ -292,9 +292,12 @@ export function orderWith(
     .filter((a) => (a.institutionId ?? "") === (moving.institutionId ?? ""))
     .map((a) => a.assetId)
   const from = ids.indexOf(moving.assetId)
+  const before = ids.indexOf(targetId)
+  // A target outside the group, or a list read since, leaves the order as stored.
+  if (from === -1 || before === -1) return ids
   const rest = ids.filter((id) => id !== moving.assetId)
   const target = rest.indexOf(targetId)
-  const at = from <= ids.indexOf(targetId) ? target + 1 : target
+  const at = from <= before ? target + 1 : target
   return [...rest.slice(0, at), moving.assetId, ...rest.slice(at)]
 }
 
@@ -459,8 +462,18 @@ export async function saveValues(
     }
   }
 
+  // Units at no price would move the holding at no cost; the fund waits for one.
+  const priced = listed(unitChanges).filter((change) => {
+    if (change.price > 0) return true
+    const assetId = change.row.account.id
+    errors.push(
+      `${names.get(assetId) ?? assetId} has no price: enter one to change its units`,
+    )
+    failed.add(assetId)
+    return false
+  })
   const units = await saveByPortfolio(
-    listed(unitChanges),
+    priced,
     deps.saveUnits,
     "Failed to save units",
     errors,

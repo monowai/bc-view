@@ -27,6 +27,7 @@ import {
   formatPrice,
 } from "@lib/formatters"
 import { tracksUnits, type BalanceRow } from "@lib/assets/balanceChanges"
+import { holdingsHref } from "@lib/holdings/holdingsHref"
 import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import { countryName } from "@lib/countries"
 import {
@@ -167,7 +168,8 @@ function AssetRow({
   }
   return (
     <tr
-      className={over ? "bg-blue-50" : undefined}
+      // Lit only while a drag is on, so a drag cancelled over the row leaves it unlit.
+      className={over && state.canReorderOnto(asset) ? "bg-blue-50" : undefined}
       onDragEnter={onDragOver}
       onDragOver={onDragOver}
       onDragLeave={() => setOver(false)}
@@ -234,7 +236,7 @@ function PortfolioCell({ row }: { row: BalanceRow }): React.ReactElement {
   return (
     <td className={`${LINE_CELL} text-gray-600`}>
       <Link
-        href={`/holdings/${row.portfolio.code}`}
+        href={holdingsHref(row.portfolio.code)}
         className="text-blue-700 hover:underline"
       >
         {row.portfolio.name}
