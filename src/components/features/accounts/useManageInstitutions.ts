@@ -35,15 +35,11 @@ export interface ManageInstitutionsState {
   /** What the last Save of the picks did. */
   outcome: AssignResult | undefined
   save: () => Promise<void>
-  /** An edit, merge, delete or shared add is running. */
+  /** An edit, merge or delete is running. */
   changing: boolean
-  /** Why the last change run through {@link change} failed. */
-  changeError: string | null
-  /** Runs one of those; resolves to whether it worked. */
-  change: (run: () => Promise<unknown>, fallback: string) => Promise<boolean>
   /**
-   * Runs one whose failure is shown where it was asked for, not on the page;
-   * resolves to why it failed, or null.
+   * Runs one; its failure is shown where it was asked for. Resolves to why it
+   * failed, or null.
    */
   attempt: (
     run: () => Promise<unknown>,
@@ -66,7 +62,6 @@ export function useManageInstitutions(): ManageInstitutionsState {
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<AssignResult>()
   const [changing, setChanging] = useState(false)
-  const [changeError, setChangeError] = useState<string | null>(null)
 
   // assignInstitutions never throws and each read settles, so `saving` clears.
   const save = async (): Promise<void> => {
@@ -106,16 +101,6 @@ export function useManageInstitutions(): ManageInstitutionsState {
     return failure
   }
 
-  const change = async (
-    run: () => Promise<unknown>,
-    fallback: string,
-  ): Promise<boolean> => {
-    setChangeError(null)
-    const failure = await attempt(run, fallback)
-    setChangeError(failure)
-    return failure === null
-  }
-
   return {
     catalogue,
     missing: missing.data,
@@ -128,8 +113,6 @@ export function useManageInstitutions(): ManageInstitutionsState {
     outcome,
     save,
     changing,
-    changeError,
-    change,
     attempt,
   }
 }

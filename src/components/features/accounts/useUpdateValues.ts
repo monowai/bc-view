@@ -7,7 +7,6 @@ import type {
 } from "types/beancounter"
 import { useValuations } from "@hooks/useValuations"
 import { useAssetEditor } from "@components/features/holdings/useAssetEditor"
-import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import { assetsKey, readAsset } from "@utils/api/client/assets"
 import {
   assignInstitution,
@@ -90,8 +89,6 @@ export interface UpdateValuesState {
   editError: string | undefined
   /** Render once; holds the editor while it is open. */
   editDialogs: React.ReactElement
-  /** The country of the institution [key]; undefined for none, or until loaded. */
-  countryOf: (key: string) => string | undefined
   /** Gives the asset the institution [key], or none when empty, then rereads the list. */
   moveAsset: (asset: AssetValuation, key: string) => Promise<void>
   /** Whether a move of the asset is being saved. */
@@ -128,7 +125,6 @@ export function useUpdateValues(): UpdateValuesState {
   const [editError, setEditError] = useState<string>()
   // A saved edit can move the asset, so the list is read again.
   const editor = useAssetEditor(reread)
-  const catalogue = useInstitutions()
   // One move at a time: the asset being moved, if any.
   const [movingId, setMovingId] = useState<string>()
   const [moveError, setMoveError] = useState<string>()
@@ -258,8 +254,6 @@ export function useUpdateValues(): UpdateValuesState {
     editAsset,
     editError,
     editDialogs: editor.assetEditDialogs,
-    countryOf: (key) =>
-      catalogue.institutions?.find((i) => i.id === key)?.country ?? undefined,
     moveAsset,
     isMoving: (assetId) => movingId === assetId,
     moveError,

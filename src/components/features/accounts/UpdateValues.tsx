@@ -11,8 +11,10 @@ import Spinner from "@components/ui/Spinner"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import { QuickTooltip } from "@components/ui/Tooltip"
 import {
+  CARD_CLASS,
   DUE_PILL,
   FIELD_CLASS,
+  TEXT_BUTTON,
 } from "@components/features/accounts/BulkEditParts"
 import {
   useUpdateValues,
@@ -404,7 +406,7 @@ function GroupBody({
 }): React.ReactElement {
   const id = useId()
   const open = state.isOpen(group.key)
-  const country = state.countryOf(group.key)
+  const { country } = group
   const [over, setOver] = useState(false)
   // A drag that ended anywhere leaves no group marked for the next one.
   if (over && !state.dragging) setOver(false)
@@ -485,7 +487,7 @@ function ValuesCard({
   dueCount: number
 }): React.ReactElement {
   return (
-    <div className="bg-white shadow rounded-lg">
+    <div className={CARD_CLASS}>
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-gray-200">
         <span className={dueCount > 0 ? DUE_PILL : "text-xs text-gray-500"}>
           {dueLabel(dueCount)}
@@ -555,7 +557,7 @@ function ListControls({
         <button
           type="button"
           onClick={() => state.setAllOpen(!state.allOpen)}
-          className="ml-auto text-sm text-blue-700 hover:underline"
+          className={`ml-auto ${TEXT_BUTTON}`}
         >
           {groupsToggleText(state.allOpen)}
         </button>
@@ -585,10 +587,7 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
         title="Nothing to value here"
         description="Bank accounts and private funds you use are listed here. Add one on Custom Assets, or edit one marked Inactive to bring it back."
         action={
-          <Link
-            href={ACCOUNTS_PATH}
-            className="text-sm font-semibold text-blue-700 hover:underline"
-          >
+          <Link href={ACCOUNTS_PATH} className={`font-semibold ${TEXT_BUTTON}`}>
             {"Go to Custom Assets"}
           </Link>
         }
@@ -614,10 +613,7 @@ export default function UpdateValues(): React.ReactElement {
   return (
     <div className="p-4">
       <div className="mb-4">
-        <Link
-          href={ACCOUNTS_PATH}
-          className="text-sm text-blue-700 hover:underline"
-        >
+        <Link href={ACCOUNTS_PATH} className={TEXT_BUTTON}>
           {"← Custom Assets"}
         </Link>
         <h1 className="mt-1 text-2xl font-semibold">{"Update values"}</h1>

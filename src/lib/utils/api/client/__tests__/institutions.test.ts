@@ -41,7 +41,9 @@ beforeEach(() => {
 describe("institutions client", () => {
   it("lists institutions out of the data envelope", async () => {
     fetchMock.mockResolvedValue(reply(200, makeInstitutionsResponse()))
-    await expect(fetchInstitutions()).resolves.toEqual([makeInstitution()])
+    await expect(fetchInstitutions(institutionsKey)).resolves.toEqual([
+      makeInstitution(),
+    ])
     expect(fetchMock).toHaveBeenCalledWith(institutionsKey)
   })
 
@@ -144,7 +146,9 @@ describe("institutions client", () => {
 
   it("treats a reply with no data as a failure, not as no institutions", async () => {
     fetchMock.mockResolvedValue(reply(200, {}))
-    await expect(fetchInstitutions()).rejects.toBeInstanceOf(ApiError)
+    await expect(fetchInstitutions(institutionsKey)).rejects.toBeInstanceOf(
+      ApiError,
+    )
   })
 })
 

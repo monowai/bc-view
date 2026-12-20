@@ -53,6 +53,7 @@ export interface AssetValuation {
   currency: string
   institutionId?: string // Absent when the asset has no institution
   institutionName?: string
+  institutionCountry: string | null // The institution's ISO alpha-2; null with none, or none set
   valuedAt?: string // ISO date; absent when the asset was never valued
   due: boolean
   country: string | null // ISO alpha-2, svc-data's decision; null when it cannot tell

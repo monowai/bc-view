@@ -39,9 +39,7 @@ export const isInstitutionsKey = (key: unknown): boolean =>
   (typeof key === "string" && key.startsWith(`${institutionsKey}?`))
 
 /** Reads the list at [key], one {@link institutionsKeyFor} gave. */
-export async function fetchInstitutions(
-  key: string = institutionsKey,
-): Promise<Institution[]> {
+export async function fetchInstitutions(key: string): Promise<Institution[]> {
   return dataOrThrow(await fetch(key), "Failed to load institutions")
 }
 

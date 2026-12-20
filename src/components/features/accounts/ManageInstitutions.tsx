@@ -6,14 +6,15 @@ import Spinner from "@components/ui/Spinner"
 import TabBar, { type TabItem } from "@components/ui/TabBar"
 import InstitutionPicker from "@components/features/accounts/InstitutionPicker"
 import {
+  CARD_CLASS,
   DUE_PILL,
   FIELD_CLASS,
+  TEXT_BUTTON,
 } from "@components/features/accounts/BulkEditParts"
 import ActionMenu, { type ActionMenuItem } from "@components/ui/ActionMenu"
 import {
   CountrySelect,
   useAddInstitution,
-  type AddInstitution,
 } from "@components/features/accounts/AddInstitution"
 import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import {
@@ -27,6 +28,7 @@ import {
   institutionLabel,
   institutionSections,
   mergeTargets,
+  type InstitutionSections,
   needsCountryCount,
   type AssignResult,
 } from "@lib/assets/institutions"
@@ -38,23 +40,29 @@ const CELL = "px-3 py-2"
 /** Every row lines up on the 32px line of its field, as on Update values. */
 const LINE_CELL = `${CELL} align-top leading-8`
 const HEAD_CELL = `${CELL} text-left`
-const CARD = "bg-white shadow rounded-lg"
 const PRIMARY_BUTTON =
   "px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
 const SELECT_CLASS = `h-8 w-full max-w-xs ${FIELD_CLASS}`
 
-function Loading(): React.ReactElement {
+/** A list still on its way. */
+export function Loading({
+  label = "Loading…",
+}: {
+  label?: string
+}): React.ReactElement {
   return (
     <p role="status" className="py-8 text-center text-gray-600">
-      <Spinner label="Loading…" />
+      <Spinner label={label} />
     </p>
   )
 }
 
 /** The body's sections, each a tab. */
-export type InstitutionSection = "missing" | "yours" | "shared"
+const SECTIONS = ["missing", "yours", "shared"] as const
+type InstitutionSection = (typeof SECTIONS)[number]
 
-const SECTIONS: readonly string[] = ["missing", "yours", "shared"]
+const isSection = (value: string | undefined): value is InstitutionSection =>
+  SECTIONS.some((section) => section === value)
 const TABS_ID = "institutions"
 
 /** The open tab's panel: one flat card, its line of intro first; the tab names it. */
@@ -77,7 +85,7 @@ function Panel({
       role="tabpanel"
       id={`${TABS_ID}-panel-${section}`}
       aria-labelledby={`${TABS_ID}-tab-${section}`}
-      className={CARD}
+      className={CARD_CLASS}
     >
       <div className="border-b border-gray-200 px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -150,7 +158,7 @@ function MissingRow({
           onChange={(institutionId) => state.pick(asset.assetId, institutionId)}
           institutions={list.institutions}
           add={list.add}
-          defaultCountry={asset.country}
+          defaultCountry={asset.country ?? ""}
           disabled={state.saving}
           className={SELECT_CLASS}
         />
@@ -238,9 +246,6 @@ const NAME_CELL = `col-start-1 leading-8 text-left font-normal ${SM_CELL}`
 const COUNTRY_CELL = `col-start-1 row-start-2 leading-8 text-gray-600 ${SM_CELL} sm:whitespace-nowrap`
 const ACTION_CELL = `col-start-2 row-span-2 row-start-1 self-start text-right whitespace-nowrap leading-8 ${SM_CELL}`
 const FIELD = `h-8 w-full ${FIELD_CLASS}`
-/** The quiet text button Update values uses, with a visible focus ring. */
-const TEXT_BUTTON =
-  "rounded text-sm text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:text-gray-400 disabled:no-underline dark:text-blue-400"
 const MENU_TRIGGER =
   "inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:text-gray-300 disabled:hover:bg-transparent dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
 const SMALL_PRIMARY = `${PRIMARY_BUTTON} py-1`
@@ -271,6 +276,48 @@ function NameCell({
     <th scope="row" className={NAME_CELL}>
       {children}
     </th>
+  )
+}
+
+/** An in-place change's actions: the one that commits it, and Cancel. */
+function ConfirmCancelCell({
+  label,
+  ariaLabel,
+  onConfirm,
+  ready,
+  busy,
+  onCancel,
+}: {
+  label: string
+  ariaLabel?: string
+  onConfirm: () => void
+  /** Whether there is something to commit. */
+  ready: boolean
+  busy: boolean
+  onCancel: () => void
+}): React.ReactElement {
+  return (
+    <td className={ACTION_CELL}>
+      <span className="inline-flex items-center gap-3">
+        <button
+          type="button"
+          aria-label={ariaLabel}
+          onClick={onConfirm}
+          disabled={busy || !ready}
+          className={SMALL_PRIMARY}
+        >
+          {label}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={busy}
+          className={TEXT_BUTTON}
+        >
+          {"Cancel"}
+        </button>
+      </span>
+    </td>
   )
 }
 
@@ -336,27 +383,14 @@ function EditCells({
           className={FIELD}
         />
       </td>
-      <td className={ACTION_CELL}>
-        <span className="inline-flex items-center gap-3">
-          <button
-            type="button"
-            aria-label="Save changes"
-            onClick={() => void save()}
-            disabled={busy || !ready}
-            className={SMALL_PRIMARY}
-          >
-            {"Save"}
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className={TEXT_BUTTON}
-          >
-            {"Cancel"}
-          </button>
-        </span>
-      </td>
+      <ConfirmCancelCell
+        label="Save"
+        ariaLabel="Save changes"
+        onConfirm={() => void save()}
+        ready={ready}
+        busy={busy}
+        onCancel={onCancel}
+      />
     </>
   )
 }
@@ -401,26 +435,13 @@ function MergeCells({
           ))}
         </select>
       </td>
-      <td className={ACTION_CELL}>
-        <span className="inline-flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => target && onMerge(target)}
-            disabled={busy || !target}
-            className={SMALL_PRIMARY}
-          >
-            {"Merge"}
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className={TEXT_BUTTON}
-          >
-            {"Cancel"}
-          </button>
-        </span>
-      </td>
+      <ConfirmCancelCell
+        label="Merge"
+        onConfirm={() => target && onMerge(target)}
+        ready={Boolean(target)}
+        busy={busy}
+        onCancel={onCancel}
+      />
     </>
   )
 }
@@ -512,16 +533,17 @@ function InstitutionRow({
 /** A name field, its country and its Add, in the table's own columns. */
 function AddRow({
   add,
-  label,
-  countryLabel,
+  shared,
   busy,
 }: {
-  add: AddInstitution
-  label: string
-  countryLabel: string
+  add: (name: string, country: string, shared?: boolean) => Promise<Institution>
+  /** Adds to the shared catalogue, an admin's to do, not the user's own. */
+  shared: boolean
   busy: boolean
 }): React.ReactElement {
-  const adder = useAddInstitution(add)
+  const { addLabel: label, addCountryLabel: countryLabel } =
+    SECTION_COPY[shared ? "shared" : "yours"]
+  const adder = useAddInstitution((name, country) => add(name, country, shared))
   const disabled = busy || adder.isAdding
   const submit = (): void => void adder.submit()
   return (
@@ -618,36 +640,51 @@ function InstitutionTable({
   )
 }
 
+/** What each catalogue section says. */
+const SECTION_COPY = {
+  yours: {
+    intro: "Only you see these.",
+    empty: "You have not added an institution of your own.",
+    addLabel: "New institution name",
+    addCountryLabel: "Country of new institution",
+  },
+  shared: {
+    intro: "The catalogue every user picks from.",
+    empty: "No shared institutions yet.",
+    addLabel: "New shared institution name",
+    addCountryLabel: "Country of new shared institution",
+  },
+} as const
+
 /** The user's own, or the shared catalogue, or why they are not there. */
 function CatalogueSection({
   section,
+  split,
   state,
   admin,
   actions,
 }: {
   section: "yours" | "shared"
+  split: InstitutionSections
   state: ManageInstitutionsState
   admin: boolean
   actions: RowActions
 }): React.ReactElement {
   const { institutions, error } = state.catalogue
-  const yours = section === "yours"
-  const intro = yours
-    ? "Only you see these."
-    : "The catalogue every user picks from."
+  const copy = SECTION_COPY[section]
   if (!institutions) {
     return (
-      <Panel section={section} intro={intro}>
+      <Panel section={section} intro={copy.intro}>
         {error ? <Alert className="m-4">{error.message}</Alert> : <Loading />}
       </Panel>
     )
   }
-  const { own, shared } = institutionSections(institutions)
-  const needCountry = needsCountryCount(own)
+  const yours = section === "yours"
+  const needCountry = needsCountryCount(split.own)
   return (
     <Panel
       section={section}
-      intro={intro}
+      intro={copy.intro}
       detail={
         yours && needCountry > 0
           ? `${countOf(needCountry, "institution")} ${needCountry === 1 ? "needs" : "need"} a country.`
@@ -655,34 +692,18 @@ function CatalogueSection({
       }
     >
       <InstitutionTable
-        institutions={yours ? own : shared}
+        institutions={yours ? split.own : split.shared}
         all={institutions}
         actions={actions}
-        empty={
-          yours
-            ? "You have not added an institution of your own."
-            : "No shared institutions yet."
-        }
+        empty={copy.empty}
         addRow={
-          yours ? (
+          // Only an admin adds to the catalogue, the first one included.
+          (yours || admin) && (
             <AddRow
               add={state.catalogue.add}
-              label="New institution name"
-              countryLabel="Country of new institution"
+              shared={!yours}
               busy={actions.busy}
             />
-          ) : (
-            // Only an admin adds to the catalogue, the first one included.
-            admin && (
-              <AddRow
-                add={(name, country) =>
-                  state.catalogue.add(name, country, true)
-                }
-                label="New shared institution name"
-                countryLabel="Country of new shared institution"
-                busy={actions.busy}
-              />
-            )
           )
         }
       />
@@ -699,6 +720,7 @@ function CatalogueSection({
  */
 function useSectionTabs(
   state: ManageInstitutionsState,
+  split: InstitutionSections,
   linked: string | undefined,
 ): {
   tabs: TabItem<InstitutionSection>[]
@@ -706,15 +728,12 @@ function useSectionTabs(
   open: (section: InstitutionSection) => void
 } {
   const [chosen, setChosen] = useState<InstitutionSection | undefined>(
-    linked && SECTIONS.includes(linked)
-      ? (linked as InstitutionSection)
-      : undefined,
+    isSection(linked) ? linked : undefined,
   )
-  const missingCount = state.missing?.count ?? 0
-  const showMissing = missingCount > 0 || Boolean(state.missingError)
-  const { own, shared } = institutionSections(
-    state.catalogue.institutions ?? [],
-  )
+  // Unknown while the list fails to load: then the tab shows, with no count.
+  const missingCount = state.missing?.count
+  const showMissing = (missingCount ?? 0) > 0 || Boolean(state.missingError)
+  const { own, shared } = split
   const loaded = Boolean(state.catalogue.institutions)
   const tabs: TabItem<InstitutionSection>[] = [
     ...(showMissing
@@ -722,7 +741,7 @@ function useSectionTabs(
           {
             id: "missing" as const,
             label: "Unassigned",
-            count: state.missing?.count,
+            count: missingCount,
           },
         ]
       : []),
@@ -738,9 +757,16 @@ function useSectionTabs(
   return { tabs, active, open: setChosen }
 }
 
-interface Merging {
-  source: Institution
-  target: Institution
+/** A change the user is asked to confirm, and why it last failed. */
+interface Pending {
+  title: string
+  message: string
+  confirmLabel: string
+  loadingLabel: string
+  variant: "red" | "blue"
+  run: () => Promise<unknown>
+  fallback: string
+  error?: string
 }
 
 /**
@@ -762,13 +788,13 @@ export default function ManageInstitutions({
   const state = useManageInstitutions()
   const { admin } = usePermissions()
   // Picks live in the hook, not the section, so a switch keeps them.
-  const tabs = useSectionTabs(state, section)
+  const split = institutionSections(state.catalogue.institutions ?? [])
+  const tabs = useSectionTabs(state, split, section)
   const { pickCount } = state
   useEffect(() => {
     onDirtyChange?.(pickCount)
   }, [pickCount, onDirtyChange])
-  const [deleting, setDeleting] = useState<Institution | null>(null)
-  const [merging, setMerging] = useState<Merging | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
 
   const actions: RowActions = {
     busy: state.changing || state.saving,
@@ -777,27 +803,33 @@ export default function ManageInstitutions({
         () => state.catalogue.update(institution.id, change),
         "Failed to change the institution",
       ),
-    onMerge: (source, target) => setMerging({ source, target }),
-    onDelete: setDeleting,
+    onMerge: (source, target) =>
+      setPending({
+        title: `Merge ${source.name} into ${target.name}?`,
+        message: `Your assets held with ${source.name} move to ${target.name}, and ${source.name} is deleted.`,
+        confirmLabel: "Merge",
+        loadingLabel: "Merging...",
+        variant: "blue",
+        run: () => state.catalogue.merge(source.id, target.id),
+        fallback: "Failed to merge the institution",
+      }),
+    onDelete: (institution) =>
+      setPending({
+        title: `Delete ${institution.name}?`,
+        message: "Its accounts and funds stay, with no institution.",
+        confirmLabel: "Delete",
+        loadingLabel: "Deleting...",
+        variant: "red",
+        run: () => state.catalogue.remove(institution.id),
+        fallback: "Failed to delete the institution",
+      }),
   }
 
   // A confirm that failed stays open, with the reason, until cancelled.
-  const confirmDelete = async (institution: Institution): Promise<void> => {
-    const done = await state.change(
-      () => state.catalogue.remove(institution.id),
-      "Failed to delete the institution",
-    )
-    if (done) setDeleting(null)
+  const confirm = async (asked: Pending): Promise<void> => {
+    const failure = await state.attempt(asked.run, asked.fallback)
+    setPending(failure ? { ...asked, error: failure } : null)
   }
-
-  const confirmMerge = async ({ source, target }: Merging): Promise<void> => {
-    const done = await state.change(
-      () => state.catalogue.merge(source.id, target.id),
-      "Failed to merge the institution",
-    )
-    if (done) setMerging(null)
-  }
-  const confirming = deleting !== null || merging !== null
 
   return (
     <div>
@@ -822,14 +854,12 @@ export default function ManageInstitutions({
               size="sm"
             />
           </div>
-          {state.changeError && !confirming && (
-            <Alert className="mb-4">{state.changeError}</Alert>
-          )}
           {tabs.active === "missing" ? (
             <MissingSection state={state} />
           ) : (
             <CatalogueSection
               section={tabs.active}
+              split={split}
               state={state}
               admin={admin}
               actions={actions}
@@ -838,30 +868,17 @@ export default function ManageInstitutions({
         </>
       )}
 
-      {deleting && (
+      {pending && (
         <ConfirmDialog
-          title={`Delete ${deleting.name}?`}
-          message="Its accounts and funds stay, with no institution."
-          confirmLabel="Delete"
-          loadingLabel="Deleting..."
+          title={pending.title}
+          message={pending.message}
+          confirmLabel={pending.confirmLabel}
+          loadingLabel={pending.loadingLabel}
           isSubmitting={state.changing}
-          variant="red"
-          error={state.changeError}
-          onConfirm={() => void confirmDelete(deleting)}
-          onCancel={() => setDeleting(null)}
-        />
-      )}
-      {merging && (
-        <ConfirmDialog
-          title={`Merge ${merging.source.name} into ${merging.target.name}?`}
-          message={`Your assets held with ${merging.source.name} move to ${merging.target.name}, and ${merging.source.name} is deleted.`}
-          confirmLabel="Merge"
-          loadingLabel="Merging..."
-          isSubmitting={state.changing}
-          variant="blue"
-          error={state.changeError}
-          onConfirm={() => void confirmMerge(merging)}
-          onCancel={() => setMerging(null)}
+          variant={pending.variant}
+          error={pending.error ?? null}
+          onConfirm={() => void confirm(pending)}
+          onCancel={() => setPending(null)}
         />
       )}
     </div>

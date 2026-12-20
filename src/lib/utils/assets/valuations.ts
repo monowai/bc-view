@@ -167,6 +167,8 @@ export interface ValuationGroup {
   /** The institution's id; empty for the assets that have none. */
   key: string
   name: string
+  /** The institution's country, as svc-data sent it; null for none. */
+  country: string | null
   assets: AssetValuation[]
   /** How many of them svc-data marked due. */
   dueCount: number
@@ -184,6 +186,7 @@ export function valuationGroups(assets: AssetValuation[]): ValuationGroup[] {
     const group = groups.get(key) ?? {
       key,
       name: asset.institutionName ?? NO_INSTITUTION,
+      country: asset.institutionCountry,
       assets: [],
       dueCount: 0,
     }

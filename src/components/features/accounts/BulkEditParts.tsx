@@ -8,6 +8,11 @@ import { PriceEdit } from "@lib/assets/priceChanges"
 export const FIELD_CLASS =
   "border-gray-300 rounded-md shadow-sm px-2 py-1 border focus:ring-blue-500 focus:border-blue-500"
 export const AMOUNT_INPUT_CLASS = `w-32 text-right ${FIELD_CLASS}`
+/** The quiet text button for a secondary action or link, with a visible focus ring. */
+export const TEXT_BUTTON =
+  "rounded text-sm text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:text-gray-400 disabled:no-underline dark:text-blue-400"
+/** A flat card: the white surface a list sits on. */
+export const CARD_CLASS = "bg-white shadow rounded-lg"
 /** The yellow status pill for what is waiting on the user: Due, or a missing country. */
 export const DUE_PILL =
   "rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700"

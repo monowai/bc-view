@@ -20,10 +20,10 @@ export const cleanInstitutionName = (name: string): string | null =>
   name.trim() || null
 
 /** Names the heading of institutions nobody has given a country yet. */
-export const NO_COUNTRY = "No country"
+const NO_COUNTRY = "No country"
 
 /** The heading of the ones the user's assets already name. */
-export const USED_BY_YOU = "Used by you"
+const USED_BY_YOU = "Used by you"
 
 /** One heading of the picker and the institutions under it. */
 export interface InstitutionGroup {

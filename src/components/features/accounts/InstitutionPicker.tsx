@@ -74,7 +74,7 @@ interface InstitutionPickerProps {
    */
   add: AddInstitution
   /** The country a new one starts on: the asset's, as svc-data decided it. */
-  defaultCountry?: string | null
+  defaultCountry?: string
   disabled?: boolean
   id?: string
   "aria-label"?: string
@@ -92,7 +92,7 @@ export default function InstitutionPicker({
   onChange,
   institutions,
   add,
-  defaultCountry = null,
+  defaultCountry = "",
   disabled = false,
   className = ASSET_FORM_INPUT_CLASS,
   ...select
@@ -126,7 +126,7 @@ export default function InstitutionPicker({
       {adding && (
         <AddInstitutionDialog
           add={add}
-          country={defaultCountry ?? ""}
+          country={defaultCountry}
           onAdded={(institution) => {
             onChange(institution.id)
             setAdding(false)

@@ -1,6 +1,6 @@
 import React, { useEffect } from "react"
 import { useRouter } from "next/router"
-import Spinner from "@components/ui/Spinner"
+import { Loading } from "@components/features/accounts/ManageInstitutions"
 import { INSTITUTIONS_PATH } from "@lib/assets/institutions"
 
 /** Institutions are a tab of Custom Assets now: old bookmarks go there. */
@@ -9,9 +9,5 @@ export default function InstitutionsRedirect(): React.ReactElement {
   useEffect(() => {
     void router.replace(INSTITUTIONS_PATH)
   }, [router])
-  return (
-    <p role="status" className="py-8 text-center text-gray-600">
-      <Spinner label="Opening institutions…" />
-    </p>
-  )
+  return <Loading label="Opening institutions…" />
 }

@@ -107,25 +107,16 @@ export function CountrySelect({
 export function AddInstitutionFields({
   state,
   onAdd,
-  disabled = false,
-  label = "New institution name",
-  countryLabel = "Country",
 }: {
   state: AddInstitutionState
   onAdd: () => void
-  /** Something else is in flight, so none of them can be used. */
-  disabled?: boolean
-  /** What the name field is called. */
-  label?: string
-  /** What the country field is called. */
-  countryLabel?: string
 }): React.ReactElement {
-  const busy = disabled || state.isAdding
+  const busy = state.isAdding
   return (
     <>
       <input
         type="text"
-        aria-label={label}
+        aria-label="New institution name"
         value={state.newName}
         onChange={(e) => state.setNewName(e.target.value)}
         placeholder="Bank or fund house"
@@ -135,7 +126,7 @@ export function AddInstitutionFields({
       <CountrySelect
         value={state.country}
         onChange={state.setCountry}
-        label={countryLabel}
+        label="Country"
         disabled={busy}
       />
       <button

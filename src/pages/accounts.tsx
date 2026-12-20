@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from "react"
 import Link from "next/link"
-import { useRouter } from "next/router"
+import { useRouter, type NextRouter } from "next/router"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import useSwr, { mutate } from "swr"
 import { simpleFetcher, ccyKey, categoriesKey } from "@utils/api/fetchHelper"
@@ -69,12 +69,9 @@ async function refreshAfterWrite(assetsChanged: boolean): Promise<void> {
   await assetList
 }
 
-/** Whether [tab] names one of the page's tabs, so a link may open on it. */
-const isKnownTab = (tab: string): boolean =>
-  tab === "overview" ||
-  tab === "all" ||
-  tab === INSTITUTIONS_TAB ||
-  USER_ASSET_CATEGORIES.includes(tab)
+/** The link's `?[name]=`, once the router is ready; undefined until then. */
+const queryParam = (router: NextRouter, name: string): string | undefined =>
+  router.isReady ? String(router.query[name] ?? "") : undefined
 
 // New balances and prices move holdings and net worth, not the asset list.
 const refreshHoldings = (): void => {
@@ -85,12 +82,7 @@ function AccountsPage(): React.ReactElement {
   const router = useRouter()
   const [activeTab, setActiveTab] = useState<TabType>("overview")
   // The `?tab=` last opened, so a link opens its tab once the router is ready.
-  const linkedTab = router.isReady ? String(router.query.tab ?? "") : ""
   const [openedLink, setOpenedLink] = useState("")
-  if (linkedTab !== openedLink) {
-    setOpenedLink(linkedTab)
-    if (isKnownTab(linkedTab)) setActiveTab(linkedTab)
-  }
   // Unsaved changes on the open tab's table, and the tab asked for while it had some.
   const [dirtyCount, setDirtyCount] = useState(0)
   const [pendingTab, setPendingTab] = useState<TabType | null>(null)
@@ -323,6 +315,12 @@ function AccountsPage(): React.ReactElement {
     })),
     { id: INSTITUTIONS_TAB, label: "Institutions" },
   ]
+  // A link opens one of these tabs once they are known; any other is ignored.
+  const linkedTab = queryParam(router, "tab") ?? ""
+  if (!categoriesLoading && linkedTab !== openedLink) {
+    setOpenedLink(linkedTab)
+    if (tabs.some((tab) => tab.id === linkedTab)) setActiveTab(linkedTab)
+  }
 
   if (isLoading || ccyLoading || categoriesLoading || sectorsLoading) {
     return rootLoader("Loading...")
@@ -378,9 +376,7 @@ function AccountsPage(): React.ReactElement {
       ) : activeTab === INSTITUTIONS_TAB ? (
         <ManageInstitutions
           onDirtyChange={setDirtyCount}
-          section={
-            router.isReady ? String(router.query.section ?? "") : undefined
-          }
+          section={queryParam(router, "section")}
         />
       ) : activeTab === "all" ? (
         <AllAssetsTable

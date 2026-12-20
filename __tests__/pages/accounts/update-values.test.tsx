@@ -263,12 +263,7 @@ describe("/accounts/update-values", () => {
       expect(screen.getAllByRole("button", { name: /^Sav/ })).toHaveLength(1)
     })
 
-    it("names each institution's country quietly beside it", async () => {
-      replies["GET /api/institutions"] = {
-        body: makeInstitutionsResponse([
-          makeInstitution({ id: "i1", name: "Example Bank", used: true }),
-        ]),
-      }
+    it("names each institution's country quietly beside it, as svc-data sent it", async () => {
       renderPage()
       await screen.findByLabelText(SAVINGS_BALANCE)
       expect(group("Example Bank")).toHaveTextContent(
