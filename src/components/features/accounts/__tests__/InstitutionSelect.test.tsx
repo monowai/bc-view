@@ -211,6 +211,18 @@ describe("InstitutionSelect", () => {
       expect(within(modal()).getByLabelText("Country")).toHaveValue("")
     })
 
+    it("puts Add beside Cancel in the footer, after the fields", async () => {
+      await openModal()
+      const add = within(modal()).getByRole("button", { name: "Add" })
+      const cancel = within(modal()).getByRole("button", { name: "Cancel" })
+      expect(add.parentElement).toBe(cancel.parentElement)
+      expect(
+        add.parentElement?.contains(
+          within(modal()).getByLabelText("New institution name"),
+        ),
+      ).toBe(false)
+    })
+
     it("needs a country as well as a name before it adds", async () => {
       await openModal()
       await userEvent.type(

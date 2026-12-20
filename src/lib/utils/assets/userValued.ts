@@ -1,12 +1,20 @@
 /**
- * The assets whose value the user keeps current by hand: bank accounts and
- * private mutual funds. They are held with an institution, listed on Update
+ * The assets whose value the user keeps current by hand: bank accounts,
+ * private mutual funds and retirement funds. They are held with an institution, listed on Update
  * values, and can be made inactive to leave that list.
  */
 import type { Asset, AssetEdits, AssetStatus } from "types/beancounter"
-import { ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
+import {
+  ACCOUNT_CATEGORY,
+  MUTUAL_FUND_CATEGORY,
+  POLICY_CATEGORY,
+} from "@lib/assets/assetUtils"
 
-const USER_VALUED: readonly string[] = [ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY]
+const USER_VALUED: readonly string[] = [
+  ACCOUNT_CATEGORY,
+  MUTUAL_FUND_CATEGORY,
+  POLICY_CATEGORY,
+]
 
 export const isUserValued = (category: string): boolean =>
   USER_VALUED.includes(category)

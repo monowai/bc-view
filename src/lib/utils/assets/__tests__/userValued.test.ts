@@ -7,11 +7,12 @@ import {
 import { makeAsset } from "@test-fixtures/asset"
 
 describe("isUserValued", () => {
-  it("is for bank accounts and mutual funds only", () => {
+  it("is for bank accounts, mutual funds and retirement funds only", () => {
     expect(isUserValued("ACCOUNT")).toBe(true)
     expect(isUserValued("MUTUAL FUND")).toBe(true)
+    expect(isUserValued("POLICY")).toBe(true)
     expect(isUserValued("RE")).toBe(false)
-    expect(isUserValued("POLICY")).toBe(false)
+    expect(isUserValued("EQUITY")).toBe(false)
   })
 })
 
@@ -27,7 +28,7 @@ describe("valuationsMayChange", () => {
 
   it("is false when it was not user-valued and still is not", () => {
     expect(valuationsMayChange("RE", "RE")).toBe(false)
-    expect(valuationsMayChange("POLICY", "RE")).toBe(false)
+    expect(valuationsMayChange("EQUITY", "RE")).toBe(false)
     expect(valuationsMayChange(undefined, "RE")).toBe(false)
   })
 })
@@ -71,6 +72,12 @@ describe("userValuedEdits", () => {
     })
   })
 
+  it("sends the institution of a retirement fund", () => {
+    expect(userValuedEdits("POLICY", "i1", active, true)).toEqual({
+      institutionId: "i1",
+    })
+  })
+
   it("sends Active to bring an inactive asset back, and an empty institution id to clear it", () => {
     expect(userValuedEdits("MUTUAL FUND", "", inactive, true)).toEqual({
       institutionId: "",
@@ -80,6 +87,6 @@ describe("userValuedEdits", () => {
 
   it("sends neither for any other category, so both are left alone", () => {
     expect(userValuedEdits("RE", "i1", active, false)).toEqual({})
-    expect(userValuedEdits("POLICY", "", inactive, true)).toEqual({})
+    expect(userValuedEdits("EQUITY", "", inactive, true)).toEqual({})
   })
 })

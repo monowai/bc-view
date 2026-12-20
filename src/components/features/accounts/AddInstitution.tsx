@@ -103,13 +103,11 @@ export function CountrySelect({
   )
 }
 
-/** The new institution's name, its country and the Add button, side by side. */
+/** The new institution's name and its country; the caller places the Add button. */
 export function AddInstitutionFields({
   state,
-  onAdd,
 }: {
   state: AddInstitutionState
-  onAdd: () => void
 }): React.ReactElement {
   const busy = state.isAdding
   return (
@@ -129,14 +127,6 @@ export function AddInstitutionFields({
         label="Country"
         disabled={busy}
       />
-      <button
-        type="button"
-        onClick={onAdd}
-        disabled={!state.name || !state.country || busy}
-        className="shrink-0 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
-      >
-        {state.isAdding ? "Adding..." : "Add"}
-      </button>
     </>
   )
 }
