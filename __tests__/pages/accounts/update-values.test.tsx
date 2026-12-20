@@ -1786,6 +1786,21 @@ describe("/accounts/update-values", () => {
       expect(callsOf("PATCH", "/api/assets/a3")).toBe(0)
     })
 
+    it("takes the drop anywhere on the row, not only on the asset's name", async () => {
+      await ready()
+      const transfer = dataTransfer()
+      const balance = within(
+        rowOf("Everyday savings").closest("tr") as HTMLElement,
+      ).getAllByRole("cell")[1]
+      fireEvent.dragStart(handle("Cheque"), { dataTransfer: transfer })
+      fireEvent.dragOver(balance, { dataTransfer: transfer })
+      fireEvent.drop(balance, { dataTransfer: transfer })
+
+      await waitFor(() =>
+        expect(bodiesOf("PUT", ORDER)).toEqual([{ assetIds: ["a3", "a1"] }]),
+      )
+    })
+
     it("offers Move up on all but the first of a group and stores the order", async () => {
       await ready()
       await userEvent.click(handle("Cheque"))

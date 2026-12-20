@@ -247,12 +247,19 @@ export const rowsOf = (
   return rows.filter((row) => ids.has(row.account.id))
 }
 
-/** Where an asset can go among its group's on show: above one, below another. */
+/**
+ * Where an asset can go among its group's on show: next to the one above or
+ * below it, or past every other one to the top or the bottom.
+ */
 export interface Neighbours {
   /** The asset just above it; absent for the first. */
   above?: string
   /** The asset just below it; absent for the last. */
   below?: string
+  /** The first asset, where it is not the one just above. */
+  top?: string
+  /** The last asset, where it is not the one just below. */
+  bottom?: string
 }
 
 export function neighbours(
@@ -261,9 +268,12 @@ export function neighbours(
 ): Neighbours {
   const ids = group.assets.map((a) => a.assetId)
   const at = ids.indexOf(asset.assetId)
+  const last = ids.length - 1
   return {
     ...(at > 0 && { above: ids[at - 1] }),
-    ...(at >= 0 && at < ids.length - 1 && { below: ids[at + 1] }),
+    ...(at >= 0 && at < last && { below: ids[at + 1] }),
+    ...(at > 1 && { top: ids[0] }),
+    ...(at >= 0 && at < last - 1 && { bottom: ids[last] }),
   }
 }
 

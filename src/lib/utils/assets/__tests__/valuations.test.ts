@@ -21,6 +21,8 @@ import {
   valuationGroups,
   valuationHoldings,
   type ValuesSaveDeps,
+  type Neighbours,
+  neighbours,
   orderWith,
 } from "@lib/assets/valuations"
 import type { BalanceChange, BalanceRow } from "@lib/assets/balanceChanges"
@@ -689,6 +691,23 @@ describe("which groups are open", () => {
   it("offers to collapse only when every group is open", () => {
     expect(groupsToggleText(true)).toBe("Collapse all")
     expect(groupsToggleText(false)).toBe("Expand all")
+  })
+})
+
+describe("neighbours", () => {
+  const [group] = valuationGroups(
+    ["a1", "a2", "a3", "a4"].map((assetId) =>
+      makeAssetValuation({ assetId, institutionId: "i1" }),
+    ),
+  )
+  const of = (index: number): Neighbours =>
+    neighbours(group, group.assets[index])
+
+  it("names the top and the bottom only where they are not the next one over", () => {
+    expect(of(0)).toEqual({ below: "a2", bottom: "a4" })
+    expect(of(1)).toEqual({ above: "a1", below: "a3", bottom: "a4" })
+    expect(of(2)).toEqual({ above: "a2", below: "a4", top: "a1" })
+    expect(of(3)).toEqual({ above: "a3", top: "a1" })
   })
 })
 

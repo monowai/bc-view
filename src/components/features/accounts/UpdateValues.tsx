@@ -83,25 +83,24 @@ const moveEmptyText = (loaded: boolean, failed: boolean): string => {
   return failed ? "Could not load institutions" : "Loading institutions…"
 }
 
-/** Move up and Move down, where the asset has a neighbour in its group. */
+/** Where the asset can go in its group: to the top, up, down or to the bottom. */
 function placeItems(
   asset: AssetValuation,
   state: UpdateValuesState,
 ): { label: string; onSelect: () => void }[] {
-  const { above, below } = state.neighboursOf(asset)
-  return [
-    ...(above
-      ? [{ label: "Move up", onSelect: () => void state.reorder(asset, above) }]
-      : []),
-    ...(below
-      ? [
-          {
-            label: "Move down",
-            onSelect: () => void state.reorder(asset, below),
-          },
-        ]
-      : []),
-  ]
+  const places = state.neighboursOf(asset)
+  return (
+    [
+      ["Move to top", places.top],
+      ["Move up", places.above],
+      ["Move down", places.below],
+      ["Move to bottom", places.bottom],
+    ] as const
+  ).flatMap(([label, target]) =>
+    target
+      ? [{ label, onSelect: () => void state.reorder(asset, target) }]
+      : [],
+  )
 }
 
 /**
@@ -152,6 +151,43 @@ function MoveHandle({ asset, state }: RowProps): React.ReactElement {
 }
 
 /**
+ * One of an asset's rows. Another of its group's assets dropped anywhere on it
+ * is placed beside it, and the row lights up while it would take the drop;
+ * any other drop goes on to the group's body.
+ */
+function AssetRow({
+  asset,
+  state,
+  children,
+}: RowProps & { children: React.ReactNode }): React.ReactElement {
+  const [over, setOver] = useState(false)
+  const onDragOver = (e: React.DragEvent): void => {
+    if (!state.canReorderOnto(asset)) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.dataTransfer.dropEffect = "move"
+    setOver(true)
+  }
+  return (
+    <tr
+      className={over ? "bg-blue-50" : undefined}
+      onDragEnter={onDragOver}
+      onDragOver={onDragOver}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        setOver(false)
+        if (!state.canReorderOnto(asset)) return
+        e.preventDefault()
+        e.stopPropagation()
+        state.dropOnAsset(asset)
+      }}
+    >
+      {children}
+    </tr>
+  )
+}
+
+/**
  * The cells every asset starts with: the asset, with a way to add an
  * institution where it has none, and when it was last valued. They span every
  * portfolio row of a fund.
@@ -167,20 +203,6 @@ function AssetCells({
         scope="row"
         rowSpan={rowSpan}
         className={`${CELL} text-left align-top font-normal`}
-        // Dropped on another of its group's assets, the dragged one reorders
-        // the group here; any other drop goes on to the group's body.
-        onDragOver={(e) => {
-          if (!state.canReorderOnto(asset)) return
-          e.preventDefault()
-          e.stopPropagation()
-          e.dataTransfer.dropEffect = "move"
-        }}
-        onDrop={(e) => {
-          if (!state.canReorderOnto(asset)) return
-          e.preventDefault()
-          e.stopPropagation()
-          state.dropOnAsset(asset)
-        }}
       >
         <MoveHandle asset={asset} state={state} />
         <QuickTooltip text={`${asset.code} · ${asset.currency}`}>
@@ -259,12 +281,12 @@ function NoteRow({
   note,
 }: RowProps & { note: string }): React.ReactElement {
   return (
-    <tr>
+    <AssetRow asset={asset} state={state}>
       <AssetCells asset={asset} state={state} />
       <td colSpan={4} className={`${LINE_CELL} text-gray-500`}>
         {note}
       </td>
-    </tr>
+    </AssetRow>
   )
 }
 
@@ -298,7 +320,7 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
       {rows.map((row) => {
         const change = state.balanceChangeOf(row.key)
         return (
-          <tr key={row.key}>
+          <AssetRow key={row.key} asset={asset} state={state}>
             <AssetCells asset={asset} state={state} />
             <PortfolioCell row={row} />
             <td
@@ -331,7 +353,7 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
                 />
               )}
             </td>
-          </tr>
+          </AssetRow>
         )
       })}
     </>
@@ -445,7 +467,7 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
   const [first, ...rest] = held ?? []
   return (
     <>
-      <tr>
+      <AssetRow asset={asset} state={state}>
         <AssetCells asset={asset} state={state} rowSpan={rest.length + 1} />
         {first ? (
           <HoldingCells row={first} />
@@ -466,9 +488,9 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
           </span>
         </td>
         <UnitChangeCell row={first} state={state} />
-      </tr>
+      </AssetRow>
       {rest.map((row) => (
-        <tr key={row.key}>
+        <AssetRow key={row.key} asset={asset} state={state}>
           <HoldingCells row={row} />
           <td className={`${CELL} align-top`}>
             {tracksUnits(row) && (
@@ -476,7 +498,7 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
             )}
           </td>
           <UnitChangeCell row={row} state={state} />
-        </tr>
+        </AssetRow>
       ))}
     </>
   )
@@ -501,7 +523,7 @@ function BucketRows({ asset, state }: RowProps): React.ReactElement {
   )
   return (
     <>
-      <tr>
+      <AssetRow asset={asset} state={state}>
         <AssetCells asset={asset} state={state} rowSpan={rowSpan} />
         {first ? (
           balanceCells(first)
@@ -522,9 +544,11 @@ function BucketRows({ asset, state }: RowProps): React.ReactElement {
           </button>
         </td>
         <td rowSpan={rowSpan} className={CELL}></td>
-      </tr>
+      </AssetRow>
       {rest.map((row) => (
-        <tr key={row.key}>{balanceCells(row)}</tr>
+        <AssetRow key={row.key} asset={asset} state={state}>
+          {balanceCells(row)}
+        </AssetRow>
       ))}
     </>
   )
