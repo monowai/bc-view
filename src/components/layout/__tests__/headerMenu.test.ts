@@ -97,6 +97,7 @@ describe("header menu", () => {
       "How it is spread",
       "To review",
       "Brokerage accounts",
+      "Import",
     ])
   })
 
@@ -389,6 +390,7 @@ describe("header menu", () => {
       "How it is spread",
       "To review",
       "Brokerage accounts",
+      "Import",
     ])
   })
 

@@ -153,6 +153,7 @@ describe("HeaderBrand", () => {
       ["How it is spread", "/allocation"],
       ["To review", "/trns/proposed"],
       ["Brokerage accounts", "/brokers"],
+      ["Import", "/brokers/import"],
     ])
   })
 

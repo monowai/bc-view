@@ -95,6 +95,7 @@ export const PLACE_SECTIONS: NavSection[] = [
         badge: "proposed",
       },
       { href: "/brokers", label: "Brokerage accounts", icon: "fa-building" },
+      { href: IMAGE_IMPORT_PATH, label: "Import", icon: "fa-file-import" },
     ],
   },
   {
