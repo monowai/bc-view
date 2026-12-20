@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react"
-import { TaxRate } from "types/beancounter"
+import { CountryOption, TaxRate } from "types/beancounter"
 import { deleteTaxRate, saveTaxRate } from "@utils/api/client/account"
-import { COUNTRIES, Country, countryName } from "@lib/countries"
+import { countryName } from "@lib/countries"
+import { useCountries } from "@hooks/useCountries"
 
 interface TaxRateEditor {
   taxRates: TaxRate[]
@@ -14,7 +15,10 @@ interface TaxRateEditor {
   handleAddTaxRate: () => Promise<void>
   handleDeleteTaxRate: (countryCode: string) => Promise<void>
   getCountryName: (code: string) => string
-  availableCountries: Country[]
+  /** Every country, in svc-data's order; undefined until loaded. */
+  countries: CountryOption[] | undefined
+  /** True for a country that already has a rate, so the add picker leaves it out. */
+  hasRate: (code: string) => boolean
 }
 
 /**
@@ -102,10 +106,9 @@ export function useTaxRateEditor({
     [setError, setSuccess],
   )
 
-  // Countries not yet configured
-  const availableCountries = COUNTRIES.filter(
-    (c) => !taxRates.some((r) => r.countryCode === c.code),
-  )
+  const { countries } = useCountries()
+  const hasRate = (code: string): boolean =>
+    taxRates.some((r) => r.countryCode === code)
 
   return {
     taxRates,
@@ -118,6 +121,7 @@ export function useTaxRateEditor({
     handleAddTaxRate,
     handleDeleteTaxRate,
     getCountryName: countryName,
-    availableCountries,
+    countries,
+    hasRate,
   }
 }

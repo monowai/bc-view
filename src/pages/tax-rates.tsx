@@ -4,6 +4,7 @@ import { rootLoader } from "@components/ui/PageLoader"
 import Alert from "@components/ui/Alert"
 import { getTaxRates } from "@utils/api/client/account"
 import { useTaxRateEditor } from "@hooks/useTaxRateEditor"
+import { CountryOptions } from "@components/features/countries/CountrySelect"
 
 function TaxRatesPage(): React.ReactElement {
   const [isLoading, setIsLoading] = useState(true)
@@ -21,7 +22,8 @@ function TaxRatesPage(): React.ReactElement {
     handleAddTaxRate,
     handleDeleteTaxRate,
     getCountryName,
-    availableCountries,
+    countries,
+    hasRate,
   } = useTaxRateEditor({ setError, setSuccess })
 
   // Fetch tax rates on mount
@@ -153,11 +155,11 @@ function TaxRatesPage(): React.ReactElement {
                     className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-500 focus:border-blue-500"
                   >
                     <option value="">{"Select country..."}</option>
-                    {availableCountries.map((country) => (
-                      <option key={country.code} value={country.code}>
-                        {country.code} - {country.name}
-                      </option>
-                    ))}
+                    <CountryOptions
+                      countries={countries}
+                      exclude={hasRate}
+                      format="codeAndName"
+                    />
                     {/* Allow updating existing rates */}
                     {taxRates.length > 0 && (
                       <optgroup label={"Update existing"}>

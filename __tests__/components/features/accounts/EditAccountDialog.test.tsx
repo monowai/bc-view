@@ -7,6 +7,15 @@ import EditAccountDialog from "@components/features/accounts/EditAccountDialog"
 import { makeAsset } from "@test-fixtures/beancounter"
 
 jest.mock("swr", () => ({ __esModule: true, default: jest.fn() }))
+// svc-data's countries, without going through the mocked SWR.
+jest.mock("@hooks/useCountries", () => ({
+  useCountries: () => {
+    const countries = jest
+      .requireActual("@test-fixtures/country")
+      .makeCountries()
+    return { countries, ownCode: "SG", error: undefined }
+  },
+}))
 
 const mockGetAssetConfig = jest.fn()
 const mockSaveAssetConfig = jest.fn()
@@ -631,12 +640,25 @@ describe("EditAccountDialog", () => {
       expect(screen.getByText(/^Income Tax/)).toHaveTextContent("NZ 10%")
     })
 
-    it("offers every country as the tax country", async () => {
+    it("offers the tax country the user's own first, then by continent", async () => {
       await openIncome()
+      const select = screen.getByDisplayValue("NZ - New Zealand")
       expect(
-        screen.getByRole("option", { name: "JP - Japan" }),
-      ).toBeInTheDocument()
-      expect(screen.getByDisplayValue("NZ - New Zealand")).toBeInTheDocument()
+        within(select)
+          .getAllByRole("group")
+          .map((g) => [
+            g.getAttribute("label"),
+            within(g)
+              .getAllByRole("option")
+              .map((o) => o.textContent),
+          ]),
+      ).toEqual([
+        ["Your country", ["SG - Singapore"]],
+        ["Asia", ["JP - Japan", "MY - Malaysia"]],
+        ["Europe", ["GB - United Kingdom"]],
+        ["North America", ["US - United States"]],
+        ["Oceania", ["AU - Australia", "NZ - New Zealand"]],
+      ])
     })
 
     it("hides rental fields for a primary residence", async () => {

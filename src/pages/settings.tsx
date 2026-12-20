@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react"
+import { useSWRConfig } from "swr"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import { useUser } from "@auth0/nextjs-auth0/client"
 import Image from "next/image"
@@ -23,9 +24,13 @@ import {
 } from "types/constants"
 import { usePermissions } from "@hooks/usePermissions"
 import { useTaxRateEditor } from "@hooks/useTaxRateEditor"
+import CountrySelect, {
+  CountryOptions,
+} from "@components/features/countries/CountrySelect"
 import ApiKeysTab from "@components/features/settings/ApiKeysTab"
 import { updateIndependenceSettings } from "@utils/api/client/independence"
 import { getMe, getTaxRates, updateMe } from "@utils/api/client/account"
+import { countriesKey } from "@utils/api/client/countries"
 import {
   STALE_DAYS_RANGE,
   VALUATION_STALE_DAYS_DEFAULT,
@@ -123,7 +128,8 @@ function SettingsPage(): React.ReactElement {
     handleAddTaxRate,
     handleDeleteTaxRate,
     getCountryName,
-    availableCountries,
+    countries,
+    hasRate,
   } = useTaxRateEditor({ setError, setSuccess })
   const [preferredName, setPreferredName] = useState<string>("")
   const [yearOfBirth, setYearOfBirth] = useState<number | "">("")
@@ -137,6 +143,9 @@ function SettingsPage(): React.ReactElement {
     GROUP_BY_API_VALUES.ASSET_CLASS,
   )
   const [baseCurrencyCode, setBaseCurrencyCode] = useState<string>("USD")
+  // Empty: svc-data takes the user's country from the base currency.
+  const [countryCode, setCountryCode] = useState<string>("")
+  const { mutate } = useSWRConfig()
   const [reportingCurrencyCode, setReportingCurrencyCode] =
     useState<string>("USD")
   const [showWeightedIrr, setShowWeightedIrr] = useState<boolean>(false)
@@ -175,6 +184,7 @@ function SettingsPage(): React.ReactElement {
                 GROUP_BY_API_VALUES.ASSET_CLASS,
             )
             setBaseCurrencyCode(meData.preferences.baseCurrencyCode)
+            setCountryCode(meData.preferences.countryCode ?? "")
             setReportingCurrencyCode(
               meData.preferences.reportingCurrencyCode ||
                 meData.preferences.baseCurrencyCode,
@@ -234,6 +244,8 @@ function SettingsPage(): React.ReactElement {
         defaultValueIn,
         defaultGroupBy,
         baseCurrencyCode,
+        // Sent even when empty: empty clears it back to the base currency's.
+        countryCode,
         reportingCurrencyCode,
         showWeightedIrr,
         enableTwr,
@@ -274,6 +286,8 @@ function SettingsPage(): React.ReactElement {
           }
         }
         await refetchPreferences()
+        // The user's country leads every country picker.
+        void mutate(countriesKey)
         setSuccess("Settings saved successfully")
         setTimeout(() => setSuccess(null), 3000)
       } else {
@@ -566,6 +580,26 @@ function SettingsPage(): React.ReactElement {
               </select>
             </div>
 
+            {/* The user's own country */}
+            <div>
+              <label
+                htmlFor="country"
+                className="block text-sm font-medium text-gray-700 mb-1"
+              >
+                {"Country"}
+              </label>
+              <CountrySelect
+                id="country"
+                value={countryCode}
+                onChange={setCountryCode}
+                placeholder="From base currency"
+                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-500 focus:border-blue-500"
+              />
+              <p className="mt-1 text-sm text-gray-500">
+                {"Listed first wherever you pick a country"}
+              </p>
+            </div>
+
             {/* Reporting Currency */}
             <div>
               <label
@@ -742,17 +776,21 @@ function SettingsPage(): React.ReactElement {
                   className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-500 focus:border-blue-500"
                 >
                   <option value="">{"Select country..."}</option>
-                  {availableCountries.map((country) => (
-                    <option key={country.code} value={country.code}>
-                      {country.code} - {country.name}
-                    </option>
-                  ))}
-                  {taxRates.map((rate) => (
-                    <option key={rate.countryCode} value={rate.countryCode}>
-                      {rate.countryCode} - {getCountryName(rate.countryCode)}{" "}
-                      (update)
-                    </option>
-                  ))}
+                  <CountryOptions
+                    countries={countries}
+                    exclude={hasRate}
+                    format="codeAndName"
+                  />
+                  {taxRates.length > 0 && (
+                    <optgroup label={"Update existing"}>
+                      {taxRates.map((rate) => (
+                        <option key={rate.countryCode} value={rate.countryCode}>
+                          {rate.countryCode} -{" "}
+                          {getCountryName(rate.countryCode)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
               <div className="w-32">

@@ -28,7 +28,8 @@ import { getPlans, projectLumpSum } from "@utils/api/client/independence"
 import { getAssetClassification } from "@utils/api/client/classifications"
 import { getTaxRates } from "@utils/api/client/account"
 import TabBar from "@components/ui/TabBar"
-import { COUNTRIES } from "@lib/countries"
+import { CountryOptions } from "@components/features/countries/CountrySelect"
+import { useCountries } from "@hooks/useCountries"
 
 // Private Asset Config state interface
 interface AssetConfigState {
@@ -179,6 +180,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     asset.assetCategory?.id === "POLICY" && asset.id
       ? assetPositionsKey(asset.id)
       : null
+  const { countries } = useCountries()
   const { data: positionsData } = useSWR<{
     data?: { balance?: number }[]
   }>(balanceKey, balanceKey ? simpleFetcher(balanceKey) : null)
@@ -1143,11 +1145,10 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                               }
                               className={ASSET_FORM_INPUT_CLASS}
                             >
-                              {COUNTRIES.map((country) => (
-                                <option key={country.code} value={country.code}>
-                                  {country.code} - {country.name}
-                                </option>
-                              ))}
+                              <CountryOptions
+                                countries={countries}
+                                format="codeAndName"
+                              />
                             </select>
                           </div>
                         </div>

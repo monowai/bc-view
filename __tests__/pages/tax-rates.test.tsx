@@ -1,14 +1,22 @@
 import React from "react"
-import { render, screen, fireEvent, waitFor } from "@testing-library/react"
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import "@testing-library/jest-dom"
 import TaxRatesPageDefault from "@pages/tax-rates"
 import SettingsPageDefault from "@pages/settings"
+import { SWRConfig } from "swr"
 import {
   deleteTaxRate,
   getMe,
   getTaxRates,
   saveTaxRate,
 } from "@utils/api/client/account"
+import { makeCountriesResponse } from "@test-fixtures/country"
 
 jest.mock("@utils/api/client/account", () => ({
   deleteTaxRate: jest.fn(),
@@ -45,14 +53,22 @@ const reply = (status: number, data?: unknown): Response =>
 const TaxRatesPage = TaxRatesPageDefault as React.ComponentType
 const SettingsPage = SettingsPageDefault as React.ComponentType
 
+const fresh = (page: React.ReactElement): React.ReactElement => (
+  <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+    {page}
+  </SWRConfig>
+)
+
 async function openTaxRates(): Promise<void> {
-  render(<TaxRatesPage />)
+  render(fresh(<TaxRatesPage />))
   await screen.findByText("Income Tax Rates")
+  await screen.findByRole("option", { name: "JP - Japan" })
 }
 
 async function openSettingsTax(): Promise<void> {
-  render(<SettingsPage />)
+  render(fresh(<SettingsPage />))
   fireEvent.click(await screen.findByRole("tab", { name: "Tax" }))
+  await screen.findByRole("option", { name: "JP - Japan" })
 }
 
 const pages: [string, () => Promise<void>][] = [
@@ -80,26 +96,57 @@ describe.each(pages)("%s tax rate editing", (_name, open) => {
     ;(getTaxRates as jest.Mock).mockResolvedValue(
       reply(200, [{ countryCode: "AU", rate: 0.3 }]),
     )
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve({ data: [] }),
-    }) as unknown as typeof fetch
+    global.fetch = jest.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve(
+            url === "/api/countries" ? makeCountriesResponse() : { data: [] },
+          ),
+      }),
+    ) as unknown as typeof fetch
   })
 
-  it("should offer only countries without a rate", async () => {
+  const groupsOf = (): [string | null, string[]][] =>
+    within(screen.getAllByRole("combobox").at(-1) as HTMLElement)
+      .getAllByRole("group")
+      .map((g) => [
+        g.getAttribute("label"),
+        within(g)
+          .getAllByRole("option")
+          .map((o) => o.textContent ?? ""),
+      ])
+
+  it("should offer the user's own country first, then the rest by continent", async () => {
     await open()
-    expect(optionsFor("AU")).toHaveLength(1)
-    expect(optionsFor("AU")[0].textContent).toMatch(/AU - Australia/)
-    expect(optionsFor("NZ")[0].textContent).toBe("NZ - New Zealand")
+    expect(groupsOf()).toEqual([
+      ["Your country", ["SG - Singapore"]],
+      ["Asia", ["JP - Japan", "MY - Malaysia"]],
+      ["Europe", ["GB - United Kingdom"]],
+      ["North America", ["US - United States"]],
+      ["Oceania", ["NZ - New Zealand"]],
+      ["Update existing", ["AU - Australia"]],
+    ])
   })
 
-  it("should offer and name every country, not only a short list", async () => {
+  it("should hide countries that have a rate, the user's own included, keeping the grouping", async () => {
     ;(getTaxRates as jest.Mock).mockResolvedValue(
-      reply(200, [{ countryCode: "MY", rate: 0.24 }]),
+      reply(200, [
+        { countryCode: "SG", rate: 0.17 },
+        { countryCode: "GB", rate: 0.2 },
+        { countryCode: "MY", rate: 0.24 },
+      ]),
     )
     await open()
-    expect(optionsFor("JP")[0].textContent).toBe("JP - Japan")
-    expect(optionsFor("MY")).toHaveLength(1)
+    await waitFor(() => expect(optionsFor("MY")).toHaveLength(1))
+    expect(groupsOf().map(([label]) => label)).toEqual([
+      "Asia",
+      "North America",
+      "Oceania",
+      "Update existing",
+    ])
+    expect(optionsFor("SG")).toHaveLength(1)
     expect(optionsFor("MY")[0].textContent).toMatch(/MY - Malaysia/)
   })
 

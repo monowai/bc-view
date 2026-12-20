@@ -30,7 +30,8 @@ function AddInstitutionDialog({
   onClose,
 }: {
   add: AddInstitution
-  country: string
+  /** The asset's country; undefined with no asset, for the user's own. */
+  country: string | undefined
   onAdded: (institution: Institution) => void
   onClose: () => void
 }): React.ReactElement {
@@ -74,7 +75,10 @@ interface InstitutionPickerProps {
    * has both.
    */
   add: AddInstitution
-  /** The country a new one starts on: the asset's, as svc-data decided it. */
+  /**
+   * The country a new one starts on: the asset's, as svc-data decided it
+   * (empty when it could not). Left out with no asset: the user's own.
+   */
   defaultCountry?: string
   disabled?: boolean
   id?: string
@@ -93,7 +97,7 @@ export default function InstitutionPicker({
   onChange,
   institutions,
   add,
-  defaultCountry = "",
+  defaultCountry,
   disabled = false,
   className = ASSET_FORM_INPUT_CLASS,
   ...select

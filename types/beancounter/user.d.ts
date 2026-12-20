@@ -41,6 +41,9 @@ export interface UserPreferences {
   defaultGroupBy: GroupByApiValue // Backend stores enum names
   baseCurrencyCode: string // System base currency for cost tracking
   reportingCurrencyCode: string // Default currency for displaying values
+  // The user's own country (ISO alpha-2); null means svc-data takes it from
+  // the base currency. Country pickers list it first.
+  countryCode?: string | null
   showWeightedIrr: boolean
   enableTwr: boolean
   hideValues?: boolean // Privacy mode - hide monetary values and quantities
@@ -74,6 +77,9 @@ export interface UserPreferencesRequest {
   defaultGroupBy?: GroupByApiValue // Send enum names to backend
   baseCurrencyCode?: string
   reportingCurrencyCode?: string
+  // ISO alpha-2; an empty string clears it, so svc-data takes it from the base
+  // currency again. Left out, it is unchanged.
+  countryCode?: string
   showWeightedIrr?: boolean
   enableTwr?: boolean
   hideValues?: boolean
