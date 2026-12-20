@@ -1,8 +1,9 @@
-import React, { useEffect, useId, useState } from "react"
+import React, { useEffect, useState } from "react"
 import type { AssetWithoutInstitution, Institution } from "types/beancounter"
 import Alert from "@components/ui/Alert"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import Spinner from "@components/ui/Spinner"
+import TabBar, { type TabItem } from "@components/ui/TabBar"
 import InstitutionPicker from "@components/features/accounts/InstitutionPicker"
 import {
   DUE_PILL,
@@ -38,9 +39,7 @@ const CELL = "px-3 py-2"
 /** Every row lines up on the 32px line of its field, as on Update values. */
 const LINE_CELL = `${CELL} align-top leading-8`
 const HEAD_CELL = `${CELL} text-left`
-const CARD = "mb-6 bg-white shadow rounded-lg"
-const CARD_HEADER =
-  "flex flex-wrap items-center gap-3 px-4 py-3 border-b border-gray-200"
+const CARD = "bg-white shadow rounded-lg"
 const PRIMARY_BUTTON =
   "px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
 const ROW_BUTTON = `${QUIET_BUTTON} py-1`
@@ -54,27 +53,37 @@ function Loading(): React.ReactElement {
   )
 }
 
-/** A card with its heading, which also names the region. */
-function Section({
-  title,
+/** The body's sections, each a tab. */
+export type InstitutionSection = "missing" | "yours" | "shared"
+
+const SECTIONS: readonly string[] = ["missing", "yours", "shared"]
+const TABS_ID = "institutions"
+
+/** The open tab's panel: one flat card, its line of intro first; the tab names it. */
+function Panel({
+  section,
+  intro,
   action,
   children,
 }: {
-  title: string
+  section: InstitutionSection
+  intro: string
   action?: React.ReactNode
   children: React.ReactNode
 }): React.ReactElement {
-  const id = useId()
   return (
-    <section aria-labelledby={id} className={CARD}>
-      <div className={CARD_HEADER}>
-        <h2 id={id} className="text-base font-semibold text-gray-900">
-          {title}
-        </h2>
+    <div
+      role="tabpanel"
+      id={`${TABS_ID}-panel-${section}`}
+      aria-labelledby={`${TABS_ID}-tab-${section}`}
+      className={CARD}
+    >
+      <div className="flex flex-wrap items-center gap-3 px-4 pt-3">
+        <p className="text-sm text-gray-600">{intro}</p>
         {action}
       </div>
       {children}
-    </section>
+    </div>
   )
 }
 
@@ -165,7 +174,11 @@ function MissingSection({
       </button>
     ) : null
   return (
-    <Section title="Assets without an institution" action={save}>
+    <Panel
+      section="missing"
+      intro="Accounts and funds held with no institution. Pick one for each, then Save."
+      action={save}
+    >
       {state.outcome && <SaveOutcome outcome={state.outcome} />}
       {!assets ? (
         state.missingError ? (
@@ -193,7 +206,7 @@ function MissingSection({
           </table>
         </div>
       )}
-    </Section>
+    </Panel>
   )
 }
 
@@ -520,74 +533,123 @@ function AddRow({
   )
 }
 
-/** The user's own and the shared catalogue, or why they are not there. */
-function CatalogueSections({
+/** The user's own, or the shared catalogue, or why they are not there. */
+function CatalogueSection({
+  section,
   state,
   admin,
   actions,
 }: {
+  section: "yours" | "shared"
   state: ManageInstitutionsState
   admin: boolean
   actions: RowActions
 }): React.ReactElement {
   const { institutions, error } = state.catalogue
+  const yours = section === "yours"
+  const intro = yours
+    ? "Only you see these."
+    : "The catalogue every user picks from."
   if (!institutions) {
-    return error ? <Alert>{error.message}</Alert> : <Loading />
+    return (
+      <Panel section={section} intro={intro}>
+        {error ? <Alert className="m-4">{error.message}</Alert> : <Loading />}
+      </Panel>
+    )
   }
   const { own, shared } = institutionSections(institutions)
+  const listed = yours ? own : shared
   const needCountry = needsCountryCount(own)
   return (
-    <>
-      <Section title="Your institutions">
-        <p className="px-4 pt-3 text-sm text-gray-600">
-          {"Only you see these."}
+    <Panel section={section} intro={intro}>
+      {yours && needCountry > 0 && (
+        <p className="px-4 pt-1 text-sm text-gray-600">
+          {`${countOf(needCountry, "institution")} ${needCountry === 1 ? "needs" : "need"} a country.`}
         </p>
-        {needCountry > 0 && (
-          <p className="px-4 pt-1 text-sm text-gray-600">
-            {`${countOf(needCountry, "institution")} ${needCountry === 1 ? "needs" : "need"} a country.`}
-          </p>
-        )}
-        {own.length === 0 ? (
-          <EmptyNote text="You have not added an institution of your own." />
-        ) : (
-          <InstitutionTable
-            institutions={own}
-            all={institutions}
-            actions={actions}
-          />
-        )}
+      )}
+      {listed.length === 0 ? (
+        <EmptyNote
+          text={
+            yours
+              ? "You have not added an institution of your own."
+              : "No shared institutions yet."
+          }
+        />
+      ) : (
+        <InstitutionTable
+          institutions={listed}
+          all={institutions}
+          actions={actions}
+        />
+      )}
+      {yours ? (
         <AddRow
           add={state.catalogue.add}
           label="New institution name"
           countryLabel="Country of new institution"
           busy={actions.busy}
         />
-      </Section>
-      <Section title="Shared">
-        <p className="px-4 pt-3 text-sm text-gray-600">
-          {"The catalogue every user picks from."}
-        </p>
-        {shared.length === 0 ? (
-          <EmptyNote text="No shared institutions yet." />
-        ) : (
-          <InstitutionTable
-            institutions={shared}
-            all={institutions}
-            actions={actions}
-          />
-        )}
-        {/* Only an admin adds to the catalogue, the first one included. */}
-        {admin && (
+      ) : (
+        // Only an admin adds to the catalogue, the first one included.
+        admin && (
           <AddRow
             add={(name, country) => state.catalogue.add(name, country, true)}
             label="New shared institution name"
             countryLabel="Country of new shared institution"
             busy={actions.busy}
           />
-        )}
-      </Section>
-    </>
+        )
+      )}
+    </Panel>
   )
+}
+
+/**
+ * The tabs and which is open. The missing tab shows while svc-data counts
+ * assets without an institution, or could not count them, and stays after a
+ * Save so its outcome is seen; it is the default while it shows. [linked],
+ * from the page's link, opens a tab that shows; anything else is ignored.
+ */
+function useSectionTabs(
+  state: ManageInstitutionsState,
+  linked: string | undefined,
+): {
+  tabs: TabItem<InstitutionSection>[]
+  active: InstitutionSection
+  open: (section: InstitutionSection) => void
+} {
+  const [chosen, setChosen] = useState<InstitutionSection | undefined>(
+    linked && SECTIONS.includes(linked)
+      ? (linked as InstitutionSection)
+      : undefined,
+  )
+  const missingCount = state.missing?.count ?? 0
+  const showMissing =
+    missingCount > 0 || Boolean(state.missingError) || Boolean(state.outcome)
+  const { own, shared } = institutionSections(
+    state.catalogue.institutions ?? [],
+  )
+  const loaded = Boolean(state.catalogue.institutions)
+  const tabs: TabItem<InstitutionSection>[] = [
+    ...(showMissing
+      ? [
+          {
+            id: "missing" as const,
+            label: "Needs an institution",
+            count: state.missing?.count,
+          },
+        ]
+      : []),
+    { id: "yours", label: "Yours", count: loaded ? own.length : undefined },
+    {
+      id: "shared",
+      label: "Shared",
+      count: loaded ? shared.length : undefined,
+    },
+  ]
+  const fallback = showMissing ? "missing" : "yours"
+  const active = chosen && tabs.some((t) => t.id === chosen) ? chosen : fallback
+  return { tabs, active, open: setChosen }
 }
 
 interface Merging {
@@ -604,12 +666,17 @@ interface Merging {
  */
 export default function ManageInstitutions({
   onDirtyChange,
+  section,
 }: {
   /** Told how many picks are unsaved, whenever that changes. */
   onDirtyChange?: (count: number) => void
+  /** The section the page's link names, as `?section=`; the default otherwise. */
+  section?: string
 }): React.ReactElement {
   const state = useManageInstitutions()
   const { admin } = usePermissions()
+  // Picks live in the hook, not the section, so a switch keeps them.
+  const tabs = useSectionTabs(state, section)
   const { pickCount } = state
   useEffect(() => {
     onDirtyChange?.(pickCount)
@@ -654,11 +721,36 @@ export default function ManageInstitutions({
         }
       </p>
 
-      <MissingSection state={state} />
-      {state.changeError && !confirming && (
-        <Alert className="mb-4">{state.changeError}</Alert>
+      {/* svc-data's list of assets is read first: it decides the default tab. */}
+      {!state.missing && !state.missingError ? (
+        <Loading />
+      ) : (
+        <>
+          <div className="mb-4">
+            <TabBar
+              tabs={tabs.tabs}
+              active={tabs.active}
+              onChange={tabs.open}
+              label="Institution sections"
+              idPrefix={TABS_ID}
+              size="sm"
+            />
+          </div>
+          {state.changeError && !confirming && (
+            <Alert className="mb-4">{state.changeError}</Alert>
+          )}
+          {tabs.active === "missing" ? (
+            <MissingSection state={state} />
+          ) : (
+            <CatalogueSection
+              section={tabs.active}
+              state={state}
+              admin={admin}
+              actions={actions}
+            />
+          )}
+        </>
       )}
-      <CatalogueSections state={state} admin={admin} actions={actions} />
 
       {deleting && (
         <ConfirmDialog

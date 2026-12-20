@@ -45,9 +45,13 @@ jest.mock("next/router", () => ({
 }))
 jest.mock("@components/features/accounts/ManageInstitutions", () => ({
   __esModule: true,
-  default: (p: { onDirtyChange?: (count: number) => void }) => (
+  default: (p: {
+    onDirtyChange?: (count: number) => void
+    section?: string
+  }) => (
     <div>
       <span>{"institutions-body"}</span>
+      <span>{`section:${p.section}`}</span>
       <button onClick={() => p.onDirtyChange?.(1)}>
         {"dirty-institutions"}
       </button>
@@ -437,6 +441,12 @@ describe("Custom Assets page", () => {
         "aria-selected",
         "true",
       )
+    })
+
+    it("hands the section named in the link to the tab", () => {
+      mockRouter.query = { tab: "institutions", section: "shared" }
+      render(<AccountsPage />)
+      expect(screen.getByText("section:shared")).toBeInTheDocument()
     })
 
     it("waits for the router before reading the link", () => {

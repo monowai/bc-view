@@ -82,10 +82,10 @@ beforeEach(() => {
 const onDirtyChange = jest.fn()
 
 /** The institutions body, as the Custom Assets tab holds it. */
-const renderPage = (): void => {
+const renderPage = (section?: string): void => {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <ManageInstitutions onDirtyChange={onDirtyChange} />
+      <ManageInstitutions onDirtyChange={onDirtyChange} section={section} />
     </SWRConfig>,
   )
 }
@@ -98,12 +98,19 @@ const bodiesOf = (method: string, url: string): unknown[] =>
 const callsOf = (method: string, url: string): number =>
   bodiesOf(method, url).length
 
+/** The open tab's panel, named by its tab. */
 const section = (name: string): HTMLElement =>
-  screen.getByRole("region", { name })
+  screen.getByRole("tabpanel", { name: new RegExp(`^${name}`) })
 
-const MISSING_SECTION = "Assets without an institution"
-const OWN_SECTION = "Your institutions"
+const MISSING_SECTION = "Needs an institution"
+const OWN_SECTION = "Yours"
 const SHARED_SECTION = "Shared"
+
+/** The tabs on show, as a screen reader names them, and which is open. */
+const tabNames = (): string[] =>
+  screen.getAllByRole("tab").map((t) => t.textContent ?? "")
+const selectedTab = (): string =>
+  screen.getByRole("tab", { selected: true }).textContent ?? ""
 const SAVINGS_PICKER = "Institution for Everyday savings"
 const FUND_PICKER = "Institution for Example fund"
 
@@ -113,9 +120,9 @@ const saveButton = (): HTMLElement =>
 /** The page has loaded both of its lists, and each asset's picker its own. */
 const loaded = (): Promise<void> =>
   waitFor(() => {
-    expect(section(SHARED_SECTION)).toBeInTheDocument()
+    expect(screen.getByRole("tabpanel")).toBeInTheDocument()
     expect(screen.queryByText("Loading…")).toBeNull()
-    within(section(MISSING_SECTION))
+    within(screen.getByRole("tabpanel"))
       .queryAllByRole("combobox")
       .forEach((picker) => expect(picker).toBeEnabled())
   })
@@ -275,31 +282,135 @@ describe("ManageInstitutions", () => {
       expect(screen.queryByRole("alert")).toBeNull()
     })
 
-    it("says so when every asset has an institution", async () => {
-      replies[MISSING] = { body: makeAssetsWithoutInstitutionResponse([]) }
+    it("keeps its tab after a Save that gives every asset one, to show what was saved", async () => {
+      replies[MISSING] = { body: makeAssetsWithoutInstitutionResponse([fund]) }
       renderPage()
       await loaded()
+      await userEvent.selectOptions(
+        screen.getByLabelText(FUND_PICKER),
+        "Example Bank",
+      )
+      replies[MISSING] = { body: makeAssetsWithoutInstitutionResponse([]) }
+      await userEvent.click(saveButton())
       expect(
-        within(section(MISSING_SECTION)).getByText(
+        await within(section(MISSING_SECTION)).findByText(
           "Every account and fund has an institution.",
         ),
       ).toBeInTheDocument()
-      expect(
-        within(section(MISSING_SECTION)).queryByRole("button", {
-          name: "Save",
-        }),
-      ).toBeNull()
+      expect(section(MISSING_SECTION)).toHaveTextContent(
+        "Saved. 1 asset given an institution.",
+      )
     })
 
     it("says the list could not be loaded, not that nothing is missing", async () => {
       replies[MISSING] = { status: 500, body: {} }
       renderPage()
-      expect(
-        await within(section(MISSING_SECTION)).findByRole("alert"),
-      ).toHaveTextContent("Failed to load the assets without an institution")
+      const panel = await screen.findByRole("tabpanel", {
+        name: /^Needs an institution/,
+      })
+      expect(await within(panel).findByRole("alert")).toHaveTextContent(
+        "Failed to load the assets without an institution",
+      )
       expect(
         screen.queryByText("Every account and fund has an institution."),
       ).toBeNull()
+    })
+  })
+
+  describe("sections as tabs", () => {
+    it("shows a tab per section, each with its count", async () => {
+      renderPage()
+      await loaded()
+      expect(tabNames()).toEqual(["Needs an institution2", "Yours2", "Shared1"])
+    })
+
+    it("opens on the assets that need an institution while there are some", async () => {
+      renderPage()
+      await loaded()
+      expect(selectedTab()).toBe("Needs an institution2")
+      expect(section(MISSING_SECTION)).toHaveTextContent("Everyday savings")
+    })
+
+    it("hides that tab and opens on Yours when every asset has one", async () => {
+      replies[MISSING] = { body: makeAssetsWithoutInstitutionResponse([]) }
+      renderPage()
+      await loaded()
+      expect(tabNames()).toEqual(["Yours2", "Shared1"])
+      expect(selectedTab()).toBe("Yours2")
+    })
+
+    it.each([
+      ["shared", "Shared1"],
+      ["yours", "Yours2"],
+      ["missing", "Needs an institution2"],
+    ])("opens on the section the link names: %s", async (link, tab) => {
+      renderPage(link)
+      await loaded()
+      expect(selectedTab()).toBe(tab)
+    })
+
+    it.each([["nonsense"], [""]])(
+      "falls back to the default for a section it does not know: '%s'",
+      async (link) => {
+        renderPage(link)
+        await loaded()
+        expect(selectedTab()).toBe("Needs an institution2")
+      },
+    )
+
+    it("falls back to Yours for a linked missing tab with nothing in it", async () => {
+      replies[MISSING] = { body: makeAssetsWithoutInstitutionResponse([]) }
+      renderPage("missing")
+      await loaded()
+      expect(selectedTab()).toBe("Yours2")
+    })
+
+    it("shows each section's body, with its intro and no heading of its own", async () => {
+      renderPage()
+      await loaded()
+      await userEvent.click(screen.getByRole("tab", { name: /^Yours/ }))
+      const own = section(OWN_SECTION)
+      expect(own).toHaveTextContent("Only you see these.")
+      expect(
+        within(own)
+          .getAllByRole("rowheader")
+          .map((r) => r.textContent),
+      ).toEqual(["Example Bank", "Another Bank"])
+      expect(within(own).queryByRole("heading")).toBeNull()
+
+      await userEvent.click(screen.getByRole("tab", { name: /^Shared/ }))
+      const shared = section(SHARED_SECTION)
+      expect(shared).toHaveTextContent("The catalogue every user picks from.")
+      expect(within(shared).getByRole("rowheader")).toHaveTextContent(
+        "Alpha Shared",
+      )
+      expect(screen.queryByLabelText(SAVINGS_PICKER)).toBeNull()
+    })
+
+    it("keeps a pick across a switch of section, still unsaved", async () => {
+      renderPage()
+      await loaded()
+      await userEvent.selectOptions(
+        screen.getByLabelText(SAVINGS_PICKER),
+        "Example Bank",
+      )
+      await userEvent.click(screen.getByRole("tab", { name: /^Shared/ }))
+      expect(onDirtyChange).toHaveBeenLastCalledWith(1)
+      await userEvent.click(
+        screen.getByRole("tab", { name: /^Needs an institution/ }),
+      )
+      await loaded()
+      expect(screen.getByLabelText(SAVINGS_PICKER)).toHaveValue("i1")
+    })
+
+    it("offers the add on Yours to everyone, and on Shared only to an admin", async () => {
+      renderPage("yours")
+      await loaded()
+      expect(screen.getByLabelText("New institution name")).toBeInTheDocument()
+      expect(screen.queryByLabelText("New shared institution name")).toBeNull()
+      await userEvent.click(screen.getByRole("tab", { name: /^Shared/ }))
+      expect(screen.queryByLabelText("New shared institution name")).toBeNull()
+      expect(screen.queryByLabelText("New institution name")).toBeNull()
     })
   })
 
@@ -335,7 +446,7 @@ describe("ManageInstitutions", () => {
     const own = (): ReturnType<typeof within> => within(section(OWN_SECTION))
 
     it("lists only the user's own, in svc-data's order", async () => {
-      renderPage()
+      renderPage("yours")
       await loaded()
       expect(
         own()
@@ -345,14 +456,14 @@ describe("ManageInstitutions", () => {
     })
 
     it("shows each one's country", async () => {
-      renderPage()
+      renderPage("yours")
       await loaded()
       const row = own().getByRole("row", { name: /Another Bank/ })
       expect(within(row).getByText("Singapore")).toBeInTheDocument()
     })
 
     it("edits the name inline, sends only what changed and reads the list again", async () => {
-      renderPage()
+      renderPage("yours")
       await loaded()
       await userEvent.click(
         own().getByRole("button", { name: "Edit Another Bank" }),
@@ -382,7 +493,7 @@ describe("ManageInstitutions", () => {
       replies["PATCH /api/institutions/i2"] = {
         body: makeInstitutionResponse({ ...spare, country: "GB" }),
       }
-      renderPage()
+      renderPage("yours")
       await loaded()
       await userEvent.click(
         own().getByRole("button", { name: "Edit Another Bank" }),
@@ -409,7 +520,7 @@ describe("ManageInstitutions", () => {
     })
 
     it("does not offer to save a blank or unchanged edit, and cancels back", async () => {
-      renderPage()
+      renderPage("yours")
       await loaded()
       await userEvent.click(
         own().getByRole("button", { name: "Edit Another Bank" }),
@@ -428,7 +539,7 @@ describe("ManageInstitutions", () => {
         status: 400,
         body: { message: "Example Bank already exists in Singapore" },
       }
-      renderPage()
+      renderPage("yours")
       await loaded()
       await userEvent.click(
         own().getByRole("button", { name: "Edit Another Bank" }),
@@ -456,7 +567,7 @@ describe("ManageInstitutions", () => {
       replies["PATCH /api/institutions/i2"] = {
         body: makeInstitutionResponse({ ...spare, country: "NZ" }),
       }
-      renderPage()
+      renderPage("yours")
       await loaded()
       expect(
         own().getByText("1 institution needs a country."),
@@ -486,7 +597,7 @@ describe("ManageInstitutions", () => {
     })
 
     it("says nothing about countries when every one has one", async () => {
-      renderPage()
+      renderPage("yours")
       await loaded()
       expect(own().queryByText(/needs? a country/)).toBeNull()
     })
@@ -495,7 +606,7 @@ describe("ManageInstitutions", () => {
       replies["POST /api/institutions"] = {
         body: makeInstitutionResponse({ id: "i8", name: "Credit Union" }),
       }
-      renderPage()
+      renderPage("yours")
       await loaded()
       await userEvent.type(
         own().getByLabelText("New institution name"),
@@ -516,7 +627,7 @@ describe("ManageInstitutions", () => {
     })
 
     it("merges one into another the user picks, after a confirm", async () => {
-      renderPage()
+      renderPage("yours")
       await loaded()
       await userEvent.click(
         own().getByRole("button", { name: "Merge Another Bank into…" }),
@@ -556,7 +667,7 @@ describe("ManageInstitutions", () => {
     })
 
     it("merges nothing when the confirm is cancelled", async () => {
-      renderPage()
+      renderPage("yours")
       await loaded()
       await userEvent.click(
         own().getByRole("button", { name: "Merge Another Bank into…" }),
@@ -576,7 +687,7 @@ describe("ManageInstitutions", () => {
     })
 
     it("deletes one after a confirm that says its assets lose it", async () => {
-      renderPage()
+      renderPage("yours")
       await loaded()
       await userEvent.click(
         own().getByRole("button", { name: "Delete Another Bank" }),
@@ -606,7 +717,7 @@ describe("ManageInstitutions", () => {
         status: 409,
         body: { message: "Still in use" },
       }
-      renderPage()
+      renderPage("yours")
       await loaded()
       await userEvent.click(
         own().getByRole("button", { name: "Delete Another Bank" }),
@@ -629,7 +740,7 @@ describe("ManageInstitutions", () => {
 
     it("says so when the user has none of their own", async () => {
       replies[LIST] = { body: makeInstitutionsResponse([catalogue]) }
-      renderPage()
+      renderPage("yours")
       await loaded()
       expect(
         own().getByText("You have not added an institution of your own."),
@@ -642,7 +753,7 @@ describe("ManageInstitutions", () => {
       within(section(SHARED_SECTION))
 
     it("lists them read-only for a user who cannot change them", async () => {
-      renderPage()
+      renderPage("shared")
       await loaded()
       expect(shared().getByRole("rowheader")).toHaveTextContent("Alpha Shared")
       expect(shared().queryByRole("button")).toBeNull()
@@ -657,7 +768,7 @@ describe("ManageInstitutions", () => {
           spare,
         ]),
       }
-      renderPage()
+      renderPage("shared")
       await loaded()
       expect(shared().getByText("Needs a country")).toBeInTheDocument()
       expect(shared().queryByRole("button")).toBeNull()
@@ -674,7 +785,7 @@ describe("ManageInstitutions", () => {
       replies["PATCH /api/institutions/i5"] = {
         body: makeInstitutionResponse({ ...catalogue, name: "Alpha Group" }),
       }
-      renderPage()
+      renderPage("shared")
       await loaded()
       expect(
         shared().getByRole("button", { name: "Delete Alpha Shared" }),
@@ -706,7 +817,7 @@ describe("ManageInstitutions", () => {
           shared: true,
         }),
       }
-      renderPage()
+      renderPage("shared")
       await loaded()
       await userEvent.type(
         shared().getByLabelText("New shared institution name"),
@@ -730,7 +841,7 @@ describe("ManageInstitutions", () => {
     it("offers an admin the add while the catalogue is empty", async () => {
       admin = true
       replies[LIST] = { body: makeInstitutionsResponse([mine, spare]) }
-      renderPage()
+      renderPage("shared")
       await loaded()
       expect(
         shared().getByLabelText("New shared institution name"),
@@ -738,14 +849,14 @@ describe("ManageInstitutions", () => {
     })
 
     it("offers no add to a user who is not an admin", async () => {
-      renderPage()
+      renderPage("shared")
       await loaded()
       expect(screen.queryByLabelText("New shared institution name")).toBeNull()
     })
 
     it("says so when the catalogue is empty", async () => {
       replies[LIST] = { body: makeInstitutionsResponse([mine, spare]) }
-      renderPage()
+      renderPage("shared")
       await loaded()
       expect(
         shared().getByText("No shared institutions yet."),
@@ -753,9 +864,9 @@ describe("ManageInstitutions", () => {
     })
   })
 
-  it("says the institutions could not be loaded, in place of both lists", async () => {
+  it("says the institutions could not be loaded, in place of either list", async () => {
     replies[LIST] = { status: 500, body: {} }
-    renderPage()
+    renderPage("yours")
     expect(await screen.findAllByRole("alert")).not.toHaveLength(0)
     expect(screen.getByText("Failed to load institutions")).toBeInTheDocument()
     expect(

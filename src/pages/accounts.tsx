@@ -373,7 +373,12 @@ function AccountsPage(): React.ReactElement {
           onSelectCategory={switchTab}
         />
       ) : activeTab === INSTITUTIONS_TAB ? (
-        <ManageInstitutions onDirtyChange={setDirtyCount} />
+        <ManageInstitutions
+          onDirtyChange={setDirtyCount}
+          section={
+            router.isReady ? String(router.query.section ?? "") : undefined
+          }
+        />
       ) : activeTab === "all" ? (
         <AllAssetsTable
           assets={accounts}
