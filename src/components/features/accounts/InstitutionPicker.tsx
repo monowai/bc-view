@@ -46,18 +46,30 @@ function AddInstitutionDialog({
       onClose={onClose}
       maxWidth="sm"
       zClass="z-[60]"
-      footer={<Dialog.CancelButton onClick={onClose} />}
+      footer={
+        <>
+          <Dialog.CancelButton onClick={onClose} />
+          <Dialog.SubmitButton
+            onClick={() => void handleAdd()}
+            label="Add"
+            loadingLabel="Adding..."
+            isSubmitting={adder.isAdding}
+            disabled={!adder.name || !adder.country}
+            variant="blue"
+          />
+        </>
+      }
     >
       {/* Enter adds here; it must not submit a form this sits inside. */}
       <div
-        className="flex flex-col gap-2 [&>button]:self-end"
+        className="flex flex-col gap-2"
         onKeyDown={(e) => {
           if (e.key !== "Enter") return
           e.preventDefault()
           void handleAdd()
         }}
       >
-        <AddInstitutionFields state={adder} onAdd={() => void handleAdd()} />
+        <AddInstitutionFields state={adder} />
       </div>
       {adder.error && <Alert>{adder.error}</Alert>}
     </Dialog>

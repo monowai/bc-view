@@ -217,6 +217,18 @@ describe("InstitutionSelect", () => {
       ).toBeDisabled()
     })
 
+    it("puts Add beside Cancel in the footer, after the fields", async () => {
+      await openModal()
+      const add = within(modal()).getByRole("button", { name: "Add" })
+      const cancel = within(modal()).getByRole("button", { name: "Cancel" })
+      expect(add.parentElement).toBe(cancel.parentElement)
+      expect(
+        add.parentElement?.contains(
+          within(modal()).getByLabelText("New institution name"),
+        ),
+      ).toBe(false)
+    })
+
     it("starts on the user's own country when there is no asset to go by", async () => {
       await openModal()
       await waitFor(() =>

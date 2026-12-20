@@ -1,6 +1,8 @@
 import React, { useState } from "react"
+import dynamic from "next/dynamic"
 import { mutate as mutateCache } from "swr"
 import type {
+  Asset,
   AssetValuation,
   AssetValuations,
   StoredPrice,
@@ -14,6 +16,7 @@ import {
   missingInstitutionsKey,
 } from "@utils/api/client/institutions"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
+import { confirmValuations } from "@utils/api/client/valuations"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
 import { toErrorMessage } from "@lib/formatters"
 import {
@@ -47,6 +50,11 @@ import {
   type ValuationGroup,
   type ValuesSaveResult,
 } from "@lib/assets/valuations"
+
+const SetBalanceDialog = dynamic(
+  () => import("@components/features/holdings/SetBalanceDialog"),
+  { ssr: false },
+)
 
 export interface UpdateValuesState {
   valuations: AssetValuations | undefined
@@ -85,9 +93,14 @@ export interface UpdateValuesState {
   save: () => Promise<void>
   /** Opens the asset's editor, where its institution is chosen. */
   editAsset: (asset: AssetValuation) => Promise<void>
-  /** Why the editor could not be opened. */
+  /**
+   * Opens the balance dialog of an asset entered through its buckets. Once it
+   * sets the balance, the asset is confirmed and read again.
+   */
+  setBuckets: (asset: AssetValuation) => Promise<void>
+  /** Why the editor or the balance dialog could not be opened, or a set balance not confirmed. */
   editError: string | undefined
-  /** Render once; holds the editor while it is open. */
+  /** Render once; holds the editor or the balance dialog while one is open. */
   editDialogs: React.ReactElement
   /** Gives the asset the institution [key], or none when empty, then rereads the list. */
   moveAsset: (asset: AssetValuation, key: string) => Promise<void>
@@ -125,6 +138,8 @@ export function useUpdateValues(): UpdateValuesState {
   const [editError, setEditError] = useState<string>()
   // A saved edit can move the asset, so the list is read again.
   const editor = useAssetEditor(reread)
+  // The bucketed asset whose balance dialog is open, if any.
+  const [bucketAsset, setBucketAsset] = useState<Asset>()
   // One move at a time: the asset being moved, if any.
   const [movingId, setMovingId] = useState<string>()
   const [moveError, setMoveError] = useState<string>()
@@ -169,6 +184,36 @@ export function useUpdateValues(): UpdateValuesState {
         `Could not open ${listed.name} to edit: ${toErrorMessage(err, "the asset could not be read")}`,
       )
     }
+  }
+
+  const setBuckets = async (listed: AssetValuation): Promise<void> => {
+    try {
+      const asset = await readAsset(listed.assetId)
+      setEditError(undefined)
+      setBucketAsset(asset)
+    } catch (err) {
+      setEditError(
+        `Could not open ${listed.name} to set its balance: ${toErrorMessage(err, "the asset could not be read")}`,
+      )
+    }
+  }
+
+  // The dialog posted the BALANCE; a BALANCE never stamps the valued date, so
+  // the asset is confirmed here, as a Save confirms what it wrote.
+  const bucketsSet = async (): Promise<void> => {
+    const asset = bucketAsset
+    setBucketAsset(undefined)
+    if (!asset) return
+    try {
+      await confirmValuations([asset.id])
+    } catch (err) {
+      setEditError(
+        `The balance of ${asset.name} was set but not marked as checked: ${toErrorMessage(err, "try again")}`,
+      )
+    }
+    await Promise.allSettled([reread(), balances.refresh()])
+    void mutateCache(aggregatedHoldingsTodayKey)
+    void refreshNetWorth()
   }
 
   // Rows in a portfolio shared with the user go first, before any other rule.
@@ -252,8 +297,19 @@ export function useUpdateValues(): UpdateValuesState {
     outcome,
     save,
     editAsset,
+    setBuckets,
     editError,
-    editDialogs: editor.assetEditDialogs,
+    editDialogs: React.createElement(
+      React.Fragment,
+      null,
+      editor.assetEditDialogs,
+      bucketAsset &&
+        React.createElement(SetBalanceDialog, {
+          asset: bucketAsset,
+          onClose: () => setBucketAsset(undefined),
+          onComplete: bucketsSet,
+        }),
+    ),
     moveAsset,
     isMoving: (assetId) => movingId === assetId,
     moveError,

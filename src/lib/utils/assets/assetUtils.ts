@@ -1,9 +1,10 @@
 import { Asset, AssetCategoryId } from "types/beancounter"
 import { resolveCashAssetId } from "@utils/api/client/assets"
 
-/** The category ids of a bank account and of a mutual fund, as svc-data names them. */
+/** The category ids of a bank account, a mutual fund and a retirement fund, as svc-data names them. */
 export const ACCOUNT_CATEGORY: AssetCategoryId = "ACCOUNT"
 export const MUTUAL_FUND_CATEGORY: AssetCategoryId = "MUTUAL FUND"
+export const POLICY_CATEGORY: AssetCategoryId = "POLICY"
 
 /** Markets whose assets carry their currency in the legacy priceSymbol. */
 const PRICE_SYMBOL_CURRENCY_MARKETS = ["CASH", "PRIVATE"]

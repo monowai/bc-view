@@ -110,6 +110,7 @@ function setSwr({ error }: SwrOpts = {}): void {
             { id: "ACCOUNT", name: "Bank Account" },
             { id: "POLICY", name: "Policy" },
             { id: "MUTUAL FUND", name: "Mutual Fund" },
+            { id: "RE", name: "Real Estate" },
             { id: "EQUITY", name: "Equity" },
           ],
         },
@@ -275,10 +276,17 @@ describe("Create Account page submission", () => {
     )
   })
 
-  it("offers no institution for a policy", async () => {
+  it("offers an institution for a retirement fund", async () => {
     const user = userEvent.setup()
     render(<CreateAccount />)
     await fillBasics(user, "Policy")
+    expect(screen.getByText("institution:")).toBeInTheDocument()
+  })
+
+  it("offers no institution for real estate", async () => {
+    const user = userEvent.setup()
+    render(<CreateAccount />)
+    await fillBasics(user, "Real Estate")
     expect(screen.queryByText(/^institution:/)).toBeNull()
   })
 
