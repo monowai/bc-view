@@ -102,11 +102,11 @@ const renderSelect = (initial = ""): void => {
 describe("InstitutionSelect", () => {
   it("lists svc-data's order under the used ones, then a heading per country, after a no-institution option and before the add option", async () => {
     renderSelect()
-    await screen.findByRole("option", { name: "Example Bank" })
+    await screen.findByRole("option", { name: "Example Bank · Singapore" })
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "No institution",
-      "Example Bank",
-      "Zeta Shared",
+      "Example Bank · Singapore",
+      "Zeta Shared · United Kingdom",
       "Another Bank (yours)",
       "Alpha Shared",
       "Kiwi Shared",
@@ -122,7 +122,10 @@ describe("InstitutionSelect", () => {
           .map((o) => o.textContent),
       ]),
     ).toEqual([
-      ["Used by you", ["Example Bank", "Zeta Shared"]],
+      [
+        "Used by you",
+        ["Example Bank · Singapore", "Zeta Shared · United Kingdom"],
+      ],
       ["Singapore", ["Another Bank (yours)", "Alpha Shared"]],
       ["New Zealand", ["Kiwi Shared"]],
       ["No country", ["Legacy Shared"]],
@@ -142,7 +145,7 @@ describe("InstitutionSelect", () => {
 
   it("reads the list in the default order: it edits no asset whose country it knows", async () => {
     renderSelect()
-    await screen.findByRole("option", { name: "Example Bank" })
+    await screen.findByRole("option", { name: "Example Bank · Singapore" })
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       "/api/institutions",
     ])
@@ -150,17 +153,17 @@ describe("InstitutionSelect", () => {
 
   it("picks an institution", async () => {
     renderSelect()
-    await screen.findByRole("option", { name: "Example Bank" })
+    await screen.findByRole("option", { name: "Example Bank · Singapore" })
     await userEvent.selectOptions(
       screen.getByLabelText("Institution"),
-      "Example Bank",
+      "Example Bank · Singapore",
     )
     expect(onChange).toHaveBeenCalledWith("i1")
   })
 
   it("clears the institution by choosing no institution", async () => {
     renderSelect("i1")
-    await screen.findByRole("option", { name: "Example Bank" })
+    await screen.findByRole("option", { name: "Example Bank · Singapore" })
     expect(screen.getByLabelText("Institution")).toHaveValue("i1")
     await userEvent.selectOptions(
       screen.getByLabelText("Institution"),
@@ -180,7 +183,7 @@ describe("InstitutionSelect", () => {
     /** Opens the add modal, on [country] when one is named. */
     const openModal = async (initial = "", country?: string): Promise<void> => {
       renderSelect(initial)
-      await screen.findByRole("option", { name: "Example Bank" })
+      await screen.findByRole("option", { name: "Example Bank · Singapore" })
       await chooseAdd()
       if (country)
         await userEvent.selectOptions(
@@ -191,7 +194,7 @@ describe("InstitutionSelect", () => {
 
     it("opens a modal for the name, not a form in the page", async () => {
       renderSelect()
-      await screen.findByRole("option", { name: "Example Bank" })
+      await screen.findByRole("option", { name: "Example Bank · Singapore" })
       expect(screen.queryByLabelText("New institution name")).toBeNull()
       expect(screen.queryByRole("button", { name: "Add new" })).toBeNull()
       await chooseAdd()
@@ -291,7 +294,7 @@ describe("InstitutionSelect", () => {
           </form>
         </SWRConfig>,
       )
-      await screen.findByRole("option", { name: "Example Bank" })
+      await screen.findByRole("option", { name: "Example Bank · Singapore" })
       await chooseAdd()
       await userEvent.selectOptions(
         within(modal()).getByLabelText("Country"),
@@ -374,7 +377,7 @@ describe("InstitutionSelect", () => {
           <Harness initial="" disabled />
         </SWRConfig>,
       )
-      await screen.findByRole("option", { name: "Example Bank" })
+      await screen.findByRole("option", { name: "Example Bank · Singapore" })
       expect(screen.getByLabelText("Institution")).toBeDisabled()
     })
   })

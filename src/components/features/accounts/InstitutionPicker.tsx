@@ -11,6 +11,7 @@ import {
 import {
   choiceLabel,
   institutionGroups,
+  institutionLabel,
   NO_INSTITUTION,
 } from "@lib/assets/institutions"
 
@@ -116,7 +117,10 @@ export default function InstitutionPicker({
           <optgroup key={group.institutions[0].id} label={group.label}>
             {group.institutions.map((institution) => (
               <option key={institution.id} value={institution.id}>
-                {institution.used ? institution.name : choiceLabel(institution)}
+                {/* Used ones share a heading that names no country: theirs tells them apart. */}
+                {institution.used
+                  ? institutionLabel(institution)
+                  : choiceLabel(institution)}
               </option>
             ))}
           </optgroup>

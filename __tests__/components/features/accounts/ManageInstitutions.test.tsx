@@ -197,7 +197,7 @@ describe("ManageInstitutions", () => {
       expect(saveButton()).toBeDisabled()
       await userEvent.selectOptions(
         screen.getByLabelText(SAVINGS_PICKER),
-        "Example Bank",
+        "Example Bank · Singapore",
       )
       expect(saveButton()).toBeEnabled()
       await userEvent.selectOptions(
@@ -212,7 +212,7 @@ describe("ManageInstitutions", () => {
       await loaded()
       await userEvent.selectOptions(
         screen.getByLabelText(SAVINGS_PICKER),
-        "Example Bank",
+        "Example Bank · Singapore",
       )
       replies[MISSING] = { body: makeAssetsWithoutInstitutionResponse([fund]) }
       await userEvent.click(saveButton())
@@ -249,7 +249,7 @@ describe("ManageInstitutions", () => {
       await loaded()
       await userEvent.selectOptions(
         screen.getByLabelText(SAVINGS_PICKER),
-        "Example Bank",
+        "Example Bank · Singapore",
       )
       await userEvent.selectOptions(
         screen.getByLabelText(FUND_PICKER),
@@ -277,7 +277,7 @@ describe("ManageInstitutions", () => {
       await loaded()
       await userEvent.selectOptions(
         screen.getByLabelText(SAVINGS_PICKER),
-        "Example Bank",
+        "Example Bank · Singapore",
       )
       await userEvent.click(saveButton())
       expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -296,7 +296,7 @@ describe("ManageInstitutions", () => {
       await loaded()
       await userEvent.selectOptions(
         screen.getByLabelText(FUND_PICKER),
-        "Example Bank",
+        "Example Bank · Singapore",
       )
       replies[MISSING] = { body: makeAssetsWithoutInstitutionResponse([]) }
       await userEvent.click(saveButton())
@@ -402,7 +402,7 @@ describe("ManageInstitutions", () => {
       await loaded()
       await userEvent.selectOptions(
         screen.getByLabelText(SAVINGS_PICKER),
-        "Example Bank",
+        "Example Bank · Singapore",
       )
       await userEvent.click(screen.getByRole("tab", { name: /^Shared/ }))
       expect(onDirtyChange).toHaveBeenLastCalledWith(1)
@@ -439,7 +439,7 @@ describe("ManageInstitutions", () => {
       expect(onDirtyChange).toHaveBeenLastCalledWith(0)
       await userEvent.selectOptions(
         screen.getByLabelText(SAVINGS_PICKER),
-        "Example Bank",
+        "Example Bank · Singapore",
       )
       expect(onDirtyChange).toHaveBeenLastCalledWith(1)
       await userEvent.selectOptions(
