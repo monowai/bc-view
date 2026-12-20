@@ -5,10 +5,6 @@ import { cleanInstitutionName } from "@lib/assets/institutions"
 import { COUNTRIES } from "@lib/countries"
 import { toErrorMessage } from "@lib/formatters"
 
-/** A secondary button beside an institution field. */
-export const QUIET_BUTTON =
-  "shrink-0 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed"
-
 /** Adds an institution by name and country (ISO alpha-2). */
 export type AddInstitution = (
   name: string,

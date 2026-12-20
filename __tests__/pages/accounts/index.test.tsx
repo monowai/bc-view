@@ -456,6 +456,16 @@ describe("Custom Assets page", () => {
       expect(screen.queryByText("institutions-body")).toBeNull()
     })
 
+    it("leaves the Update values link to the asset tabs", async () => {
+      const user = userEvent.setup()
+      render(<AccountsPage />)
+      expect(
+        screen.getByRole("link", { name: /Update values/ }),
+      ).toBeInTheDocument()
+      await user.click(screen.getByRole("tab", { name: "Institutions" }))
+      expect(screen.queryByRole("link", { name: /Update values/ })).toBeNull()
+    })
+
     it("ignores a tab it does not know", () => {
       mockRouter.query = { tab: "nonsense" }
       render(<AccountsPage />)

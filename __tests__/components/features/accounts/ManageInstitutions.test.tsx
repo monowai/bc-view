@@ -114,6 +114,14 @@ const selectedTab = (): string =>
 const SAVINGS_PICKER = "Institution for Everyday savings"
 const FUND_PICKER = "Institution for Example fund"
 
+/** Opens the row's menu of actions for [name] and chooses [action]. */
+const chooseAction = async (name: string, action: string): Promise<void> => {
+  await userEvent.click(
+    screen.getByRole("button", { name: `Actions for ${name}` }),
+  )
+  await userEvent.click(screen.getByRole("menuitem", { name: action }))
+}
+
 const saveButton = (): HTMLElement =>
   within(section(MISSING_SECTION)).getByRole("button", { name: "Save" })
 
@@ -445,6 +453,39 @@ describe("ManageInstitutions", () => {
   describe("your institutions", () => {
     const own = (): ReturnType<typeof within> => within(section(OWN_SECTION))
 
+    it("keeps Edit on the row and puts merge and delete in a menu", async () => {
+      renderPage("yours")
+      await loaded()
+      const row = own().getByRole("row", { name: /Another Bank/ })
+      expect(
+        within(row)
+          .getAllByRole("button")
+          .map((b) => b.getAttribute("aria-label")),
+      ).toEqual(["Edit Another Bank", "Actions for Another Bank"])
+      await userEvent.click(
+        within(row).getByRole("button", { name: "Actions for Another Bank" }),
+      )
+      expect(
+        within(row)
+          .getAllByRole("menuitem")
+          .map((item) => item.textContent),
+      ).toEqual(["Merge into…", "Delete"])
+    })
+
+    it("adds in the table's own columns: the name under names, the country under countries", async () => {
+      renderPage("yours")
+      await loaded()
+      const name = own().getByLabelText("New institution name")
+      const country = own().getByLabelText("Country of new institution")
+      const cellIndex = (el: HTMLElement): number =>
+        (el.closest("td, th") as HTMLTableCellElement).cellIndex
+      expect(cellIndex(name)).toBe(0)
+      expect(cellIndex(country)).toBe(1)
+      expect(name.closest("table")).toBe(
+        own().getAllByRole("rowheader")[0].closest("table"),
+      )
+    })
+
     it("lists only the user's own, in svc-data's order", async () => {
       renderPage("yours")
       await loaded()
@@ -629,9 +670,7 @@ describe("ManageInstitutions", () => {
     it("merges one into another the user picks, after a confirm", async () => {
       renderPage("yours")
       await loaded()
-      await userEvent.click(
-        own().getByRole("button", { name: "Merge Another Bank into…" }),
-      )
+      await chooseAction("Another Bank", "Merge into…")
       const target = own().getByLabelText("Merge Another Bank into")
       // Every other institution, in svc-data's order, with its country; never itself.
       expect(
@@ -669,9 +708,7 @@ describe("ManageInstitutions", () => {
     it("merges nothing when the confirm is cancelled", async () => {
       renderPage("yours")
       await loaded()
-      await userEvent.click(
-        own().getByRole("button", { name: "Merge Another Bank into…" }),
-      )
+      await chooseAction("Another Bank", "Merge into…")
       await userEvent.selectOptions(
         own().getByLabelText("Merge Another Bank into"),
         "Alpha Shared · Singapore",
@@ -689,9 +726,7 @@ describe("ManageInstitutions", () => {
     it("deletes one after a confirm that says its assets lose it", async () => {
       renderPage("yours")
       await loaded()
-      await userEvent.click(
-        own().getByRole("button", { name: "Delete Another Bank" }),
-      )
+      await chooseAction("Another Bank", "Delete")
       const confirm = screen.getByRole("dialog", {
         name: "Delete Another Bank?",
       })
@@ -719,9 +754,7 @@ describe("ManageInstitutions", () => {
       }
       renderPage("yours")
       await loaded()
-      await userEvent.click(
-        own().getByRole("button", { name: "Delete Another Bank" }),
-      )
+      await chooseAction("Another Bank", "Delete")
       const confirm = screen.getByRole("dialog", {
         name: "Delete Another Bank?",
       })
@@ -787,10 +820,13 @@ describe("ManageInstitutions", () => {
       }
       renderPage("shared")
       await loaded()
+      await userEvent.click(
+        shared().getByRole("button", { name: "Actions for Alpha Shared" }),
+      )
       expect(
-        shared().getByRole("button", { name: "Delete Alpha Shared" }),
-      ).toBeInTheDocument()
-      expect(shared().queryByRole("button", { name: /^Merge/ })).toBeNull()
+        screen.getAllByRole("menuitem").map((item) => item.textContent),
+      ).toEqual(["Delete"])
+      await userEvent.keyboard("{Escape}")
       await userEvent.click(
         shared().getByRole("button", { name: "Edit Alpha Shared" }),
       )

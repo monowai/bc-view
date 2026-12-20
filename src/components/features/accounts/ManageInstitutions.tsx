@@ -9,10 +9,9 @@ import {
   DUE_PILL,
   FIELD_CLASS,
 } from "@components/features/accounts/BulkEditParts"
+import ActionMenu, { type ActionMenuItem } from "@components/ui/ActionMenu"
 import {
-  AddInstitutionFields,
   CountrySelect,
-  QUIET_BUTTON,
   useAddInstitution,
   type AddInstitution,
 } from "@components/features/accounts/AddInstitution"
@@ -42,7 +41,6 @@ const HEAD_CELL = `${CELL} text-left`
 const CARD = "bg-white shadow rounded-lg"
 const PRIMARY_BUTTON =
   "px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
-const ROW_BUTTON = `${QUIET_BUTTON} py-1`
 const SELECT_CLASS = `h-8 w-full max-w-xs ${FIELD_CLASS}`
 
 function Loading(): React.ReactElement {
@@ -63,11 +61,14 @@ const TABS_ID = "institutions"
 function Panel({
   section,
   intro,
+  detail,
   action,
   children,
 }: {
   section: InstitutionSection
   intro: string
+  /** A second line under the intro, such as how many need a country. */
+  detail?: string
   action?: React.ReactNode
   children: React.ReactNode
 }): React.ReactElement {
@@ -78,9 +79,12 @@ function Panel({
       aria-labelledby={`${TABS_ID}-tab-${section}`}
       className={CARD}
     >
-      <div className="flex flex-wrap items-center gap-3 px-4 pt-3">
-        <p className="text-sm text-gray-600">{intro}</p>
-        {action}
+      <div className="border-b border-gray-200 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm text-gray-600">{intro}</p>
+          {action}
+        </div>
+        {detail && <p className="mt-1 text-sm text-gray-600">{detail}</p>}
       </div>
       {children}
     </div>
@@ -221,6 +225,26 @@ interface RowActions {
   onDelete: (institution: Institution) => void
 }
 
+/*
+ * The lists are one table with fixed columns, name, country and actions, so
+ * every row and the add row under them line up. Below `sm` each row stacks its
+ * name over its country with the actions on the right, and the add row stacks
+ * its fields full width.
+ */
+/** A cell's padding from `sm` up, where the table is a table. */
+const SM_CELL = "sm:px-3 sm:py-2 sm:align-top"
+const ROW = "grid grid-cols-[1fr_auto] gap-x-3 px-4 py-2 sm:table-row sm:p-0"
+const NAME_CELL = `col-start-1 leading-8 text-left font-normal ${SM_CELL}`
+const COUNTRY_CELL = `col-start-1 row-start-2 leading-8 text-gray-600 ${SM_CELL} sm:whitespace-nowrap`
+const ACTION_CELL = `col-start-2 row-span-2 row-start-1 self-start text-right whitespace-nowrap leading-8 ${SM_CELL}`
+const FIELD = `h-8 w-full ${FIELD_CLASS}`
+/** The quiet text button Update values uses, with a visible focus ring. */
+const TEXT_BUTTON =
+  "rounded text-sm text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:text-gray-400 disabled:no-underline dark:text-blue-400"
+const MENU_TRIGGER =
+  "inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:text-gray-300 disabled:hover:bg-transparent dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
+const SMALL_PRIMARY = `${PRIMARY_BUTTON} py-1`
+
 /** Its country's name, or a pill saying it has none yet. */
 function CountryCell({
   institution,
@@ -228,13 +252,25 @@ function CountryCell({
   institution: Institution
 }): React.ReactElement {
   return (
-    <td className={`${LINE_CELL} whitespace-nowrap text-gray-600`}>
+    <td className={COUNTRY_CELL}>
       {institution.country ? (
         countryName(institution.country)
       ) : (
         <span className={DUE_PILL}>{"Needs a country"}</span>
       )}
     </td>
+  )
+}
+
+function NameCell({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <th scope="row" className={NAME_CELL}>
+      {children}
+    </th>
   )
 }
 
@@ -274,7 +310,7 @@ function EditCells({
   }
   return (
     <>
-      <th scope="row" className={`${CELL} align-top text-left font-normal`}>
+      <NameCell>
         <input
           type="text"
           aria-label={`Name of ${institution.name}`}
@@ -287,27 +323,27 @@ function EditCells({
           disabled={busy}
           // The user just asked to edit it.
           autoFocus
-          className={`h-8 w-full max-w-xs ${FIELD_CLASS}`}
+          className={FIELD}
         />
-        {error && <Alert className="mt-2 max-w-xs">{error}</Alert>}
-      </th>
-      <td className={`${CELL} align-top`}>
+        {error && <Alert className="mt-2">{error}</Alert>}
+      </NameCell>
+      <td className={COUNTRY_CELL}>
         <CountrySelect
           value={country}
           onChange={setCountry}
           label={`Country of ${institution.name}`}
           disabled={busy}
-          className={`h-8 w-full max-w-[14rem] ${FIELD_CLASS}`}
+          className={FIELD}
         />
       </td>
-      <td className={`${CELL} align-top text-right whitespace-nowrap`}>
-        <span className="inline-flex gap-2">
+      <td className={ACTION_CELL}>
+        <span className="inline-flex items-center gap-3">
           <button
             type="button"
             aria-label="Save changes"
             onClick={() => void save()}
             disabled={busy || !ready}
-            className={`${PRIMARY_BUTTON} py-1`}
+            className={SMALL_PRIMARY}
           >
             {"Save"}
           </button>
@@ -315,7 +351,7 @@ function EditCells({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className={ROW_BUTTON}
+            className={TEXT_BUTTON}
           >
             {"Cancel"}
           </button>
@@ -325,7 +361,10 @@ function EditCells({
   )
 }
 
-/** Choosing where to merge one into, in svc-data's order; the confirm follows. */
+/**
+ * Choosing where to merge one into, in svc-data's order, in place of its
+ * country; the confirm follows.
+ */
 function MergeCells({
   institution,
   targets,
@@ -343,31 +382,32 @@ function MergeCells({
   const target = targets.find((t) => t.id === targetId)
   return (
     <>
-      <th scope="row" className={`${LINE_CELL} text-left font-normal`}>
+      <NameCell>
         <span className="font-medium text-gray-900">{institution.name}</span>
-      </th>
-      <CountryCell institution={institution} />
-      <td className={`${CELL} text-right whitespace-nowrap`}>
-        <span className="inline-flex items-center gap-2">
-          <select
-            aria-label={`Merge ${institution.name} into`}
-            value={targetId}
-            onChange={(e) => setTargetId(e.target.value)}
-            disabled={busy}
-            className={SELECT_CLASS}
-          >
-            <option value="">{"Choose…"}</option>
-            {targets.map((t) => (
-              <option key={t.id} value={t.id}>
-                {institutionLabel(t)}
-              </option>
-            ))}
-          </select>
+      </NameCell>
+      <td className={COUNTRY_CELL}>
+        <select
+          aria-label={`Merge ${institution.name} into`}
+          value={targetId}
+          onChange={(e) => setTargetId(e.target.value)}
+          disabled={busy}
+          className={FIELD}
+        >
+          <option value="">{"Choose…"}</option>
+          {targets.map((t) => (
+            <option key={t.id} value={t.id}>
+              {institutionLabel(t)}
+            </option>
+          ))}
+        </select>
+      </td>
+      <td className={ACTION_CELL}>
+        <span className="inline-flex items-center gap-3">
           <button
             type="button"
             onClick={() => target && onMerge(target)}
             disabled={busy || !target}
-            className={`${PRIMARY_BUTTON} py-1`}
+            className={SMALL_PRIMARY}
           >
             {"Merge"}
           </button>
@@ -375,7 +415,7 @@ function MergeCells({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className={ROW_BUTTON}
+            className={TEXT_BUTTON}
           >
             {"Cancel"}
           </button>
@@ -388,6 +428,7 @@ function MergeCells({
 /**
  * One institution. svc-data's `editable` decides whether its name and country
  * can be changed, or it deleted; only the user's own is ever merged away.
+ * Edit stays on the row; merge and delete wait in its menu.
  */
 function InstitutionRow({
   institution,
@@ -401,8 +442,18 @@ function InstitutionRow({
   const [mode, setMode] = useState<"rest" | "edit" | "merge">("rest")
   const { busy } = actions
   const rest = (): void => setMode("rest")
+  const menu: ActionMenuItem[] = [
+    ...(canMerge(institution)
+      ? [{ label: "Merge into…", onSelect: () => setMode("merge") }]
+      : []),
+    {
+      label: "Delete",
+      destructive: true,
+      onSelect: () => actions.onDelete(institution),
+    },
+  ]
   return (
-    <tr>
+    <tr className={ROW}>
       {mode === "edit" ? (
         <EditCells
           institution={institution}
@@ -424,44 +475,31 @@ function InstitutionRow({
         />
       ) : (
         <>
-          <th scope="row" className={`${LINE_CELL} text-left font-normal`}>
+          <NameCell>
             <span className="font-medium text-gray-900">
               {institution.name}
             </span>
-          </th>
+          </NameCell>
           <CountryCell institution={institution} />
-          <td className={`${CELL} text-right whitespace-nowrap`}>
+          <td className={ACTION_CELL}>
             {institution.editable && (
-              <span className="inline-flex gap-2">
+              <span className="inline-flex items-center gap-2">
                 <button
                   type="button"
                   aria-label={`Edit ${institution.name}`}
                   onClick={() => setMode("edit")}
                   disabled={busy}
-                  className={ROW_BUTTON}
+                  className={TEXT_BUTTON}
                 >
                   {"Edit"}
                 </button>
-                {canMerge(institution) && (
-                  <button
-                    type="button"
-                    aria-label={`Merge ${institution.name} into…`}
-                    onClick={() => setMode("merge")}
-                    disabled={busy}
-                    className={ROW_BUTTON}
-                  >
-                    {"Merge into…"}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  aria-label={`Delete ${institution.name}`}
-                  onClick={() => actions.onDelete(institution)}
-                  disabled={busy}
-                  className={`${ROW_BUTTON} text-red-600`}
-                >
-                  {"Delete"}
-                </button>
+                <ActionMenu
+                  label={`Actions for ${institution.name}`}
+                  items={menu}
+                  className="relative inline-block align-top text-left"
+                  triggerClassName={MENU_TRIGGER}
+                  triggerProps={{ disabled: busy }}
+                />
               </span>
             )}
           </td>
@@ -471,33 +509,7 @@ function InstitutionRow({
   )
 }
 
-function InstitutionTable({
-  institutions,
-  all,
-  actions,
-}: {
-  institutions: Institution[]
-  all: Institution[]
-  actions: RowActions
-}): React.ReactElement {
-  return (
-    <table className="min-w-full divide-y divide-gray-200 text-sm">
-      <tbody className="divide-y divide-gray-200">
-        {institutions.map((institution) => (
-          <InstitutionRow
-            // An edit gives the row its new name and country to start from.
-            key={`${institution.id}:${institution.name}:${institution.country}`}
-            institution={institution}
-            all={all}
-            actions={actions}
-          />
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-/** A name field, its country and its Add, at the foot of a section. */
+/** A name field, its country and its Add, in the table's own columns. */
 function AddRow({
   add,
   label,
@@ -510,26 +522,99 @@ function AddRow({
   busy: boolean
 }): React.ReactElement {
   const adder = useAddInstitution(add)
+  const disabled = busy || adder.isAdding
+  const submit = (): void => void adder.submit()
   return (
-    <div className="border-t border-gray-200 px-4 py-3">
-      <div
-        className="flex max-w-2xl gap-2"
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return
-          e.preventDefault()
-          void adder.submit()
-        }}
-      >
-        <AddInstitutionFields
-          state={adder}
-          onAdd={() => void adder.submit()}
-          disabled={busy}
-          label={label}
-          countryLabel={countryLabel}
+    <tr
+      className="flex flex-col gap-2 border-t border-gray-200 px-4 py-3 sm:table-row sm:p-0"
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <td className={`block sm:table-cell ${SM_CELL}`}>
+        <input
+          type="text"
+          aria-label={label}
+          value={adder.newName}
+          onChange={(e) => adder.setNewName(e.target.value)}
+          placeholder="Bank or fund house"
+          disabled={disabled}
+          className={FIELD}
         />
-      </div>
-      {adder.error && <Alert className="mt-2">{adder.error}</Alert>}
-    </div>
+        {adder.error && <Alert className="mt-2">{adder.error}</Alert>}
+      </td>
+      <td className={`block sm:table-cell ${SM_CELL}`}>
+        <CountrySelect
+          value={adder.country}
+          onChange={adder.setCountry}
+          label={countryLabel}
+          disabled={disabled}
+          className={FIELD}
+        />
+      </td>
+      <td className={`block sm:table-cell ${SM_CELL} sm:text-right`}>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={!adder.name || !adder.country || disabled}
+          className={`w-full sm:w-auto ${SMALL_PRIMARY}`}
+        >
+          {adder.isAdding ? "Adding..." : "Add"}
+        </button>
+      </td>
+    </tr>
+  )
+}
+
+/**
+ * The institutions, then the add row when there is one, in one table of
+ * fixed columns; [empty] says so when there are none.
+ */
+function InstitutionTable({
+  institutions,
+  all,
+  actions,
+  empty,
+  addRow,
+}: {
+  institutions: Institution[]
+  all: Institution[]
+  actions: RowActions
+  empty: string
+  addRow?: React.ReactNode
+}): React.ReactElement {
+  return (
+    <table className="block w-full text-sm sm:table sm:table-fixed">
+      <colgroup>
+        <col className="sm:w-[40%]" />
+        <col className="sm:w-[32%]" />
+        <col />
+      </colgroup>
+      <tbody className="block divide-y divide-gray-200 sm:table-row-group">
+        {institutions.length === 0 ? (
+          <tr className="block sm:table-row">
+            <td colSpan={3} className="block sm:table-cell">
+              <EmptyNote text={empty} />
+            </td>
+          </tr>
+        ) : (
+          institutions.map((institution) => (
+            <InstitutionRow
+              // An edit gives the row its new name and country to start from.
+              key={`${institution.id}:${institution.name}:${institution.country}`}
+              institution={institution}
+              all={all}
+              actions={actions}
+            />
+          ))
+        )}
+      </tbody>
+      {addRow && (
+        <tfoot className="block sm:table-footer-group">{addRow}</tfoot>
+      )}
+    </table>
   )
 }
 
@@ -558,48 +643,49 @@ function CatalogueSection({
     )
   }
   const { own, shared } = institutionSections(institutions)
-  const listed = yours ? own : shared
   const needCountry = needsCountryCount(own)
   return (
-    <Panel section={section} intro={intro}>
-      {yours && needCountry > 0 && (
-        <p className="px-4 pt-1 text-sm text-gray-600">
-          {`${countOf(needCountry, "institution")} ${needCountry === 1 ? "needs" : "need"} a country.`}
-        </p>
-      )}
-      {listed.length === 0 ? (
-        <EmptyNote
-          text={
-            yours
-              ? "You have not added an institution of your own."
-              : "No shared institutions yet."
-          }
-        />
-      ) : (
-        <InstitutionTable
-          institutions={listed}
-          all={institutions}
-          actions={actions}
-        />
-      )}
-      {yours ? (
-        <AddRow
-          add={state.catalogue.add}
-          label="New institution name"
-          countryLabel="Country of new institution"
-          busy={actions.busy}
-        />
-      ) : (
-        // Only an admin adds to the catalogue, the first one included.
-        admin && (
-          <AddRow
-            add={(name, country) => state.catalogue.add(name, country, true)}
-            label="New shared institution name"
-            countryLabel="Country of new shared institution"
-            busy={actions.busy}
-          />
-        )
-      )}
+    <Panel
+      section={section}
+      intro={intro}
+      detail={
+        yours && needCountry > 0
+          ? `${countOf(needCountry, "institution")} ${needCountry === 1 ? "needs" : "need"} a country.`
+          : undefined
+      }
+    >
+      <InstitutionTable
+        institutions={yours ? own : shared}
+        all={institutions}
+        actions={actions}
+        empty={
+          yours
+            ? "You have not added an institution of your own."
+            : "No shared institutions yet."
+        }
+        addRow={
+          yours ? (
+            <AddRow
+              add={state.catalogue.add}
+              label="New institution name"
+              countryLabel="Country of new institution"
+              busy={actions.busy}
+            />
+          ) : (
+            // Only an admin adds to the catalogue, the first one included.
+            admin && (
+              <AddRow
+                add={(name, country) =>
+                  state.catalogue.add(name, country, true)
+                }
+                label="New shared institution name"
+                countryLabel="Country of new shared institution"
+                busy={actions.busy}
+              />
+            )
+          )
+        }
+      />
     </Panel>
   )
 }

@@ -355,15 +355,18 @@ function AccountsPage(): React.ReactElement {
         />
       </div>
 
-      <div className="flex flex-wrap justify-end gap-2 mb-3">
-        <Link
-          href={UPDATE_VALUES_PATH}
-          className="px-4 py-2 rounded-md text-sm font-medium border border-gray-300 bg-white text-gray-900 hover:bg-gray-50"
-        >
-          <i className="fas fa-balance-scale mr-2"></i>
-          {"Update values"}
-        </Link>
-      </div>
+      {/* Update values is for the assets, not the Institutions tab. */}
+      {activeTab !== INSTITUTIONS_TAB && (
+        <div className="flex flex-wrap justify-end gap-2 mb-3">
+          <Link
+            href={UPDATE_VALUES_PATH}
+            className="px-4 py-2 rounded-md text-sm font-medium border border-gray-300 bg-white text-gray-900 hover:bg-gray-50"
+          >
+            <i className="fas fa-balance-scale mr-2"></i>
+            {"Update values"}
+          </Link>
+        </div>
+      )}
 
       {/* Tab Content */}
       {activeTab === "overview" ? (
