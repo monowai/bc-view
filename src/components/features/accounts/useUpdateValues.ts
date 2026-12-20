@@ -16,12 +16,17 @@ import {
   missingInstitutionsKey,
 } from "@utils/api/client/institutions"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
-import { confirmValuations } from "@utils/api/client/valuations"
+import {
+  confirmValuations,
+  orderValuations,
+} from "@utils/api/client/valuations"
 import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
 import { toErrorMessage } from "@lib/formatters"
 import {
+  unitChanges,
   useBalanceEdits,
   useBalanceRows,
+  type UnitChange,
   type BalanceChange,
   type BalanceEdit,
   type BalanceRow,
@@ -40,13 +45,20 @@ import {
   hideZeroBalances,
   moveFailedText,
   movesAsset,
+  neighbours,
+  orderWith,
   ownPortfolioRows,
+  reordersOnto,
+  rowsOf,
   saveReady,
   saveValues,
   valuationFundIds,
   valuationGroups,
   valuationHoldings,
+  takesBalance,
+  takesPrice,
   type GroupsOpen,
+  type Neighbours,
   type ValuationGroup,
   type ValuesSaveResult,
 } from "@lib/assets/valuations"
@@ -74,11 +86,14 @@ export interface UpdateValuesState {
   /** How many portfolio rows the filter is hiding. */
   hiddenCount: number
   /** Each asset's rows on show: undefined until loaded, and the load's failure. */
+  /** Whether the balances are still on their way; the list waits for them. */
+  balancesLoading: boolean
   balanceRows: BalanceRow[] | undefined
-  balanceError: Error | undefined
   balanceEdits: Record<string, BalanceEdit>
   editBalance: (key: string, patch: Partial<BalanceEdit>) => void
   balanceChangeOf: (key: string) => BalanceChange | undefined
+  /** The units change entered against a fund row, typed as its balance edit. */
+  unitChangeOf: (key: string) => UnitChange | undefined
   /** Current prices: undefined until loaded, and the load's failure. */
   storedPrices: Map<string, StoredPrice> | undefined
   priceError: Error | undefined
@@ -116,6 +131,14 @@ export interface UpdateValuesState {
   canDropOn: (key: string) => boolean
   /** Moves the dragged asset to the group [key], when that moves it. */
   dropOn: (key: string) => void
+  /** The assets beside [asset] in its group on show, to move it above or below. */
+  neighboursOf: (asset: AssetValuation) => Neighbours
+  /** Stores [asset]'s group with it beside [targetId], then rereads the list. */
+  reorder: (asset: AssetValuation, targetId: string) => Promise<void>
+  /** Whether the dragged asset dropped on [target] would reorder its group. */
+  canReorderOnto: (target: AssetValuation) => boolean
+  /** Puts the dragged asset beside [target] in its group, when that reorders it. */
+  dropOnAsset: (target: AssetValuation) => void
 }
 
 /**
@@ -127,9 +150,13 @@ export interface UpdateValuesState {
 export function useUpdateValues(): UpdateValuesState {
   const { valuations, error, reread } = useValuations()
   const listed = valuations?.assets ?? []
-  const balances = useBalanceRows(valuationHoldings(listed))
+  const holdings = valuationHoldings(listed)
+  const balances = useBalanceRows(holdings)
   const prices = useStoredPrices(valuationFundIds(listed))
-  const balanceEdits = useBalanceEdits(balances.loaded?.rows ?? [])
+  // A fund row's units are typed as its balance edit; only an account's rows make balance changes.
+  const balanceEdits = useBalanceEdits(
+    rowsOf(listed, balances.loaded?.rows ?? [], takesBalance),
+  )
   const priceEdits = usePriceEdits(prices.stored)
   const [hideZero, setHideZero] = useState(true)
   const [knownOpen, setKnownOpen] = useState<GroupsOpen>({})
@@ -167,6 +194,28 @@ export function useUpdateValues(): UpdateValuesState {
     }
     setMovingId(undefined)
   }
+
+  // The asset takes the place svc-data gives it once read again.
+  const reorder = async (
+    asset: AssetValuation,
+    targetId: string,
+  ): Promise<void> => {
+    if (movingId !== undefined) return
+    setMovingId(asset.assetId)
+    setMoveError(undefined)
+    try {
+      await orderValuations(orderWith(listed, asset, targetId))
+      await reread()
+    } catch (err) {
+      setMoveError(moveFailedText(asset.name, err))
+    }
+    setMovingId(undefined)
+  }
+
+  const canReorderOnto = (target: AssetValuation): boolean =>
+    dragging !== undefined &&
+    movingId === undefined &&
+    reordersOnto(dragging, target)
 
   const canDropOn = (key: string): boolean =>
     dragging !== undefined &&
@@ -226,6 +275,19 @@ export function useUpdateValues(): UpdateValuesState {
   // the list read again after a Save cannot close a group that was open.
   const open = groupsOpen(knownOpen, groups)
   if (open !== knownOpen) setKnownOpen(open)
+  // Units change at the price typed for the fund, or else the one stored.
+  const priceOf = (assetId: string): number => {
+    const typed = priceEdits.edits[assetId]?.price
+    return typed !== undefined && typed !== "" && typed > 0
+      ? typed
+      : (prices.stored?.get(assetId)?.close ?? 0)
+  }
+  const units = unitChanges(
+    rowsOf(listed, shown.rows ?? [], takesPrice),
+    balanceEdits.edits,
+    priceOf,
+  )
+  const unitByKey = new Map(units.map((change) => [change.row.key, change]))
   // Only what is on show counts: a value typed into a row since hidden is
   // neither entered nor written.
   const entered = enteredAssetIds(
@@ -241,6 +303,7 @@ export function useUpdateValues(): UpdateValuesState {
         shown.assets,
         changesOnShow(balanceEdits.changes, shown.rows),
         priceEdits.changes,
+        units,
         entered,
       )
       // Whatever landed then shows as current, so it is no longer a change and
@@ -278,11 +341,14 @@ export function useUpdateValues(): UpdateValuesState {
     hideZero,
     setHideZero,
     hiddenCount: shown.hiddenCount,
+    // The list waits for the balances, so zero ones are hidden before it is
+    // first drawn, not after.
+    balancesLoading: holdings.length > 0 && !balances.loaded && !balances.error,
     balanceRows: shown.rows,
-    balanceError: balances.error,
     balanceEdits: balanceEdits.edits,
     editBalance: balanceEdits.edit,
     balanceChangeOf: (key) => balanceEdits.changeByKey.get(key),
+    unitChangeOf: (key) => unitByKey.get(key),
     storedPrices: prices.stored,
     priceError: prices.error,
     priceEdits: priceEdits.edits,
@@ -319,6 +385,17 @@ export function useUpdateValues(): UpdateValuesState {
     canDropOn,
     dropOn: (key) => {
       if (dragging && canDropOn(key)) void moveAsset(dragging, key)
+      setDragging(undefined)
+    },
+    neighboursOf: (asset) => {
+      const group = groups.find((g) => g.key === (asset.institutionId ?? ""))
+      return group ? neighbours(group, asset) : {}
+    },
+    reorder,
+    canReorderOnto,
+    dropOnAsset: (target) => {
+      if (dragging && canReorderOnto(target))
+        void reorder(dragging, target.assetId)
       setDragging(undefined)
     },
   }

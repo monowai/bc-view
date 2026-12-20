@@ -21,9 +21,17 @@ import {
   valuationGroups,
   valuationHoldings,
   type ValuesSaveDeps,
+  type Neighbours,
+  neighbours,
+  orderWith,
 } from "@lib/assets/valuations"
-import type { BalanceChange, BalanceRow } from "@lib/assets/balanceChanges"
+import type {
+  BalanceChange,
+  BalanceRow,
+  UnitChange,
+} from "@lib/assets/balanceChanges"
 import type { PriceChange } from "@lib/assets/priceChanges"
+import type { AssetValuation } from "types/beancounter"
 import { formatDate } from "@lib/formatters"
 import {
   makeAssetValuation,
@@ -242,15 +250,33 @@ describe("saveValues", () => {
 
   const deps = (overrides: Partial<ValuesSaveDeps> = {}): ValuesSaveDeps => ({
     saveBalances: jest.fn().mockResolvedValue(undefined),
+    saveUnits: jest.fn().mockResolvedValue(undefined),
     savePrices: jest.fn().mockResolvedValue(undefined),
     confirm: jest.fn().mockResolvedValue(confirmed),
     today: "2026-12-17",
     ...overrides,
   })
 
+  it("writes no units for a fund with no price, and leaves it unconfirmed", async () => {
+    const d = deps()
+    const unpriced: UnitChange = {
+      row: { ...balanceChange("f1").row },
+      quantity: 10,
+      type: "ADD",
+      price: 0,
+    }
+    const result = await saveValues(assets, [], [], [unpriced], ids("f1"), d)
+    expect(d.saveUnits).not.toHaveBeenCalled()
+    expect(d.confirm).not.toHaveBeenCalled()
+    expect(result.errors).toEqual([
+      "Bank fund has no price: enter one to change its units",
+    ])
+    expect(result.wrote).toBe(false)
+  })
+
   it("writes and confirms nothing when no row holds a value", async () => {
     const d = deps()
-    const result = await saveValues(assets, [], [], ids(), d)
+    const result = await saveValues(assets, [], [], [], ids(), d)
     expect(d.saveBalances).not.toHaveBeenCalled()
     expect(d.savePrices).not.toHaveBeenCalled()
     expect(d.confirm).not.toHaveBeenCalled()
@@ -259,7 +285,7 @@ describe("saveValues", () => {
 
   it("confirms an asset entered unchanged without writing anything", async () => {
     const d = deps()
-    const result = await saveValues(assets, [], [], ids("a3"), d)
+    const result = await saveValues(assets, [], [], [], ids("a3"), d)
     expect(d.saveBalances).not.toHaveBeenCalled()
     expect(d.savePrices).not.toHaveBeenCalled()
     expect(d.confirm).toHaveBeenCalledWith(["a3"])
@@ -287,6 +313,7 @@ describe("saveValues", () => {
       assets,
       [balance],
       [priceChange("f1")],
+      [],
       ids("a1", "f1"),
       d,
     )
@@ -303,7 +330,7 @@ describe("saveValues", () => {
 
   it("names a fund by its name when its price fails", async () => {
     const d = deps()
-    await saveValues(assets, [], [priceChange("f1")], ids("f1"), d)
+    await saveValues(assets, [], [priceChange("f1")], [], ids("f1"), d)
     const nameOf = (d.savePrices as jest.Mock).mock.calls[0][1]
     expect(nameOf("f1")).toBe("Bank fund")
   })
@@ -314,6 +341,7 @@ describe("saveValues", () => {
       assets,
       [balanceChange("hidden")],
       [priceChange("other-fund")],
+      [],
       ids("hidden"),
       d,
     )
@@ -332,6 +360,7 @@ describe("saveValues", () => {
       assets,
       [balanceChange("a1")],
       [priceChange("f1")],
+      [],
       ids("a1", "a3", "f1"),
       d,
     )
@@ -358,6 +387,7 @@ describe("saveValues", () => {
         balanceChange("a3", core),
       ],
       [],
+      [],
       ids("a1", "a3"),
       d,
     )
@@ -378,6 +408,7 @@ describe("saveValues", () => {
       [placedFund, other],
       [],
       [priceChange("f1"), priceChange("f2")],
+      [],
       ids("f1", "f2"),
       d,
     )
@@ -394,6 +425,7 @@ describe("saveValues", () => {
       assets,
       [balanceChange("a1")],
       [],
+      [],
       ids("a1"),
       d,
     )
@@ -408,6 +440,7 @@ describe("saveValues", () => {
     const result = await saveValues(
       assets,
       [balanceChange("a1")],
+      [],
       [],
       ids("a1"),
       d,
@@ -679,5 +712,48 @@ describe("which groups are open", () => {
   it("offers to collapse only when every group is open", () => {
     expect(groupsToggleText(true)).toBe("Collapse all")
     expect(groupsToggleText(false)).toBe("Expand all")
+  })
+})
+
+describe("neighbours", () => {
+  const [group] = valuationGroups(
+    ["a1", "a2", "a3", "a4"].map((assetId) =>
+      makeAssetValuation({ assetId, institutionId: "i1" }),
+    ),
+  )
+  const of = (index: number): Neighbours =>
+    neighbours(group, group.assets[index])
+
+  it("names the top and the bottom only where they are not the next one over", () => {
+    expect(of(0)).toEqual({ below: "a2", bottom: "a4" })
+    expect(of(1)).toEqual({ above: "a1", below: "a3", bottom: "a4" })
+    expect(of(2)).toEqual({ above: "a2", below: "a4", top: "a1" })
+    expect(of(3)).toEqual({ above: "a3", top: "a1" })
+  })
+})
+
+describe("orderWith", () => {
+  const at = (assetId: string, institutionId?: string): AssetValuation =>
+    makeAssetValuation({ assetId, institutionId })
+  const first = at("a1", "i1")
+  const second = at("a2", "i1")
+  const elsewhere = at("x1", "i2")
+  const third = at("a3", "i1")
+  const listed = [first, second, elsewhere, third]
+
+  it("puts an asset moved down below the one it lands on", () => {
+    expect(orderWith(listed, first, "a2")).toEqual(["a2", "a1", "a3"])
+  })
+
+  it("puts an asset moved up above the one it lands on", () => {
+    expect(orderWith(listed, third, "a1")).toEqual(["a3", "a1", "a2"])
+  })
+
+  it("sends only the asset's own institution, every one of its assets", () => {
+    expect(orderWith(listed, second, "a3")).toEqual(["a1", "a3", "a2"])
+  })
+
+  it("keeps the order when the target is not in the asset's institution", () => {
+    expect(orderWith(listed, third, "x1")).toEqual(["a1", "a2", "a3"])
   })
 })
