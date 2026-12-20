@@ -1693,7 +1693,7 @@ describe("<StatementImport /> record", () => {
       within(rowFor("AAPL")).getByText("Guessed from the cost"),
     ).toBeInTheDocument()
     expect(bodiesSentTo<unknown>(HELD_SINCE_URL)).toEqual([
-      { rows: [{ assetId: "a-AAPL", costPerShare: 120 }] },
+      { rows: [{ assetId: "a-AAPL", cost: 1200, quantity: 10 }] },
     ])
     await user.click(recordButton())
     await screen.findByRole("heading", { name: "Recorded" })
@@ -1793,8 +1793,8 @@ describe("<StatementImport /> record", () => {
       ),
     )
     expect(bodiesSentTo<unknown>(HELD_SINCE_URL)).toEqual([
-      { rows: [{ assetId: "a-AAPL", costPerShare: 120 }] },
-      { rows: [{ market: "US", code: "NOK", costPerShare: 4 }] },
+      { rows: [{ assetId: "a-AAPL", cost: 1200, quantity: 10 }] },
+      { rows: [{ market: "US", code: "NOK", cost: 400, quantity: 100 }] },
     ])
     expect(
       screen.getByText("Suggested dates for 2 holdings."),

@@ -159,7 +159,9 @@ export interface HeldSinceQuery {
   assetId?: string
   market?: string
   code?: string
-  costPerShare: number
+  /** Total cost of the holding; svc-data divides by `quantity`. */
+  cost: number
+  quantity: number
 }
 
 export interface HeldSinceRequest {

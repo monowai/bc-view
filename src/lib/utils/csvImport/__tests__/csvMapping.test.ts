@@ -4,7 +4,6 @@ import {
   inferDateFormat,
   isBeancounterHeader,
   missingRequired,
-  parseMappingReply,
   type CsvMapping,
 } from "../csvMapping"
 
@@ -166,45 +165,6 @@ describe("missingRequired", () => {
         market: "",
       }),
     ).toEqual(["Type", "Market", "Quantity"])
-  })
-})
-
-describe("parseMappingReply", () => {
-  it("accepts a well-formed reply and drops unknown fields and types", () => {
-    const parsed = parseMappingReply(
-      {
-        columns: ["Date", "Type", "Bogus", "Quantity"],
-        typeValues: { Bought: "BUY", Odd: "NOPE" },
-        dateFormat: "DD/MM/YYYY",
-        market: "US",
-      },
-      4,
-    )
-    expect(parsed).toEqual({
-      columns: ["Date", "Type", null, "Quantity"],
-      typeValues: { Bought: "BUY" },
-      dateFormat: "DD/MM/YYYY",
-      market: "US",
-    })
-  })
-
-  it("pads or trims the columns to the header count and maps a field once", () => {
-    const parsed = parseMappingReply(
-      { columns: ["Code", "Code"], typeValues: {}, dateFormat: "YYYY-MM-DD" },
-      3,
-    )
-    expect(parsed?.columns).toEqual(["Code", null, null])
-  })
-
-  it("rejects a reply that is not a mapping", () => {
-    expect(parseMappingReply(null, 2)).toBeNull()
-    expect(parseMappingReply({ columns: "nope" }, 2)).toBeNull()
-    expect(
-      parseMappingReply(
-        { columns: [], typeValues: {}, dateFormat: "whenever" },
-        2,
-      ),
-    ).toBeNull()
   })
 })
 
