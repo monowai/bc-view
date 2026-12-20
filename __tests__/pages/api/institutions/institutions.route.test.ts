@@ -79,17 +79,45 @@ describe("/api/institutions", () => {
     expect(res.json).toHaveBeenCalledWith(makeInstitutionsResponse())
   })
 
-  it("creates an institution from its name", async () => {
+  it("forwards the country that leads the list, and nothing else", async () => {
+    mockFetch.mockResolvedValue(ok(makeInstitutionsResponse()))
+    await call(institutionsHandler, "GET", { country: "SG", assetId: "a1" })
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://data.test/institutions?country=SG",
+      expect.objectContaining({ method: "GET" }),
+    )
+  })
+
+  it("creates an institution from its name and country", async () => {
     mockFetch.mockResolvedValue(ok(makeInstitutionResponse()))
-    const res = await call(institutionsHandler, "POST", {}, { name: "A Bank" })
+    const res = await call(
+      institutionsHandler,
+      "POST",
+      {},
+      { name: "A Bank", country: "SG" },
+    )
     expect(mockFetch).toHaveBeenCalledWith(
       "http://data.test/institutions",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ name: "A Bank" }),
+        body: JSON.stringify({ name: "A Bank", country: "SG" }),
       }),
     )
     expect(res.json).toHaveBeenCalledWith(makeInstitutionResponse())
+  })
+
+  it("passes no country on to a create", async () => {
+    mockFetch.mockResolvedValue(ok(makeInstitutionResponse()))
+    await call(
+      institutionsHandler,
+      "POST",
+      { country: "SG" },
+      { name: "A Bank", country: "SG" },
+    )
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://data.test/institutions",
+      expect.objectContaining({ method: "POST" }),
+    )
   })
 
   it("rejects other methods", async () => {

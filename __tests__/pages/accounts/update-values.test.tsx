@@ -157,7 +157,12 @@ beforeEach(() => {
   }
   fetchMock.mockReset()
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-    const reply = replies[`${init?.method ?? "GET"} ${url}`]
+    // A move menu reads the list with its asset's country first.
+    const reply =
+      replies[`${init?.method ?? "GET"} ${url}`] ??
+      (url.startsWith("/api/institutions?country=")
+        ? replies["GET /api/institutions"]
+        : undefined)
     if (!reply) return Promise.reject(new Error(`unrouted fetch ${url}`))
     const status = reply.status ?? 200
     return Promise.resolve({
@@ -256,6 +261,15 @@ describe("/accounts/update-values", () => {
       ])
       expect(rowOrder()).toEqual(["Everyday savings", "Cheque", "Example fund"])
       expect(screen.getAllByRole("button", { name: /^Sav/ })).toHaveLength(1)
+    })
+
+    it("names each institution's country quietly beside it, as svc-data sent it", async () => {
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+      expect(group("Example Bank")).toHaveTextContent(
+        /^Example Bank· Singapore/,
+      )
+      expect(group("No institution")).not.toHaveTextContent("·")
     })
 
     it("follows svc-data when it sends another order", async () => {
@@ -421,11 +435,12 @@ describe("/accounts/update-values", () => {
       ])
     })
 
-    it("links to the institutions page beside the list controls", async () => {
+    it("leaves managing institutions to the Institutions tab", async () => {
       renderPage()
+      await screen.findByText("Example Bank")
       expect(
-        await screen.findByRole("link", { name: "Manage institutions" }),
-      ).toHaveAttribute("href", "/accounts/institutions")
+        screen.queryByRole("link", { name: "Manage institutions" }),
+      ).not.toBeInTheDocument()
     })
 
     it("counts in a group only the assets on show", async () => {
@@ -1351,8 +1366,16 @@ describe("/accounts/update-values", () => {
       replies[`PATCH ${ASSET_URL}`] = { body: { data: {} } }
       renderPage()
       await screen.findByLabelText(SAVINGS_BALANCE)
-      await waitFor(() => expect(callsOf("GET", "/api/institutions")).toBe(1))
+      await waitFor(() =>
+        expect(callsOf("GET", "/api/institutions?country=SG")).toBe(1),
+      )
     }
+
+    it("reads one list for every asset in a country, with that country first", async () => {
+      await ready()
+      // Savings, cheque and the term deposit are all in Singapore.
+      expect(callsOf("GET", "/api/institutions?country=SG")).toBe(1)
+    })
 
     it("gives each asset a handle at the left of its name", async () => {
       await ready()
@@ -1425,7 +1448,22 @@ describe("/accounts/update-values", () => {
         within(screen.getByRole("menu"))
           .getAllByRole("menuitem")
           .map((i) => i.textContent),
-      ).toEqual(["Other Bank", "Third Bank", "No institution"])
+      ).toEqual([
+        "Other Bank · Singapore",
+        "Third Bank · Singapore",
+        "No institution",
+      ])
+    })
+
+    it("says the list could not load, not that it is loading, when its read fails", async () => {
+      replies["GET /api/institutions"] = { status: 500, body: {} }
+      await ready()
+      await userEvent.click(handle("Example fund"))
+      expect(
+        await within(screen.getByRole("menu")).findByText(
+          "Could not load institutions",
+        ),
+      ).toBeInTheDocument()
     })
 
     it("offers no 'No institution' for an asset that has none", async () => {
@@ -1435,7 +1473,11 @@ describe("/accounts/update-values", () => {
         within(screen.getByRole("menu"))
           .getAllByRole("menuitem")
           .map((i) => i.textContent),
-      ).toEqual(["Other Bank", "Example Bank", "Third Bank"])
+      ).toEqual([
+        "Other Bank · Singapore",
+        "Example Bank · Singapore",
+        "Third Bank · Singapore",
+      ])
     })
 
     it("closes the menu on Escape and returns focus to the handle", async () => {

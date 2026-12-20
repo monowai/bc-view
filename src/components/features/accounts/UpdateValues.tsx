@@ -10,7 +10,12 @@ import MathInput from "@components/ui/MathInput"
 import Spinner from "@components/ui/Spinner"
 import { SegmentedChoice } from "@components/features/transactions/TrnFormParts"
 import { QuickTooltip } from "@components/ui/Tooltip"
-import { FIELD_CLASS } from "@components/features/accounts/BulkEditParts"
+import {
+  CARD_CLASS,
+  DUE_PILL,
+  FIELD_CLASS,
+  TEXT_BUTTON,
+} from "@components/features/accounts/BulkEditParts"
 import {
   useUpdateValues,
   type UpdateValuesState,
@@ -22,12 +27,14 @@ import {
   formatPrice,
 } from "@lib/formatters"
 import type { BalanceRow } from "@lib/assets/balanceChanges"
-import { INSTITUTIONS_PATH } from "@lib/assets/institutions"
+import { useInstitutions } from "@components/features/accounts/useInstitutions"
+import { countryName } from "@lib/countries"
 import {
   dueLabel,
   groupsToggleText,
   hiddenBalancesText,
   lastValued,
+  moveTargets,
   staleWindowText,
   takesBalance,
   type ValuationGroup,
@@ -54,8 +61,6 @@ function notHeldNote(
   if (error) return "Could not load where it is held"
   return "Loading holdings…"
 }
-const DUE_PILL =
-  "rounded-full bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700"
 const COLUMNS = 6
 // Room on the left for the currency code; figures sit right, in tabular numerals.
 const AMOUNT_FIELD_CLASS = `w-40 pl-12 text-right tabular-nums ${FIELD_CLASS}`
@@ -70,6 +75,12 @@ interface RowProps {
   state: UpdateValuesState
 }
 
+/** What an empty Move to menu says: whether the list is there, failed or still coming. */
+const moveEmptyText = (loaded: boolean, failed: boolean): string => {
+  if (loaded) return "No other institution. Add one on the Institutions tab."
+  return failed ? "Could not load institutions" : "Loading institutions…"
+}
+
 /**
  * The grab handle at the left of an asset's name. Dragged, it carries the
  * asset to another institution's group; activated, it opens a menu of where
@@ -77,14 +88,12 @@ interface RowProps {
  */
 function MoveHandle({ asset, state }: RowProps): React.ReactElement {
   const busy = state.isMoving(asset.assetId)
+  // Its country's institutions first; every asset in that country shares the read.
+  const { institutions, error } = useInstitutions(asset.country)
   return (
     <ActionMenu
       label={`Move ${asset.name}`}
-      emptyText={
-        state.targetsLoaded
-          ? "No other institution. Add one under Manage institutions."
-          : "Loading institutions…"
-      }
+      emptyText={moveEmptyText(Boolean(institutions), Boolean(error))}
       icon={
         busy
           ? "fa-circle-notch fa-spin motion-reduce:animate-none"
@@ -107,7 +116,7 @@ function MoveHandle({ asset, state }: RowProps): React.ReactElement {
         },
         onDragEnd: () => state.endDrag(),
       }}
-      items={state.moveTargetsOf(asset).map((target) => ({
+      items={moveTargets(institutions, asset).map((target) => ({
         label: target.name,
         onSelect: () => void state.moveAsset(asset, target.key),
       }))}
@@ -399,6 +408,7 @@ function GroupBody({
 }): React.ReactElement {
   const id = useId()
   const open = state.isOpen(group.key)
+  const { country } = group
   const [over, setOver] = useState(false)
   // A drag that ended anywhere leaves no group marked for the next one.
   if (over && !state.dragging) setOver(false)
@@ -446,6 +456,9 @@ function GroupBody({
               className={`fas fa-chevron-right w-3 text-xs text-gray-500 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
             ></i>
             <span className="font-medium text-gray-900">{group.name}</span>
+            {country && (
+              <span className="text-xs text-gray-500">{`· ${countryName(country)}`}</span>
+            )}
             <span className="text-xs text-gray-500">
               {countOf(group.assets.length, "asset")}
             </span>
@@ -476,7 +489,7 @@ function ValuesCard({
   dueCount: number
 }): React.ReactElement {
   return (
-    <div className="bg-white shadow rounded-lg">
+    <div className={CARD_CLASS}>
       <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-gray-200">
         <span className={dueCount > 0 ? DUE_PILL : "text-xs text-gray-500"}>
           {dueLabel(dueCount)}
@@ -542,17 +555,11 @@ function ListControls({
           {hiddenBalancesText(state.hiddenCount)}
         </p>
       )}
-      <Link
-        href={INSTITUTIONS_PATH}
-        className="ml-auto text-sm text-blue-700 hover:underline"
-      >
-        {"Manage institutions"}
-      </Link>
       {state.groups.length > 0 && (
         <button
           type="button"
           onClick={() => state.setAllOpen(!state.allOpen)}
-          className="text-sm text-blue-700 hover:underline"
+          className={`ml-auto ${TEXT_BUTTON}`}
         >
           {groupsToggleText(state.allOpen)}
         </button>
@@ -582,10 +589,7 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
         title="Nothing to value here"
         description="Bank accounts and private funds you use are listed here. Add one on Custom Assets, or edit one marked Inactive to bring it back."
         action={
-          <Link
-            href={ACCOUNTS_PATH}
-            className="text-sm font-semibold text-blue-700 hover:underline"
-          >
+          <Link href={ACCOUNTS_PATH} className={`font-semibold ${TEXT_BUTTON}`}>
             {"Go to Custom Assets"}
           </Link>
         }
@@ -611,10 +615,7 @@ export default function UpdateValues(): React.ReactElement {
   return (
     <div className="p-4">
       <div className="mb-4">
-        <Link
-          href={ACCOUNTS_PATH}
-          className="text-sm text-blue-700 hover:underline"
-        >
+        <Link href={ACCOUNTS_PATH} className={TEXT_BUTTON}>
           {"← Custom Assets"}
         </Link>
         <h1 className="mt-1 text-2xl font-semibold">{"Update values"}</h1>

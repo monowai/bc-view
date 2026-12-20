@@ -1,9 +1,16 @@
 /** How an institution is named, and how the picker lists them. */
 import type { AssetWithoutInstitution, Institution } from "types/beancounter"
 import { countOf, toErrorMessage } from "@lib/formatters"
+import { countryName } from "@lib/countries"
 
-/** Where institutions are managed and assets without one are given theirs. */
-export const INSTITUTIONS_PATH = "/accounts/institutions"
+/** The Custom Assets tab that holds institutions. */
+export const INSTITUTIONS_TAB = "institutions"
+
+/**
+ * Where institutions are managed and assets without one are given theirs:
+ * the Institutions tab of Custom Assets.
+ */
+export const INSTITUTIONS_PATH = `/accounts?tab=${INSTITUTIONS_TAB}`
 
 /** Names the choice of no institution. */
 export const NO_INSTITUTION = "No institution"
@@ -12,24 +19,54 @@ export const NO_INSTITUTION = "No institution"
 export const cleanInstitutionName = (name: string): string | null =>
   name.trim() || null
 
-/** The picker's two lists. */
-export interface InstitutionChoices {
-  /** Those one of the user's assets already names. */
-  used: Institution[]
-  others: Institution[]
+/** Names the heading of institutions nobody has given a country yet. */
+const NO_COUNTRY = "No country"
+
+/** The heading of the ones the user's assets already name. */
+const USED_BY_YOU = "Used by you"
+
+/** One heading of the picker and the institutions under it. */
+export interface InstitutionGroup {
+  label: string
+  institutions: Institution[]
 }
 
 /**
- * The institutions under the picker's two headings, each in the order
- * svc-data sent: it puts the used ones first, most recently valued leading.
- * Nothing is sorted here.
+ * The picker's headings: the ones the user's assets name, then one per run of
+ * neighbours that share a country, named for it. svc-data orders the list, so
+ * nothing is sorted here; a country that comes back later starts a new run.
  */
-export const institutionChoices = (
+export function institutionGroups(
   institutions: Institution[],
-): InstitutionChoices => ({
-  used: institutions.filter((i) => i.used),
-  others: institutions.filter((i) => !i.used),
-})
+): InstitutionGroup[] {
+  const runs: InstitutionGroup[] = []
+  let run: InstitutionGroup | undefined
+  for (const institution of institutions.filter((i) => !i.used)) {
+    if (!run || institution.country !== run.institutions[0].country) {
+      const { country } = institution
+      run = {
+        label: country ? countryName(country) : NO_COUNTRY,
+        institutions: [],
+      }
+      runs.push(run)
+    }
+    run.institutions.push(institution)
+  }
+  const used = institutions.filter((i) => i.used)
+  return used.length > 0
+    ? [{ label: USED_BY_YOU, institutions: used }, ...runs]
+    : runs
+}
+
+/** Its name with its country's, so two of one name tell apart. */
+export const institutionLabel = (institution: Institution): string =>
+  institution.country
+    ? `${institution.name} · ${countryName(institution.country)}`
+    : institution.name
+
+/** How many have no country yet. */
+export const needsCountryCount = (institutions: Institution[]): number =>
+  institutions.filter((i) => !i.country).length
 
 /** An institution among all of them: the user's own is marked as theirs. */
 export const choiceLabel = (institution: Institution): string =>

@@ -538,7 +538,7 @@ describe("/ — the path, while setting up", () => {
     expect(wealth.getByText("2 assets need an institution")).toBeInTheDocument()
     expect(
       wealth.getByRole("link", { name: "Choose institutions" }),
-    ).toHaveAttribute("href", "/accounts/institutions")
+    ).toHaveAttribute("href", "/accounts?tab=institutions")
   })
 
   it("waits for the assets without an institution rather than say none", () => {

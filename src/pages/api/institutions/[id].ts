@@ -4,7 +4,7 @@ import {
 } from "@utils/api/createApiHandler"
 import { getDataUrl } from "@utils/api/bcConfig"
 
-// Renames or deletes one of the user's institutions (svc-data).
+// Changes the name or country of one of the user's institutions, or deletes it (svc-data).
 export default createApiHandler({
   url: (req) =>
     getDataUrl(`/institutions/${sanitizePathParam(req.query.id, "id")}`),

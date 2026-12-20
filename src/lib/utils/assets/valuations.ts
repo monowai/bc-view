@@ -7,7 +7,7 @@
  */
 import type { AssetValuation, Institution } from "types/beancounter"
 import { ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
-import { NO_INSTITUTION } from "@lib/assets/institutions"
+import { institutionLabel, NO_INSTITUTION } from "@lib/assets/institutions"
 import {
   saveBalanceChanges,
   type BalanceAccount,
@@ -167,6 +167,8 @@ export interface ValuationGroup {
   /** The institution's id; empty for the assets that have none. */
   key: string
   name: string
+  /** The institution's country, as svc-data sent it; null for none. */
+  country: string | null
   assets: AssetValuation[]
   /** How many of them svc-data marked due. */
   dueCount: number
@@ -184,6 +186,7 @@ export function valuationGroups(assets: AssetValuation[]): ValuationGroup[] {
     const group = groups.get(key) ?? {
       key,
       name: asset.institutionName ?? NO_INSTITUTION,
+      country: asset.institutionCountry,
       assets: [],
       dueCount: 0,
     }
@@ -197,6 +200,7 @@ export function valuationGroups(assets: AssetValuation[]): ValuationGroup[] {
 /** Where an asset can be moved: an institution's id, or empty for none. */
 export interface MoveTarget {
   key: string
+  /** The institution's name and country, or no institution. */
   name: string
 }
 
@@ -211,7 +215,7 @@ export function moveTargets(
 ): MoveTarget[] {
   const others = (institutions ?? [])
     .filter((i) => i.id !== asset.institutionId)
-    .map((i) => ({ key: i.id, name: i.name }))
+    .map((i) => ({ key: i.id, name: institutionLabel(i) }))
   return asset.institutionId
     ? [...others, { key: "", name: NO_INSTITUTION }]
     : others

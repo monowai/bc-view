@@ -1,6 +1,6 @@
 import React, { useState } from "react"
 import { useRouter } from "next/router"
-import { TabType } from "./accountTypes"
+import { TabType, USER_ASSET_CATEGORIES } from "./accountTypes"
 import { fetchAndDownloadCsv } from "@lib/csvExport"
 import Spinner from "@components/ui/Spinner"
 import { assetsExportUrl } from "@utils/api/client/assets"
@@ -52,11 +52,10 @@ const AccountActions = ({
       <button
         className="bg-blue-600 text-white py-2 px-3 sm:px-4 text-sm rounded hover:bg-blue-700 transition-colors"
         onClick={() => {
-          // Pass category if on a specific category tab (not "overview" or "all")
-          const categoryParam =
-            activeTab !== "overview" && activeTab !== "all"
-              ? `?category=${activeTab}`
-              : ""
+          // Pass the category when on a category's tab
+          const categoryParam = USER_ASSET_CATEGORIES.includes(activeTab)
+            ? `?category=${activeTab}`
+            : ""
           router.push(`/assets/account${categoryParam}`)
         }}
       >

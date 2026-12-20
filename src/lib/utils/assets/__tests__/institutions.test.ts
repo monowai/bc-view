@@ -3,8 +3,10 @@ import {
   canMerge,
   choiceLabel,
   cleanInstitutionName,
-  institutionChoices,
+  institutionGroups,
+  institutionLabel,
   institutionSections,
+  needsCountryCount,
   mergeTargets,
   needsInstitutionTitle,
   pickedCount,
@@ -25,33 +27,80 @@ describe("cleanInstitutionName", () => {
   })
 })
 
-describe("institutionChoices", () => {
+describe("institutionGroups", () => {
   const mine = makeInstitution({ id: "i1", name: "Zed", used: true })
   const sharedUsed = makeInstitution({
     id: "i2",
     name: "Mid",
     shared: true,
     used: true,
+    country: "GB",
   })
-  const spare = makeInstitution({ id: "i3", name: "Beta" })
-  const catalogue = makeInstitution({ id: "i4", name: "Alpha", shared: true })
+  const sgA = makeInstitution({ id: "i3", name: "Beta" })
+  const sgB = makeInstitution({ id: "i4", name: "Gamma", shared: true })
+  const gb = makeInstitution({ id: "i5", name: "Alpha", country: "GB" })
+  const nz = makeInstitution({ id: "i6", name: "Kiwi", country: "NZ" })
+  const unplaced = makeInstitution({ id: "i7", name: "Old", country: null })
 
-  it("splits the ones the user's assets name from the rest, each in the order sent", () => {
-    expect(institutionChoices([mine, sharedUsed, spare, catalogue])).toEqual({
-      used: [mine, sharedUsed],
-      others: [spare, catalogue],
-    })
+  const labelled = (
+    groups: ReturnType<typeof institutionGroups>,
+  ): [string, string[]][] =>
+    groups.map((g) => [g.label, g.institutions.map((i) => i.id)])
+
+  it("puts the used ones first, then one group per run of a country, labelled by its name", () => {
+    expect(
+      labelled(
+        institutionGroups([mine, sharedUsed, sgA, sgB, gb, nz, unplaced]),
+      ),
+    ).toEqual([
+      ["Used by you", ["i1", "i2"]],
+      ["Singapore", ["i3", "i4"]],
+      ["United Kingdom", ["i5"]],
+      ["New Zealand", ["i6"]],
+      ["No country", ["i7"]],
+    ])
   })
 
-  it("never sorts: an order svc-data did not send is kept as it came", () => {
-    expect(institutionChoices([catalogue, mine, spare, sharedUsed])).toEqual({
-      used: [mine, sharedUsed],
-      others: [catalogue, spare],
-    })
+  it("never sorts: a country that comes back later is a group of its own", () => {
+    expect(labelled(institutionGroups([gb, sgA, nz, sgB]))).toEqual([
+      ["United Kingdom", ["i5"]],
+      ["Singapore", ["i3"]],
+      ["New Zealand", ["i6"]],
+      ["Singapore", ["i4"]],
+    ])
   })
 
-  it("is empty both ways for none", () => {
-    expect(institutionChoices([])).toEqual({ used: [], others: [] })
+  it("has no group for none", () => {
+    expect(institutionGroups([])).toEqual([])
+  })
+})
+
+describe("institutionLabel", () => {
+  it("names it with its country, so two of one name tell apart", () => {
+    expect(institutionLabel(makeInstitution({ name: "HSBC" }))).toBe(
+      "HSBC · Singapore",
+    )
+    expect(
+      institutionLabel(makeInstitution({ name: "HSBC", country: "GB" })),
+    ).toBe("HSBC · United Kingdom")
+  })
+
+  it("is the name alone with no country", () => {
+    expect(institutionLabel(makeInstitution({ country: null }))).toBe(
+      "Example Bank",
+    )
+  })
+})
+
+describe("needsCountryCount", () => {
+  it("counts those with no country", () => {
+    expect(
+      needsCountryCount([
+        makeInstitution(),
+        makeInstitution({ id: "i2", country: null }),
+        makeInstitution({ id: "i3", country: null }),
+      ]),
+    ).toBe(2)
   })
 })
 

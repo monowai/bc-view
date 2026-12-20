@@ -29,18 +29,22 @@ export interface ManageInstitutionsState {
   /** The institution picked for each of them, by asset id. */
   picks: InstitutionPicks
   pick: (assetId: string, institutionId: string) => void
-  /** Something is picked and not yet saved. */
-  hasPicks: boolean
+  /** How many assets have a pick not yet saved. */
+  pickCount: number
   saving: boolean
   /** What the last Save of the picks did. */
   outcome: AssignResult | undefined
   save: () => Promise<void>
-  /** A rename, merge, delete or shared add is running. */
+  /** An edit, merge or delete is running. */
   changing: boolean
-  /** Why the last of those failed. */
-  changeError: string | null
-  /** Runs one of those; resolves to whether it worked. */
-  change: (run: () => Promise<unknown>, fallback: string) => Promise<boolean>
+  /**
+   * Runs one; its failure is shown where it was asked for. Resolves to why it
+   * failed, or null.
+   */
+  attempt: (
+    run: () => Promise<unknown>,
+    fallback: string,
+  ) => Promise<string | null>
 }
 
 /**
@@ -58,7 +62,6 @@ export function useManageInstitutions(): ManageInstitutionsState {
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<AssignResult>()
   const [changing, setChanging] = useState(false)
-  const [changeError, setChangeError] = useState<string | null>(null)
 
   // assignInstitutions never throws and each read settles, so `saving` clears.
   const save = async (): Promise<void> => {
@@ -85,19 +88,17 @@ export function useManageInstitutions(): ManageInstitutionsState {
     setSaving(false)
   }
 
-  const change = async (
+  const attempt = async (
     run: () => Promise<unknown>,
     fallback: string,
-  ): Promise<boolean> => {
+  ): Promise<string | null> => {
     setChanging(true)
-    setChangeError(null)
     const failure = await run().then(
       () => null,
       (err: unknown) => toErrorMessage(err, fallback),
     )
-    setChangeError(failure)
     setChanging(false)
-    return failure === null
+    return failure
   }
 
   return {
@@ -107,12 +108,11 @@ export function useManageInstitutions(): ManageInstitutionsState {
     picks,
     pick: (assetId, institutionId) =>
       setPicks((before) => ({ ...before, [assetId]: institutionId })),
-    hasPicks: pickedCount(picks) > 0,
+    pickCount: pickedCount(picks),
     saving,
     outcome,
     save,
     changing,
-    changeError,
-    change,
+    attempt,
   }
 }

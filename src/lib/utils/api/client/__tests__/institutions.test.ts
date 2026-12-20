@@ -4,9 +4,10 @@ import {
   fetchInstitutions,
   fetchMissingInstitutions,
   institutionsKey,
+  institutionsKeyFor,
   mergeInstitution,
   missingInstitutionsKey,
-  renameInstitution,
+  updateInstitution,
 } from "@utils/api/client/institutions"
 import {
   confirmValuations,
@@ -40,13 +41,25 @@ beforeEach(() => {
 describe("institutions client", () => {
   it("lists institutions out of the data envelope", async () => {
     fetchMock.mockResolvedValue(reply(200, makeInstitutionsResponse()))
-    await expect(fetchInstitutions()).resolves.toEqual([makeInstitution()])
+    await expect(fetchInstitutions(institutionsKey)).resolves.toEqual([
+      makeInstitution(),
+    ])
     expect(fetchMock).toHaveBeenCalledWith(institutionsKey)
   })
 
-  it("creates one by name and returns it", async () => {
+  it("asks for the list with a country first under a key of its own", async () => {
+    fetchMock.mockResolvedValue(reply(200, makeInstitutionsResponse()))
+    const key = institutionsKeyFor("SG")
+    expect(key).toBe("/api/institutions?country=SG")
+    expect(institutionsKeyFor(undefined)).toBe(institutionsKey)
+    expect(institutionsKeyFor(null)).toBe(institutionsKey)
+    await fetchInstitutions(key)
+    expect(fetchMock).toHaveBeenCalledWith("/api/institutions?country=SG")
+  })
+
+  it("creates one by name and country and returns it", async () => {
     fetchMock.mockResolvedValue(reply(200, makeInstitutionResponse()))
-    await expect(createInstitution("Example Bank")).resolves.toEqual(
+    await expect(createInstitution("Example Bank", "SG")).resolves.toEqual(
       makeInstitution(),
     )
     const [url, init] = fetchMock.mock.calls[0]
@@ -54,6 +67,7 @@ describe("institutions client", () => {
     expect(init.method).toBe("POST")
     expect(JSON.parse(init.body)).toEqual({
       name: "Example Bank",
+      country: "SG",
       shared: false,
     })
   })
@@ -62,9 +76,10 @@ describe("institutions client", () => {
     fetchMock.mockResolvedValue(
       reply(201, makeInstitutionResponse({ shared: true })),
     )
-    await createInstitution("Example Bank", true)
+    await createInstitution("Example Bank", "GB", true)
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
       name: "Example Bank",
+      country: "GB",
       shared: true,
     })
   })
@@ -93,15 +108,15 @@ describe("institutions client", () => {
     expect(missingInstitutionsKey).toBe("/api/assets/institutions/missing")
   })
 
-  it("renames one, encoding its id into the path", async () => {
+  it("changes its name and country, encoding its id into the path", async () => {
     fetchMock.mockResolvedValue(
       reply(200, makeInstitutionResponse({ id: "a/b", name: "New" })),
     )
-    await renameInstitution("a/b", "New")
+    await updateInstitution("a/b", { name: "New", country: "GB" })
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe("/api/institutions/a%2Fb")
     expect(init.method).toBe("PATCH")
-    expect(JSON.parse(init.body)).toEqual({ name: "New" })
+    expect(JSON.parse(init.body)).toEqual({ name: "New", country: "GB" })
   })
 
   it("deletes one", async () => {
@@ -114,7 +129,9 @@ describe("institutions client", () => {
 
   it("throws the server's reason and status when a call fails", async () => {
     fetchMock.mockResolvedValue(reply(409, { message: "Name already used" }))
-    const failure = await createInstitution("Example Bank").catch((e) => e)
+    const failure = await createInstitution("Example Bank", "SG").catch(
+      (e) => e,
+    )
     expect(failure).toBeInstanceOf(ApiError)
     expect(failure.status).toBe(409)
     expect(failure.message).toBe("Name already used")
@@ -129,7 +146,9 @@ describe("institutions client", () => {
 
   it("treats a reply with no data as a failure, not as no institutions", async () => {
     fetchMock.mockResolvedValue(reply(200, {}))
-    await expect(fetchInstitutions()).rejects.toBeInstanceOf(ApiError)
+    await expect(fetchInstitutions(institutionsKey)).rejects.toBeInstanceOf(
+      ApiError,
+    )
   })
 })
 

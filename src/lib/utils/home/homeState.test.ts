@@ -463,7 +463,7 @@ describe("homeView: the two questions", () => {
           text: "Update values groups your accounts and funds by institution.",
           action: {
             label: "Choose institutions",
-            target: { kind: "link", href: "/accounts/institutions" },
+            target: { kind: "link", href: "/accounts?tab=institutions" },
           },
         },
       ])

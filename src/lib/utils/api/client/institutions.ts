@@ -3,8 +3,8 @@
  * banks and fund houses the signed-in user's accounts and funds are held
  * with, from the shared catalogue or added by the user for themselves.
  *
- * `institutionsKey` doubles as the SWR cache key, read with
- * {@link fetchInstitutions}. Each call returns what svc-data sent, out of its
+ * `institutionsKey`, and {@link institutionsKeyFor} a country, double as SWR
+ * cache keys, read with {@link fetchInstitutions}. Each call returns what svc-data sent, out of its
  * envelope, or throws `ApiError` with the server's reason.
  */
 import type {
@@ -21,24 +21,41 @@ export const missingInstitutionsKey = "/api/assets/institutions/missing"
 const institutionUrl = (id: string): string =>
   `${institutionsKey}/${encodeURIComponent(id)}`
 
-export async function fetchInstitutions(): Promise<Institution[]> {
-  return dataOrThrow(
-    await fetch(institutionsKey),
-    "Failed to load institutions",
-  )
+/**
+ * The list with [country] (ISO alpha-2) straight after the used ones; the
+ * default order for none. One key per country, so every asset in a country
+ * shares one read.
+ */
+export const institutionsKeyFor = (
+  country: string | null | undefined,
+): string =>
+  country
+    ? `${institutionsKey}?country=${encodeURIComponent(country)}`
+    : institutionsKey
+
+/** Whether [key] is one of the lists, in any country's order. */
+export const isInstitutionsKey = (key: unknown): boolean =>
+  key === institutionsKey ||
+  (typeof key === "string" && key.startsWith(`${institutionsKey}?`))
+
+/** Reads the list at [key], one {@link institutionsKeyFor} gave. */
+export async function fetchInstitutions(key: string): Promise<Institution[]> {
+  return dataOrThrow(await fetch(key), "Failed to load institutions")
 }
 
 /**
- * Adds an institution by name, the caller's own unless [shared], which is an
- * admin's to ask for. svc-data answers with the shared one, or the caller's
- * existing one, when the name is already taken: that is no failure.
+ * Adds an institution by name and country (ISO alpha-2), the caller's own
+ * unless [shared], which is an admin's to ask for. svc-data answers with the
+ * existing one, shared or the caller's, when the name and country are already
+ * taken: that is no failure.
  */
 export async function createInstitution(
   name: string,
+  country: string,
   shared = false,
 ): Promise<Institution> {
   return dataOrThrow(
-    await fetch(institutionsKey, jsonInit("POST", { name, shared })),
+    await fetch(institutionsKey, jsonInit("POST", { name, country, shared })),
     "Failed to add the institution",
   )
 }
@@ -65,13 +82,23 @@ export async function fetchMissingInstitutions(): Promise<AssetsWithoutInstituti
   )
 }
 
-export async function renameInstitution(
+/** What an edit changes; a field left out is kept. */
+export interface InstitutionChange {
+  name?: string
+  country?: string
+}
+
+/**
+ * Changes its name, country or both. svc-data refuses, with a 400 and its
+ * reason, a name and country another institution already has.
+ */
+export async function updateInstitution(
   id: string,
-  name: string,
+  change: InstitutionChange,
 ): Promise<Institution> {
   return dataOrThrow(
-    await fetch(institutionUrl(id), jsonInit("PATCH", { name })),
-    "Failed to rename the institution",
+    await fetch(institutionUrl(id), jsonInit("PATCH", change)),
+    "Failed to change the institution",
   )
 }
 

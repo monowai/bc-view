@@ -26,6 +26,7 @@ export function makeInstitution(
     shared: false,
     editable: true,
     used: false,
+    country: "SG",
     ...overrides,
   }
 }
@@ -60,14 +61,19 @@ export function makeAssetValuation(
     currency: "SGD",
     institutionId: "i1",
     institutionName: "Example Bank",
+    institutionCountry: "SG",
     valuedAt: "2026-11-01",
     due: true,
+    country: "SG",
     portfolioIds: [OWN_PORTFOLIO_ID],
     ...overrides,
   }
 }
 
-/** A private fund with no institution that was never valued: no optional field. */
+/**
+ * A private fund with no institution that was never valued, and no country
+ * svc-data could tell: no optional field.
+ */
 export function makeUnplacedValuation(
   overrides: Partial<AssetValuation> = {},
 ): AssetValuation {
@@ -78,6 +84,8 @@ export function makeUnplacedValuation(
     category: "MUTUAL FUND",
     currency: "USD",
     due: true,
+    institutionCountry: null,
+    country: null,
     portfolioIds: [OWN_PORTFOLIO_ID],
     ...overrides,
   }
@@ -112,6 +120,7 @@ export function makeAssetWithoutInstitution(
     name: "Everyday savings",
     category: "ACCOUNT",
     currency: "SGD",
+    country: "SG",
     ...overrides,
   }
 }

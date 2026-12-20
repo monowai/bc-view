@@ -12,7 +12,7 @@ interface InstitutionSelectProps {
 
 /**
  * The institution field of an asset form: picks the one a bank account or
- * fund is held with, or none, or adds a new one by name.
+ * fund is held with, or none, or adds a new one by name and country.
  */
 export default function InstitutionSelect({
   value,

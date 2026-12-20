@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from "react"
 import Link from "next/link"
+import { useRouter, type NextRouter } from "next/router"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import useSwr, { mutate } from "swr"
 import { simpleFetcher, ccyKey, categoriesKey } from "@utils/api/fetchHelper"
@@ -10,6 +11,7 @@ import SetAccountBalancesDialog from "@components/features/accounts/SetAccountBa
 import SetBalanceDialog from "@components/features/holdings/SetBalanceDialog"
 import AccountActions from "@components/features/accounts/AccountActions"
 import OverviewTab from "@components/features/accounts/OverviewTab"
+import ManageInstitutions from "@components/features/accounts/ManageInstitutions"
 import AssetTable from "@components/features/accounts/AssetTable"
 import AllAssetsTable from "@components/features/accounts/AllAssetsTable"
 import MutualFundPriceTable from "@components/features/accounts/MutualFundPriceTable"
@@ -45,7 +47,7 @@ import { writePrice } from "@utils/api/client/prices"
 import { valuationsKey } from "@utils/api/client/valuations"
 import { valuationsMayChange } from "@lib/assets/userValued"
 import { UPDATE_VALUES_PATH } from "@lib/assets/updateValuesPath"
-import { INSTITUTIONS_PATH } from "@lib/assets/institutions"
+import { INSTITUTIONS_TAB } from "@lib/assets/institutions"
 
 const categoryLabels: Record<string, string> = {
   PENSION: "Policies",
@@ -67,13 +69,20 @@ async function refreshAfterWrite(assetsChanged: boolean): Promise<void> {
   await assetList
 }
 
+/** The link's `?[name]=`, once the router is ready; undefined until then. */
+const queryParam = (router: NextRouter, name: string): string | undefined =>
+  router.isReady ? String(router.query[name] ?? "") : undefined
+
 // New balances and prices move holdings and net worth, not the asset list.
 const refreshHoldings = (): void => {
   void refreshAfterWrite(false)
 }
 
 function AccountsPage(): React.ReactElement {
+  const router = useRouter()
   const [activeTab, setActiveTab] = useState<TabType>("overview")
+  // The `?tab=` last opened, so a link opens its tab once the router is ready.
+  const [openedLink, setOpenedLink] = useState("")
   // Unsaved changes on the open tab's table, and the tab asked for while it had some.
   const [dirtyCount, setDirtyCount] = useState(0)
   const [pendingTab, setPendingTab] = useState<TabType | null>(null)
@@ -281,7 +290,7 @@ function AccountsPage(): React.ReactElement {
 
   // Filter accounts based on active tab
   let filteredAccounts: Asset[]
-  if (activeTab === "overview") {
+  if (activeTab === "overview" || activeTab === INSTITUTIONS_TAB) {
     filteredAccounts = []
   } else if (activeTab === "all") {
     filteredAccounts = accounts
@@ -304,7 +313,14 @@ function AccountsPage(): React.ReactElement {
       label: cat.label,
       count: perCategory.get(cat.value) ?? 0,
     })),
+    { id: INSTITUTIONS_TAB, label: "Institutions" },
   ]
+  // A link opens one of these tabs once they are known; any other is ignored.
+  const linkedTab = queryParam(router, "tab") ?? ""
+  if (!categoriesLoading && linkedTab !== openedLink) {
+    setOpenedLink(linkedTab)
+    if (tabs.some((tab) => tab.id === linkedTab)) setActiveTab(linkedTab)
+  }
 
   if (isLoading || ccyLoading || categoriesLoading || sectorsLoading) {
     return rootLoader("Loading...")
@@ -337,22 +353,18 @@ function AccountsPage(): React.ReactElement {
         />
       </div>
 
-      <div className="flex flex-wrap justify-end gap-2 mb-3">
-        <Link
-          href={INSTITUTIONS_PATH}
-          className="px-4 py-2 rounded-md text-sm font-medium border border-gray-300 bg-white text-gray-900 hover:bg-gray-50"
-        >
-          <i className="fas fa-university mr-2"></i>
-          {"Institutions"}
-        </Link>
-        <Link
-          href={UPDATE_VALUES_PATH}
-          className="px-4 py-2 rounded-md text-sm font-medium border border-gray-300 bg-white text-gray-900 hover:bg-gray-50"
-        >
-          <i className="fas fa-balance-scale mr-2"></i>
-          {"Update values"}
-        </Link>
-      </div>
+      {/* Update values is for the assets, not the Institutions tab. */}
+      {activeTab !== INSTITUTIONS_TAB && (
+        <div className="flex flex-wrap justify-end gap-2 mb-3">
+          <Link
+            href={UPDATE_VALUES_PATH}
+            className="px-4 py-2 rounded-md text-sm font-medium border border-gray-300 bg-white text-gray-900 hover:bg-gray-50"
+          >
+            <i className="fas fa-balance-scale mr-2"></i>
+            {"Update values"}
+          </Link>
+        </div>
+      )}
 
       {/* Tab Content */}
       {activeTab === "overview" ? (
@@ -360,6 +372,11 @@ function AccountsPage(): React.ReactElement {
           accounts={accounts}
           categoryOptions={categoryOptions}
           onSelectCategory={switchTab}
+        />
+      ) : activeTab === INSTITUTIONS_TAB ? (
+        <ManageInstitutions
+          onDirtyChange={setDirtyCount}
+          section={queryParam(router, "section")}
         />
       ) : activeTab === "all" ? (
         <AllAssetsTable

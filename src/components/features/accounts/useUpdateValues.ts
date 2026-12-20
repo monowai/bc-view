@@ -7,10 +7,10 @@ import type {
 } from "types/beancounter"
 import { useValuations } from "@hooks/useValuations"
 import { useAssetEditor } from "@components/features/holdings/useAssetEditor"
-import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import { assetsKey, readAsset } from "@utils/api/client/assets"
 import {
   assignInstitution,
+  isInstitutionsKey,
   missingInstitutionsKey,
 } from "@utils/api/client/institutions"
 import { aggregatedHoldingsTodayKey } from "@utils/api/client/holdings"
@@ -36,7 +36,6 @@ import {
   groupsOpen,
   hideZeroBalances,
   moveFailedText,
-  moveTargets,
   movesAsset,
   ownPortfolioRows,
   saveReady,
@@ -45,7 +44,6 @@ import {
   valuationGroups,
   valuationHoldings,
   type GroupsOpen,
-  type MoveTarget,
   type ValuationGroup,
   type ValuesSaveResult,
 } from "@lib/assets/valuations"
@@ -91,10 +89,6 @@ export interface UpdateValuesState {
   editError: string | undefined
   /** Render once; holds the editor while it is open. */
   editDialogs: React.ReactElement
-  /** Where an asset can be moved, in svc-data's order; empty until loaded. */
-  moveTargetsOf: (asset: AssetValuation) => MoveTarget[]
-  /** Whether the institutions to move to have loaded. */
-  targetsLoaded: boolean
   /** Gives the asset the institution [key], or none when empty, then rereads the list. */
   moveAsset: (asset: AssetValuation, key: string) => Promise<void>
   /** Whether a move of the asset is being saved. */
@@ -131,7 +125,6 @@ export function useUpdateValues(): UpdateValuesState {
   const [editError, setEditError] = useState<string>()
   // A saved edit can move the asset, so the list is read again.
   const editor = useAssetEditor(reread)
-  const catalogue = useInstitutions()
   // One move at a time: the asset being moved, if any.
   const [movingId, setMovingId] = useState<string>()
   const [moveError, setMoveError] = useState<string>()
@@ -150,7 +143,8 @@ export function useUpdateValues(): UpdateValuesState {
       await assignInstitution(asset, key)
       // Opened before the read, so the group it lands in is open when it appears.
       setKnownOpen((known) => ({ ...known, [key]: true }))
-      await Promise.allSettled([reread(), catalogue.mutate()])
+      // Every list, whatever country it leads with: the used ones changed.
+      await Promise.allSettled([reread(), mutateCache(isInstitutionsKey)])
       void mutateCache(missingInstitutionsKey)
       void mutateCache(assetsKey)
     } catch (err) {
@@ -260,8 +254,6 @@ export function useUpdateValues(): UpdateValuesState {
     editAsset,
     editError,
     editDialogs: editor.assetEditDialogs,
-    moveTargetsOf: (asset) => moveTargets(catalogue.institutions, asset),
-    targetsLoaded: Boolean(catalogue.institutions),
     moveAsset,
     isMoving: (assetId) => movingId === assetId,
     moveError,
