@@ -66,6 +66,7 @@ export function makeAssetValuation(
     due: true,
     country: "SG",
     portfolioIds: [OWN_PORTFOLIO_ID],
+    entry: "VALUE",
     ...overrides,
   }
 }
@@ -87,6 +88,7 @@ export function makeUnplacedValuation(
     institutionCountry: null,
     country: null,
     portfolioIds: [OWN_PORTFOLIO_ID],
+    entry: "VALUE",
     ...overrides,
   }
 }

@@ -1,12 +1,12 @@
 /**
- * The rules of the "Update values" screen: which of the user's bank accounts
- * and private funds are on show, which rows hold a value, and what the
+ * The rules of the "Update values" screen: which of the user's bank accounts,
+ * private funds and retirement funds are on show, which rows hold a value, and what the
  * page's Save writes and confirms. Which assets are listed, their order, which
  * are due and the window they are due by are svc-data's; nothing here sorts
  * the list or reads a date to decide them.
  */
 import type { AssetValuation, Institution } from "types/beancounter"
-import { ACCOUNT_CATEGORY, MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
+import { MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
 import { institutionLabel, NO_INSTITUTION } from "@lib/assets/institutions"
 import {
   saveBalanceChanges,
@@ -23,11 +23,18 @@ import {
 import { confirmValuations } from "@utils/api/client/valuations"
 import { countOf, formatDate, toErrorMessage, todayIso } from "@lib/formatters"
 
-/** A bank account takes a new balance; a fund takes a new price. */
-export const takesBalance = (asset: AssetValuation): boolean =>
-  asset.category === ACCOUNT_CATEGORY
+/**
+ * An asset svc-data says is entered through its buckets (CPF) takes no value on
+ * the row: its balance is set bucket by bucket in the balance dialog.
+ */
+export const takesBuckets = (asset: AssetValuation): boolean =>
+  asset.entry === "EDIT"
+/** A private fund takes a new price. */
 export const takesPrice = (asset: AssetValuation): boolean =>
-  asset.category === MUTUAL_FUND_CATEGORY
+  !takesBuckets(asset) && asset.category === MUTUAL_FUND_CATEGORY
+/** A bank account, or a retirement fund with no buckets, takes a new balance. */
+export const takesBalance = (asset: AssetValuation): boolean =>
+  !takesBuckets(asset) && !takesPrice(asset)
 
 /**
  * Every asset, account or fund, as the portfolios that hold it are loaded: an

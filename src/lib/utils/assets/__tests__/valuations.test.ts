@@ -14,6 +14,9 @@ import {
   saveReady,
   saveValues,
   staleWindowText,
+  takesBalance,
+  takesBuckets,
+  takesPrice,
   valuationFundIds,
   valuationGroups,
   valuationHoldings,
@@ -53,6 +56,44 @@ const priceChange = (assetId: string): PriceChange => ({
   date: "2026-01-01",
 })
 const ids = (...assetIds: string[]): Set<string> => new Set(assetIds)
+
+describe("how a row takes its value", () => {
+  const pension = makeAssetValuation({ assetId: "a5", category: "POLICY" })
+  const cpf = makeAssetValuation({
+    assetId: "a6",
+    category: "POLICY",
+    entry: "EDIT",
+  })
+
+  it("takes a retirement fund entered as a value as a balance, like an account", () => {
+    expect(takesBalance(pension)).toBe(true)
+    expect(takesBuckets(pension)).toBe(false)
+    expect(takesPrice(pension)).toBe(false)
+    expect(takesBalance(savings)).toBe(true)
+  })
+
+  it("takes a bucketed fund through its buckets, never as one balance or price", () => {
+    expect(takesBuckets(cpf)).toBe(true)
+    expect(takesBalance(cpf)).toBe(false)
+    expect(takesPrice(cpf)).toBe(false)
+  })
+
+  it("goes by svc-data's entry, not the category", () => {
+    expect(takesBuckets({ ...savings, entry: "EDIT" })).toBe(true)
+    expect(takesBalance({ ...savings, entry: "EDIT" })).toBe(false)
+  })
+
+  it("never hides a bucketed fund's zero balance", () => {
+    const row: BalanceRow = {
+      key: "a6:pf-core",
+      account: { id: "a6", name: "CPF", currency: "SGD" },
+      portfolio: core,
+      currency: "SGD",
+      balance: 0,
+    }
+    expect(hideZeroBalances([cpf], [row]).rows).toEqual([row])
+  })
+})
 
 describe("what a row says", () => {
   it("shows the day an asset was last valued, or never", () => {

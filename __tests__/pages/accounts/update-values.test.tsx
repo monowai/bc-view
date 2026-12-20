@@ -58,6 +58,21 @@ jest.mock("@components/features/accounts/EditAccountDialog", () => ({
   ),
 }))
 
+jest.mock("@components/features/holdings/SetBalanceDialog", () => ({
+  __esModule: true,
+  default: (p: {
+    asset: Asset
+    onClose: () => void
+    onComplete: () => Promise<void>
+  }) => (
+    <div role="dialog">
+      <span>{`setting ${p.asset.name}`}</span>
+      <button onClick={() => void p.onComplete()}>{"set-buckets"}</button>
+      <button onClick={p.onClose}>{"cancel-buckets"}</button>
+    </div>
+  ),
+}))
+
 const core = makePortfolio({ id: "pf-core", code: "CORE", name: "Core" })
 const kids = makePortfolio({ id: "pf-kids", code: "KIDS", name: "Kids" })
 const spare = makePortfolio({ id: "pf-spare", code: "SPARE", name: "Spare" })
@@ -540,6 +555,121 @@ describe("/accounts/update-values", () => {
         "Could not open Example fund to edit: Failed to read the asset",
       )
       expect(screen.queryByRole("dialog")).toBeNull()
+    })
+  })
+
+  describe("retirement funds", () => {
+    const pension = makeAssetValuation({
+      portfolioIds: own,
+      assetId: "a5",
+      code: "PENSION",
+      name: "Pension",
+      category: "POLICY",
+    })
+    const cpf = makeAssetValuation({
+      portfolioIds: own,
+      assetId: "a6",
+      code: "CPF",
+      name: "Provident",
+      category: "POLICY",
+      entry: "EDIT",
+    })
+    const cpfAsset = makeAsset({ id: "a6", code: "CPF", name: "Provident" })
+    const SET_CPF = "Set balance for Provident"
+    beforeEach(() => {
+      replies["GET /api/assets/valuations"] = {
+        body: makeAssetValuationsResponse({ assets: [pension, cpf] }),
+      }
+      replies["GET /api/assets/a5/positions?date=today"] = positionsOf(500)
+      replies["GET /api/assets/a6/positions?date=today"] = positionsOf(900)
+      replies["GET /api/assets/a6"] = { body: { data: cpfAsset } }
+    })
+
+    it("saves a retirement fund's new balance as an account's, and confirms it", async () => {
+      renderPage()
+      await retype(
+        await screen.findByLabelText("New balance for Pension in Core"),
+        "650",
+      )
+      await userEvent.click(saveButton())
+
+      await waitFor(() =>
+        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a5"] }]),
+      )
+      const trns = bodiesOf("POST", "/api/trns") as {
+        portfolioId: string
+        data: { assetId: string; cashAssetId: string; quantity: number }[]
+      }[]
+      expect(trns).toHaveLength(1)
+      expect(trns[0].portfolioId).toBe("pf-core")
+      expect(trns[0].data).toEqual([
+        expect.objectContaining({
+          assetId: "a5",
+          cashAssetId: "a5",
+          quantity: 150,
+        }),
+      ])
+    })
+
+    it("offers Set balance and no input on a bucketed fund, and opens the balance dialog on it", async () => {
+      renderPage()
+      const action = await screen.findByRole("button", { name: SET_CPF })
+      expect(action).toHaveTextContent("Set balance")
+      expect(
+        screen.queryByLabelText("New balance for Provident in Core"),
+      ).toBeNull()
+      // Its current balance still shows, by the portfolio that holds it.
+      expect(await screen.findByText("SGD 900.00")).toBeInTheDocument()
+
+      await userEvent.click(action)
+
+      expect(await screen.findByRole("dialog")).toHaveTextContent(
+        "setting Provident",
+      )
+    })
+
+    it("confirms a bucketed fund and reads it again once its balance is set", async () => {
+      renderPage()
+      await userEvent.click(
+        await screen.findByRole("button", { name: SET_CPF }),
+      )
+      await screen.findByRole("dialog")
+      const positionReads = callsOf(
+        "GET",
+        "/api/assets/a6/positions?date=today",
+      )
+      replies["GET /api/assets/a6/positions?date=today"] = positionsOf(1200)
+      replies["POST /api/assets/valuations/confirm"] = {
+        body: makeAssetValuationsResponse({
+          dueCount: 1,
+          assets: [pension, { ...cpf, valuedAt: "2026-12-17", due: false }],
+        }),
+      }
+      replies["GET /api/assets/valuations"] =
+        replies["POST /api/assets/valuations/confirm"]
+
+      await userEvent.click(screen.getByText("set-buckets"))
+
+      await waitFor(() =>
+        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a6"] }]),
+      )
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(await screen.findByText("SGD 1,200.00")).toBeInTheDocument()
+      expect(
+        callsOf("GET", "/api/assets/a6/positions?date=today"),
+      ).toBeGreaterThan(positionReads)
+      expect(bodiesOf("POST", "/api/trns")).toEqual([])
+    })
+
+    it("confirms nothing when the balance dialog is closed unsaved", async () => {
+      renderPage()
+      await userEvent.click(
+        await screen.findByRole("button", { name: SET_CPF }),
+      )
+      await userEvent.click(await screen.findByText("cancel-buckets"))
+
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(callsOf("POST", CONFIRM)).toBe(0)
     })
   })
 

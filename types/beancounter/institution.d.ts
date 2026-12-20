@@ -49,7 +49,7 @@ export interface AssetValuation {
   assetId: string
   code: string
   name: string
-  category: string // "ACCOUNT" | "MUTUAL FUND"
+  category: string // "ACCOUNT" | "MUTUAL FUND" | "POLICY"
   currency: string
   institutionId?: string // Absent when the asset has no institution
   institutionName?: string
@@ -58,7 +58,12 @@ export interface AssetValuation {
   due: boolean
   country: string | null // ISO alpha-2, svc-data's decision; null when it cannot tell
   portfolioIds: string[] // The caller's own active portfolios that hold it; never a managed one
+  // How svc-data says the new value is taken: VALUE typed on the row, or EDIT,
+  // a sum of buckets (CPF) set bucket by bucket in the balance dialog.
+  entry: ValuationEntry
 }
+
+export type ValuationEntry = "VALUE" | "EDIT"
 
 // What svc-data says needs a fresh value: `dueCount` assets, by a window of
 // `staleDays` days (the user's preference, or the server default).

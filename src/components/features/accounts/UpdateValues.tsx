@@ -37,6 +37,7 @@ import {
   moveTargets,
   staleWindowText,
   takesBalance,
+  takesBuckets,
   type ValuationGroup,
   type ValuesSaveResult,
 } from "@lib/assets/valuations"
@@ -366,6 +367,54 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
   )
 }
 
+/**
+ * A fund whose value is the sum of its buckets (CPF): each portfolio that
+ * holds it with its balance there, and no input. Its balance is set bucket by
+ * bucket in the balance dialog, which "Set balance" opens.
+ */
+function BucketRows({ asset, state }: RowProps): React.ReactElement {
+  const held = state.balanceRows?.filter((r) => r.account.id === asset.assetId)
+  const [first, ...rest] = held ?? []
+  const rowSpan = rest.length + 1
+  const balanceCells = (row: BalanceRow): React.ReactElement => (
+    <>
+      <td className={`${LINE_CELL} text-gray-600`}>{row.portfolio.name}</td>
+      <td className={`${LINE_CELL} text-right tabular-nums whitespace-nowrap`}>
+        {row.currency} {formatCurrency(row.balance)}
+      </td>
+    </>
+  )
+  return (
+    <>
+      <tr>
+        <AssetCells asset={asset} state={state} rowSpan={rowSpan} />
+        {first ? (
+          balanceCells(first)
+        ) : (
+          <td colSpan={2} className={`${LINE_CELL} text-gray-500`}>
+            {notHeldNote(held, state.balanceError)}
+          </td>
+        )}
+        <td rowSpan={rowSpan} className={LINE_CELL}>
+          <button
+            type="button"
+            aria-label={`Set balance for ${asset.name}`}
+            onClick={() => void state.setBuckets(asset)}
+            disabled={state.saving}
+            className={TEXT_BUTTON}
+          >
+            {"Set balance"}
+          </button>
+        </td>
+        <td rowSpan={rowSpan} className={CELL}></td>
+      </tr>
+      {rest.map((row) => (
+        <tr key={row.key}>{balanceCells(row)}</tr>
+      ))}
+    </>
+  )
+}
+
 /** What the last Save did: what failed, and how many assets were marked. */
 function SaveOutcome({
   outcome,
@@ -469,13 +518,17 @@ function GroupBody({
         </td>
       </tr>
       {open &&
-        group.assets.map((asset) =>
-          takesBalance(asset) ? (
+        group.assets.map((asset) => {
+          if (takesBuckets(asset))
+            return (
+              <BucketRows key={asset.assetId} asset={asset} state={state} />
+            )
+          return takesBalance(asset) ? (
             <AccountRows key={asset.assetId} asset={asset} state={state} />
           ) : (
             <FundRows key={asset.assetId} asset={asset} state={state} />
-          ),
-        )}
+          )
+        })}
     </tbody>
   )
 }
