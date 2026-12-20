@@ -75,6 +75,12 @@ interface RowProps {
   state: UpdateValuesState
 }
 
+/** What an empty Move to menu says: whether the list is there, failed or still coming. */
+const moveEmptyText = (loaded: boolean, failed: boolean): string => {
+  if (loaded) return "No other institution. Add one on the Institutions tab."
+  return failed ? "Could not load institutions" : "Loading institutions…"
+}
+
 /**
  * The grab handle at the left of an asset's name. Dragged, it carries the
  * asset to another institution's group; activated, it opens a menu of where
@@ -83,15 +89,11 @@ interface RowProps {
 function MoveHandle({ asset, state }: RowProps): React.ReactElement {
   const busy = state.isMoving(asset.assetId)
   // Its country's institutions first; every asset in that country shares the read.
-  const { institutions } = useInstitutions(asset.country)
+  const { institutions, error } = useInstitutions(asset.country)
   return (
     <ActionMenu
       label={`Move ${asset.name}`}
-      emptyText={
-        institutions
-          ? "No other institution. Add one on the Institutions tab."
-          : "Loading institutions…"
-      }
+      emptyText={moveEmptyText(Boolean(institutions), Boolean(error))}
       icon={
         busy
           ? "fa-circle-notch fa-spin motion-reduce:animate-none"

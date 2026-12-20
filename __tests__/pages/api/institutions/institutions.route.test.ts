@@ -106,6 +106,20 @@ describe("/api/institutions", () => {
     expect(res.json).toHaveBeenCalledWith(makeInstitutionResponse())
   })
 
+  it("passes no country on to a create", async () => {
+    mockFetch.mockResolvedValue(ok(makeInstitutionResponse()))
+    await call(
+      institutionsHandler,
+      "POST",
+      { country: "SG" },
+      { name: "A Bank", country: "SG" },
+    )
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://data.test/institutions",
+      expect.objectContaining({ method: "POST" }),
+    )
+  })
+
   it("rejects other methods", async () => {
     const res = await call(institutionsHandler, "DELETE")
     expect(res.status).toHaveBeenCalledWith(405)

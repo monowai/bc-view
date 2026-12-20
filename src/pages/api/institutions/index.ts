@@ -6,7 +6,7 @@ import { getDataUrl } from "@utils/api/bcConfig"
 export default createApiHandler({
   url: (req) => {
     const { country } = req.query
-    return typeof country === "string" && country
+    return req.method === "GET" && typeof country === "string" && country
       ? `${getDataUrl("/institutions")}?${new URLSearchParams({ country })}`
       : getDataUrl("/institutions")
   },

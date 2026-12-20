@@ -1455,6 +1455,17 @@ describe("/accounts/update-values", () => {
       ])
     })
 
+    it("says the list could not load, not that it is loading, when its read fails", async () => {
+      replies["GET /api/institutions"] = { status: 500, body: {} }
+      await ready()
+      await userEvent.click(handle("Example fund"))
+      expect(
+        await within(screen.getByRole("menu")).findByText(
+          "Could not load institutions",
+        ),
+      ).toBeInTheDocument()
+    })
+
     it("offers no 'No institution' for an asset that has none", async () => {
       await ready()
       await userEvent.click(handle("Example fund"))
