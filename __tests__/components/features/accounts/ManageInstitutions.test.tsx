@@ -102,7 +102,7 @@ const callsOf = (method: string, url: string): number =>
 const section = (name: string): HTMLElement =>
   screen.getByRole("tabpanel", { name: new RegExp(`^${name}`) })
 
-const MISSING_SECTION = "Needs an institution"
+const MISSING_SECTION = "Unassigned"
 const OWN_SECTION = "Yours"
 const SHARED_SECTION = "Shared"
 
@@ -290,7 +290,7 @@ describe("ManageInstitutions", () => {
       expect(screen.queryByRole("alert")).toBeNull()
     })
 
-    it("keeps its tab after a Save that gives every asset one, to show what was saved", async () => {
+    it("hides its tab and opens Yours once a Save gives the last asset one", async () => {
       replies[MISSING] = { body: makeAssetsWithoutInstitutionResponse([fund]) }
       renderPage()
       await loaded()
@@ -300,21 +300,23 @@ describe("ManageInstitutions", () => {
       )
       replies[MISSING] = { body: makeAssetsWithoutInstitutionResponse([]) }
       await userEvent.click(saveButton())
-      expect(
-        await within(section(MISSING_SECTION)).findByText(
-          "Every account and fund has an institution.",
-        ),
-      ).toBeInTheDocument()
-      expect(section(MISSING_SECTION)).toHaveTextContent(
-        "Saved. 1 asset given an institution.",
-      )
+      await waitFor(() => expect(selectedTab()).toBe("Yours2"))
+      expect(tabNames()).toEqual(["Yours2", "Shared1"])
+      expect(bodiesOf("PATCH", "/api/assets/a2")).toHaveLength(1)
+    })
+
+    it("keeps its tab, with no count, when the list could not be read", async () => {
+      replies[MISSING] = { status: 500, body: {} }
+      renderPage()
+      await screen.findByRole("tabpanel", { name: /^Unassigned/ })
+      expect(tabNames()).toEqual(["Unassigned", "Yours2", "Shared1"])
     })
 
     it("says the list could not be loaded, not that nothing is missing", async () => {
       replies[MISSING] = { status: 500, body: {} }
       renderPage()
       const panel = await screen.findByRole("tabpanel", {
-        name: /^Needs an institution/,
+        name: /^Unassigned/,
       })
       expect(await within(panel).findByRole("alert")).toHaveTextContent(
         "Failed to load the assets without an institution",
@@ -329,13 +331,13 @@ describe("ManageInstitutions", () => {
     it("shows a tab per section, each with its count", async () => {
       renderPage()
       await loaded()
-      expect(tabNames()).toEqual(["Needs an institution2", "Yours2", "Shared1"])
+      expect(tabNames()).toEqual(["Unassigned2", "Yours2", "Shared1"])
     })
 
     it("opens on the assets that need an institution while there are some", async () => {
       renderPage()
       await loaded()
-      expect(selectedTab()).toBe("Needs an institution2")
+      expect(selectedTab()).toBe("Unassigned2")
       expect(section(MISSING_SECTION)).toHaveTextContent("Everyday savings")
     })
 
@@ -350,7 +352,7 @@ describe("ManageInstitutions", () => {
     it.each([
       ["shared", "Shared1"],
       ["yours", "Yours2"],
-      ["missing", "Needs an institution2"],
+      ["missing", "Unassigned2"],
     ])("opens on the section the link names: %s", async (link, tab) => {
       renderPage(link)
       await loaded()
@@ -362,7 +364,7 @@ describe("ManageInstitutions", () => {
       async (link) => {
         renderPage(link)
         await loaded()
-        expect(selectedTab()).toBe("Needs an institution2")
+        expect(selectedTab()).toBe("Unassigned2")
       },
     )
 
@@ -404,9 +406,7 @@ describe("ManageInstitutions", () => {
       )
       await userEvent.click(screen.getByRole("tab", { name: /^Shared/ }))
       expect(onDirtyChange).toHaveBeenLastCalledWith(1)
-      await userEvent.click(
-        screen.getByRole("tab", { name: /^Needs an institution/ }),
-      )
+      await userEvent.click(screen.getByRole("tab", { name: /^Unassigned/ }))
       await loaded()
       expect(screen.getByLabelText(SAVINGS_PICKER)).toHaveValue("i1")
     })

@@ -691,9 +691,10 @@ function CatalogueSection({
 }
 
 /**
- * The tabs and which is open. The missing tab shows while svc-data counts
- * assets without an institution, or could not count them, and stays after a
- * Save so its outcome is seen; it is the default while it shows. [linked],
+ * The tabs and which is open. Unassigned shows while svc-data counts assets
+ * without an institution, or could not count them; it is the default while it
+ * shows. A Save that gives the last one an institution hides it, and the open
+ * tab falls back to Yours. [linked],
  * from the page's link, opens a tab that shows; anything else is ignored.
  */
 function useSectionTabs(
@@ -710,8 +711,7 @@ function useSectionTabs(
       : undefined,
   )
   const missingCount = state.missing?.count ?? 0
-  const showMissing =
-    missingCount > 0 || Boolean(state.missingError) || Boolean(state.outcome)
+  const showMissing = missingCount > 0 || Boolean(state.missingError)
   const { own, shared } = institutionSections(
     state.catalogue.institutions ?? [],
   )
@@ -721,7 +721,7 @@ function useSectionTabs(
       ? [
           {
             id: "missing" as const,
-            label: "Needs an institution",
+            label: "Unassigned",
             count: state.missing?.count,
           },
         ]
