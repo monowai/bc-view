@@ -11,6 +11,7 @@ import {
   makeInstitutionResponse,
   makeInstitutionsResponse,
 } from "@test-fixtures/institution"
+import { makeCountriesResponse } from "@test-fixtures/country"
 
 let admin = false
 jest.mock("@hooks/usePermissions", () => ({
@@ -61,6 +62,7 @@ beforeEach(() => {
     },
     "DELETE /api/institutions/i2": { status: 204, body: {} },
     "POST /api/institutions/i2/merge": { body: makeInstitutionResponse() },
+    "GET /api/countries": { body: makeCountriesResponse() },
   }
   fetchMock.mockReset()
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
@@ -643,7 +645,7 @@ describe("ManageInstitutions", () => {
       expect(own().queryByText(/needs? a country/)).toBeNull()
     })
 
-    it("adds one of the user's own with its country", async () => {
+    it("adds one of the user's own, starting on the user's own country", async () => {
       replies["POST /api/institutions"] = {
         body: makeInstitutionResponse({ id: "i8", name: "Credit Union" }),
       }
@@ -653,13 +655,13 @@ describe("ManageInstitutions", () => {
         own().getByLabelText("New institution name"),
         "Credit Union",
       )
-      const add = own().getByRole("button", { name: "Add" })
-      expect(add).toBeDisabled()
-      await userEvent.selectOptions(
-        own().getByLabelText("Country of new institution"),
-        "Singapore",
+      // No asset to go by, so it starts on the user's own country.
+      await waitFor(() =>
+        expect(own().getByLabelText("Country of new institution")).toHaveValue(
+          "SG",
+        ),
       )
-      await userEvent.click(add)
+      await userEvent.click(own().getByRole("button", { name: "Add" }))
       await waitFor(() =>
         expect(bodiesOf("POST", "/api/institutions")).toEqual([
           { name: "Credit Union", country: "SG", shared: false },
@@ -860,7 +862,6 @@ describe("ManageInstitutions", () => {
         " Beta Shared ",
       )
       const add = shared().getByRole("button", { name: "Add" })
-      expect(add).toBeDisabled()
       await userEvent.selectOptions(
         shared().getByLabelText("Country of new shared institution"),
         "United Kingdom",

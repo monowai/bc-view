@@ -3,6 +3,7 @@ import type { AssetWithoutInstitution, Institution } from "types/beancounter"
 import Alert from "@components/ui/Alert"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import Spinner from "@components/ui/Spinner"
+import CountrySelect from "@components/features/countries/CountrySelect"
 import TabBar, { type TabItem } from "@components/ui/TabBar"
 import InstitutionPicker from "@components/features/accounts/InstitutionPicker"
 import {
@@ -12,10 +13,7 @@ import {
   TEXT_BUTTON,
 } from "@components/features/accounts/BulkEditParts"
 import ActionMenu, { type ActionMenuItem } from "@components/ui/ActionMenu"
-import {
-  CountrySelect,
-  useAddInstitution,
-} from "@components/features/accounts/AddInstitution"
+import { useAddInstitution } from "@components/features/accounts/AddInstitution"
 import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import {
   useManageInstitutions,

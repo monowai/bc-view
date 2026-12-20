@@ -22,7 +22,10 @@ import {
   ValueInOption,
 } from "types/constants"
 import { usePermissions } from "@hooks/usePermissions"
-import { useTaxRateEditor } from "@hooks/useTaxRateEditor"
+import { useTaxRateEditor } from "@components/features/taxRates/useTaxRateEditor"
+import TaxRateCountrySelect from "@components/features/taxRates/TaxRateCountrySelect"
+import CountrySelect from "@components/features/countries/CountrySelect"
+import { countryName } from "@lib/countries"
 import ApiKeysTab from "@components/features/settings/ApiKeysTab"
 import { updateIndependenceSettings } from "@utils/api/client/independence"
 import { getMe, getTaxRates, updateMe } from "@utils/api/client/account"
@@ -122,8 +125,6 @@ function SettingsPage(): React.ReactElement {
     taxRateSaving,
     handleAddTaxRate,
     handleDeleteTaxRate,
-    getCountryName,
-    availableCountries,
   } = useTaxRateEditor({ setError, setSuccess })
   const [preferredName, setPreferredName] = useState<string>("")
   const [yearOfBirth, setYearOfBirth] = useState<number | "">("")
@@ -137,6 +138,8 @@ function SettingsPage(): React.ReactElement {
     GROUP_BY_API_VALUES.ASSET_CLASS,
   )
   const [baseCurrencyCode, setBaseCurrencyCode] = useState<string>("USD")
+  // Empty: svc-data takes the user's country from the base currency.
+  const [countryCode, setCountryCode] = useState<string>("")
   const [reportingCurrencyCode, setReportingCurrencyCode] =
     useState<string>("USD")
   const [showWeightedIrr, setShowWeightedIrr] = useState<boolean>(false)
@@ -175,6 +178,7 @@ function SettingsPage(): React.ReactElement {
                 GROUP_BY_API_VALUES.ASSET_CLASS,
             )
             setBaseCurrencyCode(meData.preferences.baseCurrencyCode)
+            setCountryCode(meData.preferences.countryCode ?? "")
             setReportingCurrencyCode(
               meData.preferences.reportingCurrencyCode ||
                 meData.preferences.baseCurrencyCode,
@@ -234,6 +238,8 @@ function SettingsPage(): React.ReactElement {
         defaultValueIn,
         defaultGroupBy,
         baseCurrencyCode,
+        // Sent even when empty: empty clears it back to the base currency's.
+        countryCode,
         reportingCurrencyCode,
         showWeightedIrr,
         enableTwr,
@@ -566,6 +572,26 @@ function SettingsPage(): React.ReactElement {
               </select>
             </div>
 
+            {/* The user's own country */}
+            <div>
+              <label
+                htmlFor="country"
+                className="block text-sm font-medium text-gray-700 mb-1"
+              >
+                {"Country"}
+              </label>
+              <CountrySelect
+                id="country"
+                value={countryCode}
+                onChange={setCountryCode}
+                placeholder="From base currency"
+                className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-500 focus:border-blue-500"
+              />
+              <p className="mt-1 text-sm text-gray-500">
+                {"Listed first wherever you pick a country"}
+              </p>
+            </div>
+
             {/* Reporting Currency */}
             <div>
               <label
@@ -710,7 +736,7 @@ function SettingsPage(): React.ReactElement {
                         {rate.countryCode}
                       </span>
                       <span className="text-gray-500 ml-2">
-                        - {getCountryName(rate.countryCode)}
+                        - {countryName(rate.countryCode)}
                       </span>
                     </div>
                     <div className="flex items-center gap-4">
@@ -736,24 +762,11 @@ function SettingsPage(): React.ReactElement {
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   {"Country"}
                 </label>
-                <select
+                <TaxRateCountrySelect
+                  taxRates={taxRates}
                   value={newTaxCountry}
-                  onChange={(e) => setNewTaxCountry(e.target.value)}
-                  className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-500 focus:border-blue-500"
-                >
-                  <option value="">{"Select country..."}</option>
-                  {availableCountries.map((country) => (
-                    <option key={country.code} value={country.code}>
-                      {country.code} - {country.name}
-                    </option>
-                  ))}
-                  {taxRates.map((rate) => (
-                    <option key={rate.countryCode} value={rate.countryCode}>
-                      {rate.countryCode} - {getCountryName(rate.countryCode)}{" "}
-                      (update)
-                    </option>
-                  ))}
-                </select>
+                  onChange={setNewTaxCountry}
+                />
               </div>
               <div className="w-32">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
