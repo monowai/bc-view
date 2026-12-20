@@ -93,6 +93,16 @@ describe.each(pages)("%s tax rate editing", (_name, open) => {
     expect(optionsFor("NZ")[0].textContent).toBe("NZ - New Zealand")
   })
 
+  it("should offer and name every country, not only a short list", async () => {
+    ;(getTaxRates as jest.Mock).mockResolvedValue(
+      reply(200, [{ countryCode: "MY", rate: 0.24 }]),
+    )
+    await open()
+    expect(optionsFor("JP")[0].textContent).toBe("JP - Japan")
+    expect(optionsFor("MY")).toHaveLength(1)
+    expect(optionsFor("MY")[0].textContent).toMatch(/MY - Malaysia/)
+  })
+
   it("should convert a percent to a rate and add it", async () => {
     ;(saveTaxRate as jest.Mock).mockResolvedValue(
       reply(200, { countryCode: "NZ", rate: 0.2 }),

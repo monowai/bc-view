@@ -28,6 +28,7 @@ import { getPlans, projectLumpSum } from "@utils/api/client/independence"
 import { getAssetClassification } from "@utils/api/client/classifications"
 import { getTaxRates } from "@utils/api/client/account"
 import TabBar from "@components/ui/TabBar"
+import { COUNTRIES } from "@lib/countries"
 
 // Private Asset Config state interface
 interface AssetConfigState {
@@ -100,15 +101,6 @@ const defaultConfigState: AssetConfigState = {
   subAccounts: [],
   currentAge: "",
 }
-
-// Common country codes for tax jurisdictions
-const COUNTRY_OPTIONS = [
-  { code: "AU", name: "Australia" },
-  { code: "NZ", name: "New Zealand" },
-  { code: "SG", name: "Singapore" },
-  { code: "GB", name: "United Kingdom" },
-  { code: "US", name: "United States" },
-]
 
 type EditTab = "details" | "income" | "projections"
 
@@ -1151,7 +1143,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                               }
                               className={ASSET_FORM_INPUT_CLASS}
                             >
-                              {COUNTRY_OPTIONS.map((country) => (
+                              {COUNTRIES.map((country) => (
                                 <option key={country.code} value={country.code}>
                                   {country.code} - {country.name}
                                 </option>

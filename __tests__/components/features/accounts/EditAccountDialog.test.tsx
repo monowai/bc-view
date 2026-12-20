@@ -631,6 +631,14 @@ describe("EditAccountDialog", () => {
       expect(screen.getByText(/^Income Tax/)).toHaveTextContent("NZ 10%")
     })
 
+    it("offers every country as the tax country", async () => {
+      await openIncome()
+      expect(
+        screen.getByRole("option", { name: "JP - Japan" }),
+      ).toBeInTheDocument()
+      expect(screen.getByDisplayValue("NZ - New Zealand")).toBeInTheDocument()
+    })
+
     it("hides rental fields for a primary residence", async () => {
       const user = await openIncome()
       await user.click(screen.getByLabelText("Primary Residence"))
