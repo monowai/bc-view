@@ -1135,10 +1135,14 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                             </select>
                           </div>
                           <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                            <label
+                              htmlFor="tax-country"
+                              className="block text-sm font-medium text-gray-700 mb-1"
+                            >
                               {"Tax Country"}
                             </label>
                             <CountrySelect
+                              id="tax-country"
                               value={taxCountry}
                               onChange={(code) =>
                                 setConfig({ ...config, countryCode: code })

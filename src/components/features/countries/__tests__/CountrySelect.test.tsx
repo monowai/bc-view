@@ -88,6 +88,27 @@ describe("CountrySelect", () => {
       "SG - Singapore",
     )
   })
+  it("says so when the list cannot be read, and keeps the chosen country", async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 502,
+      json: () => Promise.resolve({ message: "down" }),
+    })
+    renderSelect({ value: "NZ" })
+    const alerts = await screen.findAllByRole("alert")
+    expect(alerts[0]).toHaveTextContent("The countries could not be loaded")
+    const select = screen.getByLabelText("Country")
+    expect(select).toHaveValue("NZ")
+    expect(select).toHaveDisplayValue("New Zealand")
+  })
+
+  it("keeps a chosen country that svc-data does not list", async () => {
+    renderSelect({ value: "AQ", withCode: true, placeholder: null })
+    const select = screen.getByLabelText("Country")
+    await within(select).findByRole("option", { name: "JP - Japan" })
+    expect(select).toHaveValue("AQ")
+    expect(select).toHaveDisplayValue("AQ - Antarctica")
+  })
 })
 
 describe("CountryOptions", () => {

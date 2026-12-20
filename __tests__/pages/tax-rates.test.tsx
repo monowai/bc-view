@@ -218,3 +218,22 @@ describe.each(pages)("%s tax rate editing", (_name, open) => {
     expect(screen.getByTitle("Delete")).toBeInTheDocument()
   })
 })
+
+describe("tax-rates page when the countries cannot be read", () => {
+  it("should say so, and still offer the countries with a rate", async () => {
+    jest.clearAllMocks()
+    ;(getTaxRates as jest.Mock).mockResolvedValue(
+      reply(200, [{ countryCode: "AU", rate: 0.3 }]),
+    )
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      json: () => Promise.resolve({ message: "down" }),
+    }) as unknown as typeof fetch
+    render(fresh(<TaxRatesPage />))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The countries could not be loaded",
+    )
+    expect(optionsFor("AU")).toHaveLength(1)
+  })
+})

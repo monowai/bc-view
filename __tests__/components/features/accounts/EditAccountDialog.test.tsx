@@ -642,7 +642,8 @@ describe("EditAccountDialog", () => {
 
     it("offers the tax country the user's own first, then by continent", async () => {
       await openIncome()
-      const select = screen.getByDisplayValue("NZ - New Zealand")
+      const select = screen.getByLabelText("Tax Country")
+      expect(select).toHaveDisplayValue("NZ - New Zealand")
       expect(
         within(select)
           .getAllByRole("group")
