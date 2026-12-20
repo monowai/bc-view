@@ -467,6 +467,38 @@ describe("/accounts/update-values", () => {
     })
   })
 
+  it("draws the list once, after the balances, so a hidden zero balance never shows first", async () => {
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const answer = fetchMock.getMockImplementation() as (
+      url: string,
+      init?: RequestInit,
+    ) => Promise<unknown>
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.includes("/positions")
+        ? held.then(() => answer(url, init))
+        : answer(url, init),
+    )
+    renderPage()
+    await waitFor(() =>
+      expect(callsOf("GET", "/api/assets/valuations")).toBe(1),
+    )
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).includes("/positions"),
+        ),
+      ).toBe(true),
+    )
+    expect(screen.queryAllByRole("rowheader")).toEqual([])
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…")
+
+    release()
+    expect(await screen.findByLabelText(SAVINGS_BALANCE)).toBeInTheDocument()
+  })
+
   it("keeps an asset's code and currency out of the row, in a tooltip on its name", async () => {
     renderPage()
     await screen.findByLabelText(SAVINGS_BALANCE)

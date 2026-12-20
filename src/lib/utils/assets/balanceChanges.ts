@@ -125,7 +125,9 @@ export function useBalanceRows(accounts: BalanceAccount[]): {
         ]
       : null,
     () => loadBalanceRows(accounts),
-    { revalidateOnFocus: false },
+    // A new key, after an asset is renamed or added, keeps the rows on show
+    // while it loads, so the list is not swapped for a spinner.
+    { revalidateOnFocus: false, keepPreviousData: true },
   )
   return {
     loaded: data,

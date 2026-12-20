@@ -86,8 +86,9 @@ export interface UpdateValuesState {
   /** How many portfolio rows the filter is hiding. */
   hiddenCount: number
   /** Each asset's rows on show: undefined until loaded, and the load's failure. */
+  /** Whether the balances are still on their way; the list waits for them. */
+  balancesLoading: boolean
   balanceRows: BalanceRow[] | undefined
-  balanceError: Error | undefined
   balanceEdits: Record<string, BalanceEdit>
   editBalance: (key: string, patch: Partial<BalanceEdit>) => void
   balanceChangeOf: (key: string) => BalanceChange | undefined
@@ -149,7 +150,8 @@ export interface UpdateValuesState {
 export function useUpdateValues(): UpdateValuesState {
   const { valuations, error, reread } = useValuations()
   const listed = valuations?.assets ?? []
-  const balances = useBalanceRows(valuationHoldings(listed))
+  const holdings = valuationHoldings(listed)
+  const balances = useBalanceRows(holdings)
   const prices = useStoredPrices(valuationFundIds(listed))
   // A fund row's units are typed as its balance edit; only an account's rows make balance changes.
   const balanceEdits = useBalanceEdits(
@@ -339,8 +341,10 @@ export function useUpdateValues(): UpdateValuesState {
     hideZero,
     setHideZero,
     hiddenCount: shown.hiddenCount,
+    // The list waits for the balances, so zero ones are hidden before it is
+    // first drawn, not after.
+    balancesLoading: holdings.length > 0 && !balances.loaded && !balances.error,
     balanceRows: shown.rows,
-    balanceError: balances.error,
     balanceEdits: balanceEdits.edits,
     editBalance: balanceEdits.edit,
     balanceChangeOf: (key) => balanceEdits.changeByKey.get(key),

@@ -53,15 +53,12 @@ const CELL = "px-3 py-2"
 const LINE_CELL = `${CELL} align-top leading-8`
 const NOT_HELD = "Not held in any portfolio."
 
-/** Why a fund shows no holding: none, the load failed, or it is still loading. */
-function notHeldNote(
-  held: BalanceRow[] | undefined,
-  error: Error | undefined,
-): string {
-  if (held) return NOT_HELD
-  if (error) return "Could not load where it is held"
-  return "Loading holdings…"
-}
+/**
+ * Why a fund shows no holding: none, or the load failed. The list is not
+ * drawn while the holdings load.
+ */
+const notHeldNote = (held: BalanceRow[] | undefined): string =>
+  held ? NOT_HELD : "Could not load where it is held"
 const COLUMNS = 6
 // Room on the left for the currency code; figures sit right, in tabular numerals.
 const AMOUNT_FIELD_CLASS = `w-40 pl-12 text-right tabular-nums ${FIELD_CLASS}`
@@ -297,11 +294,7 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
       <NoteRow
         asset={asset}
         state={state}
-        note={
-          state.balanceError
-            ? "Could not load the current balance"
-            : "Loading balance…"
-        }
+        note="Could not load the current balance"
       />
     )
   }
@@ -473,7 +466,7 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
           <HoldingCells row={first} />
         ) : (
           <td colSpan={2} className={`${LINE_CELL} text-gray-500`}>
-            {notHeldNote(held, state.balanceError)}
+            {notHeldNote(held)}
           </td>
         )}
         <td className={`${CELL} align-top`}>
@@ -529,7 +522,7 @@ function BucketRows({ asset, state }: RowProps): React.ReactElement {
           balanceCells(first)
         ) : (
           <td colSpan={2} className={`${LINE_CELL} text-gray-500`}>
-            {notHeldNote(held, state.balanceError)}
+            {notHeldNote(held)}
           </td>
         )}
         <td rowSpan={rowSpan} className={LINE_CELL}>
@@ -761,7 +754,7 @@ function ListControls({
 }
 
 function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
-  if (!state.valuations) {
+  if (!state.valuations || state.balancesLoading) {
     if (state.error) {
       return (
         <Alert>{`Could not load your accounts and funds: ${state.error.message}`}</Alert>
