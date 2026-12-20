@@ -26,7 +26,7 @@ import {
   formatCurrency,
   formatPrice,
 } from "@lib/formatters"
-import type { BalanceRow } from "@lib/assets/balanceChanges"
+import { tracksUnits, type BalanceRow } from "@lib/assets/balanceChanges"
 import { useInstitutions } from "@components/features/accounts/useInstitutions"
 import { countryName } from "@lib/countries"
 import {
@@ -65,6 +65,7 @@ function notHeldNote(
 const COLUMNS = 6
 // Room on the left for the currency code; figures sit right, in tabular numerals.
 const AMOUNT_FIELD_CLASS = `w-40 pl-12 text-right tabular-nums ${FIELD_CLASS}`
+const UNITS_FIELD_CLASS = `w-28 text-right tabular-nums ${FIELD_CLASS}`
 
 /** The drag's own type: dropped on a field, it types nothing. */
 const ASSET_DRAG_TYPE = "application/x-beancounter-asset"
@@ -82,10 +83,32 @@ const moveEmptyText = (loaded: boolean, failed: boolean): string => {
   return failed ? "Could not load institutions" : "Loading institutions…"
 }
 
+/** Move up and Move down, where the asset has a neighbour in its group. */
+function placeItems(
+  asset: AssetValuation,
+  state: UpdateValuesState,
+): { label: string; onSelect: () => void }[] {
+  const { above, below } = state.neighboursOf(asset)
+  return [
+    ...(above
+      ? [{ label: "Move up", onSelect: () => void state.reorder(asset, above) }]
+      : []),
+    ...(below
+      ? [
+          {
+            label: "Move down",
+            onSelect: () => void state.reorder(asset, below),
+          },
+        ]
+      : []),
+  ]
+}
+
 /**
  * The grab handle at the left of an asset's name. Dragged, it carries the
- * asset to another institution's group; activated, it opens a menu of where
- * it can go, the way to move by keyboard or touch.
+ * asset onto another of its group's rows, to reorder them, or to another
+ * institution's group; activated, it opens a menu of where it can go, the way
+ * to move by keyboard or touch.
  */
 function MoveHandle({ asset, state }: RowProps): React.ReactElement {
   const busy = state.isMoving(asset.assetId)
@@ -117,10 +140,13 @@ function MoveHandle({ asset, state }: RowProps): React.ReactElement {
         },
         onDragEnd: () => state.endDrag(),
       }}
-      items={moveTargets(institutions, asset).map((target) => ({
-        label: target.name,
-        onSelect: () => void state.moveAsset(asset, target.key),
-      }))}
+      items={[
+        ...placeItems(asset, state),
+        ...moveTargets(institutions, asset).map((target) => ({
+          label: target.name,
+          onSelect: () => void state.moveAsset(asset, target.key),
+        })),
+      ]}
     />
   )
 }
@@ -141,6 +167,20 @@ function AssetCells({
         scope="row"
         rowSpan={rowSpan}
         className={`${CELL} text-left align-top font-normal`}
+        // Dropped on another of its group's assets, the dragged one reorders
+        // the group here; any other drop goes on to the group's body.
+        onDragOver={(e) => {
+          if (!state.canReorderOnto(asset)) return
+          e.preventDefault()
+          e.stopPropagation()
+          e.dataTransfer.dropEffect = "move"
+        }}
+        onDrop={(e) => {
+          if (!state.canReorderOnto(asset)) return
+          e.preventDefault()
+          e.stopPropagation()
+          state.dropOnAsset(asset)
+        }}
       >
         <MoveHandle asset={asset} state={state} />
         <QuickTooltip text={`${asset.code} · ${asset.currency}`}>
@@ -167,6 +207,20 @@ function AssetCells({
         {asset.due && <span className={`ml-2 ${DUE_PILL}`}>{"Due"}</span>}
       </td>
     </>
+  )
+}
+
+/** The portfolio a row is held in, linked to its holdings. */
+function PortfolioCell({ row }: { row: BalanceRow }): React.ReactElement {
+  return (
+    <td className={`${LINE_CELL} text-gray-600`}>
+      <Link
+        href={`/holdings/${row.portfolio.code}`}
+        className="text-blue-700 hover:underline"
+      >
+        {row.portfolio.name}
+      </Link>
+    </td>
   )
 }
 
@@ -246,9 +300,7 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
         return (
           <tr key={row.key}>
             <AssetCells asset={asset} state={state} />
-            <td className={`${LINE_CELL} text-gray-600`}>
-              {row.portfolio.name}
-            </td>
+            <PortfolioCell row={row} />
             <td
               className={`${LINE_CELL} text-right tabular-nums whitespace-nowrap`}
             >
@@ -290,7 +342,7 @@ function AccountRows({ asset, state }: RowProps): React.ReactElement {
 function HoldingCells({ row }: { row: BalanceRow }): React.ReactElement {
   return (
     <>
-      <td className={`${LINE_CELL} text-gray-600`}>{row.portfolio.name}</td>
+      <PortfolioCell row={row} />
       <td className={`${LINE_CELL} text-right tabular-nums whitespace-nowrap`}>
         {row.value
           ? `${row.value.currency} ${formatCurrency(row.value.amount)}`
@@ -301,19 +353,100 @@ function HoldingCells({ row }: { row: BalanceRow }): React.ReactElement {
 }
 
 /**
- * A fund: each portfolio that holds it with its value there, and one new
- * price for the fund, which starts empty over the price it has now.
+ * A fund's one new price, which starts empty over the price it has now, and
+ * the way to its price history.
  */
-function FundRows({ asset, state }: RowProps): React.ReactElement {
+function PriceField({ asset, state }: RowProps): React.ReactElement {
   const [showHistory, setShowHistory] = useState(false)
   const current = state.storedPrices?.get(asset.assetId)
+  return (
+    <>
+      <span className="flex items-center gap-1">
+        <AmountField
+          currency={asset.currency}
+          aria-label={`New price for ${asset.name}`}
+          value={state.priceEdits[asset.assetId]?.price ?? ""}
+          onChange={(value) =>
+            state.editPrice(asset.assetId, { price: value ?? "" })
+          }
+          placeholder={current ? formatPrice(current.close) : undefined}
+          disabled={state.saving}
+        />
+        <button
+          type="button"
+          aria-label={`Price history for ${asset.name}`}
+          onClick={() => setShowHistory(true)}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          <i className="fas fa-clock-rotate-left" aria-hidden="true"></i>
+        </button>
+      </span>
+      {state.priceError && (
+        <span className="mt-1 block text-xs text-gray-500">
+          {"Could not load the current price"}
+        </span>
+      )}
+      {showHistory && (
+        <PriceHistoryDialog
+          assetId={asset.assetId}
+          name={asset.name}
+          currency={asset.currency}
+          onClose={() => setShowHistory(false)}
+        />
+      )}
+    </>
+  )
+}
+
+/** The units a fund holds in a portfolio, typed as that row's new balance. */
+function UnitsField({
+  asset,
+  state,
+  row,
+}: RowProps & { row: BalanceRow }): React.ReactElement {
+  return (
+    <MathInput
+      aria-label={`New units for ${asset.name} in ${row.portfolio.name}`}
+      value={state.balanceEdits[row.key]?.target ?? ""}
+      onChange={(value) =>
+        state.editBalance(row.key, { target: amountOrBlank(value) })
+      }
+      placeholder={String(row.balance)}
+      disabled={state.saving}
+      className={UNITS_FIELD_CLASS}
+    />
+  )
+}
+
+/** Whether a fund row's entered units are added or reduced; empty while unchanged. */
+function UnitChangeCell({
+  row,
+  state,
+}: {
+  row: BalanceRow | undefined
+  state: UpdateValuesState
+}): React.ReactElement {
+  const change = row && state.unitChangeOf(row.key)
+  return (
+    <td className={`${LINE_CELL} text-gray-600`}>
+      {change && (change.type === "ADD" ? "Add" : "Reduce")}
+    </td>
+  )
+}
+
+/**
+ * A fund: each portfolio that holds it with its value there, and one new
+ * price for the fund on the first. Held in units, each portfolio's row takes
+ * its new units too, and says whether they are added or reduced. The price
+ * keeps its place while the holdings load, so what is typed stays put.
+ */
+function FundRows({ asset, state }: RowProps): React.ReactElement {
   const held = state.balanceRows?.filter((r) => r.account.id === asset.assetId)
   const [first, ...rest] = held ?? []
-  const rowSpan = rest.length + 1
   return (
     <>
       <tr>
-        <AssetCells asset={asset} state={state} rowSpan={rowSpan} />
+        <AssetCells asset={asset} state={state} rowSpan={rest.length + 1} />
         {first ? (
           <HoldingCells row={first} />
         ) : (
@@ -321,46 +454,28 @@ function FundRows({ asset, state }: RowProps): React.ReactElement {
             {notHeldNote(held, state.balanceError)}
           </td>
         )}
-        <td rowSpan={rowSpan} className={`${CELL} align-top`}>
-          <span className="flex items-center gap-1">
-            <AmountField
-              currency={asset.currency}
-              aria-label={`New price for ${asset.name}`}
-              value={state.priceEdits[asset.assetId]?.price ?? ""}
-              onChange={(value) =>
-                state.editPrice(asset.assetId, { price: value ?? "" })
-              }
-              placeholder={current ? formatPrice(current.close) : undefined}
-              disabled={state.saving}
-            />
-            <button
-              type="button"
-              aria-label={`Price history for ${asset.name}`}
-              onClick={() => setShowHistory(true)}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-            >
-              <i className="fas fa-clock-rotate-left" aria-hidden="true"></i>
-            </button>
+        <td className={`${CELL} align-top`}>
+          <span className="flex flex-wrap items-center gap-2">
+            {first && tracksUnits(first) && (
+              <>
+                <UnitsField asset={asset} state={state} row={first} />
+                <span className="text-xs text-gray-500">{"units at"}</span>
+              </>
+            )}
+            <PriceField asset={asset} state={state} />
           </span>
-          {state.priceError && (
-            <span className="mt-1 block text-xs text-gray-500">
-              {"Could not load the current price"}
-            </span>
-          )}
-          {showHistory && (
-            <PriceHistoryDialog
-              assetId={asset.assetId}
-              name={asset.name}
-              currency={asset.currency}
-              onClose={() => setShowHistory(false)}
-            />
-          )}
         </td>
-        <td rowSpan={rowSpan} className={CELL}></td>
+        <UnitChangeCell row={first} state={state} />
       </tr>
       {rest.map((row) => (
         <tr key={row.key}>
           <HoldingCells row={row} />
+          <td className={`${CELL} align-top`}>
+            {tracksUnits(row) && (
+              <UnitsField asset={asset} state={state} row={row} />
+            )}
+          </td>
+          <UnitChangeCell row={row} state={state} />
         </tr>
       ))}
     </>
@@ -378,7 +493,7 @@ function BucketRows({ asset, state }: RowProps): React.ReactElement {
   const rowSpan = rest.length + 1
   const balanceCells = (row: BalanceRow): React.ReactElement => (
     <>
-      <td className={`${LINE_CELL} text-gray-600`}>{row.portfolio.name}</td>
+      <PortfolioCell row={row} />
       <td className={`${LINE_CELL} text-right tabular-nums whitespace-nowrap`}>
         {row.currency} {formatCurrency(row.balance)}
       </td>
@@ -660,7 +775,7 @@ function Body({ state }: { state: UpdateValuesState }): React.ReactElement {
 }
 
 /**
- * Bank balances and fund prices in one list. Save records what changed and
+ * Bank balances, fund prices and fund units in one list. Save records what changed and
  * marks as checked only the rows a value was entered for.
  */
 export default function UpdateValues(): React.ReactElement {

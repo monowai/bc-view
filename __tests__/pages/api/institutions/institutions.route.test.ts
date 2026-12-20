@@ -5,6 +5,7 @@ import mergeHandler from "@pages/api/institutions/[id]/merge"
 import missingHandler from "@pages/api/assets/institutions/missing"
 import valuationsHandler from "@pages/api/assets/valuations"
 import confirmHandler from "@pages/api/assets/valuations/confirm"
+import orderHandler from "@pages/api/assets/valuations/order"
 import {
   makeAssetValuationsResponse,
   makeAssetsWithoutInstitutionResponse,
@@ -243,6 +244,26 @@ describe("/api/assets/valuations/confirm", () => {
 
   it("rejects GET", async () => {
     const res = await call(confirmHandler, "GET")
+    expect(res.status).toHaveBeenCalledWith(405)
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe("/api/assets/valuations/order", () => {
+  it("stores the order it was sent and returns the new list", async () => {
+    const ordered = makeAssetValuationsResponse()
+    mockFetch.mockResolvedValue(ok(ordered))
+    const body = { assetIds: ["a3", "a1"] }
+    const res = await call(orderHandler, "PUT", {}, body)
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://data.test/assets/valuations/order",
+      expect.objectContaining({ method: "PUT", body: JSON.stringify(body) }),
+    )
+    expect(res.json).toHaveBeenCalledWith(ordered)
+  })
+
+  it("rejects POST", async () => {
+    const res = await call(orderHandler, "POST")
     expect(res.status).toHaveBeenCalledWith(405)
     expect(mockFetch).not.toHaveBeenCalled()
   })

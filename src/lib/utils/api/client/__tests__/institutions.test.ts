@@ -11,6 +11,7 @@ import {
 } from "@utils/api/client/institutions"
 import {
   confirmValuations,
+  orderValuations,
   fetchValuations,
   valuationsKey,
 } from "@utils/api/client/valuations"
@@ -168,6 +169,16 @@ describe("valuations client", () => {
     expect(url).toBe("/api/assets/valuations/confirm")
     expect(init.method).toBe("POST")
     expect(JSON.parse(init.body)).toEqual({ assetIds: ["a1", "a2"] })
+  })
+
+  it("stores one institution's order and returns the list svc-data sends back", async () => {
+    const after = makeAssetValuationsResponse()
+    fetchMock.mockResolvedValue(reply(200, after))
+    await expect(orderValuations(["a3", "a1"])).resolves.toEqual(after.data)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe("/api/assets/valuations/order")
+    expect(init.method).toBe("PUT")
+    expect(JSON.parse(init.body)).toEqual({ assetIds: ["a3", "a1"] })
   })
 
   it("throws when the read fails, so a page never shows it as nothing due", async () => {

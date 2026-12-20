@@ -10,6 +10,8 @@ import { MUTUAL_FUND_CATEGORY } from "@lib/assets/assetUtils"
 import { institutionLabel, NO_INSTITUTION } from "@lib/assets/institutions"
 import {
   saveBalanceChanges,
+  saveUnitChanges,
+  type UnitChange,
   type BalanceAccount,
   type BalanceChange,
   type BalanceEdit,
@@ -110,10 +112,10 @@ export const hiddenBalancesText = (hiddenCount: number): string =>
   `${countOf(hiddenCount, "zero balance")} ${hiddenCount === 1 ? "is" : "are"} hidden`
 
 /** The balance changes to rows on show: a hidden row is never written. */
-export function changesOnShow(
-  changes: BalanceChange[],
+export function changesOnShow<T extends { row: BalanceRow }>(
+  changes: T[],
   rows: BalanceRow[] | undefined,
-): BalanceChange[] {
+): T[] {
   const keys = new Set(rows?.map((row) => row.key))
   return changes.filter((change) => keys.has(change.row.key))
 }
@@ -232,6 +234,68 @@ export function moveTargets(
 export const movesAsset = (asset: AssetValuation, key: string): boolean =>
   (asset.institutionId ?? "") !== key
 
+/**
+ * The rows of [rows] whose asset [takes] says yes to: an account's rows take a
+ * balance, a fund's take units.
+ */
+export const rowsOf = (
+  assets: AssetValuation[],
+  rows: BalanceRow[],
+  takes: (asset: AssetValuation) => boolean,
+): BalanceRow[] => {
+  const ids = new Set(assets.filter(takes).map((a) => a.assetId))
+  return rows.filter((row) => ids.has(row.account.id))
+}
+
+/** Where an asset can go among its group's on show: above one, below another. */
+export interface Neighbours {
+  /** The asset just above it; absent for the first. */
+  above?: string
+  /** The asset just below it; absent for the last. */
+  below?: string
+}
+
+export function neighbours(
+  group: ValuationGroup,
+  asset: AssetValuation,
+): Neighbours {
+  const ids = group.assets.map((a) => a.assetId)
+  const at = ids.indexOf(asset.assetId)
+  return {
+    ...(at > 0 && { above: ids[at - 1] }),
+    ...(at >= 0 && at < ids.length - 1 && { below: ids[at + 1] }),
+  }
+}
+
+/**
+ * The ids of [moving]'s institution's assets in [listed], with [moving] put
+ * beside [targetId]: below it when [moving] came from above, else above it,
+ * the way a dragged row lands where it is dropped. Every asset of the
+ * institution is sent, those hidden too, so none loses its place.
+ */
+export function orderWith(
+  listed: AssetValuation[],
+  moving: AssetValuation,
+  targetId: string,
+): string[] {
+  const ids = listed
+    .filter((a) => (a.institutionId ?? "") === (moving.institutionId ?? ""))
+    .map((a) => a.assetId)
+  const from = ids.indexOf(moving.assetId)
+  const rest = ids.filter((id) => id !== moving.assetId)
+  const target = rest.indexOf(targetId)
+  const at = from <= ids.indexOf(targetId) ? target + 1 : target
+  return [...rest.slice(0, at), moving.assetId, ...rest.slice(at)]
+}
+
+/** Whether [moving] dropped on [target] reorders its group: another asset of it. */
+export const reordersOnto = (
+  moving: AssetValuation,
+  target: AssetValuation,
+): boolean =>
+  moving.assetId !== target.assetId &&
+  (moving.institutionId ?? "") === (target.institutionId ?? "")
+
 /** Says the move of [name] did not happen, and why. */
 export const moveFailedText = (name: string, err: unknown): string =>
   `${name} was not moved: ${toErrorMessage(err, "the update failed")}. It stays where it was.`
@@ -289,6 +353,7 @@ export const staleWindowText = (staleDays: number): string =>
 /** What Save calls; passed in so a test can stand in for them. */
 export interface ValuesSaveDeps {
   saveBalances: (changes: BalanceChange[]) => Promise<void>
+  saveUnits: (changes: UnitChange[]) => Promise<void>
   savePrices: (
     changes: PriceChange[],
     nameOf: (assetId: string) => string,
@@ -300,6 +365,7 @@ export interface ValuesSaveDeps {
 
 const liveDeps = (): ValuesSaveDeps => ({
   saveBalances: saveBalanceChanges,
+  saveUnits: saveUnitChanges,
   savePrices: savePriceChanges,
   confirm: confirmValuations,
   today: todayIso(),
@@ -314,37 +380,61 @@ export interface ValuesSaveResult {
 }
 
 /**
+ * Each portfolio's share of [changes] saved by [save], one call per portfolio
+ * so one failure does not stop the others. What failed is told and its assets
+ * marked [failed]. Returns the changes tried.
+ */
+async function saveByPortfolio<T extends { row: BalanceRow }>(
+  changes: T[],
+  save: (changes: T[]) => Promise<void>,
+  fallback: string,
+  errors: string[],
+  failed: Set<string>,
+): Promise<T[]> {
+  const byPortfolio = new Map<string, T[]>()
+  for (const change of changes) {
+    const id = change.row.portfolio.id
+    byPortfolio.set(id, [...(byPortfolio.get(id) ?? []), change])
+  }
+  for (const group of byPortfolio.values()) {
+    try {
+      await save(group)
+    } catch (err) {
+      errors.push(toErrorMessage(err, fallback))
+      for (const change of group) failed.add(change.row.account.id)
+    }
+  }
+  return changes
+}
+
+/**
  * Saves the page: the changed balances of the [assets] on show, then their
- * changed prices dated today, then confirms what {@link assetsToConfirm}
- * names. Balances post one request per portfolio and prices one per fund, so
- * one failure does not stop the others. Never throws: failures come back in
- * `errors`.
+ * changed prices dated today, then their changed units, then confirms what
+ * {@link assetsToConfirm} names. Balances and units post one request per
+ * portfolio and prices one per fund, so one failure does not stop the others.
+ * Never throws: failures come back in `errors`.
  */
 export async function saveValues(
   assets: AssetValuation[],
   balanceChanges: BalanceChange[],
   priceChanges: PriceChange[],
+  unitChanges: UnitChange[],
   entered: ReadonlySet<string>,
   deps: ValuesSaveDeps = liveDeps(),
 ): Promise<ValuesSaveResult> {
   const names = new Map(assets.map((a) => [a.assetId, a.name]))
   const errors: string[] = []
   const failed = new Set<string>()
+  const listed = <T extends { row: BalanceRow }>(changes: T[]): T[] =>
+    changes.filter((c) => names.has(c.row.account.id))
 
-  const balances = balanceChanges.filter((c) => names.has(c.row.account.id))
-  const byPortfolio = new Map<string, BalanceChange[]>()
-  for (const change of balances) {
-    const id = change.row.portfolio.id
-    byPortfolio.set(id, [...(byPortfolio.get(id) ?? []), change])
-  }
-  for (const changes of byPortfolio.values()) {
-    try {
-      await deps.saveBalances(changes)
-    } catch (err) {
-      errors.push(toErrorMessage(err, "Failed to save balances"))
-      for (const change of changes) failed.add(change.row.account.id)
-    }
-  }
+  const balances = await saveByPortfolio(
+    listed(balanceChanges),
+    deps.saveBalances,
+    "Failed to save balances",
+    errors,
+    failed,
+  )
 
   const prices = priceChanges.filter((change) => names.has(change.assetId))
   for (const change of prices) {
@@ -359,7 +449,15 @@ export async function saveValues(
     }
   }
 
-  const wrote = balances.length > 0 || prices.length > 0
+  const units = await saveByPortfolio(
+    listed(unitChanges),
+    deps.saveUnits,
+    "Failed to save units",
+    errors,
+    failed,
+  )
+
+  const wrote = balances.length > 0 || prices.length > 0 || units.length > 0
   const toConfirm = assetsToConfirm(assets, entered, failed)
   if (toConfirm.length === 0) return { errors, confirmedCount: 0, wrote }
   try {
