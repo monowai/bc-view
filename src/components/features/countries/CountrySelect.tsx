@@ -4,26 +4,21 @@ import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogP
 import { useCountries } from "@hooks/useCountries"
 import { countryGroups } from "@lib/countries"
 
-/** How a country reads in a picker: its name, or "JP - Japan". */
-export type CountryFormat = "name" | "codeAndName"
-
-const textOf = (country: CountryOption, format: CountryFormat): string =>
-  format === "codeAndName" ? `${country.code} - ${country.name}` : country.name
-
 /**
  * The options of a country picker, the only place they are drawn: the user's
  * own country first, then the rest under a heading per continent, in
- * svc-data's order. [exclude] leaves countries out before they are grouped,
- * so a heading with nothing left under it is not drawn.
+ * svc-data's order. Each reads as its name, or "JP - Japan" [withCode].
+ * [exclude] leaves countries out before they are grouped, so a heading with
+ * nothing left under it is not drawn.
  */
 export function CountryOptions({
   countries,
   exclude,
-  format = "name",
+  withCode = false,
 }: {
   countries: CountryOption[] | undefined
   exclude?: (code: string) => boolean
-  format?: CountryFormat
+  withCode?: boolean
 }): React.ReactElement {
   const offered = (countries ?? []).filter((c) => !exclude?.(c.code))
   return (
@@ -33,7 +28,7 @@ export function CountryOptions({
         <optgroup key={group.countries[0].code} label={group.label}>
           {group.countries.map((country) => (
             <option key={country.code} value={country.code}>
-              {textOf(country, format)}
+              {withCode ? `${country.code} - ${country.name}` : country.name}
             </option>
           ))}
         </optgroup>
@@ -43,8 +38,8 @@ export function CountryOptions({
 }
 
 /**
- * Chooses a country from svc-data's list; the empty choice, [placeholder],
- * stands for none chosen.
+ * Chooses a country from svc-data's list. The empty choice, [placeholder],
+ * stands for none chosen; with no placeholder there is no empty choice.
  */
 export default function CountrySelect({
   value,
@@ -52,8 +47,7 @@ export default function CountrySelect({
   label,
   id,
   placeholder = "Choose a country",
-  exclude,
-  format,
+  withCode = false,
   required = false,
   disabled = false,
   className = ASSET_FORM_INPUT_CLASS,
@@ -63,9 +57,8 @@ export default function CountrySelect({
   /** Names it for a screen reader when no `<label>` points at [id]. */
   label?: string
   id?: string
-  placeholder?: string
-  exclude?: (code: string) => boolean
-  format?: CountryFormat
+  placeholder?: string | null
+  withCode?: boolean
   required?: boolean
   disabled?: boolean
   className?: string
@@ -81,8 +74,8 @@ export default function CountrySelect({
       required={required}
       className={className}
     >
-      <option value="">{placeholder}</option>
-      <CountryOptions countries={countries} exclude={exclude} format={format} />
+      {placeholder !== null && <option value="">{placeholder}</option>}
+      <CountryOptions countries={countries} withCode={withCode} />
     </select>
   )
 }

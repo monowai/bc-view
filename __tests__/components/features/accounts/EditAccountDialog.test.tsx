@@ -667,6 +667,20 @@ describe("EditAccountDialog", () => {
       expect(screen.queryByText("Monthly Rental")).not.toBeInTheDocument()
     })
 
+    it("starts a new property's tax country on the user's own and saves it", async () => {
+      mockGetAssetConfig.mockResolvedValue(ok({ data: undefined }))
+      const { user } = renderDialog(reAsset)
+      await user.click(screen.getByRole("tab", { name: "Income" }))
+      expect(
+        await screen.findByDisplayValue("SG - Singapore"),
+      ).toBeInTheDocument()
+      await user.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(mockSaveAssetConfig).toHaveBeenCalled())
+      expect(mockSaveAssetConfig.mock.calls[0][1]).toMatchObject({
+        countryCode: "SG",
+      })
+    })
+
     it("evaluates shorthand and saves the RE configuration", async () => {
       const user = await openIncome()
       await typeInto(user, screen.getByPlaceholderText("e.g. 2k, 500*4"), "3k")

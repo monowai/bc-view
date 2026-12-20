@@ -2,6 +2,7 @@
 import type { AssetWithoutInstitution, Institution } from "types/beancounter"
 import { countOf, toErrorMessage } from "@lib/formatters"
 import { countryName } from "@lib/countries"
+import { adjacentRuns } from "@lib/adjacentRuns"
 
 /** The Custom Assets tab that holds institutions. */
 export const INSTITUTIONS_TAB = "institutions"
@@ -39,19 +40,13 @@ export interface InstitutionGroup {
 export function institutionGroups(
   institutions: Institution[],
 ): InstitutionGroup[] {
-  const runs: InstitutionGroup[] = []
-  let run: InstitutionGroup | undefined
-  for (const institution of institutions.filter((i) => !i.used)) {
-    if (!run || institution.country !== run.institutions[0].country) {
-      const { country } = institution
-      run = {
-        label: country ? countryName(country) : NO_COUNTRY,
-        institutions: [],
-      }
-      runs.push(run)
-    }
-    run.institutions.push(institution)
-  }
+  const runs = adjacentRuns(
+    institutions.filter((i) => !i.used),
+    (i) => i.country,
+  ).map(({ key, items }) => ({
+    label: key ? countryName(key) : NO_COUNTRY,
+    institutions: items,
+  }))
   const used = institutions.filter((i) => i.used)
   return used.length > 0
     ? [{ label: USED_BY_YOU, institutions: used }, ...runs]

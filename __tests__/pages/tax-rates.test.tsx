@@ -16,7 +16,10 @@ import {
   getTaxRates,
   saveTaxRate,
 } from "@utils/api/client/account"
-import { makeCountriesResponse } from "@test-fixtures/country"
+import { makeCountries, makeCountriesResponse } from "@test-fixtures/country"
+import type { CountryOption } from "types/beancounter"
+
+let countries: CountryOption[]
 
 jest.mock("@utils/api/client/account", () => ({
   deleteTaxRate: jest.fn(),
@@ -91,6 +94,7 @@ function addRate(country: string, rate: string): void {
 
 describe.each(pages)("%s tax rate editing", (_name, open) => {
   beforeEach(() => {
+    countries = makeCountries()
     jest.clearAllMocks()
     ;(getMe as jest.Mock).mockResolvedValue(reply(200, {}))
     ;(getTaxRates as jest.Mock).mockResolvedValue(
@@ -102,7 +106,9 @@ describe.each(pages)("%s tax rate editing", (_name, open) => {
         status: 200,
         json: () =>
           Promise.resolve(
-            url === "/api/countries" ? makeCountriesResponse() : { data: [] },
+            url === "/api/countries"
+              ? makeCountriesResponse(countries)
+              : { data: [] },
           ),
       }),
     ) as unknown as typeof fetch
@@ -127,6 +133,17 @@ describe.each(pages)("%s tax rate editing", (_name, open) => {
       ["North America", ["US - United States"]],
       ["Oceania", ["NZ - New Zealand"]],
       ["Update existing", ["AU - Australia"]],
+    ])
+  })
+
+  it("should name an existing rate's country as svc-data names it", async () => {
+    countries = makeCountries().map((c) =>
+      c.code === "AU" ? { ...c, name: "Commonwealth of Australia" } : c,
+    )
+    await open()
+    expect(groupsOf().at(-1)).toEqual([
+      "Update existing",
+      ["AU - Commonwealth of Australia"],
     ])
   })
 

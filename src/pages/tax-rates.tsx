@@ -3,8 +3,9 @@ import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import { rootLoader } from "@components/ui/PageLoader"
 import Alert from "@components/ui/Alert"
 import { getTaxRates } from "@utils/api/client/account"
-import { useTaxRateEditor } from "@hooks/useTaxRateEditor"
-import { CountryOptions } from "@components/features/countries/CountrySelect"
+import { useTaxRateEditor } from "@components/features/taxRates/useTaxRateEditor"
+import TaxRateCountrySelect from "@components/features/taxRates/TaxRateCountrySelect"
+import { countryName } from "@lib/countries"
 
 function TaxRatesPage(): React.ReactElement {
   const [isLoading, setIsLoading] = useState(true)
@@ -21,9 +22,6 @@ function TaxRatesPage(): React.ReactElement {
     taxRateSaving,
     handleAddTaxRate,
     handleDeleteTaxRate,
-    getCountryName,
-    countries,
-    hasRate,
   } = useTaxRateEditor({ setError, setSuccess })
 
   // Fetch tax rates on mount
@@ -103,7 +101,7 @@ function TaxRatesPage(): React.ReactElement {
                       </span>
                       <div>
                         <span className="font-medium text-gray-900">
-                          {getCountryName(rate.countryCode)}
+                          {countryName(rate.countryCode)}
                         </span>
                         <p className="text-sm text-gray-500">
                           {"Applied to properties in this jurisdiction"}
@@ -149,32 +147,11 @@ function TaxRatesPage(): React.ReactElement {
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     {"Country"}
                   </label>
-                  <select
+                  <TaxRateCountrySelect
+                    taxRates={taxRates}
                     value={newTaxCountry}
-                    onChange={(e) => setNewTaxCountry(e.target.value)}
-                    className="w-full border-gray-300 rounded-md shadow-sm px-3 py-2 border focus:ring-blue-500 focus:border-blue-500"
-                  >
-                    <option value="">{"Select country..."}</option>
-                    <CountryOptions
-                      countries={countries}
-                      exclude={hasRate}
-                      format="codeAndName"
-                    />
-                    {/* Allow updating existing rates */}
-                    {taxRates.length > 0 && (
-                      <optgroup label={"Update existing"}>
-                        {taxRates.map((rate) => (
-                          <option
-                            key={rate.countryCode}
-                            value={rate.countryCode}
-                          >
-                            {rate.countryCode} -{" "}
-                            {getCountryName(rate.countryCode)}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
+                    onChange={setNewTaxCountry}
+                  />
                 </div>
                 <div className="w-32">
                   <label className="block text-sm font-medium text-gray-700 mb-1">

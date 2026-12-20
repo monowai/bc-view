@@ -3,6 +3,7 @@
  * the runtime's `Intl.DisplayNames`; the list a picker offers is svc-data's.
  */
 import type { CountryOption } from "types/beancounter"
+import { adjacentRuns } from "@lib/adjacentRuns"
 
 const names = new Intl.DisplayNames(["en"], {
   type: "region",
@@ -33,15 +34,7 @@ export interface CountryGroup {
  * sorted here; a continent that comes back later starts a new run.
  */
 export function countryGroups(countries: CountryOption[]): CountryGroup[] {
-  const groups: CountryGroup[] = []
-  let run: CountryGroup | undefined
-  for (const country of countries) {
-    const label = country.own ? YOUR_COUNTRY : country.continent
-    if (!run || run.label !== label) {
-      run = { label, countries: [] }
-      groups.push(run)
-    }
-    run.countries.push(country)
-  }
-  return groups
+  return adjacentRuns(countries, (c) =>
+    c.own ? YOUR_COUNTRY : c.continent,
+  ).map(({ key, items }) => ({ label: key, countries: items }))
 }

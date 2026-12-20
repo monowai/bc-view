@@ -3,8 +3,10 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import { SWRConfig } from "swr"
-import CountrySelect from "@components/features/countries/CountrySelect"
-import { makeCountriesResponse } from "@test-fixtures/country"
+import CountrySelect, {
+  CountryOptions,
+} from "@components/features/countries/CountrySelect"
+import { makeCountries, makeCountriesResponse } from "@test-fixtures/country"
 
 const fetchMock = jest.fn()
 
@@ -78,22 +80,30 @@ describe("CountrySelect", () => {
     expect(onChange).toHaveBeenCalledWith("MY")
   })
 
-  it("leaves out the countries it is told to, keeping the grouping", async () => {
-    renderSelect({ exclude: (code) => code === "SG" || code === "GB" })
+  it("names each country with its code when asked, and can offer no empty choice", async () => {
+    renderSelect({ withCode: true, placeholder: null })
     const select = screen.getByLabelText("Country")
-    await within(select).findByRole("option", { name: "Japan" })
-    expect(groupsOf(select).map(([label]) => label)).toEqual([
+    await within(select).findByRole("option", { name: "JP - Japan" })
+    expect(within(select).getAllByRole("option")[0]).toHaveTextContent(
+      "SG - Singapore",
+    )
+  })
+})
+
+describe("CountryOptions", () => {
+  it("leaves out the countries it is told to, keeping the grouping", () => {
+    render(
+      <select aria-label="Country">
+        <CountryOptions
+          countries={makeCountries()}
+          exclude={(code) => code === "SG" || code === "GB"}
+        />
+      </select>,
+    )
+    expect(groupsOf(screen.getByLabelText("Country")).map(([l]) => l)).toEqual([
       "Asia",
       "North America",
       "Oceania",
     ])
-  })
-
-  it("names each country with its code, where a page lists them that way", async () => {
-    renderSelect({ format: "codeAndName" })
-    const select = screen.getByLabelText("Country")
-    expect(
-      await within(select).findByRole("option", { name: "JP - Japan" }),
-    ).toBeInTheDocument()
   })
 })

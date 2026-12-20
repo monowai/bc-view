@@ -4,11 +4,7 @@ import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import { SWRConfig } from "swr"
 import SettingsPage from "@pages/settings"
-import {
-  makeCountries,
-  makeCountriesResponse,
-  makeCountry,
-} from "@test-fixtures/country"
+import { makeCountries, makeCountriesResponse } from "@test-fixtures/country"
 import type { CountryOption } from "types/beancounter"
 
 jest.mock("@contexts/UserPreferencesContext", () => ({
@@ -125,11 +121,6 @@ describe("/settings: the user's country", () => {
     return select
   }
 
-  const yourCountry = (select: HTMLElement): string[] =>
-    within(within(select).getAllByRole("group")[0])
-      .getAllByRole("option")
-      .map((o) => o.textContent ?? "")
-
   it("starts on From base currency when the user never set one, and sends that", async () => {
     const select = await openCountry()
     expect(select).toHaveValue("")
@@ -141,28 +132,15 @@ describe("/settings: the user's country", () => {
     expect(savedPreferences()[0]).toMatchObject({ countryCode: "" })
   })
 
-  it("saves the country picked, and then lists it first", async () => {
+  it("saves the country picked with the other preferences", async () => {
     const select = await openCountry()
-    expect(yourCountry(select)).toEqual(["Singapore"])
     await userEvent.selectOptions(select, "New Zealand")
-    // svc-data now lists New Zealand as the user's own.
-    countries = [
-      makeCountry({ code: "NZ", name: "New Zealand", own: true }),
-      ...makeCountries()
-        .filter((c) => c.code !== "NZ")
-        .map((c) => ({ ...c, own: false })),
-    ]
     await save()
     await waitFor(() => expect(savedPreferences()).toHaveLength(1))
     expect(savedPreferences()[0]).toMatchObject({
       countryCode: "NZ",
       baseCurrencyCode: "USD",
     })
-    await waitFor(() =>
-      expect(yourCountry(screen.getByLabelText("Country"))).toEqual([
-        "New Zealand",
-      ]),
-    )
   })
 
   it("clears a country the user set, back to the base currency's", async () => {

@@ -15,7 +15,7 @@ export function makeCountry(
 
 /**
  * svc-data's order for a user whose own country is Singapore: it first, then
- * the rest by continent and name, Singapore not repeated.
+ * the rest by continent, Singapore not repeated.
  */
 export function makeCountries(): CountryOption[] {
   return [
