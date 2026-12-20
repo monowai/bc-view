@@ -2,15 +2,6 @@ import { useCallback, useState } from "react"
 import { TaxRate } from "types/beancounter"
 import { deleteTaxRate, saveTaxRate } from "@utils/api/client/account"
 
-// Common country codes for tax rate configuration
-const COUNTRY_OPTIONS = [
-  { code: "AU", name: "Australia" },
-  { code: "NZ", name: "New Zealand" },
-  { code: "SG", name: "Singapore" },
-  { code: "GB", name: "United Kingdom" },
-  { code: "US", name: "United States" },
-]
-
 interface TaxRateEditor {
   taxRates: TaxRate[]
   setTaxRates: React.Dispatch<React.SetStateAction<TaxRate[]>>
@@ -21,8 +12,6 @@ interface TaxRateEditor {
   taxRateSaving: boolean
   handleAddTaxRate: () => Promise<void>
   handleDeleteTaxRate: (countryCode: string) => Promise<void>
-  getCountryName: (code: string) => string
-  availableCountries: typeof COUNTRY_OPTIONS
 }
 
 /**
@@ -110,17 +99,6 @@ export function useTaxRateEditor({
     [setError, setSuccess],
   )
 
-  // Get country name from code
-  const getCountryName = useCallback((code: string): string => {
-    const country = COUNTRY_OPTIONS.find((c) => c.code === code)
-    return country ? country.name : code
-  }, [])
-
-  // Get countries not yet configured
-  const availableCountries = COUNTRY_OPTIONS.filter(
-    (c) => !taxRates.some((r) => r.countryCode === c.code),
-  )
-
   return {
     taxRates,
     setTaxRates,
@@ -131,7 +109,5 @@ export function useTaxRateEditor({
     taxRateSaving,
     handleAddTaxRate,
     handleDeleteTaxRate,
-    getCountryName,
-    availableCountries,
   }
 }

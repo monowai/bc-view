@@ -28,6 +28,8 @@ import { getPlans, projectLumpSum } from "@utils/api/client/independence"
 import { getAssetClassification } from "@utils/api/client/classifications"
 import { getTaxRates } from "@utils/api/client/account"
 import TabBar from "@components/ui/TabBar"
+import CountrySelect from "@components/features/countries/CountrySelect"
+import { useCountries } from "@hooks/useCountries"
 
 // Private Asset Config state interface
 interface AssetConfigState {
@@ -74,7 +76,8 @@ interface AssetConfigState {
 const defaultConfigState: AssetConfigState = {
   monthlyRentalIncome: "0",
   rentalCurrency: "NZD",
-  countryCode: "NZ",
+  // Empty until chosen: the tax country is then the user's own.
+  countryCode: "",
   monthlyManagementFee: "0",
   managementFeePercent: "0",
   monthlyBodyCorporateFee: "0",
@@ -100,15 +103,6 @@ const defaultConfigState: AssetConfigState = {
   subAccounts: [],
   currentAge: "",
 }
-
-// Common country codes for tax jurisdictions
-const COUNTRY_OPTIONS = [
-  { code: "AU", name: "Australia" },
-  { code: "NZ", name: "New Zealand" },
-  { code: "SG", name: "Singapore" },
-  { code: "GB", name: "United Kingdom" },
-  { code: "US", name: "United States" },
-]
 
 type EditTab = "details" | "income" | "projections"
 
@@ -156,6 +150,9 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const [loadedConfig, setLoadedConfig] =
     useState<AssetConfigState>(defaultConfigState)
   const [configLoading, setConfigLoading] = useState(false)
+  const { countries, ownCode } = useCountries()
+  // A tax country nobody chose is the user's own, else svc-data's first.
+  const taxCountry = config.countryCode || ownCode || countries?.[0]?.code || ""
 
   // Country-based tax rates for income tax calculation
   const [countryTaxRates, setCountryTaxRates] = useState<
@@ -324,7 +321,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 Math.round((data.data.monthlyRentalIncome || 0) * 100) / 100,
               ),
               rentalCurrency: data.data.rentalCurrency || "NZD",
-              countryCode: data.data.countryCode || "NZ",
+              countryCode: data.data.countryCode || "",
               monthlyManagementFee: String(
                 Math.round((data.data.monthlyManagementFee || 0) * 100) / 100,
               ),
@@ -565,7 +562,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
           Object.assign(configPayload, {
             monthlyRentalIncome: parseFloat(config.monthlyRentalIncome) || 0,
             rentalCurrency: config.rentalCurrency,
-            countryCode: config.countryCode,
+            countryCode: taxCountry,
             monthlyManagementFee: parseFloat(config.monthlyManagementFee) || 0,
             managementFeePercent:
               (parseFloat(config.managementFeePercent) || 0) / 100,
@@ -1138,25 +1135,21 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                             </select>
                           </div>
                           <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                            <label
+                              htmlFor="tax-country"
+                              className="block text-sm font-medium text-gray-700 mb-1"
+                            >
                               {"Tax Country"}
                             </label>
-                            <select
-                              value={config.countryCode}
-                              onChange={(e) =>
-                                setConfig({
-                                  ...config,
-                                  countryCode: e.target.value,
-                                })
+                            <CountrySelect
+                              id="tax-country"
+                              value={taxCountry}
+                              onChange={(code) =>
+                                setConfig({ ...config, countryCode: code })
                               }
-                              className={ASSET_FORM_INPUT_CLASS}
-                            >
-                              {COUNTRY_OPTIONS.map((country) => (
-                                <option key={country.code} value={country.code}>
-                                  {country.code} - {country.name}
-                                </option>
-                              ))}
-                            </select>
+                              placeholder={null}
+                              withCode
+                            />
                           </div>
                         </div>
 
@@ -1291,17 +1284,15 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                             className="ml-2 text-sm text-gray-700"
                           >
                             {"Deduct Income Tax"}
-                            {countryTaxRates[config.countryCode] ? (
+                            {countryTaxRates[taxCountry] ? (
                               <span className="text-gray-500 ml-1">
                                 (
-                                {(
-                                  countryTaxRates[config.countryCode] * 100
-                                ).toFixed(0)}
-                                % for {config.countryCode})
+                                {(countryTaxRates[taxCountry] * 100).toFixed(0)}
+                                % for {taxCountry})
                               </span>
                             ) : (
                               <span className="text-orange-700 ml-1">
-                                (no rate configured for {config.countryCode})
+                                (no rate configured for {taxCountry})
                               </span>
                             )}
                           </label>
@@ -1341,8 +1332,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                             rental - totalExpenses,
                           )
                           // Income tax (only if deductIncomeTax is checked, uses country-based rate)
-                          const taxRate =
-                            countryTaxRates[config.countryCode] || 0
+                          const taxRate = countryTaxRates[taxCountry] || 0
                           const incomeTax = config.deductIncomeTax
                             ? taxableIncome * taxRate
                             : 0
@@ -1376,7 +1366,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                               {config.deductIncomeTax && incomeTax > 0 && (
                                 <div className="flex justify-between text-gray-500 text-xs mt-1">
                                   <span>
-                                    {"Income Tax"} ({config.countryCode}{" "}
+                                    {"Income Tax"} ({taxCountry}{" "}
                                     {(taxRate * 100).toFixed(0)}%):{" "}
                                     {incomeTax.toLocaleString(undefined, {
                                       minimumFractionDigits: 2,

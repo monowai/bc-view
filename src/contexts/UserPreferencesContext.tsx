@@ -4,7 +4,9 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useRef,
 } from "react"
+import { useSWRConfig } from "swr"
 import { useUser } from "@auth0/nextjs-auth0/client"
 import {
   GroupByApiValue,
@@ -21,6 +23,11 @@ import {
 } from "types/constants"
 import { useRegistration } from "./RegistrationContext"
 import { getMe } from "@utils/api/client/account"
+import { countriesKey } from "@utils/api/client/countries"
+
+/** What svc-data decides the user's own country from. */
+const countrySource = (p: UserPreferences): string =>
+  `${p.countryCode ?? ""}/${p.baseCurrencyCode}`
 
 interface UserPreferencesContextValue {
   preferences: UserPreferences | null
@@ -56,6 +63,9 @@ export function UserPreferencesProvider({
   const { isRegistered, isChecking: registrationChecking } = useRegistration()
   const [preferences, setPreferences] = useState<UserPreferences | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const { mutate } = useSWRConfig()
+  // The country source last loaded, to tell when a save changed it.
+  const loadedCountrySource = useRef<string | null>(null)
 
   const fetchPreferences = useCallback(async (): Promise<void> => {
     if (!user || !isRegistered) {
@@ -69,6 +79,16 @@ export function UserPreferencesProvider({
       if (response.ok) {
         const data = await response.json()
         if (data.preferences) {
+          // The user's own country leads every country picker: read the
+          // list again once a save moves it.
+          const source = countrySource(data.preferences)
+          if (
+            loadedCountrySource.current !== null &&
+            loadedCountrySource.current !== source
+          ) {
+            void mutate(countriesKey)
+          }
+          loadedCountrySource.current = source
           setPreferences(data.preferences)
         } else {
           // User exists but has no preferences yet - use defaults
@@ -84,7 +104,7 @@ export function UserPreferencesProvider({
     } finally {
       setIsLoading(false)
     }
-  }, [user, isRegistered])
+  }, [user, isRegistered, mutate])
 
   useEffect(() => {
     // Wait for both user loading and registration to complete

@@ -15,6 +15,7 @@ import {
   makeInstitutionResponse,
   makeInstitutionsResponse,
 } from "@test-fixtures/institution"
+import { makeCountries, makeCountriesResponse } from "@test-fixtures/country"
 
 const fetchMock = jest.fn()
 /**
@@ -47,10 +48,13 @@ const served = (): ReturnType<typeof makeInstitutionsResponse> =>
     }),
   ])
 let list = served()
+/** svc-data's countries; by default the user's own is Singapore. */
+let countries = makeCountries()
 let createReply: { status: number; body: unknown }
 
 beforeEach(() => {
   list = served()
+  countries = makeCountries()
   createReply = {
     status: 200,
     body: makeInstitutionResponse({ id: "i3", name: "Credit Union" }),
@@ -58,7 +62,11 @@ beforeEach(() => {
   fetchMock.mockReset()
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     const reply =
-      init?.method === "POST" ? createReply : { status: 200, body: list }
+      init?.method === "POST"
+        ? createReply
+        : url === "/api/countries"
+          ? { status: 200, body: makeCountriesResponse(countries) }
+          : { status: 200, body: list }
     return Promise.resolve({
       ok: reply.status < 400,
       status: reply.status,
@@ -207,8 +215,6 @@ describe("InstitutionSelect", () => {
       expect(
         within(modal()).getByRole("button", { name: "Add" }),
       ).toBeDisabled()
-      // With no asset to go by, the country is the user's to choose.
-      expect(within(modal()).getByLabelText("Country")).toHaveValue("")
     })
 
     it("puts Add beside Cancel in the footer, after the fields", async () => {
@@ -223,8 +229,23 @@ describe("InstitutionSelect", () => {
       ).toBe(false)
     })
 
-    it("needs a country as well as a name before it adds", async () => {
+    it("starts on the user's own country when there is no asset to go by", async () => {
       await openModal()
+      await waitFor(() =>
+        expect(within(modal()).getByLabelText("Country")).toHaveValue("SG"),
+      )
+      expect(
+        within(within(modal()).getByLabelText("Country")).getAllByRole(
+          "group",
+        )[0],
+      ).toHaveAttribute("label", "Your country")
+    })
+
+    it("needs a country as well as a name before it adds, when the user has none", async () => {
+      countries = makeCountries().map((c) => ({ ...c, own: false }))
+      await openModal()
+      await within(modal()).findByRole("option", { name: "Singapore" })
+      expect(within(modal()).getByLabelText("Country")).toHaveValue("")
       await userEvent.type(
         screen.getByLabelText("New institution name"),
         "Credit Union",

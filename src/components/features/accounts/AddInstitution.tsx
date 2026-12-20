@@ -2,7 +2,8 @@ import React, { useState } from "react"
 import type { Institution } from "types/beancounter"
 import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
 import { cleanInstitutionName } from "@lib/assets/institutions"
-import { COUNTRIES } from "@lib/countries"
+import CountrySelect from "@components/features/countries/CountrySelect"
+import { useCountries } from "@hooks/useCountries"
 import { toErrorMessage } from "@lib/formatters"
 
 /** Adds an institution by name and country (ISO alpha-2). */
@@ -28,14 +29,18 @@ export interface AddInstitutionState {
 
 /**
  * Adding an institution by name and country: what was typed and chosen, the
- * request, and its failure. The country starts on [initialCountry], if any.
+ * request, and its failure. The country starts on [initialCountry], the
+ * asset's, where there is an asset (empty when svc-data cannot tell its
+ * country); with no asset it starts on the user's own country, once known.
  */
 export function useAddInstitution(
   add: AddInstitution,
-  initialCountry = "",
+  initialCountry?: string,
 ): AddInstitutionState {
+  const { ownCode } = useCountries()
   const [newName, setNewName] = useState("")
-  const [country, setCountry] = useState(initialCountry)
+  const [chosen, setCountry] = useState<string>()
+  const country = chosen ?? initialCountry ?? ownCode
   const [isAdding, setIsAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const name = cleanInstitutionName(newName)
@@ -70,39 +75,6 @@ export function useAddInstitution(
   }
 }
 
-/** Chooses a country by name; the empty choice stands for none chosen. */
-export function CountrySelect({
-  value,
-  onChange,
-  label,
-  disabled = false,
-  className = ASSET_FORM_INPUT_CLASS,
-}: {
-  value: string
-  onChange: (code: string) => void
-  label: string
-  disabled?: boolean
-  className?: string
-}): React.ReactElement {
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-      required
-      className={className}
-    >
-      <option value="">{"Choose a country"}</option>
-      {COUNTRIES.map((country) => (
-        <option key={country.code} value={country.code}>
-          {country.name}
-        </option>
-      ))}
-    </select>
-  )
-}
-
 /** The new institution's name and its country; the caller places the Add button. */
 export function AddInstitutionFields({
   state,
@@ -125,6 +97,7 @@ export function AddInstitutionFields({
         value={state.country}
         onChange={state.setCountry}
         label="Country"
+        required
         disabled={busy}
       />
     </>

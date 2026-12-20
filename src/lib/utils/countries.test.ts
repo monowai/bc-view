@@ -1,4 +1,5 @@
-import { COUNTRIES, countryName } from "@lib/countries"
+import { countryGroups, countryName } from "@lib/countries"
+import { makeCountries, makeCountry } from "@test-fixtures/country"
 
 describe("countryName", () => {
   it("names a country by its ISO code", () => {
@@ -12,12 +13,36 @@ describe("countryName", () => {
   })
 })
 
-describe("COUNTRIES", () => {
-  it("offers every country by name, A to Z, each code once", () => {
-    const names = COUNTRIES.map((c) => c.name)
-    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
-    expect(new Set(COUNTRIES.map((c) => c.code)).size).toBe(COUNTRIES.length)
-    expect(COUNTRIES).toContainEqual({ code: "NZ", name: "New Zealand" })
-    expect(COUNTRIES.every((c) => /^[A-Z]{2}$/.test(c.code))).toBe(true)
+describe("countryGroups", () => {
+  const labelled = (
+    groups: ReturnType<typeof countryGroups>,
+  ): [string, string[]][] =>
+    groups.map((g) => [g.label, g.countries.map((c) => c.code)])
+
+  it("puts the user's own first, then one group per run of a continent, in svc-data's order", () => {
+    expect(labelled(countryGroups(makeCountries()))).toEqual([
+      ["Your country", ["SG"]],
+      ["Asia", ["JP", "MY"]],
+      ["Europe", ["GB"]],
+      ["North America", ["US"]],
+      ["Oceania", ["AU", "NZ"]],
+    ])
+  })
+
+  it("never sorts: a continent that comes back later is a group of its own", () => {
+    const oceania = makeCountry({ code: "NZ", continent: "Oceania" })
+    const asia = makeCountry({ code: "JP" })
+    expect(labelled(countryGroups([asia, oceania, asia]))).toEqual([
+      ["Asia", ["JP"]],
+      ["Oceania", ["NZ"]],
+      ["Asia", ["JP"]],
+    ])
+  })
+
+  it("has no own group when the user has no country, and none for no countries", () => {
+    expect(
+      labelled(countryGroups(makeCountries().filter((c) => !c.own)))[0][0],
+    ).toBe("Asia")
+    expect(countryGroups([])).toEqual([])
   })
 })
