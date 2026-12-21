@@ -11,6 +11,7 @@ export default function CardLinesButton({
   onClick: () => void
   children: React.ReactNode
 }): React.ReactElement {
+  // -mx-1 cancels px-1, so the figure keeps its cell's edge: change them together.
   return (
     <button
       type="button"
