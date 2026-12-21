@@ -3,6 +3,10 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import useSwr, { useSWRConfig } from "swr"
 import ManagePortfolio from "@pages/portfolios/[id]"
+import {
+  activePortfoliosKey,
+  portfoliosKey,
+} from "@utils/api/client/portfolios"
 
 const Page = ManagePortfolio as React.ComponentType<any>
 
@@ -173,7 +177,9 @@ describe("Manage portfolio page", () => {
       base: "USD",
       active: true,
     })
-    expect(mockGlobalMutate).toHaveBeenCalledTimes(2)
+    // The trade form reads the active list: a changed default brokerage must reach it.
+    expect(mockGlobalMutate).toHaveBeenCalledWith(activePortfoliosKey)
+    expect(mockGlobalMutate).toHaveBeenCalledWith(portfoliosKey)
     expect(routerState.push).not.toHaveBeenCalled()
   })
 

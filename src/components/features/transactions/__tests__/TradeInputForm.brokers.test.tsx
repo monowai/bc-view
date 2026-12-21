@@ -13,6 +13,9 @@ const brokers = [
   { id: "dbs", name: "DBS", active: false, settlementAccounts: [] },
 ]
 
+// Markets arrive after the first render in the browser; a test may hold them back.
+let marketsLoaded = true
+
 jest.mock("swr", () => ({
   __esModule: true,
   default: (key: string | null) => {
@@ -26,6 +29,7 @@ jest.mock("swr", () => ({
         error: undefined,
         isLoading: false,
       }
+    if (key.includes("markets") && !marketsLoaded) return empty
     if (key.includes("markets"))
       return {
         data: {
@@ -59,6 +63,10 @@ const portfolio = makePortfolio({
 })
 
 describe("TradeInputForm: brokers offered", () => {
+  afterEach(() => {
+    marketsLoaded = true
+  })
+
   test("a new trade is offered the active brokers only", () => {
     render(
       <TradeInputForm
@@ -107,6 +115,29 @@ describe("TradeInputForm: brokers offered", () => {
         modalOpen={true}
         setModalOpen={jest.fn()}
         initialValues={aBuy}
+      />,
+    )
+
+    expect(brokerSelect()).toHaveValue("scb")
+  })
+
+  test("a new trade keeps its default brokerage account once markets arrive", () => {
+    marketsLoaded = false
+    const withDefault = { ...portfolio, defaultBrokerId: "scb" }
+    const { rerender } = render(
+      <TradeInputForm
+        portfolio={withDefault}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
+      />,
+    )
+
+    marketsLoaded = true
+    rerender(
+      <TradeInputForm
+        portfolio={withDefault}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
       />,
     )
 

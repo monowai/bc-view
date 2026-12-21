@@ -14,6 +14,7 @@ import {
   portfoliosKey,
   simpleFetcher,
 } from "@utils/api/fetchHelper"
+import { activePortfoliosKey } from "@utils/api/client/portfolios"
 import { useRouter } from "next/router"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import Link from "next/link"
@@ -90,8 +91,9 @@ export default withPageAuthRequired(function Manage(): React.ReactElement {
       const body = await response.json()
       const saved: Portfolio = post ? body.data[0] : body.data
       // Prime the detail cache directly from the response (svc-data
-      // returns the canonical saved Portfolio), and revalidate the list
-      // since row ordering / aggregates may have shifted. Note that
+      // returns the canonical saved Portfolio), and revalidate both lists
+      // since row ordering / aggregates may have shifted, and the trade form
+      // reads its default brokerage from the active list. Note that
       // valuation fields are eventually-consistent: bc-position will
       // republish marketValue/irr via the bc-pos-mv stream shortly.
       await Promise.all([
@@ -101,6 +103,7 @@ export default withPageAuthRequired(function Manage(): React.ReactElement {
           { revalidate: false },
         ),
         globalMutate(portfoliosKey),
+        globalMutate(activePortfoliosKey),
       ])
       if (post) {
         await router.push(`/portfolios/${saved.id}`)
