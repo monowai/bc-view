@@ -804,6 +804,28 @@ const TradeInputForm: React.FC<{
     setValue("brokerId", only)
   }, [isEditMode, initialValues?.held, brokers, setValue, watch])
 
+  // A new trade starts at its portfolio's default brokerage account, while it
+  // is still offered (active). Fires once, and only while no broker is chosen,
+  // so the user's choice — including "-- No account --" — stands. Create mode
+  // only: an edited trn keeps its own broker.
+  const portfolioBrokerDefaultedRef = useRef(false)
+  const portfolioDefaultBrokerId = effectivePortfolio.defaultBrokerId
+  useEffect(() => {
+    if (portfolioBrokerDefaultedRef.current || isEditMode) return
+    if (!acceptsBroker(type?.value) || watch("brokerId")) return
+    if (!portfolioDefaultBrokerId) return
+    if (!offeredBrokers.some((b) => b.id === portfolioDefaultBrokerId)) return
+    portfolioBrokerDefaultedRef.current = true
+    setValue("brokerId", portfolioDefaultBrokerId)
+  }, [
+    isEditMode,
+    type?.value,
+    portfolioDefaultBrokerId,
+    offeredBrokers,
+    setValue,
+    watch,
+  ])
+
   // Quick Sell: choosing a broker sets the quantity to that broker's holding
   // (the intent is to sell out one custodian's split-adjusted position). Only
   // fires when per-broker holdings are known (`held`); leaves the field alone

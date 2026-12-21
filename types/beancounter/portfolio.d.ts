@@ -19,6 +19,9 @@ export interface Portfolio {
   // Funding portfolio for cash auto-settle. Overrides owner.cashPortfolioId.
   // undefined (or absent) disables auto-settle for this portfolio.
   cashPortfolioId?: string
+  // The brokerage account a new trade or an import in this portfolio starts
+  // at. null or absent: none.
+  defaultBrokerId?: string | null
 }
 
 export interface PortfolioResponse {
@@ -36,6 +39,8 @@ export interface PortfolioRequest {
   base: string
   active?: boolean
   cashPortfolioId?: string
+  // On update, null clears it; the editor sends it on every save.
+  defaultBrokerId?: string | null
 }
 
 export interface PortfolioRequests {
@@ -54,4 +59,5 @@ export interface PortfolioInput {
   base: CurrencyOption
   active?: boolean
   cashPortfolioId?: string
+  defaultBrokerId?: string | null
 }

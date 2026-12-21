@@ -1,8 +1,8 @@
 import React from "react"
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import TradeInputForm from "../TradeInputForm"
-import { makePortfolio, USD } from "@test-fixtures/beancounter"
+import { makePortfolio, makeTrn, USD } from "@test-fixtures/beancounter"
 
 // A deactivated broker keeps its transactions and is not offered for a new
 // trade.
@@ -86,5 +86,98 @@ describe("TradeInputForm: brokers offered", () => {
       .map((option) => option.textContent)
 
     expect(offered).toEqual(["-- No account --", "IB", "SCB"])
+  })
+
+  const aBuy = {
+    asset: "AAPL",
+    market: "NASDAQ",
+    quantity: 10,
+    price: 100,
+    currency: "USD",
+    type: "BUY",
+  } as never
+
+  const brokerSelect = (): HTMLSelectElement =>
+    screen.getByText("-- No account --").closest("select") as HTMLSelectElement
+
+  test("a new trade starts at the portfolio's default brokerage account", () => {
+    render(
+      <TradeInputForm
+        portfolio={{ ...portfolio, defaultBrokerId: "scb" }}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
+        initialValues={aBuy}
+      />,
+    )
+
+    expect(brokerSelect()).toHaveValue("scb")
+  })
+
+  test("the user can change the default brokerage account", () => {
+    render(
+      <TradeInputForm
+        portfolio={{ ...portfolio, defaultBrokerId: "scb" }}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
+        initialValues={aBuy}
+      />,
+    )
+
+    fireEvent.change(brokerSelect(), { target: { value: "ib" } })
+    expect(brokerSelect()).toHaveValue("ib")
+    fireEvent.change(brokerSelect(), { target: { value: "" } })
+    expect(brokerSelect()).toHaveValue("")
+  })
+
+  test("a deactivated default brokerage account is not chosen", () => {
+    render(
+      <TradeInputForm
+        portfolio={{ ...portfolio, defaultBrokerId: "dbs" }}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
+        initialValues={aBuy}
+      />,
+    )
+
+    expect(brokerSelect()).toHaveValue("")
+  })
+
+  test("editing a trade keeps its own brokerage account", () => {
+    const withDefault = { ...portfolio, defaultBrokerId: "scb" }
+    render(
+      <TradeInputForm
+        portfolio={withDefault}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
+        editMode={{
+          transaction: makeTrn({
+            portfolio: withDefault,
+            broker: { id: "ib", name: "IB" },
+          } as never),
+          onClose: jest.fn(),
+          onDelete: jest.fn(),
+        }}
+      />,
+    )
+
+    expect(brokerSelect()).toHaveValue("ib")
+  })
+
+  test("editing a trade with no brokerage account leaves it without one", () => {
+    const withDefault = { ...portfolio, defaultBrokerId: "scb" }
+    render(
+      <TradeInputForm
+        portfolio={withDefault}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
+        editMode={{
+          transaction: makeTrn({ portfolio: withDefault }),
+          onClose: jest.fn(),
+          onDelete: jest.fn(),
+        }}
+      />,
+    )
+
+    expect(brokerSelect()).toHaveValue("")
   })
 })

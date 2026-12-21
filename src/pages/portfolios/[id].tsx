@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react"
 import { Controller, SubmitHandler, useForm } from "react-hook-form"
 import {
+  BrokerWithAccounts,
   Currency,
   Portfolio,
   PortfolioInput,
@@ -26,6 +27,9 @@ import { portfolioInputSchema } from "@lib/portfolio/schema"
 import TrnDropZone from "@components/ui/DropZone"
 import Alert from "@components/ui/Alert"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
+import { brokersWithAccountsKey } from "@utils/api/client/brokers"
+import { brokersOfferedForTrade } from "@utils/trns/tradeFormHelpers"
+import { brokerLabel } from "@components/features/brokers/statementImport/BrokerageAccountPicker"
 
 const SAVE_FEEDBACK_MS = 2500
 
@@ -44,6 +48,8 @@ export default withPageAuthRequired(function Manage(): React.ReactElement {
       base: portfolio.base.value,
       active: portfolio.active,
       cashPortfolioId: portfolio.cashPortfolioId || undefined,
+      // Always sent: null clears a saved default.
+      defaultBrokerId: portfolio.defaultBrokerId || null,
     }
   }
 
@@ -143,6 +149,10 @@ export default withPageAuthRequired(function Manage(): React.ReactElement {
   )
   const ccyResponse = useSwr(ccyKey, simpleFetcher(ccyKey))
   const portfoliosResponse = useSwr(portfoliosKey, simpleFetcher(portfoliosKey))
+  const brokersResponse = useSwr(
+    brokersWithAccountsKey,
+    simpleFetcher(brokersWithAccountsKey),
+  )
 
   // Get the default base currency - use user preference for new portfolios
   const defaultBaseCurrency = useMemo((): Currency | undefined => {
@@ -182,6 +192,7 @@ export default withPageAuthRequired(function Manage(): React.ReactElement {
     .filter((p: Portfolio) => p.id !== portfolio.id)
     .map((p: Portfolio) => ({ value: p.id, label: `${p.code} — ${p.name}` }))
   const cashPortfoliosLoading = portfoliosResponse.isLoading
+  const brokers: BrokerWithAccounts[] = brokersResponse.data?.data ?? []
   return (
     <div className="container mx-auto p-4">
       <form
@@ -302,6 +313,43 @@ export default withPageAuthRequired(function Manage(): React.ReactElement {
         <p className="text-gray-500 text-xs mt-1">
           {
             "Cash-impacting trades in this portfolio will auto-emit a compensating transfer against the funding portfolio. Leave blank to use your account default."
+          }
+        </p>
+        <label
+          htmlFor="portfolio-default-broker"
+          className="block text-gray-700 text-sm font-bold mb-2 mt-4"
+        >
+          {"Default brokerage"}
+        </label>
+        <Controller
+          name="defaultBrokerId"
+          control={control}
+          defaultValue={portfolio.defaultBrokerId ?? ""}
+          render={({ field }) => (
+            <select
+              id="portfolio-default-broker"
+              name={field.name}
+              ref={field.ref}
+              value={field.value ?? ""}
+              onBlur={field.onBlur}
+              onChange={(event) => field.onChange(event.target.value)}
+              disabled={brokersResponse.isLoading}
+              className="shadow border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
+            >
+              <option value="">{"None"}</option>
+              {brokersOfferedForTrade(brokers, field.value ?? undefined).map(
+                (broker) => (
+                  <option key={broker.id} value={broker.id}>
+                    {brokerLabel(broker)}
+                  </option>
+                ),
+              )}
+            </select>
+          )}
+        />
+        <p className="text-gray-500 text-xs mt-1">
+          {
+            "New trades and imports in this portfolio start at this brokerage account."
           }
         </p>
         <div className="mt-4">

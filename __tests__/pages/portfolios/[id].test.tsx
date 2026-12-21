@@ -44,6 +44,11 @@ interface Swr {
   ccyLoading?: boolean
   portfolios?: unknown[]
 }
+const brokers = [
+  { id: "b-ib", name: "IB", accountNumber: "U1", settlementAccounts: [] },
+  { id: "b-scb", name: "SCB", settlementAccounts: [] },
+  { id: "b-old", name: "Old", active: false, settlementAccounts: [] },
+]
 function setSwr(d: Swr = {}): void {
   mockUseSwr.mockImplementation((key: unknown, _f: unknown, opts?: any) => {
     const k = String(key)
@@ -53,6 +58,8 @@ function setSwr(d: Swr = {}): void {
         error: d.ccyError,
         isLoading: d.ccyLoading,
       }
+    if (k.includes("/api/brokers"))
+      return { data: { data: brokers }, isLoading: false }
     if (key === null)
       return { data: opts?.fallbackData, error: undefined, isLoading: false }
     if (k.endsWith("/portfolios") || k.includes("/portfolios?"))
@@ -226,5 +233,41 @@ describe("Manage portfolio page", () => {
       base: "SGD",
       currency: "USD",
     })
+  })
+
+  const brokerageSelect = (): HTMLElement =>
+    screen.getByLabelText("Default brokerage")
+
+  it("offers the active brokerage accounts and shows the portfolio's default", () => {
+    setSwr({ portfolio: { data: { ...portfolio, defaultBrokerId: "b-scb" } } })
+    render(<Page />)
+    const select = brokerageSelect()
+    expect(select).toHaveValue("b-scb")
+    expect(
+      Array.from((select as HTMLSelectElement).options).map((o) => o.text),
+    ).toEqual(["None", "IB (U1)", "SCB"])
+  })
+
+  it("sends the chosen default brokerage, and null for None", async () => {
+    ;(global.fetch as jest.Mock).mockReturnValue(
+      respond(true, { data: portfolio }),
+    )
+    const user = userEvent.setup()
+    render(<Page />)
+    expect(brokerageSelect()).toHaveValue("")
+
+    await user.selectOptions(brokerageSelect(), "b-ib")
+    await user.click(screen.getByRole("button", { name: "Submit" }))
+    await screen.findByText("Portfolio saved.")
+    expect(
+      JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body),
+    ).toMatchObject({ defaultBrokerId: "b-ib" })
+
+    await user.selectOptions(brokerageSelect(), "")
+    await user.click(screen.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2))
+    expect(
+      JSON.parse((global.fetch as jest.Mock).mock.calls[1][1].body),
+    ).toMatchObject({ defaultBrokerId: null })
   })
 })
