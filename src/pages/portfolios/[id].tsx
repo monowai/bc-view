@@ -343,7 +343,9 @@ export default withPageAuthRequired(function Manage(): React.ReactElement {
               <option value="">{"None"}</option>
               {field.value && !brokers.some((b) => b.id === field.value) && (
                 <option value={field.value}>
-                  {"Unlisted brokerage account"}
+                  {brokersResponse.isLoading
+                    ? "Loading brokerage accounts…"
+                    : "Unlisted brokerage account"}
                 </option>
               )}
               {brokersOfferedForTrade(brokers, field.value ?? undefined).map(

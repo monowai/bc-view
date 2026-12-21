@@ -169,6 +169,36 @@ describe("TradeInputForm: brokers offered", () => {
     expect(brokerSelect()).toHaveValue("")
   })
 
+  test("reopening a new trade after choosing no account starts at the default again", () => {
+    const withDefault = { ...portfolio, defaultBrokerId: "scb" }
+    const { rerender } = render(
+      <TradeInputForm
+        portfolio={withDefault}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
+      />,
+    )
+    fireEvent.change(brokerSelect(), { target: { value: "" } })
+    expect(brokerSelect()).toHaveValue("")
+
+    rerender(
+      <TradeInputForm
+        portfolio={withDefault}
+        modalOpen={false}
+        setModalOpen={jest.fn()}
+      />,
+    )
+    rerender(
+      <TradeInputForm
+        portfolio={withDefault}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
+      />,
+    )
+
+    expect(brokerSelect()).toHaveValue("scb")
+  })
+
   const opened = makePortfolio({
     id: "p1",
     code: "ONE",

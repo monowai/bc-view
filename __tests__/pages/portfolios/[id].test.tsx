@@ -48,6 +48,7 @@ interface Swr {
   ccyLoading?: boolean
   portfolios?: unknown[]
   brokersError?: Error
+  brokersLoading?: boolean
 }
 const brokers = [
   { id: "b-ib", name: "IB", accountNumber: "U1", settlementAccounts: [] },
@@ -64,9 +65,11 @@ function setSwr(d: Swr = {}): void {
         isLoading: d.ccyLoading,
       }
     if (k.includes("/api/brokers"))
-      return d.brokersError
-        ? { data: undefined, error: d.brokersError, isLoading: false }
-        : { data: { data: brokers }, isLoading: false }
+      return d.brokersLoading
+        ? { data: undefined, error: undefined, isLoading: true }
+        : d.brokersError
+          ? { data: undefined, error: d.brokersError, isLoading: false }
+          : { data: { data: brokers }, isLoading: false }
     if (key === null)
       return { data: opts?.fallbackData, error: undefined, isLoading: false }
     if (k.endsWith("/portfolios") || k.includes("/portfolios?"))
@@ -273,6 +276,18 @@ describe("Manage portfolio page", () => {
     expect(
       JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body),
     ).toMatchObject({ defaultBrokerId: "b-gone" })
+  })
+
+  it("does not call a saved default brokerage unlisted while the accounts load", () => {
+    setSwr({
+      portfolio: { data: { ...portfolio, defaultBrokerId: "b-scb" } },
+      brokersLoading: true,
+    })
+    render(<Page />)
+    const select = brokerageSelect() as HTMLSelectElement
+    expect(select).toBeDisabled()
+    expect(select).toHaveValue("b-scb")
+    expect(select.selectedOptions[0].text).toBe("Loading brokerage accounts…")
   })
 
   it("locks the default brokerage when the accounts fail to load", () => {
