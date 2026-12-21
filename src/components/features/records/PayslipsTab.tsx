@@ -54,8 +54,8 @@ function PayslipRow({
         <td className={TD_NUM}>{formatCurrency(p.grossSalary)}</td>
         <td className={TD_NUM}>{formatCurrency(p.tax)}</td>
         <td className={TD_NUM}>
+          <CpfSourceNote source={p.cpfSource} className="mr-1.5" />
           {formatCurrency(p.employeeContribution)}
-          <CpfSourceNote source={p.cpfSource} />
         </td>
         <td className={`${TD_NUM} font-semibold`}>
           {formatCurrency(p.netPay)}
