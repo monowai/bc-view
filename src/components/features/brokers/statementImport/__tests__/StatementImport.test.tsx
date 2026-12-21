@@ -775,6 +775,31 @@ describe("<StatementImport /> upload", () => {
     )
   })
 
+  test("a portfolio's default brokerage account is chosen with its brokerage", async () => {
+    backend.portfolios = [growth, { ...income, defaultBrokerId: "b-schwab" }]
+    const user = userEvent.setup()
+    renderImport()
+
+    await screen.findByRole("option", { name: /Income/ })
+    await user.selectOptions(screen.getByLabelText("Portfolio"), "pf-2")
+
+    expect(screen.getByLabelText("Brokerage")).toHaveValue("__OTHER__")
+    expect(screen.getByLabelText("Brokerage account")).toHaveValue("b-schwab")
+  })
+
+  test("a chosen brokerage account is kept when a portfolio with a default is chosen", async () => {
+    backend.portfolios = [growth, { ...income, defaultBrokerId: "b-schwab" }]
+    const user = userEvent.setup()
+    renderImport()
+
+    await chooseAccount(user, "gb-ibkr", "b-ibkr")
+    await screen.findByRole("option", { name: /Income/ })
+    await user.selectOptions(screen.getByLabelText("Portfolio"), "pf-2")
+
+    expect(screen.getByLabelText("Brokerage")).toHaveValue("gb-ibkr")
+    expect(screen.getByLabelText("Brokerage account")).toHaveValue("b-ibkr")
+  })
+
   test("with one brokerage account it and its brokerage are already chosen", async () => {
     backend.brokers = [ibkr]
     const user = userEvent.setup()

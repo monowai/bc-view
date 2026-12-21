@@ -176,6 +176,11 @@ const TradeInputForm: React.FC<{
   // Set the first time the Invest tab is opened. From then on the Invest tab
   // owns the trade size, so the Quick Sell quantity prefills stay out of it.
   const investSeededRef = useRef(false)
+  // The broker the form filled for the user since it was last reset, or null.
+  const brokerFilledRef = useRef<string | null>(null)
+  // Bumped on every form reset, so the broker fill effects re-run even when
+  // the reset leaves brokerId where it was.
+  const [brokerFillEpoch, setBrokerFillEpoch] = useState(0)
 
   // Fetch portfolios for portfolio selection
   const { data: portfoliosData } = useSwr(
@@ -310,12 +315,16 @@ const TradeInputForm: React.FC<{
       reset(buildEditModeValues(transaction))
       setSelectedPortfolioId(transaction.portfolio.id)
       investSeededRef.current = false
+      brokerFilledRef.current = null
+      setBrokerFillEpoch((epoch) => epoch + 1)
       setSubmitError(null)
       setActiveTab("trade")
     } else if (modalOpen && initialValues) {
       // Quick sell mode: populate from initialValues
       reset(buildQuickSellValues(initialValues, defaultValues))
       investSeededRef.current = false
+      brokerFilledRef.current = null
+      setBrokerFillEpoch((epoch) => epoch + 1)
       setActiveTab("trade")
     } else if (modalOpen && !initialValues && !isEditMode) {
       // Create mode: reset to defaults, using portfolio-appropriate market
@@ -327,6 +336,8 @@ const TradeInputForm: React.FC<{
         ),
       )
       investSeededRef.current = false
+      brokerFilledRef.current = null
+      setBrokerFillEpoch((epoch) => epoch + 1)
       setActiveTab("trade")
     }
   }, [
@@ -774,22 +785,35 @@ const TradeInputForm: React.FC<{
     setValue,
   ])
 
-  // Auto-select the broker when there's only one — nothing to choose, and it
-  // lets the broker's settlement account resolve without a manual pick. Fires
-  // once (guarded by a ref) so that a later explicit "-- No account --" choice
-  // sticks instead of being re-filled. Create-mode only — never an edited trn.
-  const brokerAutoSelectedRef = useRef(false)
+  // The form may fill a broker for the user when none is chosen (create mode
+  // only: an edited trn keeps its own broker) and, checked in each fill
+  // effect, it has not filled one since it was last reset, so an explicit
+  // "-- No account --" choice sticks.
+  const brokerUnset = !isEditMode && acceptsBroker(type?.value) && !brokerId
+
+  const fillBroker = useCallback(
+    (id: string) => {
+      brokerFilledRef.current = id
+      setValue("brokerId", id)
+    },
+    [setValue],
+  )
+
+  // Switching portfolio drops a broker the form filled for the old one, so the
+  // new portfolio's default applies. A broker the user chose stays.
   useEffect(() => {
-    if (brokerAutoSelectedRef.current || isEditMode) return
-    if (
-      acceptsBroker(type?.value) &&
-      offeredBrokers.length === 1 &&
-      !watch("brokerId")
-    ) {
-      brokerAutoSelectedRef.current = true
-      setValue("brokerId", offeredBrokers[0].id)
-    }
-  }, [isEditMode, type?.value, offeredBrokers, setValue, watch])
+    const filled = brokerFilledRef.current
+    if (filled === null || watch("brokerId") !== filled) return
+    brokerFilledRef.current = null
+    setValue("brokerId", "")
+  }, [selectedPortfolioId, setValue, watch])
+
+  // Auto-select the broker when there's only one — nothing to choose, and it
+  // lets the broker's settlement account resolve without a manual pick.
+  useEffect(() => {
+    if (!brokerUnset || brokerFilledRef.current !== null) return
+    if (offeredBrokers.length === 1) fillBroker(offeredBrokers[0].id)
+  }, [brokerUnset, offeredBrokers, fillBroker, brokerFillEpoch])
 
   // Quick Sell: when the asset is held at exactly one brokerage, default to it
   // (the brokerId effect below then fills the quantity). Fires once; create
@@ -803,6 +827,22 @@ const TradeInputForm: React.FC<{
     heldBrokerDefaultedRef.current = true
     setValue("brokerId", only)
   }, [isEditMode, initialValues?.held, brokers, setValue, watch])
+
+  // A new trade starts at its portfolio's default brokerage account, while it
+  // is still offered (active) and the broker is fillable.
+  const portfolioDefaultBrokerId = effectivePortfolio.defaultBrokerId
+  useEffect(() => {
+    if (!brokerUnset || brokerFilledRef.current !== null) return
+    if (!portfolioDefaultBrokerId) return
+    if (!offeredBrokers.some((b) => b.id === portfolioDefaultBrokerId)) return
+    fillBroker(portfolioDefaultBrokerId)
+  }, [
+    brokerUnset,
+    offeredBrokers,
+    portfolioDefaultBrokerId,
+    fillBroker,
+    brokerFillEpoch,
+  ])
 
   // Quick Sell: choosing a broker sets the quantity to that broker's holding
   // (the intent is to sell out one custodian's split-adjusted position). Only
