@@ -47,6 +47,7 @@ interface Swr {
   ccyError?: Error
   ccyLoading?: boolean
   portfolios?: unknown[]
+  brokersError?: Error
 }
 const brokers = [
   { id: "b-ib", name: "IB", accountNumber: "U1", settlementAccounts: [] },
@@ -63,7 +64,9 @@ function setSwr(d: Swr = {}): void {
         isLoading: d.ccyLoading,
       }
     if (k.includes("/api/brokers"))
-      return { data: { data: brokers }, isLoading: false }
+      return d.brokersError
+        ? { data: undefined, error: d.brokersError, isLoading: false }
+        : { data: { data: brokers }, isLoading: false }
     if (key === null)
       return { data: opts?.fallbackData, error: undefined, isLoading: false }
     if (k.endsWith("/portfolios") || k.includes("/portfolios?"))
@@ -252,6 +255,37 @@ describe("Manage portfolio page", () => {
     expect(
       Array.from((select as HTMLSelectElement).options).map((o) => o.text),
     ).toEqual(["None", "IB (U1)", "SCB"])
+  })
+
+  it("shows a saved default brokerage that is not in the list, and keeps it", async () => {
+    ;(global.fetch as jest.Mock).mockReturnValue(
+      respond(true, { data: portfolio }),
+    )
+    setSwr({ portfolio: { data: { ...portfolio, defaultBrokerId: "b-gone" } } })
+    const user = userEvent.setup()
+    render(<Page />)
+    const select = brokerageSelect() as HTMLSelectElement
+    expect(select).toHaveValue("b-gone")
+    expect(select.selectedOptions[0].text).toBe("Unlisted brokerage account")
+
+    await user.click(screen.getByRole("button", { name: "Submit" }))
+    await screen.findByText("Portfolio saved.")
+    expect(
+      JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body),
+    ).toMatchObject({ defaultBrokerId: "b-gone" })
+  })
+
+  it("locks the default brokerage when the accounts fail to load", () => {
+    setSwr({
+      portfolio: { data: { ...portfolio, defaultBrokerId: "b-scb" } },
+      brokersError: new Error("boom"),
+    })
+    render(<Page />)
+    expect(brokerageSelect()).toBeDisabled()
+    expect(brokerageSelect()).toHaveValue("b-scb")
+    expect(
+      screen.getByText(/Brokerage accounts could not be loaded/),
+    ).toBeVisible()
   })
 
   it("sends the chosen default brokerage, and null for None", async () => {

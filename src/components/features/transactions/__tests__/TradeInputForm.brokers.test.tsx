@@ -15,6 +15,8 @@ const brokers = [
 
 // Markets arrive after the first render in the browser; a test may hold them back.
 let marketsLoaded = true
+// The portfolios the trade form may switch between.
+let portfolioList: unknown[] = []
 
 jest.mock("swr", () => ({
   __esModule: true,
@@ -26,6 +28,12 @@ jest.mock("swr", () => ({
     if (key.includes("currencies"))
       return {
         data: { data: [{ code: "USD" }] },
+        error: undefined,
+        isLoading: false,
+      }
+    if (key === "/api/portfolios")
+      return {
+        data: { data: portfolioList },
         error: undefined,
         isLoading: false,
       }
@@ -65,6 +73,7 @@ const portfolio = makePortfolio({
 describe("TradeInputForm: brokers offered", () => {
   afterEach(() => {
     marketsLoaded = true
+    portfolioList = []
   })
 
   test("a new trade is offered the active brokers only", () => {
@@ -158,6 +167,61 @@ describe("TradeInputForm: brokers offered", () => {
     expect(brokerSelect()).toHaveValue("ib")
     fireEvent.change(brokerSelect(), { target: { value: "" } })
     expect(brokerSelect()).toHaveValue("")
+  })
+
+  const opened = makePortfolio({
+    id: "p1",
+    code: "ONE",
+    currency: USD,
+    base: USD,
+    defaultBrokerId: "scb",
+  } as never)
+  const other = makePortfolio({
+    id: "p2",
+    code: "TWO",
+    currency: USD,
+    base: USD,
+    defaultBrokerId: "ib",
+  } as never)
+
+  const switchPortfolio = (id: string): void => {
+    fireEvent.change(screen.getByRole("combobox", { name: "Portfolio" }), {
+      target: { value: id },
+    })
+  }
+
+  test("switching portfolio starts at the new portfolio's default brokerage account", () => {
+    portfolioList = [opened, other]
+    render(
+      <TradeInputForm
+        portfolio={opened}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
+        initialValues={aBuy}
+      />,
+    )
+    expect(brokerSelect()).toHaveValue("scb")
+
+    switchPortfolio("p2")
+
+    expect(brokerSelect()).toHaveValue("ib")
+  })
+
+  test("switching portfolio keeps a brokerage account the user chose", () => {
+    portfolioList = [opened, { ...other, defaultBrokerId: undefined }]
+    render(
+      <TradeInputForm
+        portfolio={opened}
+        modalOpen={true}
+        setModalOpen={jest.fn()}
+        initialValues={aBuy}
+      />,
+    )
+    fireEvent.change(brokerSelect(), { target: { value: "ib" } })
+
+    switchPortfolio("p2")
+
+    expect(brokerSelect()).toHaveValue("ib")
   })
 
   test("a deactivated default brokerage account is not chosen", () => {

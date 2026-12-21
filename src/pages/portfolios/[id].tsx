@@ -196,6 +196,7 @@ export default withPageAuthRequired(function Manage(): React.ReactElement {
     .map((p: Portfolio) => ({ value: p.id, label: `${p.code} — ${p.name}` }))
   const cashPortfoliosLoading = portfoliosResponse.isLoading
   const brokers: BrokerWithAccounts[] = brokersResponse.data?.data ?? []
+  const brokersFailed = Boolean(brokersResponse.error)
   return (
     <div className="container mx-auto p-4">
       <form
@@ -336,10 +337,15 @@ export default withPageAuthRequired(function Manage(): React.ReactElement {
               value={field.value ?? ""}
               onBlur={field.onBlur}
               onChange={(event) => field.onChange(event.target.value)}
-              disabled={brokersResponse.isLoading}
+              disabled={brokersResponse.isLoading || brokersFailed}
               className="shadow border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
             >
               <option value="">{"None"}</option>
+              {field.value && !brokers.some((b) => b.id === field.value) && (
+                <option value={field.value}>
+                  {"Unlisted brokerage account"}
+                </option>
+              )}
               {brokersOfferedForTrade(brokers, field.value ?? undefined).map(
                 (broker) => (
                   <option key={broker.id} value={broker.id}>
@@ -351,9 +357,9 @@ export default withPageAuthRequired(function Manage(): React.ReactElement {
           )}
         />
         <p className="text-gray-500 text-xs mt-1">
-          {
-            "New trades and imports in this portfolio start at this brokerage account."
-          }
+          {brokersFailed
+            ? "Brokerage accounts could not be loaded. The saved default is kept."
+            : "New trades and imports in this portfolio start at this brokerage account."}
         </p>
         <div className="mt-4">
           <label className="flex items-center cursor-pointer">

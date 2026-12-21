@@ -176,8 +176,8 @@ const TradeInputForm: React.FC<{
   // Set the first time the Invest tab is opened. From then on the Invest tab
   // owns the trade size, so the Quick Sell quantity prefills stay out of it.
   const investSeededRef = useRef(false)
-  // Set once the form has filled the broker for the user; cleared on reset.
-  const brokerFilledRef = useRef(false)
+  // The broker the form filled for the user since it was last reset, or null.
+  const brokerFilledRef = useRef<string | null>(null)
 
   // Fetch portfolios for portfolio selection
   const { data: portfoliosData } = useSwr(
@@ -312,14 +312,14 @@ const TradeInputForm: React.FC<{
       reset(buildEditModeValues(transaction))
       setSelectedPortfolioId(transaction.portfolio.id)
       investSeededRef.current = false
-      brokerFilledRef.current = false
+      brokerFilledRef.current = null
       setSubmitError(null)
       setActiveTab("trade")
     } else if (modalOpen && initialValues) {
       // Quick sell mode: populate from initialValues
       reset(buildQuickSellValues(initialValues, defaultValues))
       investSeededRef.current = false
-      brokerFilledRef.current = false
+      brokerFilledRef.current = null
       setActiveTab("trade")
     } else if (modalOpen && !initialValues && !isEditMode) {
       // Create mode: reset to defaults, using portfolio-appropriate market
@@ -331,7 +331,7 @@ const TradeInputForm: React.FC<{
         ),
       )
       investSeededRef.current = false
-      brokerFilledRef.current = false
+      brokerFilledRef.current = null
       setActiveTab("trade")
     }
   }, [
@@ -783,18 +783,27 @@ const TradeInputForm: React.FC<{
   // not filled one since it was last reset, so an explicit "-- No account --"
   // choice sticks. Create mode only: an edited trn keeps its own broker.
   const brokerFillable = (): boolean =>
-    !brokerFilledRef.current &&
+    brokerFilledRef.current === null &&
     !isEditMode &&
     acceptsBroker(type?.value) &&
     !watch("brokerId")
 
   const fillBroker = useCallback(
     (id: string) => {
-      brokerFilledRef.current = true
+      brokerFilledRef.current = id
       setValue("brokerId", id)
     },
     [setValue],
   )
+
+  // Switching portfolio drops a broker the form filled for the old one, so the
+  // new portfolio's default applies. A broker the user chose stays.
+  useEffect(() => {
+    const filled = brokerFilledRef.current
+    if (filled === null || watch("brokerId") !== filled) return
+    brokerFilledRef.current = null
+    setValue("brokerId", "")
+  }, [selectedPortfolioId, setValue, watch])
 
   // Auto-select the broker when there's only one — nothing to choose, and it
   // lets the broker's settlement account resolve without a manual pick.
