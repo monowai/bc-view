@@ -446,6 +446,25 @@ describe("compareMonth", () => {
     ])
   })
 
+  it("covers a manual figure by what this recording adds, not what the statement brought in before", () => {
+    const sheet = sheetOf([row("Food", 60.1, 55.2), row("Transport", 30, 40)])
+    const counted = { Food: 35, Transport: 40 }
+
+    const [food, transport] =
+      compareMonth(
+        { Food: 50, Transport: 40 },
+        sheet,
+        "SGD",
+        { Food: "COVER", Transport: "REPLACE" },
+        counted,
+      ) ?? []
+
+    expect(food.manual).toBe(45.1)
+    expect(food.coverable).toBe(true)
+    expect(transport.choosable).toBe(false)
+    expect(transport.manual).toBe(30)
+  })
+
   it("leaves nothing of a manual figure the card spend covers more than", () => {
     const [food] =
       compareMonth({ Food: 80 }, sheetOf([row("Food", 60.1)]), "SGD", {

@@ -177,6 +177,12 @@ export default function StatementTab({
     setRecordError(null)
   }
   const abort = useRef<AbortController | null>(null)
+  /** Recording failed: the Record button may sit in the dialog's footer, so bring why into view. */
+  const recordErrorRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (recordError)
+      recordErrorRef.current?.scrollIntoView?.({ block: "nearest" })
+  }, [recordError])
   const { data: labelData, error: labelError } = useSwr<CategoryLabelsResponse>(
     expenseCategoriesKey,
     simpleFetcher(expenseCategoriesKey),
@@ -589,7 +595,7 @@ export default function StatementTab({
           )}
           {actionSlot ? createPortal(recordButton, actionSlot) : recordButton}
           {recordError && (
-            <p role="alert" className="text-sm text-loss">
+            <p ref={recordErrorRef} role="alert" className="text-sm text-loss">
               {recordError}
             </p>
           )}

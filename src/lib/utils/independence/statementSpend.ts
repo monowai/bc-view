@@ -105,7 +105,7 @@ export interface CategoryComparison {
   total: number
   /** [budget] less [total]; null when there is no budget. */
   left: number | null
-  /** The statement adds card spend to a category with a manual figure: the user says what that figure was. */
+  /** Recording adds card spend to a category with a manual figure: the user says what that figure was. */
   choosable: boolean
   /**
    * Covering part of the manual figure means something: the card spend is less than it.
@@ -169,7 +169,7 @@ const entries = (proposal: StatementProposal): Entry[] =>
     })),
   )
 
-/** The months the statement's dated lines fall in, oldest first; ignored lines count nowhere. */
+/** The months the statement's dated lines fall in, newest first; ignored lines count nowhere. */
 export function statementMonths(
   proposal: StatementProposal,
   review: StatementReview,
@@ -360,8 +360,11 @@ export function toggleIgnored(
 }
 
 /**
- * Each category read in a month with what is recorded for it: the spend entered by hand
- * plus the card total recorded so far, the actual, and what of the budget is left. Matched
+ * Each category read in a month as recording the statement would leave it: the spend entered
+ * by hand once the user's [choices] apply, the card total with the statement's spend in it
+ * ([counted] is what of it the card total already holds, per category), the actual, and what
+ * of the budget is left. A choice applies only where the recording adds card spend, and
+ * covers by what it adds, as svc-retire applies it. Matched
  * by name: the reader is given the user's categories by name and answers with one, so a
  * name is all a read can carry. A figure svc-retire seeded or estimated from the budget was
  * never entered. Null when the month's spend is kept in another currency than the
@@ -377,18 +380,15 @@ export function compareMonth(
   if (sheet.currency !== currency) return null
   return Object.keys(read).map((category) => {
     const row = sheet.rows.find((r) => r.categoryName === category)
-    const card =
-      (cents(row?.cardTotal ?? 0) -
-        cents(counted[category] ?? 0) +
-        cents(read[category])) /
-      100
+    const added = cents(read[category]) - cents(counted[category] ?? 0)
+    const card = (cents(row?.cardTotal ?? 0) + added) / 100
     const typed = row && !row.seeded && !row.estimated ? row.typed : null
-    const choosable = (typed ?? 0) > 0 && read[category] > 0
-    const coverable = choosable && cents(read[category]) < cents(typed ?? 0)
+    const choosable = (typed ?? 0) > 0 && added > 0
+    const coverable = choosable && added < cents(typed ?? 0)
     const said = choosable ? (choices[category] ?? "KEEP") : "KEEP"
     const choice = said === "COVER" && !coverable ? "REPLACE" : said
     const manual = choosable
-      ? manualAfter(typed ?? 0, read[category], choice)
+      ? manualAfter(typed ?? 0, added / 100, choice)
       : typed
     const budget = row?.budget ?? null
     const total = (cents(manual ?? 0) + cents(card)) / 100
@@ -396,7 +396,8 @@ export function compareMonth(
       category,
       budget,
       manual,
-      ...(manual !== typed && typed !== null && { manualWas: typed }),
+      ...(typed !== null &&
+        cents(manual ?? 0) !== cents(typed) && { manualWas: typed }),
       card,
       total,
       left: budget === null ? null : (cents(budget) - cents(total)) / 100,
@@ -408,16 +409,16 @@ export function compareMonth(
 }
 
 /**
- * A manual figure once the statement's [card] spend lands on it, as svc-retire
+ * A manual figure once the card spend a recording [added] lands on it, as svc-retire
  * applies the [choice]: kept, replaced by the card spend, or covered in part by it.
  */
 function manualAfter(
   typed: number,
-  card: number,
+  added: number,
   choice: ManualChoice,
 ): number {
   if (choice === "REPLACE") return 0
-  if (choice === "COVER") return Math.max(0, cents(typed) - cents(card)) / 100
+  if (choice === "COVER") return Math.max(0, cents(typed) - cents(added)) / 100
   return typed
 }
 
