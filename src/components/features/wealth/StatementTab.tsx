@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react"
+import React, { Fragment, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
@@ -35,6 +36,7 @@ import {
   confirmLines,
   linesToConfirm,
   manualKey,
+  countedCard,
   placeMerchant,
   proposalOf,
   type ReviewGroup,
@@ -48,6 +50,7 @@ import {
   toggleIgnored,
 } from "@lib/independence/statementSpend"
 import type { StatementRef } from "@lib/home/homeState"
+import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
 import RecordedStatements, { titleOf } from "./RecordedStatements"
 import StatementKindIcon from "./StatementKindIcon"
@@ -69,19 +72,19 @@ const NO_REVIEW: StatementReview = {
 }
 
 /**
- * Where a review starts: its choices, whether any line is not yet recorded, and the
- * recorded statement it already is, if it is one.
+ * Where a review starts: its choices, the spend of its lines svc-retire already counts
+ * (by month, then category), and the recorded statement it already is, if it is one.
  */
 interface ReviewStart {
   review: StatementReview
-  dirty: boolean
+  counted: Record<string, Record<string, number>>
   recordedAs: string | null
 }
 
 /** A read none of whose lines were recorded before. */
 const UNRECORDED: ReviewStart = {
   review: NO_REVIEW,
-  dirty: true,
+  counted: {},
   recordedAs: null,
 }
 
@@ -115,7 +118,7 @@ function days(month: StatementMonth): string {
  * merchant can be moved to another category, and a line ignored (a fraudulent charge
  * counts nowhere). Each line is confirmed, alone or with its category, and the statement's
  * spend counts only once every line is; until then recording saves progress. Then each month the lines fall in shows, per category, the manual
- * spend, the card total recorded, and what of the budget is left. Recording adds each
+ * spend, the card total with this statement in it, and what of the budget is left. Recording adds each
  * line to its month's card total, each line counted once; recording again applies a
  * changed category or ignore. Once recorded, the first screen comes back, saying what
  * was recorded and showing the file recorded struck through. The statements recorded
@@ -124,11 +127,14 @@ function days(month: StatementMonth): string {
 export default function StatementTab({
   initialStatement,
   onInitialStatementOpened,
+  actionSlot,
 }: {
   /** A recorded statement to open on the review of, as if continued from the list. */
   initialStatement?: StatementRef
   /** Told once `initialStatement` has been opened, so a later mount is not given it again. */
   onInitialStatementOpened?: () => void
+  /** Where the Record button goes, such as the dialog's footer; else it ends the review. */
+  actionSlot?: HTMLElement | null
 } = {}): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
   /** The file shown was just recorded: it is not to be read again. */
@@ -150,8 +156,8 @@ export default function StatementTab({
   const [needsConsent, setNeedsConsent] = useState(false)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
-  /** The review holds changes not yet recorded, so the Card column is behind it. */
-  const [dirty, setDirty] = useState(false)
+  /** The spend of this statement's lines already in the card totals, by month then category. */
+  const [counted, setCounted] = useState<ReviewStart["counted"]>({})
   const [recording, setRecording] = useState(false)
   /** What recording this read did, or why it could not. */
   const [recorded, setRecorded] = useState<
@@ -166,11 +172,17 @@ export default function StatementTab({
   ): void => {
     setProposal(next)
     setReview(from.review)
-    setDirty(from.dirty)
+    setCounted(from.counted)
     setRecorded(null)
     setRecordError(null)
   }
   const abort = useRef<AbortController | null>(null)
+  /** Recording failed: the Record button may sit in the dialog's footer, so bring why into view. */
+  const recordErrorRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (recordError)
+      recordErrorRef.current?.scrollIntoView?.({ block: "nearest" })
+  }, [recordError])
   const { data: labelData, error: labelError } = useSwr<CategoryLabelsResponse>(
     expenseCategoriesKey,
     simpleFetcher(expenseCategoriesKey),
@@ -338,7 +350,7 @@ export default function StatementTab({
               form.rows.map((r) => r.categoryName),
             )
           : NO_REVIEW,
-        dirty: request.lines.some((_, i) => !data[i]?.recorded),
+        counted: countedCard(next, data),
       }
     } catch {
       // A read with nothing recorded before starts from the reader's suggestions.
@@ -415,10 +427,18 @@ export default function StatementTab({
     ? statementGroups(proposal, review, categoryNames)
     : []
   const toConfirm = linesToConfirm(groups)
+  const recordButton = (
+    <Dialog.SubmitButton
+      onClick={() => void record()}
+      label={toConfirm > 0 ? "Save progress" : "Record statement"}
+      loadingLabel="Recording…"
+      isSubmitting={recording}
+      disabled={!recordable}
+    />
+  )
   /** A change to the review is not yet recorded. */
   const change = (next: (prev: StatementReview) => StatementReview): void => {
     setReview(next)
-    setDirty(true)
     setRecorded(null)
   }
   const choose = (merchantKey: string, category: string | null): void => {
@@ -556,18 +576,13 @@ export default function StatementTab({
               />
             ))}
           </section>
-          {dirty && toConfirm === 0 && (
-            <p className="text-sm text-gray-700">
-              Card shows what is recorded. Record to bring this statement&apos;s
-              changes in.
-            </p>
-          )}
           {months.map((month) => (
             <MonthComparison
               key={month.month}
               month={month}
               currency={currency}
               manual={review.manual}
+              counted={counted[month.month] ?? {}}
               onManual={sayManual}
             />
           ))}
@@ -578,19 +593,9 @@ export default function StatementTab({
               recorded.
             </p>
           )}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => void record()}
-              disabled={recording || !recordable}
-              className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
-            >
-              {toConfirm > 0 ? "Save progress" : "Record statement"}
-            </button>
-            {recording && <Spinner label="Recording…" />}
-          </div>
+          {actionSlot ? createPortal(recordButton, actionSlot) : recordButton}
           {recordError && (
-            <p role="alert" className="text-sm text-loss">
+            <p ref={recordErrorRef} role="alert" className="text-sm text-loss">
               {recordError}
             </p>
           )}
@@ -645,11 +650,13 @@ function MonthComparison({
   month,
   currency,
   manual,
+  counted,
   onManual,
 }: {
   month: StatementMonth
   currency: string
   manual: StatementReview["manual"]
+  counted: Record<string, number>
   onManual: (key: string, choice: ManualChoice) => void
 }): React.ReactElement {
   const key = spendSheetKey(month.month)
@@ -671,6 +678,7 @@ function MonthComparison({
         failed={error !== undefined}
         currency={currency}
         manual={manual}
+        counted={counted}
         onManual={onManual}
       />
       {month.unplaced !== 0 && (
@@ -694,6 +702,7 @@ function MonthBody({
   failed,
   currency,
   manual,
+  counted,
   onManual,
 }: {
   month: StatementMonth
@@ -701,6 +710,7 @@ function MonthBody({
   failed: boolean
   currency: string
   manual: StatementReview["manual"]
+  counted: Record<string, number>
   onManual: (key: string, choice: ManualChoice) => void
 }): React.ReactElement {
   if (!sheet && failed)
@@ -710,7 +720,13 @@ function MonthBody({
       </p>
     )
   if (!sheet) return <Spinner label="Loading…" />
-  const compared = compareMonth(month.read, sheet, currency)
+  const choices = Object.fromEntries(
+    Object.keys(month.read).flatMap((category) => {
+      const choice = manual[manualKey(month.month, category)]
+      return choice ? [[category, choice]] : []
+    }),
+  )
+  const compared = compareMonth(month.read, sheet, currency, choices, counted)
   if (compared === null)
     return (
       <p className="text-sm text-gray-600">
@@ -719,49 +735,63 @@ function MonthBody({
       </p>
     )
   return (
-    <table className="w-full text-sm">
-      <thead>
-        <tr className="text-xs text-gray-500">
-          <th className="text-left font-normal">Category</th>
-          <th className="text-right font-normal">Budget</th>
-          <th className="text-right font-normal">Manual</th>
-          <th className="text-right font-normal">Card</th>
-          <th className="text-right font-normal">Total</th>
-          <th className="text-right font-normal">Left</th>
-        </tr>
-      </thead>
-      <tbody className="font-mono tabular-nums">
-        {compared.map((c) => (
-          <tr key={c.category} className="border-t border-gray-100">
-            <td className="py-1 font-sans text-gray-900">{c.category}</td>
-            <td className="py-1 text-right">
-              {moneyOrDash(c.budget, currency)}
-            </td>
-            <td className="py-1 text-right">
-              {moneyOrDash(c.manual, currency)}
-              {c.choosable && (
-                <ManualChoiceSelect
-                  category={c.category}
-                  value={manual[manualKey(month.month, c.category)] ?? "KEEP"}
-                  onChange={(choice) =>
-                    onManual(manualKey(month.month, c.category), choice)
-                  }
-                />
-              )}
-            </td>
-            <td className="py-1 text-right">{money(c.card, currency)}</td>
-            <td className="py-1 text-right">{money(c.total, currency)}</td>
-            <td className={`py-1 text-right ${leftColour(c.left)}`}>
-              {moneyOrDash(c.left, currency)}
-            </td>
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-xs text-gray-500">
+            <th className="text-left font-normal">Category</th>
+            <th className="text-right font-normal">Budget</th>
+            <th className="text-right font-normal">Manual</th>
+            <th className="text-right font-normal">Card</th>
+            <th className="text-right font-normal">Total</th>
+            <th className="text-right font-normal">Left</th>
           </tr>
-        ))}
-      </tbody>
-      <MonthTotal
-        total={comparisonTotal(compared, sheet)}
-        currency={currency}
-      />
-    </table>
+        </thead>
+        <tbody className="font-mono tabular-nums">
+          {compared.map((c) => (
+            <Fragment key={c.category}>
+              <tr className="border-t border-gray-100">
+                <td className="py-1 font-sans text-gray-900">{c.category}</td>
+                <td className="py-1 text-right">
+                  {moneyOrDash(c.budget, currency)}
+                </td>
+                <td className="py-1 text-right">
+                  {c.manualWas !== undefined && (
+                    <s className="mr-2 text-gray-400">
+                      {money(c.manualWas, currency)}
+                    </s>
+                  )}
+                  {moneyOrDash(c.manual, currency)}
+                </td>
+                <td className="py-1 text-right">{money(c.card, currency)}</td>
+                <td className="py-1 text-right">{money(c.total, currency)}</td>
+                <td className={`py-1 text-right ${leftColour(c.left)}`}>
+                  {moneyOrDash(c.left, currency)}
+                </td>
+              </tr>
+              {c.choosable && (
+                <tr>
+                  <td colSpan={6} className="pb-1.5 text-right font-sans">
+                    <ManualChoiceSelect
+                      category={c.category}
+                      coverable={c.coverable}
+                      value={c.choice}
+                      onChange={(choice) =>
+                        onManual(manualKey(month.month, c.category), choice)
+                      }
+                    />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+        <MonthTotal
+          total={comparisonTotal(compared, sheet)}
+          currency={currency}
+        />
+      </table>
+    </div>
   )
 }
 
@@ -771,24 +801,32 @@ const MANUAL_CHOICES: Array<{ value: ManualChoice; label: string }> = [
   { value: "COVER", label: "Card covers part of it" },
 ]
 
-/** What a category's manual figure was, now the statement adds card spend to it. */
+/**
+ * What a category's manual figure was, now the statement adds card spend to it. Covering
+ * part of it is offered only when it is [coverable]: the card spend is less than the figure.
+ */
 function ManualChoiceSelect({
   category,
+  coverable,
   value,
   onChange,
 }: {
   category: string
+  coverable: boolean
   value: ManualChoice
   onChange: (choice: ManualChoice) => void
 }): React.ReactElement {
+  const choices = coverable
+    ? MANUAL_CHOICES
+    : MANUAL_CHOICES.filter((c) => c.value !== "COVER")
   return (
     <select
       aria-label={`What ${category}'s manual figure was`}
       value={value}
       onChange={(e) => onChange(e.target.value as ManualChoice)}
-      className="mt-0.5 block w-full rounded border border-gray-300 px-1 py-0.5 font-sans text-xs"
+      className="rounded border border-gray-300 px-1 py-0.5 text-xs"
     >
-      {MANUAL_CHOICES.map((c) => (
+      {choices.map((c) => (
         <option key={c.value} value={c.value}>
           {c.label}
         </option>

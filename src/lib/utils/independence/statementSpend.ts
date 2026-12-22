@@ -89,16 +89,31 @@ export interface CategoryComparison {
   category: string
   /** The month's budget for the category; null when there is none. */
   budget: number | null
-  /** Spend entered by hand (not on a card); null when none was, or the figure was seeded or estimated. */
+  /**
+   * Spend entered by hand (not on a card), as it stands once the user's choice is
+   * applied; null when none was, or the figure was seeded or estimated.
+   */
   manual: number | null
-  /** The card total recorded so far; zero when none. */
+  /** The manual figure before the user's choice changed it; absent while it stands. */
+  manualWas?: number
+  /**
+   * The card total once the statement is recorded: what other statements brought in,
+   * plus this statement's spend as the review places it.
+   */
   card: number
   /** [manual] plus [card]: the category's actual. */
   total: number
   /** [budget] less [total]; null when there is no budget. */
   left: number | null
-  /** The statement adds card spend to a category with a manual figure: the user says what that figure was. */
+  /** Recording adds card spend to a category with a manual figure: the user says what that figure was. */
   choosable: boolean
+  /**
+   * Covering part of the manual figure means something: the card spend is less than it.
+   * At or above it, covering leaves nothing, as replacing does.
+   */
+  coverable: boolean
+  /** What the manual figure was, in effect: covering it all reads as replacing it. */
+  choice: ManualChoice
 }
 
 /**
@@ -154,7 +169,7 @@ const entries = (proposal: StatementProposal): Entry[] =>
     })),
   )
 
-/** The months the statement's dated lines fall in, oldest first; ignored lines count nowhere. */
+/** The months the statement's dated lines fall in, newest first; ignored lines count nowhere. */
 export function statementMonths(
   proposal: StatementProposal,
   review: StatementReview,
@@ -190,7 +205,7 @@ export function statementMonths(
     }
   }
   return [...months.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => b.localeCompare(a))
     .map(([month, { days, read, unplaced, unread }]) => {
       days.sort()
       return {
@@ -345,8 +360,11 @@ export function toggleIgnored(
 }
 
 /**
- * Each category read in a month with what is recorded for it: the spend entered by hand
- * plus the card total recorded so far, the actual, and what of the budget is left. Matched
+ * Each category read in a month as recording the statement would leave it: the spend entered
+ * by hand once the user's [choices] apply, the card total with the statement's spend in it
+ * ([counted] is what of it the card total already holds, per category), the actual, and what
+ * of the budget is left. A choice applies only where the recording adds card spend, and
+ * covers by what it adds, as svc-retire applies it. Matched
  * by name: the reader is given the user's categories by name and answers with one, so a
  * name is all a read can carry. A figure svc-retire seeded or estimated from the budget was
  * never entered. Null when the month's spend is kept in another currency than the
@@ -356,24 +374,52 @@ export function compareMonth(
   read: Record<string, number>,
   sheet: SpendSheetResponse,
   currency: string,
+  choices: Record<string, ManualChoice> = {},
+  counted: Record<string, number> = {},
 ): CategoryComparison[] | null {
   if (sheet.currency !== currency) return null
   return Object.keys(read).map((category) => {
     const row = sheet.rows.find((r) => r.categoryName === category)
-    const card = row?.cardTotal ?? 0
-    const manual = row && !row.seeded && !row.estimated ? row.typed : null
+    const added = cents(read[category]) - cents(counted[category] ?? 0)
+    const card = (cents(row?.cardTotal ?? 0) + added) / 100
+    const typed = row && !row.seeded && !row.estimated ? row.typed : null
+    const choosable = (typed ?? 0) > 0 && added > 0
+    const coverable = choosable && added < cents(typed ?? 0)
+    const said = choosable ? (choices[category] ?? "KEEP") : "KEEP"
+    const choice = said === "COVER" && !coverable ? "REPLACE" : said
+    const manual = choosable
+      ? manualAfter(typed ?? 0, added / 100, choice)
+      : typed
     const budget = row?.budget ?? null
     const total = (cents(manual ?? 0) + cents(card)) / 100
     return {
       category,
       budget,
       manual,
+      ...(typed !== null &&
+        cents(manual ?? 0) !== cents(typed) && { manualWas: typed }),
       card,
       total,
       left: budget === null ? null : (cents(budget) - cents(total)) / 100,
-      choosable: (manual ?? 0) > 0 && read[category] > 0,
+      choosable,
+      coverable,
+      choice,
     }
   })
+}
+
+/**
+ * A manual figure once the card spend a recording [added] lands on it, as svc-retire
+ * applies the [choice]: kept, replaced by the card spend, or covered in part by it.
+ */
+function manualAfter(
+  typed: number,
+  added: number,
+  choice: ManualChoice,
+): number {
+  if (choice === "REPLACE") return 0
+  if (choice === "COVER") return Math.max(0, cents(typed) - cents(added)) / 100
+  return typed
 }
 
 /**
@@ -403,6 +449,37 @@ export function comparisonTotal(
     left: (cents(budget) - cents(total)) / 100,
     monthBudget: sum(sheet.rows, (row) => row.budget ?? 0),
   }
+}
+
+/**
+ * Per month (`YYYY-MM`) and category, the spend of a statement's lines that svc-retire
+ * already counts in its card totals, from how they were recorded ([records], one per
+ * recordable line in order). A statement counts once every line it kept is confirmed;
+ * until then nothing of it is counted.
+ */
+export function countedCard(
+  proposal: StatementProposal,
+  records: StatementLineRecord[],
+): Record<string, Record<string, number>> {
+  const kept = recordable(proposal).flatMap((entry, i) => {
+    const record = records[i]
+    return record?.recorded && !record.ignored && record.categoryName
+      ? [
+          {
+            ...entry,
+            category: record.categoryName,
+            confirmed: record.confirmed,
+          },
+        ]
+      : []
+  })
+  const counted: Record<string, Record<string, number>> = {}
+  if (kept.some(({ confirmed }) => !confirmed)) return counted
+  for (const { date, spend, category } of kept) {
+    const month = (counted[date.slice(0, 7)] ??= {})
+    month[category] = (cents(month[category] ?? 0) + spend) / 100
+  }
+  return counted
 }
 
 /** The read's lines that can be recorded (dated, with an amount), each with its spend in cents. */

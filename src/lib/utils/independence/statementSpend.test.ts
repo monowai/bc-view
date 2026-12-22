@@ -7,6 +7,7 @@ import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 import {
   compareMonth,
   comparisonTotal,
+  countedCard,
   confirmLines,
   lineId,
   manualKey,
@@ -79,16 +80,16 @@ const proposal: StatementProposal & { currency: string } = {
 }
 
 describe("statementMonths", () => {
-  it("puts each line in the month it is dated in, by category, refunds taken off", () => {
+  it("puts each line in the month it is dated in, newest month first, by category, refunds taken off", () => {
     const months = statementMonths(proposal, review())
 
-    expect(months.map((m) => m.month)).toEqual(["2026-10", "2026-11"])
-    expect(months[0].read).toEqual({ Food: 10.1, Transport: 2.2 })
-    expect(months[1].read).toEqual({ Food: 35 })
+    expect(months.map((m) => m.month)).toEqual(["2026-11", "2026-10"])
+    expect(months[0].read).toEqual({ Food: 35 })
+    expect(months[1].read).toEqual({ Food: 10.1, Transport: 2.2 })
   })
 
   it("keeps unplaced spend out of every category, and says which days each month's lines cover", () => {
-    const [october, november] = statementMonths(proposal, review())
+    const [november, october] = statementMonths(proposal, review())
 
     expect(november.unplaced).toBe(13)
     expect(october.unplaced).toBe(0)
@@ -97,7 +98,7 @@ describe("statementMonths", () => {
   })
 
   it("moves a merchant's every line to the category the user chose, or out of all of them", () => {
-    const [october, november] = statementMonths(
+    const [november, october] = statementMonths(
       proposal,
       review({ MYSTERY: "Transport", CAFE: null }),
     )
@@ -131,7 +132,7 @@ describe("statementMonths", () => {
 
 describe("statementMonths, with lines ignored", () => {
   it("counts an ignored line in no category and not as unplaced", () => {
-    const [, november] = statementMonths(
+    const [november] = statementMonths(
       proposal,
       review({}, [lineId(0, 2), lineId(1, 1)]),
     )
@@ -360,7 +361,7 @@ describe("compareMonth", () => {
       ...more,
     })
 
-  it("sets the spend entered by hand plus the card total recorded against the budget", () => {
+  it("sets the spend entered by hand plus the card total, this statement's spend in it, against the budget", () => {
     const compared = compareMonth(
       { Food: 35, Transport: 2.2 },
       sheetOf([
@@ -376,20 +377,116 @@ describe("compareMonth", () => {
         category: "Food",
         budget: 100,
         manual: 60.1,
-        card: 20.2,
-        total: 80.3,
-        left: 19.7,
+        card: 55.2,
+        total: 115.3,
+        left: -15.3,
         choosable: true,
+        coverable: true,
+        choice: "KEEP",
       },
       {
         category: "Transport",
         budget: 100,
         manual: 105,
-        card: 0,
-        total: 105,
-        left: -5,
+        card: 2.2,
+        total: 107.2,
+        left: -7.2,
         choosable: true,
+        coverable: true,
+        choice: "KEEP",
       },
+    ])
+  })
+
+  it("takes out of the card total what this statement already brought in, so its spend counts once", () => {
+    const [food] =
+      compareMonth(
+        { Food: 50 },
+        sheetOf([row("Food", null, 55.2)]),
+        "SGD",
+        {},
+        { Food: 35 },
+      ) ?? []
+
+    expect(food.card).toBe(70.2)
+    expect(food.total).toBe(70.2)
+  })
+
+  it("shows what the manual figure becomes once the user says what it was", () => {
+    const sheet = sheetOf([row("Food", 60.1, 20.2), row("Transport", 30)])
+    const read = { Food: 35, Transport: 40 }
+
+    expect(
+      compareMonth(read, sheet, "SGD", { Food: "COVER", Transport: "REPLACE" }),
+    ).toEqual([
+      {
+        category: "Food",
+        budget: 100,
+        manual: 25.1,
+        manualWas: 60.1,
+        card: 55.2,
+        total: 80.3,
+        left: 19.7,
+        choosable: true,
+        coverable: true,
+        choice: "COVER",
+      },
+      {
+        category: "Transport",
+        budget: 100,
+        manual: 0,
+        manualWas: 30,
+        card: 40,
+        total: 40,
+        left: 60,
+        choosable: true,
+        coverable: false,
+        choice: "REPLACE",
+      },
+    ])
+  })
+
+  it("covers a manual figure by what this recording adds, not what the statement brought in before", () => {
+    const sheet = sheetOf([row("Food", 60.1, 55.2), row("Transport", 30, 40)])
+    const counted = { Food: 35, Transport: 40 }
+
+    const [food, transport] =
+      compareMonth(
+        { Food: 50, Transport: 40 },
+        sheet,
+        "SGD",
+        { Food: "COVER", Transport: "REPLACE" },
+        counted,
+      ) ?? []
+
+    expect(food.manual).toBe(45.1)
+    expect(food.coverable).toBe(true)
+    expect(transport.choosable).toBe(false)
+    expect(transport.manual).toBe(30)
+  })
+
+  it("leaves nothing of a manual figure the card spend covers more than", () => {
+    const [food] =
+      compareMonth({ Food: 80 }, sheetOf([row("Food", 60.1)]), "SGD", {
+        Food: "COVER",
+      }) ?? []
+
+    expect(food.manual).toBe(0)
+    expect(food.manualWas).toBe(60.1)
+    expect(food.coverable).toBe(false)
+    expect(food.choice).toBe("REPLACE")
+  })
+
+  it("keeps a manual figure as it is when the user keeps it", () => {
+    const compared = compareMonth(
+      { Food: 35 },
+      sheetOf([row("Food", 60.1)]),
+      "SGD",
+      { Food: "KEEP" },
+    )
+
+    expect(compared?.map((c) => [c.manual, c.manualWas])).toEqual([
+      [60.1, undefined],
     ])
   })
 
@@ -405,10 +502,12 @@ describe("compareMonth", () => {
         category: "Food",
         budget: 100,
         manual: null,
-        card: 30,
-        total: 30,
-        left: 70,
+        card: 65,
+        total: 65,
+        left: 35,
         choosable: false,
+        coverable: false,
+        choice: "KEEP",
       },
     ])
   })
@@ -419,10 +518,12 @@ describe("compareMonth", () => {
         category: "Travel",
         budget: null,
         manual: null,
-        card: 0,
-        total: 0,
+        card: 50,
+        total: 50,
         left: null,
         choosable: false,
+        coverable: false,
+        choice: "KEEP",
       },
     ])
   })
@@ -459,6 +560,8 @@ describe("comparisonTotal", () => {
             total: 30.1,
             left: 70,
             choosable: false,
+            coverable: false,
+            choice: "KEEP",
           },
           {
             category: "Travel",
@@ -468,6 +571,8 @@ describe("comparisonTotal", () => {
             total: 0.1,
             left: null,
             choosable: false,
+            coverable: false,
+            choice: "KEEP",
           },
           {
             category: "Transport",
@@ -477,6 +582,8 @@ describe("comparisonTotal", () => {
             total: 7.2,
             left: -7,
             choosable: false,
+            coverable: false,
+            choice: "KEEP",
           },
         ],
         sheet,
@@ -489,6 +596,55 @@ describe("comparisonTotal", () => {
       left: 62.9,
       monthBudget: 1000.3,
     })
+  })
+})
+
+describe("countedCard", () => {
+  const recordedAs = (
+    categoryName: string | null,
+    more: Partial<StatementLineRecord> = {},
+  ): StatementLineRecord => ({
+    recorded: true,
+    categoryLabelId: categoryName?.toLowerCase() ?? null,
+    categoryName,
+    ignored: false,
+    confirmed: true,
+    ...more,
+  })
+
+  it("sums by month and category the lines svc-retire counts, as they were recorded", () => {
+    expect(
+      countedCard(proposal, [
+        recordedAs("Food"),
+        recordedAs("Transport"),
+        recordedAs("Food"),
+        recordedAs("Food"),
+        recordedAs("Housing"),
+      ]),
+    ).toEqual({
+      "2026-10": { Food: 10.1, Transport: 2.2 },
+      "2026-11": { Food: 35, Housing: 13 },
+    })
+  })
+
+  it("counts nothing ignored, unplaced or never recorded", () => {
+    expect(
+      countedCard(proposal, [
+        recordedAs("Food", { ignored: true }),
+        recordedAs(null),
+        recordedAs("Food", { recorded: false }),
+        recordedAs("Food"),
+      ]),
+    ).toEqual({ "2026-11": { Food: -5 } })
+  })
+
+  it("counts nothing of a statement with a kept line left to confirm", () => {
+    expect(
+      countedCard(proposal, [
+        recordedAs("Food"),
+        recordedAs("Transport", { confirmed: false }),
+      ]),
+    ).toEqual({})
   })
 })
 
