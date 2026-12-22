@@ -7,6 +7,7 @@ import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 import {
   compareMonth,
   comparisonTotal,
+  countedCard,
   confirmLines,
   lineId,
   manualKey,
@@ -360,7 +361,7 @@ describe("compareMonth", () => {
       ...more,
     })
 
-  it("sets the spend entered by hand plus the card total recorded against the budget", () => {
+  it("sets the spend entered by hand plus the card total, this statement's spend in it, against the budget", () => {
     const compared = compareMonth(
       { Food: 35, Transport: 2.2 },
       sheetOf([
@@ -376,21 +377,35 @@ describe("compareMonth", () => {
         category: "Food",
         budget: 100,
         manual: 60.1,
-        card: 20.2,
-        total: 80.3,
-        left: 19.7,
+        card: 55.2,
+        total: 115.3,
+        left: -15.3,
         choosable: true,
       },
       {
         category: "Transport",
         budget: 100,
         manual: 105,
-        card: 0,
-        total: 105,
-        left: -5,
+        card: 2.2,
+        total: 107.2,
+        left: -7.2,
         choosable: true,
       },
     ])
+  })
+
+  it("takes out of the card total what this statement already brought in, so its spend counts once", () => {
+    const [food] =
+      compareMonth(
+        { Food: 50 },
+        sheetOf([row("Food", null, 55.2)]),
+        "SGD",
+        {},
+        { Food: 35 },
+      ) ?? []
+
+    expect(food.card).toBe(70.2)
+    expect(food.total).toBe(70.2)
   })
 
   it("shows what the manual figure becomes once the user says what it was", () => {
@@ -405,9 +420,9 @@ describe("compareMonth", () => {
         budget: 100,
         manual: 25.1,
         manualWas: 60.1,
-        card: 20.2,
-        total: 45.3,
-        left: 54.7,
+        card: 55.2,
+        total: 80.3,
+        left: 19.7,
         choosable: true,
       },
       {
@@ -415,9 +430,9 @@ describe("compareMonth", () => {
         budget: 100,
         manual: 0,
         manualWas: 30,
-        card: 0,
-        total: 0,
-        left: 100,
+        card: 40,
+        total: 40,
+        left: 60,
         choosable: true,
       },
     ])
@@ -458,9 +473,9 @@ describe("compareMonth", () => {
         category: "Food",
         budget: 100,
         manual: null,
-        card: 30,
-        total: 30,
-        left: 70,
+        card: 65,
+        total: 65,
+        left: 35,
         choosable: false,
       },
     ])
@@ -472,8 +487,8 @@ describe("compareMonth", () => {
         category: "Travel",
         budget: null,
         manual: null,
-        card: 0,
-        total: 0,
+        card: 50,
+        total: 50,
         left: null,
         choosable: false,
       },
@@ -542,6 +557,55 @@ describe("comparisonTotal", () => {
       left: 62.9,
       monthBudget: 1000.3,
     })
+  })
+})
+
+describe("countedCard", () => {
+  const recordedAs = (
+    categoryName: string | null,
+    more: Partial<StatementLineRecord> = {},
+  ): StatementLineRecord => ({
+    recorded: true,
+    categoryLabelId: categoryName?.toLowerCase() ?? null,
+    categoryName,
+    ignored: false,
+    confirmed: true,
+    ...more,
+  })
+
+  it("sums by month and category the lines svc-retire counts, as they were recorded", () => {
+    expect(
+      countedCard(proposal, [
+        recordedAs("Food"),
+        recordedAs("Transport"),
+        recordedAs("Food"),
+        recordedAs("Food"),
+        recordedAs("Housing"),
+      ]),
+    ).toEqual({
+      "2026-10": { Food: 10.1, Transport: 2.2 },
+      "2026-11": { Food: 35, Housing: 13 },
+    })
+  })
+
+  it("counts nothing ignored, unplaced or never recorded", () => {
+    expect(
+      countedCard(proposal, [
+        recordedAs("Food", { ignored: true }),
+        recordedAs(null),
+        recordedAs("Food", { recorded: false }),
+        recordedAs("Food"),
+      ]),
+    ).toEqual({ "2026-11": { Food: -5 } })
+  })
+
+  it("counts nothing of a statement with a kept line left to confirm", () => {
+    expect(
+      countedCard(proposal, [
+        recordedAs("Food"),
+        recordedAs("Transport", { confirmed: false }),
+      ]),
+    ).toEqual({})
   })
 })
 

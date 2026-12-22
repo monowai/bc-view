@@ -96,7 +96,10 @@ export interface CategoryComparison {
   manual: number | null
   /** The manual figure before the user's choice changed it; absent while it stands. */
   manualWas?: number
-  /** The card total recorded so far; zero when none. */
+  /**
+   * The card total once the statement is recorded: what other statements brought in,
+   * plus this statement's spend as the review places it.
+   */
   card: number
   /** [manual] plus [card]: the category's actual. */
   total: number
@@ -362,11 +365,16 @@ export function compareMonth(
   sheet: SpendSheetResponse,
   currency: string,
   choices: Record<string, ManualChoice> = {},
+  counted: Record<string, number> = {},
 ): CategoryComparison[] | null {
   if (sheet.currency !== currency) return null
   return Object.keys(read).map((category) => {
     const row = sheet.rows.find((r) => r.categoryName === category)
-    const card = row?.cardTotal ?? 0
+    const card =
+      (cents(row?.cardTotal ?? 0) -
+        cents(counted[category] ?? 0) +
+        cents(read[category])) /
+      100
     const typed = row && !row.seeded && !row.estimated ? row.typed : null
     const choosable = (typed ?? 0) > 0 && read[category] > 0
     const manual = choosable
@@ -428,6 +436,31 @@ export function comparisonTotal(
     left: (cents(budget) - cents(total)) / 100,
     monthBudget: sum(sheet.rows, (row) => row.budget ?? 0),
   }
+}
+
+/**
+ * Per month (`YYYY-MM`) and category, the spend of a statement's lines that svc-retire
+ * already counts in its card totals, from how they were recorded ([records], one per
+ * recordable line in order). A statement counts once every line it kept is confirmed;
+ * until then nothing of it is counted.
+ */
+export function countedCard(
+  proposal: StatementProposal,
+  records: StatementLineRecord[],
+): Record<string, Record<string, number>> {
+  const kept = recordable(proposal).flatMap((entry, i) => {
+    const record = records[i]
+    return record?.recorded && !record.ignored && record.categoryName
+      ? [{ ...entry, record, category: record.categoryName }]
+      : []
+  })
+  const counted: Record<string, Record<string, number>> = {}
+  if (kept.some(({ record }) => !record.confirmed)) return counted
+  for (const { date, spend, category } of kept) {
+    const month = (counted[date.slice(0, 7)] ??= {})
+    month[category] = (cents(month[category] ?? 0) + spend) / 100
+  }
+  return counted
 }
 
 /** The read's lines that can be recorded (dated, with an amount), each with its spend in cents. */

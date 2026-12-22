@@ -35,6 +35,7 @@ import {
   confirmLines,
   linesToConfirm,
   manualKey,
+  countedCard,
   placeMerchant,
   proposalOf,
   type ReviewGroup,
@@ -69,19 +70,19 @@ const NO_REVIEW: StatementReview = {
 }
 
 /**
- * Where a review starts: its choices, whether any line is not yet recorded, and the
- * recorded statement it already is, if it is one.
+ * Where a review starts: its choices, the spend of its lines svc-retire already counts
+ * (by month, then category), and the recorded statement it already is, if it is one.
  */
 interface ReviewStart {
   review: StatementReview
-  dirty: boolean
+  counted: Record<string, Record<string, number>>
   recordedAs: string | null
 }
 
 /** A read none of whose lines were recorded before. */
 const UNRECORDED: ReviewStart = {
   review: NO_REVIEW,
-  dirty: true,
+  counted: {},
   recordedAs: null,
 }
 
@@ -115,7 +116,7 @@ function days(month: StatementMonth): string {
  * merchant can be moved to another category, and a line ignored (a fraudulent charge
  * counts nowhere). Each line is confirmed, alone or with its category, and the statement's
  * spend counts only once every line is; until then recording saves progress. Then each month the lines fall in shows, per category, the manual
- * spend, the card total recorded, and what of the budget is left. Recording adds each
+ * spend, the card total with this statement in it, and what of the budget is left. Recording adds each
  * line to its month's card total, each line counted once; recording again applies a
  * changed category or ignore. Once recorded, the first screen comes back, saying what
  * was recorded and showing the file recorded struck through. The statements recorded
@@ -150,8 +151,8 @@ export default function StatementTab({
   const [needsConsent, setNeedsConsent] = useState(false)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
-  /** The review holds changes not yet recorded, so the Card column is behind it. */
-  const [dirty, setDirty] = useState(false)
+  /** The spend of this statement's lines already in the card totals, by month then category. */
+  const [counted, setCounted] = useState<ReviewStart["counted"]>({})
   const [recording, setRecording] = useState(false)
   /** What recording this read did, or why it could not. */
   const [recorded, setRecorded] = useState<
@@ -166,7 +167,7 @@ export default function StatementTab({
   ): void => {
     setProposal(next)
     setReview(from.review)
-    setDirty(from.dirty)
+    setCounted(from.counted)
     setRecorded(null)
     setRecordError(null)
   }
@@ -338,7 +339,7 @@ export default function StatementTab({
               form.rows.map((r) => r.categoryName),
             )
           : NO_REVIEW,
-        dirty: request.lines.some((_, i) => !data[i]?.recorded),
+        counted: countedCard(next, data),
       }
     } catch {
       // A read with nothing recorded before starts from the reader's suggestions.
@@ -418,7 +419,6 @@ export default function StatementTab({
   /** A change to the review is not yet recorded. */
   const change = (next: (prev: StatementReview) => StatementReview): void => {
     setReview(next)
-    setDirty(true)
     setRecorded(null)
   }
   const choose = (merchantKey: string, category: string | null): void => {
@@ -556,18 +556,13 @@ export default function StatementTab({
               />
             ))}
           </section>
-          {dirty && toConfirm === 0 && (
-            <p className="text-sm text-gray-700">
-              Card shows what is recorded. Record to bring this statement&apos;s
-              changes in.
-            </p>
-          )}
           {months.map((month) => (
             <MonthComparison
               key={month.month}
               month={month}
               currency={currency}
               manual={review.manual}
+              counted={counted[month.month] ?? {}}
               onManual={sayManual}
             />
           ))}
@@ -645,11 +640,13 @@ function MonthComparison({
   month,
   currency,
   manual,
+  counted,
   onManual,
 }: {
   month: StatementMonth
   currency: string
   manual: StatementReview["manual"]
+  counted: Record<string, number>
   onManual: (key: string, choice: ManualChoice) => void
 }): React.ReactElement {
   const key = spendSheetKey(month.month)
@@ -671,6 +668,7 @@ function MonthComparison({
         failed={error !== undefined}
         currency={currency}
         manual={manual}
+        counted={counted}
         onManual={onManual}
       />
       {month.unplaced !== 0 && (
@@ -694,6 +692,7 @@ function MonthBody({
   failed,
   currency,
   manual,
+  counted,
   onManual,
 }: {
   month: StatementMonth
@@ -701,6 +700,7 @@ function MonthBody({
   failed: boolean
   currency: string
   manual: StatementReview["manual"]
+  counted: Record<string, number>
   onManual: (key: string, choice: ManualChoice) => void
 }): React.ReactElement {
   if (!sheet && failed)
@@ -716,7 +716,7 @@ function MonthBody({
       return choice ? [[category, choice]] : []
     }),
   )
-  const compared = compareMonth(month.read, sheet, currency, choices)
+  const compared = compareMonth(month.read, sheet, currency, choices, counted)
   if (compared === null)
     return (
       <p className="text-sm text-gray-600">
