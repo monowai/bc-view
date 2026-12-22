@@ -107,6 +107,13 @@ export interface CategoryComparison {
   left: number | null
   /** The statement adds card spend to a category with a manual figure: the user says what that figure was. */
   choosable: boolean
+  /**
+   * Covering part of the manual figure means something: the card spend is less than it.
+   * At or above it, covering leaves nothing, as replacing does.
+   */
+  coverable: boolean
+  /** What the manual figure was, in effect: covering it all reads as replacing it. */
+  choice: ManualChoice
 }
 
 /**
@@ -377,8 +384,11 @@ export function compareMonth(
       100
     const typed = row && !row.seeded && !row.estimated ? row.typed : null
     const choosable = (typed ?? 0) > 0 && read[category] > 0
+    const coverable = choosable && cents(read[category]) < cents(typed ?? 0)
+    const said = choosable ? (choices[category] ?? "KEEP") : "KEEP"
+    const choice = said === "COVER" && !coverable ? "REPLACE" : said
     const manual = choosable
-      ? manualAfter(typed ?? 0, read[category], choices[category])
+      ? manualAfter(typed ?? 0, read[category], choice)
       : typed
     const budget = row?.budget ?? null
     const total = (cents(manual ?? 0) + cents(card)) / 100
@@ -391,16 +401,11 @@ export function compareMonth(
       total,
       left: budget === null ? null : (cents(budget) - cents(total)) / 100,
       choosable,
+      coverable,
+      choice,
     }
   })
 }
-
-/**
- * The card spend covers part of a [typed] manual figure only while it is less: at or
- * above it, covering leaves nothing, as replacing does.
- */
-export const coversPart = (card: number, typed: number): boolean =>
-  cents(card) < cents(typed)
 
 /**
  * A manual figure once the statement's [card] spend lands on it, as svc-retire
@@ -409,7 +414,7 @@ export const coversPart = (card: number, typed: number): boolean =>
 function manualAfter(
   typed: number,
   card: number,
-  choice: ManualChoice = "KEEP",
+  choice: ManualChoice,
 ): number {
   if (choice === "REPLACE") return 0
   if (choice === "COVER") return Math.max(0, cents(typed) - cents(card)) / 100
@@ -458,11 +463,17 @@ export function countedCard(
   const kept = recordable(proposal).flatMap((entry, i) => {
     const record = records[i]
     return record?.recorded && !record.ignored && record.categoryName
-      ? [{ ...entry, record, category: record.categoryName }]
+      ? [
+          {
+            ...entry,
+            category: record.categoryName,
+            confirmed: record.confirmed,
+          },
+        ]
       : []
   })
   const counted: Record<string, Record<string, number>> = {}
-  if (kept.some(({ record }) => !record.confirmed)) return counted
+  if (kept.some(({ confirmed }) => !confirmed)) return counted
   for (const { date, spend, category } of kept) {
     const month = (counted[date.slice(0, 7)] ??= {})
     month[category] = (cents(month[category] ?? 0) + spend) / 100

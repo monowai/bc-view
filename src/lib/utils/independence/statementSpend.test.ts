@@ -8,7 +8,6 @@ import {
   compareMonth,
   comparisonTotal,
   countedCard,
-  coversPart,
   confirmLines,
   lineId,
   manualKey,
@@ -382,6 +381,8 @@ describe("compareMonth", () => {
         total: 115.3,
         left: -15.3,
         choosable: true,
+        coverable: true,
+        choice: "KEEP",
       },
       {
         category: "Transport",
@@ -391,6 +392,8 @@ describe("compareMonth", () => {
         total: 107.2,
         left: -7.2,
         choosable: true,
+        coverable: true,
+        choice: "KEEP",
       },
     ])
   })
@@ -425,6 +428,8 @@ describe("compareMonth", () => {
         total: 80.3,
         left: 19.7,
         choosable: true,
+        coverable: true,
+        choice: "COVER",
       },
       {
         category: "Transport",
@@ -435,6 +440,8 @@ describe("compareMonth", () => {
         total: 40,
         left: 60,
         choosable: true,
+        coverable: false,
+        choice: "REPLACE",
       },
     ])
   })
@@ -447,6 +454,8 @@ describe("compareMonth", () => {
 
     expect(food.manual).toBe(0)
     expect(food.manualWas).toBe(60.1)
+    expect(food.coverable).toBe(false)
+    expect(food.choice).toBe("REPLACE")
   })
 
   it("keeps a manual figure as it is when the user keeps it", () => {
@@ -478,6 +487,8 @@ describe("compareMonth", () => {
         total: 65,
         left: 35,
         choosable: false,
+        coverable: false,
+        choice: "KEEP",
       },
     ])
   })
@@ -492,6 +503,8 @@ describe("compareMonth", () => {
         total: 50,
         left: null,
         choosable: false,
+        coverable: false,
+        choice: "KEEP",
       },
     ])
   })
@@ -528,6 +541,8 @@ describe("comparisonTotal", () => {
             total: 30.1,
             left: 70,
             choosable: false,
+            coverable: false,
+            choice: "KEEP",
           },
           {
             category: "Travel",
@@ -537,6 +552,8 @@ describe("comparisonTotal", () => {
             total: 0.1,
             left: null,
             choosable: false,
+            coverable: false,
+            choice: "KEEP",
           },
           {
             category: "Transport",
@@ -546,6 +563,8 @@ describe("comparisonTotal", () => {
             total: 7.2,
             left: -7,
             choosable: false,
+            coverable: false,
+            choice: "KEEP",
           },
         ],
         sheet,
@@ -558,14 +577,6 @@ describe("comparisonTotal", () => {
       left: 62.9,
       monthBudget: 1000.3,
     })
-  })
-})
-
-describe("coversPart", () => {
-  it("covers part of a manual figure only with less card spend than it", () => {
-    expect(coversPart(35, 60.1)).toBe(true)
-    expect(coversPart(60.1, 60.1)).toBe(false)
-    expect(coversPart(373.72, 149)).toBe(false)
   })
 })
 
