@@ -141,6 +141,8 @@ export interface RecordedStatement {
   /** Its lines still to confirm. */
   unconfirmed: number
   counted: boolean
+  /** Manual spend its recording took off, by the user's choice: what deleting it can give back. */
+  manualTaken: number
 }
 
 /** A recorded statement's lines, to continue its review (svc-retire GET /spend/statements/{id}). */

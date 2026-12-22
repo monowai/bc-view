@@ -24,6 +24,7 @@ const statement = (
   months: ["2026-10", "2026-11"],
   unconfirmed: 0,
   counted: true,
+  manualTaken: 0,
   ...more,
 })
 
@@ -157,6 +158,7 @@ describe("RecordedStatements", () => {
 
     const ask = screen.getByRole("group", { name: "Delete this statement?" })
     expect(ask).toHaveTextContent("Manual spend stays")
+    expect(within(ask).queryByRole("checkbox")).toBeNull()
     expect(ask).toHaveTextContent(
       "except those another recorded statement also holds",
     )
@@ -191,6 +193,44 @@ describe("RecordedStatements", () => {
         screen.getByText(/No statements recorded yet/),
       ).toBeInTheDocument(),
     )
+  })
+
+  it("gives back the manual spend a deleted statement took, unless told not to", async () => {
+    listed = [statement({ manualTaken: 250 })]
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Delete statement/ }),
+    )
+
+    const giveBack = screen.getByRole("checkbox", {
+      name: "Give back the SGD 250.00 of manual spend it took off",
+    })
+    expect(giveBack).toBeChecked()
+    fireEvent.click(screen.getByRole("button", { name: "Remove its spend" }))
+
+    await screen.findByRole("status")
+    expect(deleteCalls()).toEqual([
+      [
+        "/api/independence/spend/statements/s1?restoreManual=true",
+        { method: "DELETE" },
+      ],
+    ])
+  })
+
+  it("leaves the manual spend a deleted statement took when told to", async () => {
+    listed = [statement({ manualTaken: 250 })]
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Delete statement/ }),
+    )
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Give back/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove its spend" }))
+
+    await screen.findByRole("status")
+    expect(deleteCalls()).toEqual([
+      ["/api/independence/spend/statements/s1", { method: "DELETE" }],
+    ])
   })
 
   it("deletes a statement keeping its spend in the budget", async () => {
