@@ -1,4 +1,5 @@
 import React, { Fragment, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
@@ -126,11 +127,14 @@ function days(month: StatementMonth): string {
 export default function StatementTab({
   initialStatement,
   onInitialStatementOpened,
+  actionSlot,
 }: {
   /** A recorded statement to open on the review of, as if continued from the list. */
   initialStatement?: StatementRef
   /** Told once `initialStatement` has been opened, so a later mount is not given it again. */
   onInitialStatementOpened?: () => void
+  /** Where the Record button goes, such as the dialog's footer; else it ends the review. */
+  actionSlot?: HTMLElement | null
 } = {}): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
   /** The file shown was just recorded: it is not to be read again. */
@@ -417,6 +421,19 @@ export default function StatementTab({
     ? statementGroups(proposal, review, categoryNames)
     : []
   const toConfirm = linesToConfirm(groups)
+  const recordButton = (
+    <div className="flex items-center gap-3">
+      <button
+        type="button"
+        onClick={() => void record()}
+        disabled={recording || !recordable}
+        className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
+      >
+        {toConfirm > 0 ? "Save progress" : "Record statement"}
+      </button>
+      {recording && <Spinner label="Recording…" />}
+    </div>
+  )
   /** A change to the review is not yet recorded. */
   const change = (next: (prev: StatementReview) => StatementReview): void => {
     setReview(next)
@@ -574,17 +591,7 @@ export default function StatementTab({
               recorded.
             </p>
           )}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => void record()}
-              disabled={recording || !recordable}
-              className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
-            >
-              {toConfirm > 0 ? "Save progress" : "Record statement"}
-            </button>
-            {recording && <Spinner label="Recording…" />}
-          </div>
+          {actionSlot ? createPortal(recordButton, actionSlot) : recordButton}
           {recordError && (
             <p role="alert" className="text-sm text-loss">
               {recordError}

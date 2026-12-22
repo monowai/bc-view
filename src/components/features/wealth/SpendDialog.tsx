@@ -296,6 +296,10 @@ function SpendMonthForm({
     sheet.budgetCurrency !== null && sheet.budgetCurrency !== sheet.currency
   // svc-retire names a currency with or without a plan; none means it could not tell.
   const noCurrency = sheet.currency === null
+  /** The footer's place beside Close for the statement review's Record button. */
+  const [statementActions, setStatementActions] = useState<HTMLElement | null>(
+    null,
+  )
   const [rows, setRows] = useState<Record<string, RowValues>>(() =>
     Object.fromEntries(
       categories.map((r) => [
@@ -560,6 +564,9 @@ function SpendMonthForm({
       footer={
         <>
           <Dialog.CancelButton onClick={onClose} label="Close" />
+          {tab === "statement" && (
+            <span ref={setStatementActions} className="contents" />
+          )}
           {tab === "month" && !accountStep && (
             <Dialog.SubmitButton
               onClick={save}
@@ -607,6 +614,7 @@ function SpendMonthForm({
           <StatementTab
             initialStatement={initialStatement}
             onInitialStatementOpened={onStatementOpened}
+            actionSlot={statementActions}
           />
         ) : accountStep ? (
           accountStep

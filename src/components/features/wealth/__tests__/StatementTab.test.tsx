@@ -181,10 +181,10 @@ beforeEach(() => {
     }) as jest.Mock
 })
 
-const readStatement = async (): Promise<void> => {
+const readStatement = async (actionSlot?: HTMLElement): Promise<void> => {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <StatementTab />
+      <StatementTab actionSlot={actionSlot} />
     </SWRConfig>,
   )
   const file = new File(["%PDF-"], "statement.pdf", { type: "application/pdf" })
@@ -342,6 +342,20 @@ describe("StatementTab", () => {
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual(["Keep: not card spend", "Card replaces it"])
+  })
+
+  it("puts the Record button in the place it is given, such as the dialog's footer", async () => {
+    const footer = document.createElement("div")
+    document.body.appendChild(footer)
+
+    await readStatement(footer)
+    await screen.findByText("November 2026")
+
+    expect(
+      within(footer).getByRole("button", { name: RECORD }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole("button", { name: RECORD })).toHaveLength(1)
+    footer.remove()
   })
 
   it("lists the newest month first", async () => {
