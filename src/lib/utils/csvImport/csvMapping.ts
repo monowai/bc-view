@@ -70,6 +70,9 @@ export const TRN_TYPES: TrnType[] = [
 ]
 
 /** When no mapping can be suggested, from the server or the browser. */
+/** Sample rows svc-agent is sent; the rest of the file never leaves the browser. */
+export const MAX_SAMPLE_ROWS = 20
+
 export const COULD_NOT_SUGGEST =
   "Could not suggest how this file maps. Map the columns yourself."
 
@@ -311,47 +314,4 @@ export function applyMapping(
   context: MappingContext,
 ): MappedRow[] {
   return withCallerRefs(rows.map((source) => mapRow(source, mapping, context)))
-}
-
-const isColumn = (value: unknown): value is BcColumn =>
-  typeof value === "string" && MAPPABLE_COLUMNS.includes(value as BcColumn)
-
-/**
- * A model's mapping reply, checked: unknown columns and types are dropped, a
- * column is mapped at most once, and the column list matches the header count.
- * Null when the reply is not a mapping at all.
- */
-export function parseMappingReply(
-  reply: unknown,
-  headerCount: number,
-): CsvMapping | null {
-  if (!reply || typeof reply !== "object") return null
-  const { columns, typeValues, dateFormat, market } = reply as Record<
-    string,
-    unknown
-  >
-  if (!Array.isArray(columns)) return null
-  if (!DATE_FORMATS.includes(dateFormat as DateFormat)) return null
-  const used = new Set<BcColumn>()
-  const mapped = Array.from({ length: headerCount }, (_, index) => {
-    const column = columns[index]
-    if (!isColumn(column) || used.has(column)) return null
-    used.add(column)
-    return column
-  })
-  const types =
-    typeValues && typeof typeValues === "object"
-      ? Object.fromEntries(
-          Object.entries(typeValues as Record<string, unknown>).filter(
-            (entry): entry is [string, TrnType] =>
-              TRN_TYPES.includes(entry[1] as TrnType),
-          ),
-        )
-      : {}
-  return {
-    columns: mapped,
-    typeValues: types,
-    dateFormat: dateFormat as DateFormat,
-    market: typeof market === "string" ? market : "",
-  }
 }
