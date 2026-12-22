@@ -898,6 +898,20 @@ function TransactionGroup({
         </span>
         <span className="flex items-center gap-3">
           <ConfirmedStatus group={group} />
+          {group.confirmable.length > 0 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                // In the heading: confirming the group leaves it open or closed as it was.
+                e.preventDefault()
+                onConfirm(group.confirmable, confirmAll)
+              }}
+              aria-label={`${confirmAll ? "Confirm" : "Unconfirm"} all ${group.label}`}
+              className="rounded border border-independence-500 px-2 py-0.5 text-xs font-medium text-independence-700 hover:bg-independence-50"
+            >
+              {confirmAll ? "Confirm all" : "Unconfirm all"}
+            </button>
+          )}
           <span
             className={`font-mono tabular-nums ${ignored ? "text-gray-500" : "text-gray-900"}`}
           >
@@ -983,18 +997,6 @@ function TransactionGroup({
           })}
         </tbody>
       </table>
-      {group.confirmable.length > 0 && (
-        <div className="flex justify-end px-3 py-2">
-          <button
-            type="button"
-            onClick={() => onConfirm(group.confirmable, confirmAll)}
-            aria-label={`${confirmAll ? "Confirm" : "Unconfirm"} all ${group.label}`}
-            className="rounded border border-independence-500 px-2 py-0.5 text-xs font-medium text-independence-700 hover:bg-independence-50"
-          >
-            {confirmAll ? "Confirm all" : "Unconfirm all"}
-          </button>
-        </div>
-      )}
     </details>
   )
 }
