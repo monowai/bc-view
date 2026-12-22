@@ -1,5 +1,6 @@
 import type {
   CategoryLabel,
+  ManualChoice,
   RecordedStatementLines,
   SpendSheetResponse,
   SpendSheetRow,
@@ -27,7 +28,15 @@ export interface StatementReview {
   ignored: ReadonlySet<string>
   /** [lineId]s of lines the user confirmed in the category they are in now. */
   confirmed: ReadonlySet<string>
+  /** What each manual figure was, by [manualKey]; one unsaid is kept. */
+  manual: Record<string, ManualChoice>
 }
+
+/** A category's identity within one month, to say what its manual figure was. */
+export const manualKey = (month: string, category: string): string =>
+  `${month}${MANUAL_KEY_SEPARATOR}${category}`
+
+const MANUAL_KEY_SEPARATOR = "|"
 
 /** A line's identity within one read: its card's place and its own. */
 export const lineId = (card: number, line: number): string => `${card}:${line}`
@@ -88,6 +97,8 @@ export interface CategoryComparison {
   total: number
   /** [budget] less [total]; null when there is no budget. */
   left: number | null
+  /** The statement adds card spend to a category with a manual figure: the user says what that figure was. */
+  choosable: boolean
 }
 
 /**
@@ -360,6 +371,7 @@ export function compareMonth(
       card,
       total,
       left: budget === null ? null : (cents(budget) - cents(total)) / 100,
+      choosable: (manual ?? 0) > 0 && read[category] > 0,
     }
   })
 }
@@ -406,8 +418,10 @@ const recordable = (
  * A read's review started from how its lines were recorded before ([records], one per
  * recordable line in order): each recorded merchant in the category it was recorded with,
  * the lines recorded as ignored, and those confirmed in the category the review puts them in.
- * Recording again then changes only what the user changes. A category no longer among the
- * user's [categories] leaves its lines unplaced, to be placed again.
+ * Recording again then changes only what the user changes. What each manual figure was
+ * starts unsaid: svc-retire applied it once, as the card spend it covered came in. A
+ * category no longer among the user's [categories] leaves its lines unplaced, to be placed
+ * again.
  */
 export function recordedReview(
   proposal: StatementProposal,
@@ -434,7 +448,7 @@ export function recordedReview(
       )
       .map(({ id }) => id),
   )
-  return { choices, ignored, confirmed }
+  return { choices, ignored, confirmed, manual: {} }
 }
 
 /**
@@ -475,6 +489,13 @@ export function statementRecord(
       statementDate: proposal.statementDate,
       currency: proposal.currency,
       lines,
+      manual: Object.entries(review.manual).flatMap(([key, choice]) => {
+        const [month, category] = key.split(MANUAL_KEY_SEPARATOR)
+        const categoryLabelId = ids.get(category)
+        return choice !== "KEEP" && categoryLabelId
+          ? [{ month, categoryLabelId, choice }]
+          : []
+      }),
     },
     unrecordable: entries(proposal).length - lines.length,
   }

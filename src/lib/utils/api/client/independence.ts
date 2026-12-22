@@ -306,11 +306,16 @@ export function recordStatement(
 export function deleteStatement(
   id: string,
   keepSpend = false,
+  restoreManual = false,
 ): Promise<Response> {
   const url = recordedStatementKey(id)
-  return fetch(keepSpend ? `${url}?keepSpend=true` : url, {
-    method: "DELETE",
-  })
+  const flags = [
+    keepSpend && "keepSpend=true",
+    restoreManual && "restoreManual=true",
+  ]
+    .filter(Boolean)
+    .join("&")
+  return fetch(flags ? `${url}?${flags}` : url, { method: "DELETE" })
 }
 
 /** One recorded statement: its lines, to continue its review. */

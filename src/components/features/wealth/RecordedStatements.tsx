@@ -57,13 +57,19 @@ export default function RecordedStatements({
   const [deleting, setDeleting] = useState(false)
   const [deleted, setDeleted] = useState<Deleted | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  /** Give back the manual spend the statement took off; asked only where it took some. */
+  const [giveBack, setGiveBack] = useState(true)
 
-  const remove = async (id: string, keepSpend: boolean): Promise<void> => {
+  const remove = async (
+    id: string,
+    keepSpend: boolean,
+    restoreManual = false,
+  ): Promise<void> => {
     setDeleting(true)
     setDeleteError(null)
     setDeleted(null)
     try {
-      const res = await deleteStatement(id, keepSpend)
+      const res = await deleteStatement(id, keepSpend, restoreManual)
       if (!res.ok) {
         setDeleteError(
           await readErrorMessage(res, "The statement could not be deleted"),
@@ -156,6 +162,7 @@ export default function RecordedStatements({
                       aria-label={`Delete statement ${titleOf(s)}`}
                       onClick={() => {
                         setAsking(s.id)
+                        setGiveBack(true)
                         setDeleteError(null)
                       }}
                       className="rounded px-2 py-1 text-sm text-loss hover:bg-red-50 disabled:opacity-50"
@@ -181,9 +188,21 @@ export default function RecordedStatements({
                       <p>
                         Remove its spend: its lines come out of{" "}
                         {months(s.months) || "the months they fell in"}, except
-                        those another recorded statement also holds. Manual
-                        spend stays.
+                        those another recorded statement also holds.
+                        {s.manualTaken > 0 ? "" : " Manual spend stays."}
                       </p>
+                      {s.manualTaken > 0 && (
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={giveBack}
+                            onChange={(e) => setGiveBack(e.target.checked)}
+                          />
+                          Give back the {s.currency}{" "}
+                          {formatCurrency(s.manualTaken)} of manual spend it
+                          took off
+                        </label>
+                      )}
                       <p>
                         Keep spend in budget: the statement goes, its card spend
                         stays counted.
@@ -193,7 +212,9 @@ export default function RecordedStatements({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => void remove(s.id, false)}
+                      onClick={() =>
+                        void remove(s.id, false, s.manualTaken > 0 && giveBack)
+                      }
                       disabled={deleting}
                       className="rounded bg-red-600 px-3 py-1 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                     >
