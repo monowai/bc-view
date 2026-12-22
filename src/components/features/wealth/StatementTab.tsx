@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react"
+import React, { Fragment, useEffect, useRef, useState } from "react"
 import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
@@ -710,7 +710,13 @@ function MonthBody({
       </p>
     )
   if (!sheet) return <Spinner label="Loading…" />
-  const compared = compareMonth(month.read, sheet, currency)
+  const choices = Object.fromEntries(
+    Object.keys(month.read).flatMap((category) => {
+      const choice = manual[manualKey(month.month, category)]
+      return choice ? [[category, choice]] : []
+    }),
+  )
+  const compared = compareMonth(month.read, sheet, currency, choices)
   if (compared === null)
     return (
       <p className="text-sm text-gray-600">
@@ -719,49 +725,64 @@ function MonthBody({
       </p>
     )
   return (
-    <table className="w-full text-sm">
-      <thead>
-        <tr className="text-xs text-gray-500">
-          <th className="text-left font-normal">Category</th>
-          <th className="text-right font-normal">Budget</th>
-          <th className="text-right font-normal">Manual</th>
-          <th className="text-right font-normal">Card</th>
-          <th className="text-right font-normal">Total</th>
-          <th className="text-right font-normal">Left</th>
-        </tr>
-      </thead>
-      <tbody className="font-mono tabular-nums">
-        {compared.map((c) => (
-          <tr key={c.category} className="border-t border-gray-100">
-            <td className="py-1 font-sans text-gray-900">{c.category}</td>
-            <td className="py-1 text-right">
-              {moneyOrDash(c.budget, currency)}
-            </td>
-            <td className="py-1 text-right">
-              {moneyOrDash(c.manual, currency)}
-              {c.choosable && (
-                <ManualChoiceSelect
-                  category={c.category}
-                  value={manual[manualKey(month.month, c.category)] ?? "KEEP"}
-                  onChange={(choice) =>
-                    onManual(manualKey(month.month, c.category), choice)
-                  }
-                />
-              )}
-            </td>
-            <td className="py-1 text-right">{money(c.card, currency)}</td>
-            <td className="py-1 text-right">{money(c.total, currency)}</td>
-            <td className={`py-1 text-right ${leftColour(c.left)}`}>
-              {moneyOrDash(c.left, currency)}
-            </td>
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-xs text-gray-500">
+            <th className="text-left font-normal">Category</th>
+            <th className="text-right font-normal">Budget</th>
+            <th className="text-right font-normal">Manual</th>
+            <th className="text-right font-normal">Card</th>
+            <th className="text-right font-normal">Total</th>
+            <th className="text-right font-normal">Left</th>
           </tr>
-        ))}
-      </tbody>
-      <MonthTotal
-        total={comparisonTotal(compared, sheet)}
-        currency={currency}
-      />
-    </table>
+        </thead>
+        <tbody className="font-mono tabular-nums">
+          {compared.map((c) => (
+            <Fragment key={c.category}>
+              <tr className="border-t border-gray-100">
+                <td className="py-1 font-sans text-gray-900">{c.category}</td>
+                <td className="py-1 text-right">
+                  {moneyOrDash(c.budget, currency)}
+                </td>
+                <td className="py-1 text-right">
+                  {c.manualWas !== undefined && (
+                    <s className="mr-2 text-gray-400">
+                      {money(c.manualWas, currency)}
+                    </s>
+                  )}
+                  {moneyOrDash(c.manual, currency)}
+                </td>
+                <td className="py-1 text-right">{money(c.card, currency)}</td>
+                <td className="py-1 text-right">{money(c.total, currency)}</td>
+                <td className={`py-1 text-right ${leftColour(c.left)}`}>
+                  {moneyOrDash(c.left, currency)}
+                </td>
+              </tr>
+              {c.choosable && (
+                <tr>
+                  <td colSpan={6} className="pb-1.5 text-right font-sans">
+                    <ManualChoiceSelect
+                      category={c.category}
+                      value={
+                        manual[manualKey(month.month, c.category)] ?? "KEEP"
+                      }
+                      onChange={(choice) =>
+                        onManual(manualKey(month.month, c.category), choice)
+                      }
+                    />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+        <MonthTotal
+          total={comparisonTotal(compared, sheet)}
+          currency={currency}
+        />
+      </table>
+    </div>
   )
 }
 
@@ -786,7 +807,7 @@ function ManualChoiceSelect({
       aria-label={`What ${category}'s manual figure was`}
       value={value}
       onChange={(e) => onChange(e.target.value as ManualChoice)}
-      className="mt-0.5 block w-full rounded border border-gray-300 px-1 py-0.5 font-sans text-xs"
+      className="rounded border border-gray-300 px-1 py-0.5 text-xs"
     >
       {MANUAL_CHOICES.map((c) => (
         <option key={c.value} value={c.value}>

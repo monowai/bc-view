@@ -299,6 +299,47 @@ describe("StatementTab", () => {
     ])
   })
 
+  it("shows how the manual figure, total and what is left change as the user says what it was", async () => {
+    await readStatement()
+    const november = await screen.findByRole("region", {
+      name: "November 2026",
+    })
+    const food = (): HTMLElement =>
+      within(november).getByRole("row", { name: /^Food/ })
+    expect(food()).not.toHaveTextContent("SGD 1,970.00SGD")
+
+    fireEvent.change(
+      within(november).getByLabelText("What Food's manual figure was"),
+      { target: { value: "REPLACE" } },
+    )
+
+    expect(within(food()).getByText("SGD 30.00").tagName).toBe("S")
+    expect(food()).toHaveTextContent("SGD 2,000.00")
+    expect(food()).not.toHaveTextContent("SGD 1,970.00")
+    const total = within(november).getByRole("row", { name: /^Total/ })
+    expect(total).toHaveTextContent("SGD 2,000.00SGD 0.00")
+
+    fireEvent.change(
+      within(november).getByLabelText("What Food's manual figure was"),
+      { target: { value: "KEEP" } },
+    )
+
+    expect(food().querySelector("s")).toBeNull()
+    expect(food()).toHaveTextContent("SGD 1,970.00")
+  })
+
+  it("lists the newest month first", async () => {
+    await readStatement()
+    await screen.findByRole("region", { name: "November 2026" })
+
+    expect(
+      screen
+        .getAllByRole("region")
+        .map((r) => r.getAttribute("aria-labelledby"))
+        .filter((id) => id?.startsWith("statement-")),
+    ).toEqual(["statement-2026-11", "statement-2026-10"])
+  })
+
   it("offers a category only the budget holds", async () => {
     await readStatement()
     await screen.findByText("November 2026")

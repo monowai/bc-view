@@ -79,16 +79,16 @@ const proposal: StatementProposal & { currency: string } = {
 }
 
 describe("statementMonths", () => {
-  it("puts each line in the month it is dated in, by category, refunds taken off", () => {
+  it("puts each line in the month it is dated in, newest month first, by category, refunds taken off", () => {
     const months = statementMonths(proposal, review())
 
-    expect(months.map((m) => m.month)).toEqual(["2026-10", "2026-11"])
-    expect(months[0].read).toEqual({ Food: 10.1, Transport: 2.2 })
-    expect(months[1].read).toEqual({ Food: 35 })
+    expect(months.map((m) => m.month)).toEqual(["2026-11", "2026-10"])
+    expect(months[0].read).toEqual({ Food: 35 })
+    expect(months[1].read).toEqual({ Food: 10.1, Transport: 2.2 })
   })
 
   it("keeps unplaced spend out of every category, and says which days each month's lines cover", () => {
-    const [october, november] = statementMonths(proposal, review())
+    const [november, october] = statementMonths(proposal, review())
 
     expect(november.unplaced).toBe(13)
     expect(october.unplaced).toBe(0)
@@ -97,7 +97,7 @@ describe("statementMonths", () => {
   })
 
   it("moves a merchant's every line to the category the user chose, or out of all of them", () => {
-    const [october, november] = statementMonths(
+    const [november, october] = statementMonths(
       proposal,
       review({ MYSTERY: "Transport", CAFE: null }),
     )
@@ -131,7 +131,7 @@ describe("statementMonths", () => {
 
 describe("statementMonths, with lines ignored", () => {
   it("counts an ignored line in no category and not as unplaced", () => {
-    const [, november] = statementMonths(
+    const [november] = statementMonths(
       proposal,
       review({}, [lineId(0, 2), lineId(1, 1)]),
     )
@@ -390,6 +390,59 @@ describe("compareMonth", () => {
         left: -5,
         choosable: true,
       },
+    ])
+  })
+
+  it("shows what the manual figure becomes once the user says what it was", () => {
+    const sheet = sheetOf([row("Food", 60.1, 20.2), row("Transport", 30)])
+    const read = { Food: 35, Transport: 40 }
+
+    expect(
+      compareMonth(read, sheet, "SGD", { Food: "COVER", Transport: "REPLACE" }),
+    ).toEqual([
+      {
+        category: "Food",
+        budget: 100,
+        manual: 25.1,
+        manualWas: 60.1,
+        card: 20.2,
+        total: 45.3,
+        left: 54.7,
+        choosable: true,
+      },
+      {
+        category: "Transport",
+        budget: 100,
+        manual: 0,
+        manualWas: 30,
+        card: 0,
+        total: 0,
+        left: 100,
+        choosable: true,
+      },
+    ])
+  })
+
+  it("leaves nothing of a manual figure the card spend covers more than", () => {
+    const [food] =
+      compareMonth({ Food: 80 }, sheetOf([row("Food", 60.1)]), "SGD", {
+        Food: "COVER",
+      }) ?? []
+
+    expect(food.manual).toBe(0)
+    expect(food.manualWas).toBe(60.1)
+  })
+
+  it("keeps a manual figure as it is when the user keeps it", () => {
+    const compared = compareMonth(
+      { Food: 35 },
+      sheetOf([row("Food", 60.1)]),
+      "SGD",
+      { Food: "KEEP" },
+    )
+
+    expect(compared?.map((c) => [c.manual, c.manualWas])).toEqual([
+      [60.1, undefined],
     ])
   })
 

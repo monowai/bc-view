@@ -89,8 +89,13 @@ export interface CategoryComparison {
   category: string
   /** The month's budget for the category; null when there is none. */
   budget: number | null
-  /** Spend entered by hand (not on a card); null when none was, or the figure was seeded or estimated. */
+  /**
+   * Spend entered by hand (not on a card), as it stands once the user's choice is
+   * applied; null when none was, or the figure was seeded or estimated.
+   */
   manual: number | null
+  /** The manual figure before the user's choice changed it; absent while it stands. */
+  manualWas?: number
   /** The card total recorded so far; zero when none. */
   card: number
   /** [manual] plus [card]: the category's actual. */
@@ -190,7 +195,7 @@ export function statementMonths(
     }
   }
   return [...months.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => b.localeCompare(a))
     .map(([month, { days, read, unplaced, unread }]) => {
       days.sort()
       return {
@@ -356,24 +361,44 @@ export function compareMonth(
   read: Record<string, number>,
   sheet: SpendSheetResponse,
   currency: string,
+  choices: Record<string, ManualChoice> = {},
 ): CategoryComparison[] | null {
   if (sheet.currency !== currency) return null
   return Object.keys(read).map((category) => {
     const row = sheet.rows.find((r) => r.categoryName === category)
     const card = row?.cardTotal ?? 0
-    const manual = row && !row.seeded && !row.estimated ? row.typed : null
+    const typed = row && !row.seeded && !row.estimated ? row.typed : null
+    const choosable = (typed ?? 0) > 0 && read[category] > 0
+    const manual = choosable
+      ? manualAfter(typed ?? 0, read[category], choices[category])
+      : typed
     const budget = row?.budget ?? null
     const total = (cents(manual ?? 0) + cents(card)) / 100
     return {
       category,
       budget,
       manual,
+      ...(manual !== typed && typed !== null && { manualWas: typed }),
       card,
       total,
       left: budget === null ? null : (cents(budget) - cents(total)) / 100,
-      choosable: (manual ?? 0) > 0 && read[category] > 0,
+      choosable,
     }
   })
+}
+
+/**
+ * A manual figure once the statement's [card] spend lands on it, as svc-retire
+ * applies the [choice]: kept, replaced by the card spend, or covered in part by it.
+ */
+function manualAfter(
+  typed: number,
+  card: number,
+  choice: ManualChoice = "KEEP",
+): number {
+  if (choice === "REPLACE") return 0
+  if (choice === "COVER") return Math.max(0, cents(typed) - cents(card)) / 100
+  return typed
 }
 
 /**
