@@ -1060,6 +1060,22 @@ describe("StatementTab", () => {
 
   const group = (name: string): HTMLElement =>
     screen.getByRole("group", { name })
+  it("confirms a whole group in one click from its heading, without opening it", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+    const food = group("Food")
+    expect(food).not.toHaveAttribute("open")
+
+    const confirm = within(food).getByRole("button", {
+      name: "Confirm all Food",
+    })
+    expect(confirm).toBeVisible()
+    fireEvent.click(confirm)
+
+    expect(within(food).getByText("Confirmed")).toBeInTheDocument()
+    expect(food).not.toHaveAttribute("open")
+  })
+
   it("confirms a group whole or a line at a time, its heading saying which", async () => {
     await readStatement()
     await screen.findByText("November 2026")
