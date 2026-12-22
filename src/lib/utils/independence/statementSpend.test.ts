@@ -9,6 +9,7 @@ import {
   comparisonTotal,
   confirmLines,
   lineId,
+  manualKey,
   linesToConfirm,
   placeMerchant,
   proposalOf,
@@ -26,10 +27,12 @@ const review = (
   choices: StatementReview["choices"] = {},
   ignored: string[] = [],
   confirmed: string[] = [],
+  manual: StatementReview["manual"] = {},
 ): StatementReview => ({
   choices,
   ignored: new Set(ignored),
   confirmed: new Set(confirmed),
+  manual,
 })
 
 const line = (
@@ -376,6 +379,7 @@ describe("compareMonth", () => {
         card: 20.2,
         total: 80.3,
         left: 19.7,
+        choosable: true,
       },
       {
         category: "Transport",
@@ -384,6 +388,7 @@ describe("compareMonth", () => {
         card: 0,
         total: 105,
         left: -5,
+        choosable: true,
       },
     ])
   })
@@ -403,6 +408,7 @@ describe("compareMonth", () => {
         card: 30,
         total: 30,
         left: 70,
+        choosable: false,
       },
     ])
   })
@@ -416,8 +422,19 @@ describe("compareMonth", () => {
         card: 0,
         total: 0,
         left: null,
+        choosable: false,
       },
     ])
+  })
+
+  it("asks nothing of a manual figure the statement adds no card spend to", () => {
+    const compared = compareMonth(
+      { Food: -5 },
+      sheetOf([row("Food", 60)]),
+      "SGD",
+    )
+
+    expect(compared?.[0].choosable).toBe(false)
   })
 })
 
@@ -441,6 +458,7 @@ describe("comparisonTotal", () => {
             card: 10.1,
             total: 30.1,
             left: 70,
+            choosable: false,
           },
           {
             category: "Travel",
@@ -449,6 +467,7 @@ describe("comparisonTotal", () => {
             card: 0.1,
             total: 0.1,
             left: null,
+            choosable: false,
           },
           {
             category: "Transport",
@@ -457,6 +476,7 @@ describe("comparisonTotal", () => {
             card: 2.2,
             total: 7.2,
             left: -7,
+            choosable: false,
           },
         ],
         sheet,
@@ -699,7 +719,24 @@ describe("statementRecord", () => {
           confirmed: false,
         },
       ],
+      manual: [],
     })
+  })
+
+  it("sends what each manual figure was, by category id, saying nothing of one kept", () => {
+    const { request } = statementRecord(
+      proposal,
+      review({}, [], [], {
+        [manualKey("2026-11", "Food")]: "COVER",
+        [manualKey("2026-10", "Gym")]: "KEEP",
+        [manualKey("2026-11", "Travel")]: "REPLACE",
+      }),
+      rows,
+    )
+
+    expect(request.manual).toEqual([
+      { month: "2026-11", categoryLabelId: "food-id", choice: "COVER" },
+    ])
   })
 
   it("leaves a line unplaced when its category is not on the form", () => {

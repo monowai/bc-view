@@ -77,6 +77,21 @@ export interface StatementRecordRequest {
   statementId?: string
   /** The SHA-256 of the file read: svc-retire refuses a file recorded before. */
   fileHash?: string
+  /** What each manual figure was, where the statement adds card spend to its category; unsaid is kept. */
+  manual?: ManualSpendChoice[]
+}
+
+/**
+ * What a manual figure was, now card spend comes in for its category. KEEP: spend off the
+ * card. REPLACE: the card spend itself, so it goes. COVER: in part the card spend, so the
+ * card spend added comes out of it, never below nothing.
+ */
+export type ManualChoice = "KEEP" | "REPLACE" | "COVER"
+
+export interface ManualSpendChoice {
+  month: string
+  categoryLabelId: string
+  choice: ManualChoice
 }
 
 /**
@@ -126,6 +141,8 @@ export interface RecordedStatement {
   /** Its lines still to confirm. */
   unconfirmed: number
   counted: boolean
+  /** Manual spend its recording took off, by the user's choice: what deleting it can give back. */
+  manualTaken: number
 }
 
 /** A recorded statement's lines, to continue its review (svc-retire GET /spend/statements/{id}). */

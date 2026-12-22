@@ -277,6 +277,28 @@ describe("StatementTab", () => {
     expect(octoberFood).toHaveTextContent("SGD 2,000.00")
   })
 
+  it("asks what a manual figure was where the statement adds card spend to it, and records the answer", async () => {
+    await readStatement()
+    const november = await screen.findByRole("region", {
+      name: "November 2026",
+    })
+    const october = screen.getByRole("region", { name: "October 2026" })
+    expect(
+      within(october).queryByLabelText("What Food's manual figure was"),
+    ).toBeNull()
+
+    fireEvent.change(
+      within(november).getByLabelText("What Food's manual figure was"),
+      { target: { value: "COVER" } },
+    )
+    fireEvent.click(screen.getByRole("button", { name: RECORD }))
+
+    await screen.findByRole("status")
+    expect(recordedBody().manual).toEqual([
+      { month: "2026-11", categoryLabelId: "food", choice: "COVER" },
+    ])
+  })
+
   it("offers a category only the budget holds", async () => {
     await readStatement()
     await screen.findByText("November 2026")

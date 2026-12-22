@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react"
 import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
+  ManualChoice,
   CategoryLabelsResponse,
   RecordedStatement,
   RecordedStatementLines,
@@ -33,6 +34,7 @@ import {
   comparisonTotal,
   confirmLines,
   linesToConfirm,
+  manualKey,
   placeMerchant,
   proposalOf,
   type ReviewGroup,
@@ -63,6 +65,7 @@ const NO_REVIEW: StatementReview = {
   choices: {},
   ignored: new Set(),
   confirmed: new Set(),
+  manual: {},
 }
 
 /**
@@ -425,6 +428,8 @@ export default function StatementTab({
   const ignore = (id: string): void => change((prev) => toggleIgnored(prev, id))
   const confirm = (ids: string[], confirmed: boolean): void =>
     change((prev) => confirmLines(prev, ids, confirmed))
+  const sayManual = (key: string, choice: ManualChoice): void =>
+    change((prev) => ({ ...prev, manual: { ...prev.manual, [key]: choice } }))
 
   return (
     <div className="flex flex-col gap-4">
@@ -562,6 +567,8 @@ export default function StatementTab({
               key={month.month}
               month={month}
               currency={currency}
+              manual={review.manual}
+              onManual={sayManual}
             />
           ))}
           {toConfirm > 0 && (
@@ -637,9 +644,13 @@ function recordedSummary({
 function MonthComparison({
   month,
   currency,
+  manual,
+  onManual,
 }: {
   month: StatementMonth
   currency: string
+  manual: StatementReview["manual"]
+  onManual: (key: string, choice: ManualChoice) => void
 }): React.ReactElement {
   const key = spendSheetKey(month.month)
   const { data: sheet, error } = useSwr<SpendSheetResponse>(
@@ -659,6 +670,8 @@ function MonthComparison({
         sheet={sheet}
         failed={error !== undefined}
         currency={currency}
+        manual={manual}
+        onManual={onManual}
       />
       {month.unplaced !== 0 && (
         <p className="text-sm text-amber-700">
@@ -680,11 +693,15 @@ function MonthBody({
   sheet,
   failed,
   currency,
+  manual,
+  onManual,
 }: {
   month: StatementMonth
   sheet: SpendSheetResponse | undefined
   failed: boolean
   currency: string
+  manual: StatementReview["manual"]
+  onManual: (key: string, choice: ManualChoice) => void
 }): React.ReactElement {
   if (!sheet && failed)
     return (
@@ -722,6 +739,15 @@ function MonthBody({
             </td>
             <td className="py-1 text-right">
               {moneyOrDash(c.manual, currency)}
+              {c.choosable && (
+                <ManualChoiceSelect
+                  category={c.category}
+                  value={manual[manualKey(month.month, c.category)] ?? "KEEP"}
+                  onChange={(choice) =>
+                    onManual(manualKey(month.month, c.category), choice)
+                  }
+                />
+              )}
             </td>
             <td className="py-1 text-right">{money(c.card, currency)}</td>
             <td className="py-1 text-right">{money(c.total, currency)}</td>
@@ -736,6 +762,38 @@ function MonthBody({
         currency={currency}
       />
     </table>
+  )
+}
+
+const MANUAL_CHOICES: Array<{ value: ManualChoice; label: string }> = [
+  { value: "KEEP", label: "Keep: not card spend" },
+  { value: "REPLACE", label: "Card replaces it" },
+  { value: "COVER", label: "Card covers part of it" },
+]
+
+/** What a category's manual figure was, now the statement adds card spend to it. */
+function ManualChoiceSelect({
+  category,
+  value,
+  onChange,
+}: {
+  category: string
+  value: ManualChoice
+  onChange: (choice: ManualChoice) => void
+}): React.ReactElement {
+  return (
+    <select
+      aria-label={`What ${category}'s manual figure was`}
+      value={value}
+      onChange={(e) => onChange(e.target.value as ManualChoice)}
+      className="mt-0.5 block w-full rounded border border-gray-300 px-1 py-0.5 font-sans text-xs"
+    >
+      {MANUAL_CHOICES.map((c) => (
+        <option key={c.value} value={c.value}>
+          {c.label}
+        </option>
+      ))}
+    </select>
   )
 }
 
