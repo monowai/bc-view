@@ -51,6 +51,7 @@ import {
   toggleIgnored,
 } from "@lib/independence/statementSpend"
 import type { StatementRef } from "@lib/home/homeState"
+import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
 import RecordedStatements, { titleOf } from "./RecordedStatements"
 import StatementKindIcon from "./StatementKindIcon"
@@ -422,17 +423,13 @@ export default function StatementTab({
     : []
   const toConfirm = linesToConfirm(groups)
   const recordButton = (
-    <div className="flex items-center gap-3">
-      <button
-        type="button"
-        onClick={() => void record()}
-        disabled={recording || !recordable}
-        className="rounded bg-independence-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-independence-700 disabled:opacity-50"
-      >
-        {toConfirm > 0 ? "Save progress" : "Record statement"}
-      </button>
-      {recording && <Spinner label="Recording…" />}
-    </div>
+    <Dialog.SubmitButton
+      onClick={() => void record()}
+      label={toConfirm > 0 ? "Save progress" : "Record statement"}
+      loadingLabel="Recording…"
+      isSubmitting={recording}
+      disabled={!recordable}
+    />
   )
   /** A change to the review is not yet recorded. */
   const change = (next: (prev: StatementReview) => StatementReview): void => {
