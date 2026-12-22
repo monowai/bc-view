@@ -3,6 +3,10 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import useSwr, { useSWRConfig } from "swr"
 import ManagePortfolio from "@pages/portfolios/[id]"
+import {
+  activePortfoliosKey,
+  portfoliosKey,
+} from "@utils/api/client/portfolios"
 
 const Page = ManagePortfolio as React.ComponentType<any>
 
@@ -43,7 +47,14 @@ interface Swr {
   ccyError?: Error
   ccyLoading?: boolean
   portfolios?: unknown[]
+  brokersError?: Error
+  brokersLoading?: boolean
 }
+const brokers = [
+  { id: "b-ib", name: "IB", accountNumber: "U1", settlementAccounts: [] },
+  { id: "b-scb", name: "SCB", settlementAccounts: [] },
+  { id: "b-old", name: "Old", active: false, settlementAccounts: [] },
+]
 function setSwr(d: Swr = {}): void {
   mockUseSwr.mockImplementation((key: unknown, _f: unknown, opts?: any) => {
     const k = String(key)
@@ -53,6 +64,12 @@ function setSwr(d: Swr = {}): void {
         error: d.ccyError,
         isLoading: d.ccyLoading,
       }
+    if (k.includes("/api/brokers"))
+      return d.brokersLoading
+        ? { data: undefined, error: undefined, isLoading: true }
+        : d.brokersError
+          ? { data: undefined, error: d.brokersError, isLoading: false }
+          : { data: { data: brokers }, isLoading: false }
     if (key === null)
       return { data: opts?.fallbackData, error: undefined, isLoading: false }
     if (k.endsWith("/portfolios") || k.includes("/portfolios?"))
@@ -166,7 +183,9 @@ describe("Manage portfolio page", () => {
       base: "USD",
       active: true,
     })
-    expect(mockGlobalMutate).toHaveBeenCalledTimes(2)
+    // The trade form reads the active list: a changed default brokerage must reach it.
+    expect(mockGlobalMutate).toHaveBeenCalledWith(activePortfoliosKey)
+    expect(mockGlobalMutate).toHaveBeenCalledWith(portfoliosKey)
     expect(routerState.push).not.toHaveBeenCalled()
   })
 
@@ -226,5 +245,84 @@ describe("Manage portfolio page", () => {
       base: "SGD",
       currency: "USD",
     })
+  })
+
+  const brokerageSelect = (): HTMLElement =>
+    screen.getByLabelText("Default brokerage")
+
+  it("offers the active brokerage accounts and shows the portfolio's default", () => {
+    setSwr({ portfolio: { data: { ...portfolio, defaultBrokerId: "b-scb" } } })
+    render(<Page />)
+    const select = brokerageSelect()
+    expect(select).toHaveValue("b-scb")
+    expect(
+      Array.from((select as HTMLSelectElement).options).map((o) => o.text),
+    ).toEqual(["None", "IB (U1)", "SCB"])
+  })
+
+  it("shows a saved default brokerage that is not in the list, and keeps it", async () => {
+    ;(global.fetch as jest.Mock).mockReturnValue(
+      respond(true, { data: portfolio }),
+    )
+    setSwr({ portfolio: { data: { ...portfolio, defaultBrokerId: "b-gone" } } })
+    const user = userEvent.setup()
+    render(<Page />)
+    const select = brokerageSelect() as HTMLSelectElement
+    expect(select).toHaveValue("b-gone")
+    expect(select.selectedOptions[0].text).toBe("Unlisted brokerage account")
+
+    await user.click(screen.getByRole("button", { name: "Submit" }))
+    await screen.findByText("Portfolio saved.")
+    expect(
+      JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body),
+    ).toMatchObject({ defaultBrokerId: "b-gone" })
+  })
+
+  it("does not call a saved default brokerage unlisted while the accounts load", () => {
+    setSwr({
+      portfolio: { data: { ...portfolio, defaultBrokerId: "b-scb" } },
+      brokersLoading: true,
+    })
+    render(<Page />)
+    const select = brokerageSelect() as HTMLSelectElement
+    expect(select).toBeDisabled()
+    expect(select).toHaveValue("b-scb")
+    expect(select.selectedOptions[0].text).toBe("Loading brokerage accounts…")
+  })
+
+  it("locks the default brokerage when the accounts fail to load", () => {
+    setSwr({
+      portfolio: { data: { ...portfolio, defaultBrokerId: "b-scb" } },
+      brokersError: new Error("boom"),
+    })
+    render(<Page />)
+    expect(brokerageSelect()).toBeDisabled()
+    expect(brokerageSelect()).toHaveValue("b-scb")
+    expect(
+      screen.getByText(/Brokerage accounts could not be loaded/),
+    ).toBeVisible()
+  })
+
+  it("sends the chosen default brokerage, and null for None", async () => {
+    ;(global.fetch as jest.Mock).mockReturnValue(
+      respond(true, { data: portfolio }),
+    )
+    const user = userEvent.setup()
+    render(<Page />)
+    expect(brokerageSelect()).toHaveValue("")
+
+    await user.selectOptions(brokerageSelect(), "b-ib")
+    await user.click(screen.getByRole("button", { name: "Submit" }))
+    await screen.findByText("Portfolio saved.")
+    expect(
+      JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body),
+    ).toMatchObject({ defaultBrokerId: "b-ib" })
+
+    await user.selectOptions(brokerageSelect(), "")
+    await user.click(screen.getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2))
+    expect(
+      JSON.parse((global.fetch as jest.Mock).mock.calls[1][1].body),
+    ).toMatchObject({ defaultBrokerId: null })
   })
 })

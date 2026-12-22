@@ -31,3 +31,16 @@ export async function confirmValuations(
     "Failed to mark the assets as checked",
   )
 }
+
+/**
+ * Stores [assetIds], one institution's assets, as the user's order of them on
+ * Update values, first to last. Resolves to the list in its new order.
+ */
+export async function orderValuations(
+  assetIds: string[],
+): Promise<AssetValuations> {
+  return dataOrThrow(
+    await fetch(`${valuationsKey}/order`, jsonInit("PUT", { assetIds })),
+    "Failed to store the order",
+  )
+}

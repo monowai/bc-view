@@ -125,7 +125,9 @@ export function useBalanceRows(accounts: BalanceAccount[]): {
         ]
       : null,
     () => loadBalanceRows(accounts),
-    { revalidateOnFocus: false },
+    // A new key, after an asset is renamed or added, keeps the rows on show
+    // while it loads, so the list is not swapped for a spinner.
+    { revalidateOnFocus: false, keepPreviousData: true },
   )
   return {
     loaded: data,
@@ -201,30 +203,23 @@ export function useBalanceEdits(rows: BalanceRow[]): {
 }
 
 /**
- * Posts the changes, one request per portfolio carrying that portfolio's rows. A
- * failure names the portfolio; the portfolios before it have landed.
+ * Posts one trn for each row, one request per portfolio carrying that portfolio's
+ * rows. A failure names the portfolio; the portfolios before it have landed.
  */
-export async function saveBalanceChanges(
-  changes: BalanceChange[],
+async function postByPortfolio(
+  trns: { row: BalanceRow; trn: Record<string, unknown> }[],
+  what: string,
 ): Promise<void> {
   const byPortfolio = new Map<
     string,
     { portfolio: Portfolio; data: Record<string, unknown>[] }
   >()
-  for (const { row, adjustment, type } of changes) {
+  for (const { row, trn } of trns) {
     const entry = byPortfolio.get(row.portfolio.id) ?? {
       portfolio: row.portfolio,
       data: [],
     }
-    entry.data.push(
-      balanceAdjustmentTrn({
-        assetId: row.account.id,
-        trnType: type,
-        amount: adjustment.amount,
-        currency: row.currency,
-        comments: `Set ${row.account.name} balance to ${row.currency} ${adjustment.newBalance.toFixed(2)}`,
-      }),
-    )
+    entry.data.push(trn)
     byPortfolio.set(row.portfolio.id, entry)
   }
   for (const { portfolio, data } of byPortfolio.values()) {
@@ -232,8 +227,83 @@ export async function saveBalanceChanges(
     if (!response.ok) {
       const reason = await readServerMessage(response)
       throw new Error(
-        `Failed to set balances in ${portfolio.name}${reason ? `: ${reason}` : ""}`,
+        `Failed to set ${what} in ${portfolio.name}${reason ? `: ${reason}` : ""}`,
       )
     }
   }
 }
+
+/** Posts the balance changes, one request per portfolio. */
+export const saveBalanceChanges = (changes: BalanceChange[]): Promise<void> =>
+  postByPortfolio(
+    changes.map(({ row, adjustment, type }) => ({
+      row,
+      trn: balanceAdjustmentTrn({
+        assetId: row.account.id,
+        trnType: type,
+        amount: adjustment.amount,
+        currency: row.currency,
+        comments: `Set ${row.account.name} balance to ${row.currency} ${adjustment.newBalance.toFixed(2)}`,
+      }),
+    })),
+    "balances",
+  )
+
+/**
+ * A fund held in units, not as a single unit whose price is its value: its
+ * units are entered beside its price.
+ */
+export const tracksUnits = (row: BalanceRow): boolean => row.balance !== 1
+
+/** A fund row whose entered units differ from what it holds. */
+export interface UnitChange {
+  row: BalanceRow
+  /** How many units are added or taken away; never negative. */
+  quantity: number
+  /** Units change without cash moving. */
+  type: "ADD" | "REDUCE"
+  /** The price the units change at: the one typed, or the one stored. */
+  price: number
+}
+
+/**
+ * Each fund row of [rows] held in units whose entered units differ from what
+ * it holds, at the price [priceOf] gives its asset. A cleared input, or the
+ * units held, is no change.
+ */
+export const unitChanges = (
+  rows: BalanceRow[],
+  edits: Record<string, BalanceEdit>,
+  priceOf: (assetId: string) => number,
+): UnitChange[] =>
+  rows.filter(tracksUnits).flatMap((row) => {
+    const target = parseFloat(edits[row.key]?.target ?? "")
+    if (isNaN(target) || target === row.balance) return []
+    return [
+      {
+        row,
+        quantity: Math.abs(target - row.balance),
+        type: target > row.balance ? "ADD" : "REDUCE",
+        price: priceOf(row.account.id),
+      },
+    ]
+  })
+
+/** Posts the unit changes as ADD and REDUCE trns, one request per portfolio. */
+export const saveUnitChanges = (changes: UnitChange[]): Promise<void> =>
+  postByPortfolio(
+    changes.map(({ row, quantity, type, price }) => ({
+      row,
+      trn: {
+        assetId: row.account.id,
+        trnType: type,
+        quantity,
+        price,
+        tradeAmount: quantity * price,
+        tradeCurrency: row.account.currency,
+        status: "SETTLED",
+        comments: `Set ${row.account.name} units to ${row.balance + (type === "ADD" ? quantity : -quantity)}`,
+      },
+    })),
+    "units",
+  )

@@ -467,6 +467,38 @@ describe("/accounts/update-values", () => {
     })
   })
 
+  it("draws the list once, after the balances, so a hidden zero balance never shows first", async () => {
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const answer = fetchMock.getMockImplementation() as (
+      url: string,
+      init?: RequestInit,
+    ) => Promise<unknown>
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.includes("/positions")
+        ? held.then(() => answer(url, init))
+        : answer(url, init),
+    )
+    renderPage()
+    await waitFor(() =>
+      expect(callsOf("GET", "/api/assets/valuations")).toBe(1),
+    )
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).includes("/positions"),
+        ),
+      ).toBe(true),
+    )
+    expect(screen.queryAllByRole("rowheader")).toEqual([])
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…")
+
+    release()
+    expect(await screen.findByLabelText(SAVINGS_BALANCE)).toBeInTheDocument()
+  })
+
   it("keeps an asset's code and currency out of the row, in a tooltip on its name", async () => {
     renderPage()
     await screen.findByLabelText(SAVINGS_BALANCE)
@@ -1561,7 +1593,8 @@ describe("/accounts/update-values", () => {
         screen.getByRole("menu", { name: "Move Everyday savings" }),
       ).toBeInTheDocument()
       savingsMovedTo("i3", "Third Bank")
-      await userEvent.keyboard("{ArrowDown}{Enter}")
+      // Move down, Other Bank, then Third Bank.
+      await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}")
 
       // Third Bank had no group on the page; it appears, open, with the asset.
       await waitFor(() =>
@@ -1579,6 +1612,7 @@ describe("/accounts/update-values", () => {
           .getAllByRole("menuitem")
           .map((i) => i.textContent),
       ).toEqual([
+        "Move down",
         "Other Bank · Singapore",
         "Third Bank · Singapore",
         "No institution",
@@ -1711,6 +1745,215 @@ describe("/accounts/update-values", () => {
       )
       expect(group("Example Bank")).toHaveAttribute("aria-expanded", "true")
       expect(group("No institution")).toHaveAttribute("aria-expanded", "false")
+    })
+  })
+
+  it("links each portfolio to its holdings", async () => {
+    renderPage()
+    const savingsRow = await screen.findByRole("row", {
+      name: /Everyday savings.*Core/,
+    })
+    expect(
+      within(savingsRow).getByRole("link", { name: "Core" }),
+    ).toHaveAttribute("href", "/holdings/CORE")
+    const fundRow = await screen.findByRole("row", {
+      name: /Example fund.*Core/,
+    })
+    expect(within(fundRow).getByRole("link", { name: "Core" })).toHaveAttribute(
+      "href",
+      "/holdings/CORE",
+    )
+  })
+
+  describe("ordering an institution's assets", () => {
+    const ORDER = "/api/assets/valuations/order"
+    const handle = (name: string): HTMLElement =>
+      screen.getAllByRole("button", { name: `Move ${name}` })[0]
+    const rowOf = (name: string): HTMLElement =>
+      screen.getAllByRole("rowheader", { name: new RegExp(name) })[0]
+    const ready = async (): Promise<void> => {
+      replies[`PUT ${ORDER}`] = {
+        body: makeAssetValuationsResponse({ assets: [cheque, fund, savings] }),
+      }
+      renderPage()
+      await screen.findByLabelText(SAVINGS_BALANCE)
+    }
+    const dataTransfer = (): Record<string, unknown> => {
+      const data: Record<string, string> = {}
+      return {
+        dropEffect: "none",
+        effectAllowed: "all",
+        types: [],
+        setData: (type: string, value: string) => {
+          data[type] = value
+        },
+        getData: (type: string) => data[type] ?? "",
+        setDragImage: () => undefined,
+      }
+    }
+
+    it("stores the order when an asset is dropped on another row of its group, then reads the list again", async () => {
+      await ready()
+      const reads = callsOf("GET", "/api/assets/valuations")
+      replies["GET /api/assets/valuations"] = {
+        body: makeAssetValuationsResponse({ assets: [cheque, fund, savings] }),
+      }
+      const transfer = dataTransfer()
+      fireEvent.dragStart(handle("Cheque"), { dataTransfer: transfer })
+      fireEvent.dragOver(rowOf("Everyday savings"), { dataTransfer: transfer })
+      fireEvent.drop(rowOf("Everyday savings"), { dataTransfer: transfer })
+      fireEvent.dragEnd(handle("Cheque"), { dataTransfer: transfer })
+
+      await waitFor(() =>
+        expect(bodiesOf("PUT", ORDER)).toEqual([{ assetIds: ["a3", "a1"] }]),
+      )
+      await waitFor(() =>
+        expect(rowOrder()).toEqual([
+          "Cheque",
+          "Everyday savings",
+          "Example fund",
+        ]),
+      )
+      expect(callsOf("GET", "/api/assets/valuations")).toBe(reads + 1)
+      expect(callsOf("PATCH", "/api/assets/a3")).toBe(0)
+    })
+
+    it("takes the drop anywhere on the row, not only on the asset's name", async () => {
+      await ready()
+      const transfer = dataTransfer()
+      const balance = within(
+        rowOf("Everyday savings").closest("tr") as HTMLElement,
+      ).getAllByRole("cell")[1]
+      fireEvent.dragStart(handle("Cheque"), { dataTransfer: transfer })
+      fireEvent.dragOver(balance, { dataTransfer: transfer })
+      fireEvent.drop(balance, { dataTransfer: transfer })
+
+      await waitFor(() =>
+        expect(bodiesOf("PUT", ORDER)).toEqual([{ assetIds: ["a3", "a1"] }]),
+      )
+    })
+
+    it("offers Move up on all but the first of a group and stores the order", async () => {
+      await ready()
+      await userEvent.click(handle("Cheque"))
+      const items = within(screen.getByRole("menu"))
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent)
+      expect(items.slice(0, 1)).toEqual(["Move up"])
+      expect(items).not.toContain("Move down")
+      await userEvent.click(screen.getByRole("menuitem", { name: "Move up" }))
+
+      await waitFor(() =>
+        expect(bodiesOf("PUT", ORDER)).toEqual([{ assetIds: ["a3", "a1"] }]),
+      )
+    })
+
+    it("offers no Move up or down on an asset alone in its group", async () => {
+      await ready()
+      await userEvent.click(handle("Example fund"))
+      const items = within(screen.getByRole("menu"))
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent)
+      expect(items).not.toContain("Move up")
+      expect(items).not.toContain("Move down")
+    })
+
+    it("says the order was not stored when it fails, and leaves the rows as they were", async () => {
+      await ready()
+      replies[`PUT ${ORDER}`] = { status: 500, body: { message: "boom" } }
+      await userEvent.click(handle("Everyday savings"))
+      await userEvent.click(screen.getByRole("menuitem", { name: "Move down" }))
+
+      expect(
+        await screen.findByText(/Everyday savings was not moved/),
+      ).toBeInTheDocument()
+      expect(rowOrder()).toEqual(["Everyday savings", "Cheque", "Example fund"])
+    })
+  })
+
+  describe("a fund held in units", () => {
+    const UNITS = "New units for Example fund in Core"
+
+    it("takes new units beside the price, and records more units as an Add at the new price", async () => {
+      renderPage()
+      await priceLoaded()
+      const units = screen.getByLabelText(UNITS)
+      expect(units).toHaveAttribute("placeholder", "800")
+      await retype(units, "850")
+      await retype(screen.getByLabelText(FUND_PRICE), "1.75")
+      await userEvent.click(saveButton())
+
+      await waitFor(() =>
+        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a2"] }]),
+      )
+      expect(bodiesOf("POST", "/api/trns")).toEqual([
+        {
+          portfolioId: "pf-core",
+          data: [
+            expect.objectContaining({
+              assetId: "a2",
+              trnType: "ADD",
+              quantity: 50,
+              price: 1.75,
+              tradeAmount: 87.5,
+              tradeCurrency: "USD",
+              status: "SETTLED",
+            }),
+          ],
+        },
+      ])
+      expect(bodiesOf("POST", "/api/prices/write")).toEqual([
+        { assetId: "a2", date: todayIso(), closePrice: 1.75 },
+      ])
+    })
+
+    it("records fewer units as a Reduce at the stored price when no price is typed", async () => {
+      renderPage()
+      await priceLoaded()
+      await retype(screen.getByLabelText(UNITS), "790")
+      expect(
+        screen.getByRole("row", { name: /Example fund.*Core/ }),
+      ).toHaveTextContent("Reduce")
+      await userEvent.click(saveButton())
+
+      await waitFor(() =>
+        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a2"] }]),
+      )
+      expect(bodiesOf("POST", "/api/trns")).toEqual([
+        {
+          portfolioId: "pf-core",
+          data: [
+            expect.objectContaining({
+              trnType: "REDUCE",
+              quantity: 10,
+              price: 1.5,
+              tradeAmount: 15,
+            }),
+          ],
+        },
+      ])
+      expect(bodiesOf("POST", "/api/prices/write")).toEqual([])
+    })
+
+    it("confirms units entered unchanged, and writes nothing for them", async () => {
+      renderPage()
+      await priceLoaded()
+      await retype(screen.getByLabelText(UNITS), "800")
+      await userEvent.click(saveButton())
+
+      await waitFor(() =>
+        expect(bodiesOf("POST", CONFIRM)).toEqual([{ assetIds: ["a2"] }]),
+      )
+      expect(bodiesOf("POST", "/api/trns")).toEqual([])
+    })
+
+    it("offers no units for a fund held as one unit, where the price is its value", async () => {
+      replies["GET /api/assets/a2/positions?date=today"] = {
+        body: makeAssetPositionsResponse([fundHolding(core, 1, 1234.5)]),
+      }
+      renderPage()
+      await priceLoaded()
+      expect(screen.queryByLabelText(UNITS)).toBeNull()
     })
   })
 

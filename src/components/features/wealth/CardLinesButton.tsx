@@ -11,12 +11,13 @@ export default function CardLinesButton({
   onClick: () => void
   children: React.ReactNode
 }): React.ReactElement {
+  // -mx-1 cancels px-1, so the figure keeps its cell's edge: change them together.
   return (
     <button
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="rounded px-1 tabular-nums underline decoration-gray-300 decoration-dotted underline-offset-4 hover:bg-gray-100 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
+      className="-mx-1 rounded px-1 tabular-nums underline decoration-gray-300 decoration-dotted underline-offset-4 hover:bg-gray-100 hover:text-independence-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
     >
       {children}
     </button>

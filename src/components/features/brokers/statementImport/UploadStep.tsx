@@ -95,12 +95,19 @@ export default function UploadStep({
   const { globalBrokers: firms } = useGlobalBrokers()
   const { brokers: allBrokers, error: brokersError } = useBrokers()
   const active = allBrokers.filter((broker) => broker.active !== false)
-  // The account chosen, or the only one there is, also names its firm.
+  // Creating a portfolio is the default; an existing one is the user's choice.
+  const selectedId = flow.portfolioId || CREATE_PORTFOLIO
+  const portfolio = portfolios.find((candidate) => candidate.id === selectedId)
+  // Until an account is chosen, the portfolio's default account, if active.
+  const portfolioDefault =
+    active.find((each) => each.id === portfolio?.defaultBrokerId)?.id ?? ""
+  // The account chosen, or the default, or the only one there is, also names
+  // its firm.
   const named = active.find(
     (candidate) =>
       candidate.id ===
       preselect(
-        flow.chosenBrokerId,
+        flow.chosenBrokerId || portfolioDefault,
         active.map((each) => each.id),
       ),
   )
@@ -147,9 +154,6 @@ export default function UploadStep({
   const accountNaming =
     account &&
     ("broker" in account ? account.broker : namedAs(account.createAccount))
-  // Creating a portfolio is the default; an existing one is the user's choice.
-  const selectedId = flow.portfolioId || CREATE_PORTFOLIO
-  const portfolio = portfolios.find((candidate) => candidate.id === selectedId)
   const creating = selectedId === CREATE_PORTFOLIO
   const target = importTarget(
     accountNaming,
