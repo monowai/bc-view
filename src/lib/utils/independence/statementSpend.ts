@@ -396,6 +396,13 @@ export function compareMonth(
 }
 
 /**
+ * The card spend covers part of a [typed] manual figure only while it is less: at or
+ * above it, covering leaves nothing, as replacing does.
+ */
+export const coversPart = (card: number, typed: number): boolean =>
+  cents(card) < cents(typed)
+
+/**
  * A manual figure once the statement's [card] spend lands on it, as svc-retire
  * applies the [choice]: kept, replaced by the card spend, or covered in part by it.
  */

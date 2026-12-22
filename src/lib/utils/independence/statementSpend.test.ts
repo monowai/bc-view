@@ -8,6 +8,7 @@ import {
   compareMonth,
   comparisonTotal,
   countedCard,
+  coversPart,
   confirmLines,
   lineId,
   manualKey,
@@ -557,6 +558,14 @@ describe("comparisonTotal", () => {
       left: 62.9,
       monthBudget: 1000.3,
     })
+  })
+})
+
+describe("coversPart", () => {
+  it("covers part of a manual figure only with less card spend than it", () => {
+    expect(coversPart(35, 60.1)).toBe(true)
+    expect(coversPart(60.1, 60.1)).toBe(false)
+    expect(coversPart(373.72, 149)).toBe(false)
   })
 })
 

@@ -81,6 +81,7 @@ let categoriesFail = false
 let sheetCurrency = "SGD"
 let noBudget = false
 let foodCard: number | null = null
+let foodTyped = 30
 let listed: unknown[] = []
 let listing: () => Promise<unknown>
 let continued: () => Promise<unknown>
@@ -93,8 +94,8 @@ const sheetRows = (month: string): SpendSheetRow[] =>
         makeSpendSheetRow({
           categoryLabelId: "food",
           categoryName: "Food",
-          actual: month === "2026-11" ? 30 : null,
-          typed: month === "2026-11" ? 30 : null,
+          actual: month === "2026-11" ? foodTyped : null,
+          typed: month === "2026-11" ? foodTyped : null,
           cardTotal: month === "2026-11" ? foodCard : null,
         }),
         makeSpendSheetRow({
@@ -126,6 +127,7 @@ beforeEach(() => {
   categoriesFail = false
   noBudget = false
   foodCard = null
+  foodTyped = 30
   listed = []
   listing = () => ok({ data: listed })
   continued = () =>
@@ -276,6 +278,7 @@ describe("StatementTab", () => {
   })
 
   it("asks what a manual figure was where the statement adds card spend to it, and records the answer", async () => {
+    foodTyped = 100
     await readStatement()
     const november = await screen.findByRole("region", {
       name: "November 2026",
@@ -323,6 +326,22 @@ describe("StatementTab", () => {
 
     expect(food().querySelector("s")).toBeNull()
     expect(food()).toHaveTextContent("SGD 70.00SGD 1,930.00")
+  })
+
+  it("offers covering part of a manual figure only while the card spend is less than it", async () => {
+    await readStatement()
+    const november = await screen.findByRole("region", {
+      name: "November 2026",
+    })
+    const choice = within(november).getByLabelText(
+      "What Food's manual figure was",
+    )
+
+    expect(
+      within(choice)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Keep: not card spend", "Card replaces it"])
   })
 
   it("lists the newest month first", async () => {

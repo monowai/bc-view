@@ -36,6 +36,7 @@ import {
   linesToConfirm,
   manualKey,
   countedCard,
+  coversPart,
   placeMerchant,
   proposalOf,
   type ReviewGroup,
@@ -764,6 +765,10 @@ function MonthBody({
                   <td colSpan={6} className="pb-1.5 text-right font-sans">
                     <ManualChoiceSelect
                       category={c.category}
+                      partly={coversPart(
+                        month.read[c.category],
+                        c.manualWas ?? c.manual ?? 0,
+                      )}
                       value={
                         manual[manualKey(month.month, c.category)] ?? "KEEP"
                       }
@@ -792,24 +797,33 @@ const MANUAL_CHOICES: Array<{ value: ManualChoice; label: string }> = [
   { value: "COVER", label: "Card covers part of it" },
 ]
 
-/** What a category's manual figure was, now the statement adds card spend to it. */
+/**
+ * What a category's manual figure was, now the statement adds card spend to it. Covering
+ * part of it is offered only when the card spend is [partly] less than the figure; else
+ * it would leave nothing, as replacing does, and shows as that.
+ */
 function ManualChoiceSelect({
   category,
+  partly,
   value,
   onChange,
 }: {
   category: string
+  partly: boolean
   value: ManualChoice
   onChange: (choice: ManualChoice) => void
 }): React.ReactElement {
+  const choices = partly
+    ? MANUAL_CHOICES
+    : MANUAL_CHOICES.filter((c) => c.value !== "COVER")
   return (
     <select
       aria-label={`What ${category}'s manual figure was`}
-      value={value}
+      value={!partly && value === "COVER" ? "REPLACE" : value}
       onChange={(e) => onChange(e.target.value as ManualChoice)}
       className="rounded border border-gray-300 px-1 py-0.5 text-xs"
     >
-      {MANUAL_CHOICES.map((c) => (
+      {choices.map((c) => (
         <option key={c.value} value={c.value}>
           {c.label}
         </option>
