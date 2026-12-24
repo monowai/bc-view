@@ -24,6 +24,12 @@ export interface StatementCard {
   lastFour: string | null
   /** The card's printed total of new transactions; null when not printed. */
   subTotal: number | null
+  /** The card's printed closing balance; absent for a recorded statement continued. */
+  total?: number | null
+  /** The closing balance the card comes to as read; null when it prints no previous balance. */
+  read?: number | null
+  /** [read] less [total]: 0 when they agree, null when not printed to check. */
+  difference?: number | null
   lines: StatementLine[]
 }
 

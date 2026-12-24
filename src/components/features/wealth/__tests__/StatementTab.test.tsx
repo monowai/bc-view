@@ -187,7 +187,11 @@ const readStatement = async (actionSlot?: HTMLElement): Promise<void> => {
       <StatementTab actionSlot={actionSlot} />
     </SWRConfig>,
   )
-  const file = new File(["%PDF-"], "statement.pdf", { type: "application/pdf" })
+  await uploadAndRead("statement.pdf")
+}
+
+const uploadAndRead = async (name: string): Promise<void> => {
+  const file = new File(["%PDF-"], name, { type: "application/pdf" })
   fireEvent.change(screen.getByLabelText(/card statement/i), {
     target: { files: [file] },
   })
@@ -1149,6 +1153,71 @@ describe("StatementTab", () => {
 
   const group = (name: string): HTMLElement =>
     screen.getByRole("group", { name })
+  describe("when a card does not come to its printed total", () => {
+    const withCard = (check: object): StatementProposal => ({
+      ...proposal,
+      cards: [{ ...proposal.cards[0], ...check }],
+    })
+    const recordButton = (): HTMLElement =>
+      screen.getByRole("button", { name: RECORD })
+    const ignoreBox = (): HTMLElement =>
+      screen.getByRole("checkbox", { name: /ignore the total check/i })
+
+    beforeEach(() => {
+      read = () => ok(withCard({ total: 61, read: 65.1, difference: 4.1 }))
+    })
+
+    it("says which card, what it read and what is printed, and holds recording back", async () => {
+      await readStatement()
+
+      const alert = await screen.findByRole("alert")
+      expect(alert).toHaveTextContent(
+        "Card ending 1111: read SGD 65.10, printed SGD 61.00 (SGD 4.10 too much)",
+      )
+      expect(recordButton()).toBeDisabled()
+    })
+
+    it("records once the user ignores the check", async () => {
+      await readStatement()
+      await screen.findByRole("alert")
+      fireEvent.click(ignoreBox())
+
+      expect(recordButton()).toBeEnabled()
+      fireEvent.click(recordButton())
+      await screen.findByRole("status")
+      expect(recordedBody().lines).toHaveLength(3)
+    })
+
+    it("asks again for the next read", async () => {
+      await readStatement()
+      await screen.findByRole("alert")
+      fireEvent.click(ignoreBox())
+      fireEvent.click(screen.getByRole("button", { name: /Back/ }))
+      await uploadAndRead("next.pdf")
+
+      await screen.findByRole("alert")
+      expect(ignoreBox()).not.toBeChecked()
+      expect(recordButton()).toBeDisabled()
+    })
+
+    it.each([
+      ["comes to its total", { total: 65.1, read: 65.1, difference: 0 }],
+      [
+        "prints no total to check",
+        { total: null, read: null, difference: null },
+      ],
+    ])("asks nothing when the card %s", async (_, check) => {
+      read = () => ok(withCard(check))
+      await readStatement()
+      await screen.findByText("November 2026")
+
+      expect(
+        screen.queryByRole("checkbox", { name: /ignore the total check/i }),
+      ).toBeNull()
+      expect(recordButton()).toBeEnabled()
+    })
+  })
+
   it("confirms a whole group in one click from its heading, without opening it", async () => {
     await readStatement()
     await screen.findByText("November 2026")

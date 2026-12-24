@@ -4,6 +4,7 @@ import type {
   RecordedStatementLines,
   SpendSheetResponse,
   SpendSheetRow,
+  StatementCard,
   StatementCategory,
   StatementProposal,
   StatementLineRecord,
@@ -167,6 +168,21 @@ const entries = (proposal: StatementProposal): Entry[] =>
       line,
       lastFour: card.lastFour,
     })),
+  )
+
+/** A card that does not come to its printed total: a line was misread, missed or added. */
+export type UnbalancedCard = StatementCard & {
+  read: number
+  total: number
+  difference: number
+}
+
+/** The cards svc-agent found a difference on; one with no total to check is not among them. */
+export const unbalancedCards = (
+  proposal: StatementProposal,
+): UnbalancedCard[] =>
+  proposal.cards.filter((card): card is UnbalancedCard =>
+    Boolean(card.difference),
   )
 
 /** The months the statement's dated lines fall in, newest first; ignored lines count nowhere. */

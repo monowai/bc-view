@@ -48,6 +48,8 @@ import {
   recordedReview,
   statementRecord,
   toggleIgnored,
+  type UnbalancedCard,
+  unbalancedCards,
 } from "@lib/independence/statementSpend"
 import type { StatementRef } from "@lib/home/homeState"
 import Dialog from "@components/ui/Dialog"
@@ -117,8 +119,10 @@ function days(month: StatementMonth): string {
  * the spend log. The lines are grouped by category for the user to check first: a
  * merchant can be moved to another category, and a line ignored (a fraudulent charge
  * counts nowhere). Each line is confirmed, alone or with its category, and the statement's
- * spend counts only once every line is; until then recording saves progress. Then each month the lines fall in shows, per category, the manual
- * spend, the card total with this statement in it, and what of the budget is left. Recording adds each
+ * spend counts only once every line is; until then recording saves progress. Nothing is
+ * recorded while a card does not come to its printed total, unless the user ignores that
+ * check. Then each month the lines fall in shows, per category, the manual spend, the card
+ * total with this statement in it, and what of the budget is left. Recording adds each
  * line to its month's card total, each line counted once; recording again applies a
  * changed category or ignore. Once recorded, the first screen comes back, saying what
  * was recorded and showing the file recorded struck through. The statements recorded
@@ -164,6 +168,8 @@ export default function StatementTab({
     (StatementRecordResponse & { unrecordable: number }) | null
   >(null)
   const [recordError, setRecordError] = useState<string | null>(null)
+  /** The user records this read although a card does not come to its printed total. */
+  const [totalsIgnored, setTotalsIgnored] = useState(false)
   const { mutate } = useSWRConfig()
   /** A new read, or a statement continued, starts the review again, from what was recorded before. */
   const startReview = (
@@ -173,6 +179,7 @@ export default function StatementTab({
     setProposal(next)
     setReview(from.review)
     setCounted(from.counted)
+    setTotalsIgnored(false)
     setRecorded(null)
     setRecordError(null)
   }
@@ -427,13 +434,15 @@ export default function StatementTab({
     ? statementGroups(proposal, review, categoryNames)
     : []
   const toConfirm = linesToConfirm(groups)
+  const unbalanced = proposal ? unbalancedCards(proposal) : []
+  const totalsHold = unbalanced.length > 0 && !totalsIgnored
   const recordButton = (
     <Dialog.SubmitButton
       onClick={() => void record()}
       label={toConfirm > 0 ? "Save progress" : "Record statement"}
       loadingLabel="Recording…"
       isSubmitting={recording}
-      disabled={!recordable}
+      disabled={!recordable || totalsHold}
     />
   )
   /** A change to the review is not yet recorded. */
@@ -555,6 +564,14 @@ export default function StatementTab({
               <span aria-hidden="true">← </span>Back
             </button>
           </div>
+          {unbalanced.length > 0 && (
+            <TotalCheck
+              cards={unbalanced}
+              currency={currency}
+              ignored={totalsIgnored}
+              onIgnore={setTotalsIgnored}
+            />
+          )}
           <section aria-label="Transactions" className="flex flex-col gap-2">
             <h3 className="text-sm font-semibold text-gray-900">
               Transactions
@@ -608,6 +625,52 @@ export default function StatementTab({
           }
         />
       )}
+    </div>
+  )
+}
+
+/** The cards that do not come to their printed totals, and the user's choice to record anyway. */
+function TotalCheck({
+  cards,
+  currency,
+  ignored,
+  onIgnore,
+}: {
+  cards: UnbalancedCard[]
+  currency: string
+  ignored: boolean
+  onIgnore: (ignored: boolean) => void
+}): React.ReactElement {
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <div role="alert" className="flex flex-col gap-1">
+        <p className="font-medium">
+          The lines read do not come to the statement&apos;s printed total.
+        </p>
+        <ul>
+          {cards.map((card, i) => (
+            <li key={card.lastFour ?? i}>
+              {card.lastFour ? `Card ending ${card.lastFour}` : "Card"}: read{" "}
+              {money(card.read, currency)}, printed{" "}
+              {money(card.total, currency)} (
+              {money(Math.abs(card.difference), currency)}{" "}
+              {card.difference > 0 ? "too much" : "too little"})
+            </li>
+          ))}
+        </ul>
+        <p>
+          A line may be missing or misread. Go back and read the statement
+          again, or ignore the check to record it as it is.
+        </p>
+      </div>
+      <label className="flex items-center gap-2 font-medium">
+        <input
+          type="checkbox"
+          checked={ignored}
+          onChange={(e) => onIgnore(e.target.checked)}
+        />
+        Ignore the total check
+      </label>
     </div>
   )
 }

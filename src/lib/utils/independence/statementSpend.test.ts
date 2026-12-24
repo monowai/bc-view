@@ -22,6 +22,7 @@ import {
   statementGroups,
   statementMonths,
   toggleIgnored,
+  unbalancedCards,
 } from "./statementSpend"
 
 const review = (
@@ -1004,5 +1005,37 @@ describe("proposalOf", () => {
         },
       ],
     })
+  })
+})
+
+describe("unbalancedCards", () => {
+  const card = (
+    lastFour: string,
+    check: Partial<StatementProposal["cards"][number]>,
+  ): StatementProposal["cards"][number] => ({
+    lastFour,
+    subTotal: null,
+    lines: [],
+    ...check,
+  })
+
+  it("gives the cards read above or below their printed total, a card in credit too", () => {
+    const cards = [
+      card("1111", { total: 61, read: 65.1, difference: 4.1 }),
+      card("2222", { total: 0, read: -0.3, difference: -0.3 }),
+      card("3333", { total: -5.05, read: -5, difference: 0.05 }),
+    ]
+
+    expect(unbalancedCards({ ...proposal, cards })).toEqual(cards)
+  })
+
+  it("leaves out a card that agrees, and one with no total to check", () => {
+    const cards = [
+      card("1111", { total: 61, read: 61, difference: 0 }),
+      card("2222", { total: null, read: 61, difference: null }),
+      card("3333", {}),
+    ]
+
+    expect(unbalancedCards({ ...proposal, cards })).toEqual([])
   })
 })
