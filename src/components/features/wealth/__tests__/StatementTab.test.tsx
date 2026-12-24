@@ -187,7 +187,11 @@ const readStatement = async (actionSlot?: HTMLElement): Promise<void> => {
       <StatementTab actionSlot={actionSlot} />
     </SWRConfig>,
   )
-  const file = new File(["%PDF-"], "statement.pdf", { type: "application/pdf" })
+  await uploadAndRead("statement.pdf")
+}
+
+const uploadAndRead = async (name: string): Promise<void> => {
+  const file = new File(["%PDF-"], name, { type: "application/pdf" })
   fireEvent.change(screen.getByLabelText(/card statement/i), {
     target: { files: [file] },
   })
@@ -1160,7 +1164,7 @@ describe("StatementTab", () => {
       screen.getByRole("checkbox", { name: /ignore the total check/i })
 
     beforeEach(() => {
-      read = () => ok(withCard({ total: 61, difference: 4.1 }))
+      read = () => ok(withCard({ total: 61, read: 65.1, difference: 4.1 }))
     })
 
     it("says which card, what it read and what is printed, and holds recording back", async () => {
@@ -1189,13 +1193,7 @@ describe("StatementTab", () => {
       await screen.findByRole("alert")
       fireEvent.click(ignoreBox())
       fireEvent.click(screen.getByRole("button", { name: /Back/ }))
-      const file = new File(["%PDF-"], "next.pdf", { type: "application/pdf" })
-      fireEvent.change(screen.getByLabelText(/card statement/i), {
-        target: { files: [file] },
-      })
-      fireEvent.click(
-        await screen.findByRole("button", { name: "Read statement" }),
-      )
+      await uploadAndRead("next.pdf")
 
       await screen.findByRole("alert")
       expect(ignoreBox()).not.toBeChecked()
@@ -1203,8 +1201,11 @@ describe("StatementTab", () => {
     })
 
     it.each([
-      ["comes to its total", { total: 65.1, difference: 0 }],
-      ["prints no total to check", { total: null, difference: null }],
+      ["comes to its total", { total: 65.1, read: 65.1, difference: 0 }],
+      [
+        "prints no total to check",
+        { total: null, read: null, difference: null },
+      ],
     ])("asks nothing when the card %s", async (_, check) => {
       read = () => ok(withCard(check))
       await readStatement()

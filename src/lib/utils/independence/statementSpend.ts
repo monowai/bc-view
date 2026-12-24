@@ -4,6 +4,7 @@ import type {
   RecordedStatementLines,
   SpendSheetResponse,
   SpendSheetRow,
+  StatementCard,
   StatementCategory,
   StatementProposal,
   StatementLineRecord,
@@ -170,11 +171,9 @@ const entries = (proposal: StatementProposal): Entry[] =>
   )
 
 /** A card that does not come to its printed total: a line was misread, missed or added. */
-export interface UnbalancedCard {
-  lastFour: string | null
+export type UnbalancedCard = StatementCard & {
   read: number
-  printed: number
-  /** [read] less [printed]. */
+  total: number
   difference: number
 }
 
@@ -182,17 +181,8 @@ export interface UnbalancedCard {
 export const unbalancedCards = (
   proposal: StatementProposal,
 ): UnbalancedCard[] =>
-  proposal.cards.flatMap(({ lastFour, total, difference }) =>
-    typeof total === "number" && difference
-      ? [
-          {
-            lastFour,
-            read: roundMoney(total + difference),
-            printed: total,
-            difference,
-          },
-        ]
-      : [],
+  proposal.cards.filter((card): card is UnbalancedCard =>
+    Boolean(card.difference),
   )
 
 /** The months the statement's dated lines fall in, newest first; ignored lines count nowhere. */

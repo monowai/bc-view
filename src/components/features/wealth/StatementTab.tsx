@@ -652,7 +652,7 @@ function TotalCheck({
             <li key={card.lastFour ?? i}>
               {card.lastFour ? `Card ending ${card.lastFour}` : "Card"}: read{" "}
               {money(card.read, currency)}, printed{" "}
-              {money(card.printed, currency)} (
+              {money(card.total, currency)} (
               {money(Math.abs(card.difference), currency)}{" "}
               {card.difference > 0 ? "too much" : "too little"})
             </li>
