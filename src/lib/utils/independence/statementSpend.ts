@@ -169,6 +169,32 @@ const entries = (proposal: StatementProposal): Entry[] =>
     })),
   )
 
+/** A card that does not come to its printed total: a line was misread, missed or added. */
+export interface UnbalancedCard {
+  lastFour: string | null
+  read: number
+  printed: number
+  /** [read] less [printed]. */
+  difference: number
+}
+
+/** The cards svc-agent found a difference on; one with no total to check is not among them. */
+export const unbalancedCards = (
+  proposal: StatementProposal,
+): UnbalancedCard[] =>
+  proposal.cards.flatMap(({ lastFour, total, difference }) =>
+    typeof total === "number" && difference
+      ? [
+          {
+            lastFour,
+            read: roundMoney(total + difference),
+            printed: total,
+            difference,
+          },
+        ]
+      : [],
+  )
+
 /** The months the statement's dated lines fall in, newest first; ignored lines count nowhere. */
 export function statementMonths(
   proposal: StatementProposal,
