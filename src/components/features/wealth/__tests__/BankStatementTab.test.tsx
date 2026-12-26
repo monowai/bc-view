@@ -10,6 +10,7 @@ import {
 import { SWRConfig } from "swr"
 import "@testing-library/jest-dom"
 import StatementTab from "../StatementTab"
+import { shortDate } from "../statementFormat"
 import type { AccountStatementPreview } from "types/beancounter"
 import type { BankStatementProposal } from "types/independence"
 import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
@@ -275,7 +276,9 @@ describe("StatementTab, of a bank account", () => {
     chooseAccount()
     confirmAll()
     expect(
-      await screen.findByText(/Settles the payslip of 3 Nov/),
+      await screen.findByText(
+        new RegExp(`Settles the payslip of ${shortDate("2026-11-03")}`),
+      ),
     ).toBeVisible()
     await waitFor(() => expect(button("Record statement")).toBeEnabled())
 
