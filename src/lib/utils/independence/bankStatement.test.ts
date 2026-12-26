@@ -6,10 +6,11 @@ import type {
   StatementLineRecord,
 } from "types/independence"
 import {
-  bankReadOf,
+  bankReadsOf,
   commitRequest,
   confirmedLines,
   POST_AS_NEW,
+  uploadIdOf,
 } from "./bankStatement"
 import {
   confirmLines,
@@ -73,8 +74,8 @@ const bank: BankStatementProposal = {
   ],
 }
 
-const read = bankReadOf(bank)
-if (!read?.proposal.currency) throw new Error("the statement should be read")
+const [read] = bankReadsOf(bank)
+if (!read.proposal.currency) throw new Error("the statement should be read")
 const proposal = { ...read.proposal, currency: read.proposal.currency }
 
 describe("a bank statement's review", () => {
@@ -158,11 +159,31 @@ describe("a bank statement's review", () => {
     ])
   })
 
-  it("is not read when several accounts have lines", () => {
-    const two = [bank.accounts[0], bank.accounts[0]]
+  it("is one read per account with lines, each with its own balance", () => {
+    const [account] = bank.accounts
+    const second = { ...account, lastFour: null, closingBalance: 7 }
+    const empty = { ...account, lastFour: "0003", lines: [] }
 
-    expect(bankReadOf({ ...bank, accounts: two })).toBeNull()
-    expect(bankReadOf({ ...bank, accounts: [] })).toBeNull()
+    const reads = bankReadsOf({ ...bank, accounts: [account, empty, second] })
+
+    expect(
+      reads.map((r) => [r.proposal.cards[0].lastFour, r.closingBalance]),
+    ).toEqual([
+      ["0001", 1500],
+      [null, 7],
+    ])
+  })
+
+  it("is recorded in svc-data once per account", () => {
+    const to = (cashAssetId: string): string =>
+      uploadIdOf("hash", {
+        portfolioId: "p",
+        cashAssetId,
+        closingBalance: null,
+      })
+
+    expect(to("bank1")).toBe(to("bank1"))
+    expect(to("bank1")).not.toBe(to("bank2"))
   })
 })
 

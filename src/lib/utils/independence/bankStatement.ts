@@ -25,43 +25,44 @@ const PURPOSES: Record<BankLineKind, LinePurpose> = {
   UNCLASSIFIED: "SPEND",
 }
 
-/** A bank statement of one account, reviewed as a card statement is, and the balance it closes at. */
+/** One account of a bank statement, reviewed as a card statement is, and the balance it closes at. */
 export interface BankRead {
   proposal: StatementProposal
   closingBalance: number | null
 }
 
-/**
- * A bank statement's read as a statement to review; null unless exactly one of its accounts
- * has lines, as a statement is recorded into one cash account.
- */
-export function bankReadOf(bank: BankStatementProposal): BankRead | null {
-  const accounts = bank.accounts.filter((a) => a.lines.length > 0)
-  if (accounts.length !== 1) return null
-  const [account] = accounts
-  return {
-    closingBalance: account.closingBalance,
-    proposal: {
-      issuer: bank.issuer,
-      statementDate: bank.statementDate,
-      paymentDueDate: null,
-      currency: account.currency,
-      cards: [
-        {
-          lastFour: account.lastFour,
-          subTotal: null,
-          total: account.closingBalance,
-          read: account.read,
-          difference: account.difference,
-          lines: account.lines.map(({ kind, ...line }) => ({
-            ...line,
-            purpose: PURPOSES[kind],
-          })),
-        },
-      ],
-    },
-  }
-}
+/** Each account of the statement that has lines, in its order: a statement can cover several. */
+export const bankReadsOf = (bank: BankStatementProposal): BankRead[] =>
+  bank.accounts
+    .filter((account) => account.lines.length > 0)
+    .map((account) => ({
+      closingBalance: account.closingBalance,
+      proposal: {
+        issuer: bank.issuer,
+        statementDate: bank.statementDate,
+        paymentDueDate: null,
+        currency: account.currency,
+        cards: [
+          {
+            lastFour: account.lastFour,
+            subTotal: null,
+            total: account.closingBalance,
+            read: account.read,
+            difference: account.difference,
+            lines: account.lines.map(({ kind, ...line }) => ({
+              ...line,
+              purpose: PURPOSES[kind],
+            })),
+          },
+        ],
+      },
+    }))
+
+/** svc-data records one read of a statement once per account: [statement] is its file's hash, or its date. */
+export const uploadIdOf = (
+  statement: string | null,
+  { cashAssetId }: StatementAccount,
+): string => `${statement}-${cashAssetId}`
 
 /** The statement's lines to be matched against its cash account. */
 export const previewRequest = (

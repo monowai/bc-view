@@ -118,10 +118,14 @@ const recorded = {
 let preview: () => AccountStatementPreview
 let recordAnswer: () => Promise<unknown>
 let lookup: { data: unknown[]; paidBy?: unknown[] }
+let statementRead: BankStatementProposal
+let listed: unknown[]
 let calls: Array<{ url: string; body: any }>
 
 beforeEach(() => {
   calls = []
+  statementRead = statement
+  listed = []
   lookup = { data: [] }
   preview = () => ({
     lines: [isNew("0:0"), settles, isNew("0:2")],
@@ -147,9 +151,9 @@ beforeEach(() => {
       })
     if (url === "/api/agent/bank-statement")
       return ok({ id: "r1", status: "PENDING" }, 202)
-    if (url === "/api/agent/reads/r1") return ok(statement)
+    if (url === "/api/agent/reads/r1") return ok(statementRead)
     if (url === "/api/independence/spend/statements")
-      return init?.method === "POST" ? recordAnswer() : ok({ data: [] })
+      return init?.method === "POST" ? recordAnswer() : ok({ data: listed })
     if (url === "/api/independence/spend/statements/recorded") return ok(lookup)
     if (url === "/api/cash/statements/preview") return ok({ data: preview() })
     if (url === "/api/cash/statements/commit")
@@ -180,7 +184,7 @@ const button = (name: string | RegExp): HTMLElement =>
   screen.getByRole("button", { name })
 
 /** Reads the statement; svc-agent answers the second time it is asked. */
-const review = async (): Promise<void> => {
+const read = async (): Promise<void> => {
   jest.useFakeTimers()
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
@@ -196,6 +200,9 @@ const review = async (): Promise<void> => {
   await waitFor(() => expect(button("Read statement")).toBeEnabled())
   fireEvent.click(button("Read statement"))
   await act(() => jest.advanceTimersByTimeAsync(2500))
+}
+const review = async (): Promise<void> => {
+  await read()
   await screen.findByRole("region", { name: "Transactions" })
 }
 afterEach(() => jest.useRealTimers())
@@ -259,7 +266,10 @@ describe("StatementTab, of a bank account", () => {
 
     await screen.findByRole("status")
     const [commit] = to("/api/cash/statements/commit")
-    expect(commit).toMatchObject({ uploadId: mockHash, currency: "SGD" })
+    expect(commit).toMatchObject({
+      uploadId: `${mockHash}-bank1`,
+      currency: "SGD",
+    })
     expect(commit.adjustment).toBeUndefined()
     expect(commit.lines).toMatchObject([
       { id: "0:0", amount: 40, credit: false },
@@ -372,6 +382,125 @@ describe("StatementTab, of a bank account", () => {
       { amount: 900, credit: true, salary: true },
       { amount: 300, credit: false, salary: false },
     ])
+  })
+
+  describe("covering several accounts", () => {
+    const [first] = statement.accounts
+    beforeEach(() => {
+      statementRead = {
+        ...statement,
+        accounts: [first, { ...first, lastFour: null, closingBalance: 7 }],
+      }
+    })
+    const saveFirst = async (): Promise<void> => {
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Review Account ending 0001",
+        }),
+      )
+      await screen.findByRole("region", { name: "Transactions" })
+      chooseAccount()
+      await waitFor(() => expect(button("Save progress")).toBeEnabled())
+      fireEvent.click(button("Save progress"))
+      await screen.findByRole("status")
+    }
+
+    it("records one, then offers the rest without reading the file again", async () => {
+      await read()
+      await saveFirst()
+
+      expect(screen.queryByRole("button", { name: /0001/ })).toBeNull()
+      fireEvent.click(button("Review Account 2"))
+      await screen.findByRole("region", { name: "Transactions" })
+      expect(screen.getByLabelText("Account")).toHaveValue("")
+      chooseAccount()
+      await waitFor(() => expect(button("Save progress")).toBeEnabled())
+      fireEvent.click(button("Save progress"))
+
+      expect(await screen.findByText("Recorded")).toBeVisible()
+      expect(screen.getByLabelText("Bank statement")).toBeInTheDocument()
+      expect(to("/api/agent/bank-statement")).toHaveLength(1)
+      expect(
+        to("/api/independence/spend/statements").map(
+          (b) => b.account.closingBalance,
+        ),
+      ).toEqual([1500, 7])
+    })
+
+    it("goes back from one account to the accounts", async () => {
+      await read()
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Review Account 2" }),
+      )
+      await screen.findByRole("region", { name: "Transactions" })
+
+      fireEvent.click(button("Back"))
+
+      expect(button("Review Account ending 0001")).toBeVisible()
+    })
+  })
+
+  describe("of a file recorded before", () => {
+    beforeEach(() => {
+      listed = [
+        {
+          id: "s1",
+          kind: "BANK",
+          issuer: "Example Bank",
+          statementDate: "2026-11-30",
+          currency: "SGD",
+          createdAt: "2026-12-01T00:00:00Z",
+          lines: 1,
+          total: 1,
+          months: ["2026-11"],
+          fileHash: mockHash,
+          unconfirmed: 0,
+          counted: true,
+          manualTaken: 0,
+        },
+      ]
+    })
+
+    it("reads it only when asked to, for another account", async () => {
+      await read()
+      expect(to("/api/agent/bank-statement")).toHaveLength(0)
+
+      fireEvent.click(button("Read it for another account"))
+      await act(() => jest.advanceTimersByTimeAsync(2500))
+
+      await screen.findByRole("region", { name: "Transactions" })
+      expect(to("/api/agent/bank-statement")).toHaveLength(1)
+    })
+
+    it("asks the same of an image, which waits on consent too", async () => {
+      jest.useFakeTimers()
+      render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <StatementTab />
+        </SWRConfig>,
+      )
+      await screen.findByText(/Example Bank/)
+      fireEvent.click(screen.getByRole("radio", { name: "Bank account" }))
+      fireEvent.change(screen.getByLabelText("Bank statement"), {
+        target: { files: [new File(["x"], "b.png", { type: "image/png" })] },
+      })
+      const consent = async (): Promise<void> => {
+        const send = await screen.findByRole("button", {
+          name: "Send image to be read",
+        })
+        fireEvent.click(screen.getByRole("checkbox"))
+        await waitFor(() => expect(send).toBeEnabled())
+        fireEvent.click(send)
+      }
+      await consent()
+
+      expect(
+        await screen.findByRole("button", {
+          name: "Read it for another account",
+        }),
+      ).toBeVisible()
+      expect(to("/api/agent/bank-statement")).toHaveLength(0)
+    })
   })
 
   it("lets money out be a transfer but never pay", async () => {
