@@ -490,6 +490,18 @@ function manualAfter(
   return typed
 }
 
+/** What the user said each manual figure of [month] was, by category; one unsaid is left out. */
+export const manualChoices = (
+  { month, read }: StatementMonth,
+  manual: StatementReview["manual"],
+): Record<string, ManualChoice> =>
+  Object.fromEntries(
+    Object.keys(read).flatMap((category) => {
+      const choice = manual[manualKey(month, category)]
+      return choice ? [[category, choice]] : []
+    }),
+  )
+
 /**
  * A month's totals over the categories read, and apart from them the budget of
  * every category in its [sheet], read or not.

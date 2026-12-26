@@ -51,6 +51,7 @@ import {
   confirmedLines,
   type LinePicks,
   previewRequest,
+  replacedCash,
   uploadIdOf,
 } from "@lib/independence/bankStatement"
 import { fileHash } from "@lib/fileHash"
@@ -62,6 +63,7 @@ import {
   comparisonTotal,
   confirmLines,
   linesToConfirm,
+  manualChoices,
   manualKey,
   countedCard,
   movedLines,
@@ -357,7 +359,14 @@ export default function StatementTab({
       const [{ start, ...account }] = found
       if (start.recordedAs) {
         setError(
-          alreadyRecorded(titleOf({ ...account.proposal, kind: readKind })),
+          alreadyRecorded(
+            titleOf({
+              ...account.proposal,
+              kind: readKind,
+              lastFour:
+                readKind === "BANK" ? account.proposal.cards[0].lastFour : null,
+            }),
+          ),
         )
         return
       }
@@ -536,6 +545,25 @@ export default function StatementTab({
     { keepPreviousData: true, shouldRetryOnError: false },
   )
 
+  // The months' forms, for the spend entered by hand that this statement replaces.
+  const months = proposal ? statementMonths(proposal, review) : []
+  const sheetKeys = months.map((m) => spendSheetKey(m.month))
+  const {
+    data: sheets,
+    error: sheetsError,
+    isValidating: sheetsLoading,
+  } = useSwr(toMatch && ["statement-sheets", ...sheetKeys], () =>
+    Promise.all(
+      sheetKeys.map(
+        (key) => simpleFetcher(key)() as Promise<SpendSheetResponse>,
+      ),
+    ),
+  )
+  const replaced =
+    toMatch && sheets && !sheetsError
+      ? replacedCash(months, sheets, review, counted, toMatch)
+      : null
+
   /**
    * Posts the confirmed lines to the cash account, matched against it afresh, so lines it
    * came to hold meanwhile (this statement's, when recording failed after posting) are not
@@ -547,6 +575,7 @@ export default function StatementTab({
     const request = commitRequest(toMatch, uploadId, moved, fresh, {
       picks,
       adjustment,
+      replaced,
     })
     if (!request) {
       void matchAgain(fresh, { revalidate: false })
@@ -620,7 +649,6 @@ export default function StatementTab({
   }
 
   const categoryNames = categories.map((c) => c.name)
-  const months = proposal ? statementMonths(proposal, review) : []
   const groups = proposal
     ? statementGroups(proposal, review, categoryNames)
     : []
@@ -634,7 +662,9 @@ export default function StatementTab({
       !account.cashAssetId ||
       (toConfirm === 0 &&
         moved.length > 0 &&
-        (!match || confirmedLines(moved, match, picks) === null)))
+        (!match ||
+          sheetsLoading ||
+          confirmedLines(moved, match, picks) === null)))
   const recordButton = (
     <Dialog.SubmitButton
       onClick={() => void record()}
@@ -871,7 +901,8 @@ export default function StatementTab({
           {toMatch && (
             <AccountMatch
               lines={moved}
-              preview={match}
+              preview={sheetsLoading ? undefined : match}
+              replaced={replaced}
               error={
                 matchError
                   ? toErrorMessage(matchError, ACCOUNT_CHECK_FAILED)
@@ -1138,13 +1169,13 @@ function MonthBody({
       </p>
     )
   if (!sheet) return <Spinner label="Loading…" />
-  const choices = Object.fromEntries(
-    Object.keys(month.read).flatMap((category) => {
-      const choice = manual[manualKey(month.month, category)]
-      return choice ? [[category, choice]] : []
-    }),
+  const compared = compareMonth(
+    month.read,
+    sheet,
+    currency,
+    manualChoices(month, manual),
+    counted,
   )
-  const compared = compareMonth(month.read, sheet, currency, choices, counted)
   if (compared === null)
     return (
       <p className="text-sm text-gray-600">

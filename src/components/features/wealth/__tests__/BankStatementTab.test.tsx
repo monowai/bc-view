@@ -34,8 +34,16 @@ jest.mock("@components/features/independence/PayslipAccountSelects", () => ({
 }))
 jest.mock("@components/features/independence/PayslipEditor", () => ({
   __esModule: true,
-  default: ({ onClose }: { onClose: () => void }) => (
-    <button onClick={onClose}>Save payslip</button>
+  default: ({
+    bankPaid,
+    onClose,
+  }: {
+    bankPaid: { net: string; date: string }
+    onClose: () => void
+  }) => (
+    <button onClick={onClose}>
+      Save payslip of {bankPaid.net} on {bankPaid.date}
+    </button>
   ),
 }))
 
@@ -120,12 +128,14 @@ let recordAnswer: () => Promise<unknown>
 let lookup: { data: unknown[]; paidBy?: unknown[] }
 let statementRead: BankStatementProposal
 let listed: unknown[]
+let foodTyped: number | null
 let calls: Array<{ url: string; body: any }>
 
 beforeEach(() => {
   calls = []
   statementRead = statement
   listed = []
+  foodTyped = null
   lookup = { data: [] }
   preview = () => ({
     lines: [isNew("0:0"), settles, isNew("0:2")],
@@ -169,8 +179,15 @@ beforeEach(() => {
               categoryLabelId: name.toLowerCase(),
               categoryName: name,
               actual: null,
+              typed: name === "Food" ? foodTyped : null,
             }),
           ),
+          debit: {
+            portfolioId: "p1",
+            cashAssetId: "bank1",
+            amount: foodTyped ?? 0,
+            currency: "SGD",
+          },
         }),
       )
     if (url === "/api/independence/spend/statements/s1") return ok(recorded)
@@ -324,7 +341,7 @@ describe("StatementTab, of a bank account", () => {
       lines: [isNew("0:0"), settles, isNew("0:2")],
       balance: balanced,
     })
-    fireEvent.click(button("Save payslip"))
+    fireEvent.click(button("Save payslip of SGD 900.00 on 2026-11-04"))
 
     await waitFor(() => expect(button("Record statement")).toBeEnabled())
   })
@@ -349,6 +366,47 @@ describe("StatementTab, of a bank account", () => {
 
     await screen.findByRole("status")
     expect(to("/api/cash/statements/commit")[0].adjustment).toBe(40)
+  })
+
+  it("says a missing line would not show when no closing balance was read", async () => {
+    const [account] = statement.accounts
+    statementRead = {
+      ...statement,
+      accounts: [{ ...account, closingBalance: null, difference: null }],
+    }
+    preview = () => ({
+      lines: [isNew("0:0"), settles, isNew("0:2")],
+      balance: { recorded: 900, after: 1460, closing: null, gap: null },
+    })
+    await review()
+    chooseAccount()
+
+    expect(await screen.findByText(/No closing balance was read/)).toBeVisible()
+    expect(to("/api/cash/statements/preview")[0]).not.toHaveProperty(
+      "closingBalance",
+    )
+  })
+
+  it("asks for no adjustment of hand-entered spend the statement replaces", async () => {
+    foodTyped = 40
+    preview = () => ({
+      lines: [isNew("0:0"), settles, isNew("0:2")],
+      balance: { recorded: 900, after: 1460, closing: 1500, gap: 40 },
+    })
+    await review()
+    chooseAccount()
+    expect(
+      await screen.findByLabelText("Post an adjustment of SGD 40.00"),
+    ).toBeVisible()
+
+    fireEvent.change(screen.getByDisplayValue(/keep both/), {
+      target: { value: "REPLACE" },
+    })
+
+    expect(
+      await screen.findByText("The account comes to the statement."),
+    ).toBeVisible()
+    expect(screen.queryByLabelText(/Post an adjustment/)).toBeNull()
   })
 
   it("continues where the review was left: its account, each line's purpose, what is confirmed", async () => {

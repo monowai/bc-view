@@ -195,6 +195,8 @@ export interface RecordedStatement {
   counted: boolean
   /** Manual spend its recording took off, by the user's choice: what deleting it can give back. */
   manualTaken: number
+  /** The last digits of a bank statement's account, when printed: one file can hold several. */
+  lastFour?: string | null
 }
 
 /** A recorded statement's lines, to continue its review (svc-retire GET /spend/statements/{id}). */

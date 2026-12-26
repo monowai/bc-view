@@ -167,7 +167,7 @@ export const RECORD_SECTION: NavSection = {
       action: "spend",
     },
     {
-      label: "A card statement",
+      label: "A card or bank statement",
       icon: "fa-credit-card",
       action: "statement",
     },

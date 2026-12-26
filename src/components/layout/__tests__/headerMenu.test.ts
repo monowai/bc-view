@@ -128,7 +128,7 @@ describe("header menu", () => {
       "A cash movement",
       "A payslip",
       "This month's spending",
-      "A card statement",
+      "A card or bank statement",
       "A broker statement",
     ])
     expect(

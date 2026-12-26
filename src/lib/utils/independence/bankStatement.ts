@@ -10,10 +10,18 @@ import type {
   BankLineKind,
   BankStatementProposal,
   LinePurpose,
+  SpendSheetResponse,
   StatementAccount,
   StatementProposal,
 } from "types/independence"
-import type { MovedLine } from "@lib/independence/statementSpend"
+import { roundMoney } from "@utils/money"
+import {
+  compareMonth,
+  manualChoices,
+  type MovedLine,
+  type StatementMonth,
+  type StatementReview,
+} from "@lib/independence/statementSpend"
 
 const PURPOSES: Record<BankLineKind, LinePurpose> = {
   EXPENSE: "SPEND",
@@ -87,6 +95,70 @@ export const previewRequest = (
   ...(statementDate && { closingDate: statementDate }),
 })
 
+/**
+ * What the account gets back when the statement is recorded: spend entered by hand and withdrawn
+ * from it, which the user says is this statement's own. svc-retire then withdraws that much less.
+ * Null when the balance on the closing date may or may not hold that withdrawal: one with no date of its
+ * own is somewhere in a month the statement ends within.
+ */
+export function replacedCash(
+  months: StatementMonth[],
+  sheets: SpendSheetResponse[],
+  { manual }: StatementReview,
+  counted: Record<string, Record<string, number>>,
+  {
+    portfolioId,
+    cashAssetId,
+    currency,
+    closingDate,
+    lines,
+  }: AccountStatementPreviewRequest,
+): number | null {
+  // As svc-data takes it: the last line's date when the statement prints none.
+  const closing =
+    closingDate ??
+    lines.reduce((last, l) => (l.date > last ? l.date : last), "")
+  let total = 0
+  for (const month of months) {
+    const sheet = sheets.find((s) => s.month === month.month)
+    if (!sheet) return null
+    const { debit } = sheet
+    if (debit?.portfolioId !== portfolioId || debit.cashAssetId !== cashAssetId)
+      continue
+    const compared = compareMonth(
+      month.read,
+      sheet,
+      currency,
+      manualChoices(month, manual),
+      counted[month.month],
+    )
+    for (const c of compared ?? []) {
+      if (c.manualWas === undefined) continue
+      const paidOn = sheet.rows.find(
+        (r) => r.categoryName === c.category,
+      )?.paidOn
+      if (paidOn && paidOn > closing) continue
+      if (!paidOn && lastDayOf(month.month) > closing) return null
+      total = roundMoney(total + c.manualWas - (c.manual ?? 0))
+    }
+  }
+  return total
+}
+
+const lastDayOf = (month: string): string => {
+  const [year, number] = month.split("-").map(Number)
+  return new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10)
+}
+
+/** The account once the statement is recorded, [replaced] being back in it, and what it is then short of the statement. */
+export const balanceAfter = (
+  { balance }: AccountStatementPreview,
+  replaced: number,
+): { after: number; gap: number | null } => ({
+  after: roundMoney(balance.after + replaced),
+  gap: balance.gap === null ? null : roundMoney(balance.gap - replaced),
+})
+
 /** The user's answer for a line that could be several entries: one of them, or none, so it is posted. */
 export const POST_AS_NEW = "new"
 
@@ -157,10 +229,18 @@ export function commitRequest(
   uploadId: string,
   moved: MovedLine[],
   fresh: AccountStatementPreview,
-  agreed: { picks: LinePicks; adjustment: number | null },
+  agreed: {
+    picks: LinePicks
+    adjustment: number | null
+    /** [replacedCash]; when that cannot be told, no adjustment is posted. */
+    replaced: number | null
+  },
 ): AccountStatementCommitRequest | null {
   const lines = confirmedLines(moved, fresh, agreed.picks)
-  const gap = fresh.balance.gap ?? 0
+  const gap =
+    agreed.replaced === null
+      ? 0
+      : (balanceAfter(fresh, agreed.replaced).gap ?? 0)
   const adjustment = agreed.adjustment === null || gap === 0 ? 0 : gap
   if (!lines || (adjustment !== 0 && adjustment !== agreed.adjustment))
     return null

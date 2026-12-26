@@ -7,6 +7,7 @@ import type {
 import PayslipEditor from "@components/features/independence/PayslipEditor"
 import {
   candidateKey,
+  balanceAfter,
   type LinePicks,
   POST_AS_NEW,
 } from "@lib/independence/bankStatement"
@@ -14,6 +15,8 @@ import type { MovedLine } from "@lib/independence/statementSpend"
 import { countOf } from "@utils/formatters"
 import { money, shortDate } from "./statementFormat"
 import Spinner from "@components/ui/Spinner"
+
+type PayslipRef = NonNullable<LineCandidate["payslip"]>
 
 const nameOf = ({ payslip, description }: LineCandidate): string =>
   payslip ? "payslip" : (description ?? "transaction")
@@ -32,6 +35,7 @@ export default function AccountMatch({
   preview,
   error,
   currency,
+  replaced,
   picks,
   onPick,
   adjustment,
@@ -42,6 +46,8 @@ export default function AccountMatch({
   preview: AccountStatementPreview | undefined
   error: string | null
   currency: string
+  /** Spend entered by hand that recording puts back in the account; null when that cannot be told. */
+  replaced: number | null
   picks: LinePicks
   onPick: (id: string, pick: string) => void
   /** What the user agreed to post; it stands only while the gap is that much. */
@@ -50,7 +56,10 @@ export default function AccountMatch({
   /** A payslip was opened to be corrected: the lines are matched again. */
   onPayslipChanged: () => void
 }): React.ReactElement {
-  const [editing, setEditing] = useState<LineCandidate["payslip"]>(null)
+  const [editing, setEditing] = useState<{
+    payslip: PayslipRef
+    line: MovedLine
+  } | null>(null)
   if (error)
     return (
       <p role="alert" className="text-sm text-loss">
@@ -60,7 +69,8 @@ export default function AccountMatch({
   if (!preview) return <Spinner label="Checking the account…" />
   const byId = new Map(lines.map((l) => [l.id, l]))
   const matched = preview.lines.filter((l) => l.match !== "NEW")
-  const { recorded, closing, gap } = preview.balance
+  const { recorded, closing } = preview.balance
+  const { after, gap } = balanceAfter(preview, replaced ?? 0)
   return (
     <section
       aria-labelledby="account-match"
@@ -101,7 +111,7 @@ export default function AccountMatch({
                     currency={currency}
                     pick={picks[match.id]}
                     onPick={(pick) => onPick(match.id, pick)}
-                    onEdit={setEditing}
+                    onEdit={(payslip) => setEditing({ payslip, line })}
                   />
                 </li>
               )
@@ -112,8 +122,16 @@ export default function AccountMatch({
       <dl className="grid grid-cols-[auto_auto] justify-start gap-x-4 font-mono tabular-nums">
         <dt className="font-sans text-gray-600">Recorded now</dt>
         <dd className="text-right">{money(recorded, currency)}</dd>
+        {!!replaced && (
+          <>
+            <dt className="font-sans text-gray-600">
+              Entered by hand, replaced
+            </dt>
+            <dd className="text-right">{money(replaced, currency)}</dd>
+          </>
+        )}
         <dt className="font-sans text-gray-600">With this statement</dt>
-        <dd className="text-right">{money(preview.balance.after, currency)}</dd>
+        <dd className="text-right">{money(after, currency)}</dd>
         {closing !== null && (
           <>
             <dt className="font-sans text-gray-600">Statement closes at</dt>
@@ -121,10 +139,22 @@ export default function AccountMatch({
           </>
         )}
       </dl>
-      {gap === 0 && (
+      {closing === null && (
+        <p className="text-amber-700">
+          No closing balance was read, so a missing line would not show here.
+          Check the lines against your statement.
+        </p>
+      )}
+      {closing !== null && replaced === null && (
+        <p className="text-amber-700">
+          This replaces spend you entered by hand, so check the account&apos;s
+          balance once the statement is recorded.
+        </p>
+      )}
+      {replaced !== null && gap === 0 && (
         <p className="text-gain">The account comes to the statement.</p>
       )}
-      {gap !== null && gap !== 0 && (
+      {replaced !== null && gap !== null && gap !== 0 && (
         <div className="flex flex-col gap-1 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900">
           <p>
             The account would be {money(Math.abs(gap), currency)}{" "}
@@ -143,8 +173,12 @@ export default function AccountMatch({
       )}
       {editing && (
         <PayslipEditor
-          batch={editing.batch}
-          payDate={editing.payDate}
+          batch={editing.payslip.batch}
+          payDate={editing.payslip.payDate}
+          bankPaid={{
+            net: money(editing.line.amount, currency),
+            date: editing.line.date,
+          }}
           onClose={() => {
             setEditing(null)
             onPayslipChanged()
@@ -169,7 +203,7 @@ function MatchedAs({
   currency: string
   pick: string | undefined
   onPick: (pick: string) => void
-  onEdit: (payslip: LineCandidate["payslip"]) => void
+  onEdit: (payslip: PayslipRef) => void
 }): React.ReactElement {
   const [entry] = candidates
   if (match === "RECORDED")
@@ -202,7 +236,7 @@ function MatchedAs({
       Your {entryLabel(entry, currency)} has another net pay.
       <button
         type="button"
-        onClick={() => onEdit(entry.payslip)}
+        onClick={() => entry.payslip && onEdit(entry.payslip)}
         className="rounded border border-independence-500 px-2 py-0.5 text-xs font-medium text-independence-700 hover:bg-independence-50"
       >
         Correct payslip
