@@ -39,8 +39,8 @@ function deletedSummary(deleted: Deleted): string {
  * add up across statements, each line counted once; deleting one takes out the lines
  * no other recorded statement holds, leaving the manual spend. Continuing one opens its
  * lines for review again through [onContinue]. A statement can instead be deleted with
- * its spend kept in the budget. One with lines left to confirm is not counted: it shows
- * how far it is confirmed in place of a total, and has no spend to keep.
+ * its spend kept in the budget. One with lines left to confirm is marked and not counted:
+ * it shows how far it is confirmed in place of a total, and has no spend to keep.
  */
 export default function RecordedStatements({
   onContinue,
@@ -129,6 +129,15 @@ export default function RecordedStatements({
                   <span className="flex items-center gap-1.5 font-medium text-gray-900">
                     <StatementKindIcon kind={s.kind} />
                     {titleOf(s)}
+                    {!s.counted && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
+                        <i
+                          className="fas fa-circle-exclamation"
+                          aria-hidden="true"
+                        />
+                        Unconfirmed spend
+                      </span>
+                    )}
                   </span>
                   <span className="text-gray-600">
                     {!s.counted ? (

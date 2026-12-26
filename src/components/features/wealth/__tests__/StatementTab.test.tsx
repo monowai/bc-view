@@ -254,7 +254,7 @@ describe("StatementTab", () => {
     const november = await screen.findByRole("region", {
       name: "November 2026",
     })
-    for (const header of ["Budget", "Manual", "Card", "Total", "Left"])
+    for (const header of ["Budget", "Non-statement", "Card", "Total", "Left"])
       expect(
         within(november).getByRole("columnheader", { name: header }),
       ).toBeInTheDocument()
@@ -262,7 +262,7 @@ describe("StatementTab", () => {
       expect(
         within(november).queryByRole("columnheader", { name: gone }),
       ).toBeNull()
-    const food = within(november).getByRole("row", { name: /Food/ })
+    const food = within(november).getByRole("row", { name: /^Food/ })
     expect(food).toHaveTextContent(
       "SGD 2,000.00SGD 30.00SGD 40.00SGD 70.00SGD 1,930.00",
     )
@@ -276,7 +276,7 @@ describe("StatementTab", () => {
     expect(november).toHaveTextContent("Lines dated 2–4 Nov")
     expect(november).toHaveTextContent("Not placed: SGD 15.00")
     const october = screen.getByRole("region", { name: "October 2026" })
-    const octoberFood = within(october).getByRole("row", { name: /Food/ })
+    const octoberFood = within(october).getByRole("row", { name: /^Food/ })
     expect(octoberFood).toHaveTextContent("—")
     expect(octoberFood).toHaveTextContent("SGD 2,000.00")
   })
@@ -289,11 +289,15 @@ describe("StatementTab", () => {
     })
     const october = screen.getByRole("region", { name: "October 2026" })
     expect(
-      within(october).queryByLabelText("What Food's manual figure was"),
+      within(october).queryByLabelText(
+        "Non-statement spend for Food: is it the same as the card's?",
+      ),
     ).toBeNull()
 
     fireEvent.change(
-      within(november).getByLabelText("What Food's manual figure was"),
+      within(november).getByLabelText(
+        "Non-statement spend for Food: is it the same as the card's?",
+      ),
       { target: { value: "COVER" } },
     )
     fireEvent.click(screen.getByRole("button", { name: RECORD }))
@@ -314,7 +318,9 @@ describe("StatementTab", () => {
     expect(food()).toHaveTextContent("SGD 70.00SGD 1,930.00")
 
     fireEvent.change(
-      within(november).getByLabelText("What Food's manual figure was"),
+      within(november).getByLabelText(
+        "Non-statement spend for Food: is it the same as the card's?",
+      ),
       { target: { value: "REPLACE" } },
     )
 
@@ -324,12 +330,33 @@ describe("StatementTab", () => {
     expect(total).toHaveTextContent("SGD 2,000.00SGD 0.00SGD 40.00")
 
     fireEvent.change(
-      within(november).getByLabelText("What Food's manual figure was"),
+      within(november).getByLabelText(
+        "Non-statement spend for Food: is it the same as the card's?",
+      ),
       { target: { value: "KEEP" } },
     )
 
     expect(food().querySelector("s")).toBeNull()
     expect(food()).toHaveTextContent("SGD 70.00SGD 1,930.00")
+  })
+
+  it("asks whether the user's own figure is the same spending, naming the figure even once it is replaced", async () => {
+    await readStatement()
+    const november = await screen.findByRole("region", {
+      name: "November 2026",
+    })
+    const question =
+      "You already have SGD 30.00 for Food that did not come from a statement. Is it the same spending as the card's?"
+    expect(november).toHaveTextContent(question)
+
+    fireEvent.change(
+      within(november).getByLabelText(
+        "Non-statement spend for Food: is it the same as the card's?",
+      ),
+      { target: { value: "REPLACE" } },
+    )
+
+    expect(november).toHaveTextContent(question)
   })
 
   it("offers covering part of a manual figure only while the card spend is less than it", async () => {
@@ -338,14 +365,17 @@ describe("StatementTab", () => {
       name: "November 2026",
     })
     const choice = within(november).getByLabelText(
-      "What Food's manual figure was",
+      "Non-statement spend for Food: is it the same as the card's?",
     )
 
     expect(
       within(choice)
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["Keep: not card spend", "Card replaces it"])
+    ).toEqual([
+      "No, it is separate: keep both",
+      "Yes, all of it: use the card spend",
+    ])
   })
 
   it("puts the Record button in the place it is given, such as the dialog's footer", async () => {
@@ -408,7 +438,7 @@ describe("StatementTab", () => {
     })
 
     const november = screen.getByRole("region", { name: "November 2026" })
-    const transport = within(november).getByRole("row", { name: /Transport/ })
+    const transport = within(november).getByRole("row", { name: /^Transport/ })
     expect(transport).toHaveTextContent("SGD 2,100.00")
     expect(transport).toHaveTextContent("—")
     expect(november).not.toHaveTextContent("Not placed")
@@ -424,7 +454,7 @@ describe("StatementTab", () => {
     fireEvent.click(screen.getByLabelText("Ignore CAFE 0001 of 2026-11-02"))
 
     const november = screen.getByRole("region", { name: "November 2026" })
-    expect(within(november).queryByRole("row", { name: /Food/ })).toBeNull()
+    expect(within(november).queryByRole("row", { name: /^Food/ })).toBeNull()
     const ignored = screen.getByRole("group", { name: "Ignored" })
     expect(ignored).toHaveTextContent("CAFE 0001")
     expect(ignored).toHaveTextContent("SGD 40.00")
@@ -432,7 +462,7 @@ describe("StatementTab", () => {
     fireEvent.click(screen.getByLabelText("Ignore CAFE 0001 of 2026-11-02"))
 
     expect(
-      within(november).getByRole("row", { name: /Food/ }),
+      within(november).getByRole("row", { name: /^Food/ }),
     ).toBeInTheDocument()
     expect(screen.queryByRole("group", { name: "Ignored" })).toBeNull()
   })
@@ -444,7 +474,7 @@ describe("StatementTab", () => {
     const november = await screen.findByRole("region", {
       name: "November 2026",
     })
-    const food = within(november).getByRole("row", { name: /Food/ })
+    const food = within(november).getByRole("row", { name: /^Food/ })
     expect(food).toHaveTextContent("SGD 2,030.00")
     expect(food).toHaveTextContent("SGD 2,060.00")
     expect(within(food).getByText("-SGD 60.00")).toHaveClass("text-loss")

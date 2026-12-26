@@ -804,7 +804,7 @@ function MonthBody({
           <tr className="text-xs text-gray-500">
             <th className="text-left font-normal">Category</th>
             <th className="text-right font-normal">Budget</th>
-            <th className="text-right font-normal">Manual</th>
+            <th className="text-right font-normal">Non-statement</th>
             <th className="text-right font-normal">Card</th>
             <th className="text-right font-normal">Total</th>
             <th className="text-right font-normal">Left</th>
@@ -834,9 +834,10 @@ function MonthBody({
               </tr>
               {c.choosable && (
                 <tr>
-                  <td colSpan={6} className="pb-1.5 text-right font-sans">
+                  <td colSpan={6} className="pb-1.5 font-sans">
                     <ManualChoiceSelect
                       category={c.category}
+                      figure={moneyOrDash(c.manualWas ?? c.manual, currency)}
                       coverable={c.coverable}
                       value={c.choice}
                       onChange={(choice) =>
@@ -859,22 +860,25 @@ function MonthBody({
 }
 
 const MANUAL_CHOICES: Array<{ value: ManualChoice; label: string }> = [
-  { value: "KEEP", label: "Keep: not card spend" },
-  { value: "REPLACE", label: "Card replaces it" },
-  { value: "COVER", label: "Card covers part of it" },
+  { value: "KEEP", label: "No, it is separate: keep both" },
+  { value: "REPLACE", label: "Yes, all of it: use the card spend" },
+  { value: "COVER", label: "Yes, some of it: keep the rest" },
 ]
 
 /**
- * What a category's manual figure was, now the statement adds card spend to it. Covering
- * part of it is offered only when it is [coverable]: the card spend is less than the figure.
+ * Asks whether a category's manual [figure] is the same spending as the card spend the
+ * statement adds to it. Covering part of it is offered only when it is [coverable]: the
+ * card spend is less than the figure.
  */
 function ManualChoiceSelect({
   category,
+  figure,
   coverable,
   value,
   onChange,
 }: {
   category: string
+  figure: string
   coverable: boolean
   value: ManualChoice
   onChange: (choice: ManualChoice) => void
@@ -883,18 +887,23 @@ function ManualChoiceSelect({
     ? MANUAL_CHOICES
     : MANUAL_CHOICES.filter((c) => c.value !== "COVER")
   return (
-    <select
-      aria-label={`What ${category}'s manual figure was`}
-      value={value}
-      onChange={(e) => onChange(e.target.value as ManualChoice)}
-      className="rounded border border-gray-300 px-1 py-0.5 text-xs"
-    >
-      {choices.map((c) => (
-        <option key={c.value} value={c.value}>
-          {c.label}
-        </option>
-      ))}
-    </select>
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-amber-50 px-2 py-1 text-xs text-gray-700">
+      <span>
+        {`You already have ${figure} for ${category} that did not come from a statement. Is it the same spending as the card's?`}
+      </span>
+      <select
+        aria-label={`Non-statement spend for ${category}: is it the same as the card's?`}
+        value={value}
+        onChange={(e) => onChange(e.target.value as ManualChoice)}
+        className="rounded border border-gray-300 px-1 py-0.5 text-xs"
+      >
+        {choices.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+    </div>
   )
 }
 
