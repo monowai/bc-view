@@ -95,6 +95,18 @@ describe("RecordedStatements", () => {
     expect(row).not.toHaveTextContent("SGD")
   })
 
+  it("marks only the statement holding unconfirmed spend, beside its name", async () => {
+    listed = [
+      statement({ id: "s2", issuer: "Counted Bank" }),
+      statement({ total: 0, unconfirmed: 5, counted: false }),
+    ]
+    renderList()
+
+    const [counted, waiting] = await screen.findAllByRole("listitem")
+    expect(within(waiting).getByText("Unconfirmed spend")).toBeInTheDocument()
+    expect(within(counted).queryByText("Unconfirmed spend")).toBeNull()
+  })
+
   it("deletes a statement not yet counted, offering no spend to keep", async () => {
     listed = [statement({ total: 0, unconfirmed: 5, counted: false })]
     deleteResponse = () => ok({ lines: 0, months: [] })
