@@ -197,9 +197,9 @@ export function confirmedLines(
     const entry =
       matched.match === "CHOOSE"
         ? matched.candidates.find((c) => candidateKey(c) === picks[id])
-        : matched.match === "NEW" || matched.match === "CHECK"
-          ? undefined
-          : matched.candidates[0]
+        : matched.match === "SETTLES"
+          ? matched.candidates[0]
+          : undefined
     if (matched.match === "RECORDED" || entry?.settled) continue
     confirmed.push({
       id,

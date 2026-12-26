@@ -1,6 +1,8 @@
 import React from "react"
 import type { StatementAccount } from "types/independence"
+import { activePortfolios, solePortfolioId } from "@lib/user/zenMode"
 import {
+  heldOr,
   PayslipPayIntoSelect,
   PayslipPortfolioSelect,
   useHoldingPortfolioId,
@@ -30,12 +32,20 @@ export default function StatementAccountPicker({
   fixed: boolean
   onChange: (value: AccountChoice) => void
 }): React.ReactElement {
-  const { portfolios, accountOptions, cashOptions } = usePayslipAccounts(true)
+  const accounts = usePayslipAccounts(true)
+  const { accountOptions, cashOptions } = accounts
+  // A recorded statement still names its portfolio once that is archived.
+  const portfolios = fixed
+    ? accounts.portfolios
+    : activePortfolios(accounts.portfolios)
   const holding = useHoldingPortfolioId(value.cashAssetId || undefined)
   const inCurrency = <T extends { currency?: string }>(options: T[]): T[] =>
     options.filter((o) => o.currency === currency)
-  const only = portfolios.length === 1 ? portfolios[0].id : ""
-  const suggested = value.portfolioId || holding || only
+  const suggested =
+    heldOr(
+      holding,
+      portfolios.map((p) => p.id),
+    ) || solePortfolioId(portfolios)
   React.useEffect(() => {
     if (!fixed && value.cashAssetId && !value.portfolioId && suggested)
       onChange({ ...value, portfolioId: suggested })

@@ -45,6 +45,7 @@ export interface LineCandidate {
 export interface LinePreview {
   id: string
   match: LineMatch
+  /** Empty only for NEW; one for SETTLES and RECORDED, the entry the line is. */
   candidates: LineCandidate[]
 }
 

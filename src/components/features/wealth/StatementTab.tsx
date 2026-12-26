@@ -331,6 +331,8 @@ export default function StatementTab({
         else setError(refusal.message)
         return
       }
+      // Asked for once: the next read of this file is checked again.
+      setReadAgain(false)
       const body: unknown = await res.json()
       const accounts: BankRead[] =
         readKind === "BANK"

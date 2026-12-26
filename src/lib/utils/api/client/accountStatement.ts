@@ -5,11 +5,7 @@ import type {
   AccountStatementPreviewRequest,
 } from "types/beancounter"
 import type { StatementCategory } from "types/independence"
-import {
-  ApiError,
-  jsonInit,
-  readServerMessage,
-} from "@utils/api/client/request"
+import { dataOrThrow, jsonInit, throwIfFailed } from "@utils/api/client/request"
 import { statementForm } from "@utils/api/client/independence"
 
 export const bankStatementReadUrl = "/api/agent/bank-statement"
@@ -26,11 +22,13 @@ const POLL_MS = 2000
 
 const pause = (signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
-    const timer = setTimeout(resolve, POLL_MS)
-    signal.addEventListener("abort", () => {
+    const done = (): void => {
       clearTimeout(timer)
+      signal.removeEventListener("abort", done)
       resolve()
-    })
+    }
+    const timer = setTimeout(done, POLL_MS)
+    signal.addEventListener("abort", done)
   })
 
 /**
@@ -57,16 +55,12 @@ export async function readBankStatement(
   return res
 }
 
-const refused = async (res: Response, fallback: string): Promise<ApiError> =>
-  new ApiError(res.status, (await readServerMessage(res)) || fallback)
-
 /** What recording the statement's lines would do to the cash account. Writes nothing. */
 export async function previewAccountStatement(
   request: AccountStatementPreviewRequest,
 ): Promise<AccountStatementPreview> {
   const res = await fetch(accountPreviewUrl, jsonInit("POST", request))
-  if (!res.ok) throw await refused(res, ACCOUNT_CHECK_FAILED)
-  return ((await res.json()) as { data: AccountStatementPreview }).data
+  return dataOrThrow<AccountStatementPreview>(res, ACCOUNT_CHECK_FAILED)
 }
 
 /** Records the confirmed lines, all or nothing. */
@@ -74,6 +68,5 @@ export async function commitAccountStatement(
   request: AccountStatementCommitRequest,
 ): Promise<void> {
   const res = await fetch(accountCommitUrl, jsonInit("POST", request))
-  if (!res.ok)
-    throw await refused(res, "The lines could not be recorded in the account.")
+  await throwIfFailed(res, "The lines could not be recorded in the account.")
 }

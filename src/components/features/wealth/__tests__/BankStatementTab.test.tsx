@@ -126,7 +126,7 @@ const recorded = {
 
 let preview: () => AccountStatementPreview
 let recordAnswer: () => Promise<unknown>
-let lookup: { data: unknown[]; paidBy?: unknown[] }
+let lookup: { data: unknown[]; paidBy?: unknown[]; statementId?: string }
 let statementRead: BankStatementProposal
 let listed: unknown[]
 let foodTyped: number | null
@@ -530,6 +530,20 @@ describe("StatementTab, of a bank account", () => {
       await act(() => jest.advanceTimersByTimeAsync(2500))
 
       await screen.findByRole("region", { name: "Transactions" })
+      expect(to("/api/agent/bank-statement")).toHaveLength(1)
+    })
+
+    it("asks again before a further read, when the other account is recorded too", async () => {
+      lookup = { data: [], statementId: "s1" }
+      await read()
+      fireEvent.click(button("Read it for another account"))
+      await act(() => jest.advanceTimersByTimeAsync(2500))
+      expect(await screen.findByText(/is already recorded:/)).toBeVisible()
+
+      fireEvent.click(button("Read statement"))
+      await act(() => jest.advanceTimersByTimeAsync(2500))
+
+      expect(button("Read it for another account")).toBeVisible()
       expect(to("/api/agent/bank-statement")).toHaveLength(1)
     })
 
