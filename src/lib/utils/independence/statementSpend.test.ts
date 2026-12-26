@@ -32,6 +32,7 @@ const review = (
   manual: StatementReview["manual"] = {},
 ): StatementReview => ({
   choices,
+  purposes: {},
   ignored: new Set(ignored),
   confirmed: new Set(confirmed),
   manual,
@@ -830,6 +831,7 @@ describe("statementRecord", () => {
           categoryName: "Food",
           ignored: false,
           confirmed: true,
+          purpose: "SPEND",
         },
         {
           lastFour: "1111",
@@ -841,6 +843,7 @@ describe("statementRecord", () => {
           categoryName: null,
           ignored: false,
           confirmed: false,
+          purpose: "SPEND",
         },
         {
           lastFour: "1111",
@@ -852,6 +855,7 @@ describe("statementRecord", () => {
           categoryName: "Food",
           ignored: true,
           confirmed: false,
+          purpose: "SPEND",
         },
         {
           lastFour: "2222",
@@ -863,6 +867,7 @@ describe("statementRecord", () => {
           categoryName: "Food",
           ignored: false,
           confirmed: false,
+          purpose: "SPEND",
         },
         {
           lastFour: "2222",
@@ -874,6 +879,7 @@ describe("statementRecord", () => {
           categoryName: "Gym",
           ignored: false,
           confirmed: false,
+          purpose: "SPEND",
         },
       ],
       manual: [],

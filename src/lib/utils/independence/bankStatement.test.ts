@@ -1,0 +1,275 @@
+import type { AccountStatementPreview, LinePreview } from "types/beancounter"
+import type {
+  BankLineKind,
+  BankStatementLine,
+  BankStatementProposal,
+  StatementLineRecord,
+} from "types/independence"
+import {
+  bankReadOf,
+  commitRequest,
+  confirmedLines,
+  POST_AS_NEW,
+} from "./bankStatement"
+import {
+  confirmLines,
+  linesToConfirm,
+  type MovedLine,
+  movedLines,
+  placeMerchant,
+  recordedReview,
+  statementGroups,
+  statementMonths,
+  statementRecord,
+  type StatementReview,
+  toggleIgnored,
+} from "./statementSpend"
+import { makeSpendSheetRow } from "@test-fixtures/independence"
+
+const NEW: StatementReview = {
+  choices: {},
+  purposes: {},
+  ignored: new Set(),
+  confirmed: new Set(),
+  manual: {},
+}
+const rows = [
+  makeSpendSheetRow({ categoryLabelId: "food", categoryName: "Food" }),
+  makeSpendSheetRow({ categoryLabelId: "rent", categoryName: "Rent" }),
+]
+
+const line = (
+  merchantKey: string,
+  amount: number,
+  kind: BankLineKind,
+  category: string | null = null,
+): BankStatementLine => ({
+  date: "2026-11-04",
+  description: merchantKey,
+  merchantKey,
+  amount,
+  credit: kind === "SALARY",
+  kind,
+  category,
+})
+
+const bank: BankStatementProposal = {
+  issuer: "Example Bank",
+  statementDate: "2026-11-30",
+  accounts: [
+    {
+      lastFour: "0001",
+      currency: "SGD",
+      closingBalance: 1500,
+      read: 1500,
+      difference: 0,
+      lines: [
+        line("GROCER", 40, "EXPENSE", "Food"),
+        line("PAY", 900, "SALARY"),
+        line("CARDS PAYMENT", 120, "TRANSFER"),
+        line("FAST", 300, "UNCLASSIFIED"),
+      ],
+    },
+  ],
+}
+
+const read = bankReadOf(bank)
+if (!read?.proposal.currency) throw new Error("the statement should be read")
+const proposal = { ...read.proposal, currency: read.proposal.currency }
+
+describe("a bank statement's review", () => {
+  it("counts only its spend, and asks for a transfer to be placed", () => {
+    const groups = statementGroups(proposal, NEW, ["Food", "Rent"])
+
+    expect(groups.map((g) => [g.label, g.total])).toEqual([
+      ["Not placed", 300],
+      ["Food", 40],
+      ["Salary", -900],
+      ["Transfer or card payment", 120],
+    ])
+    expect(linesToConfirm(groups)).toBe(4)
+    expect(groups[0].confirmable).toEqual([])
+    expect(statementMonths(proposal, NEW)).toMatchObject([
+      { read: { Food: 40 }, unplaced: 300 },
+    ])
+  })
+
+  it("records a placed transfer as spend, and pay with its purpose and no category", () => {
+    const placed = placeMerchant(proposal, NEW, "FAST", "Rent")
+    const review = confirmLines(placed, ["0:0", "0:1", "0:2", "0:3"], true)
+
+    const { request } = statementRecord(proposal, review, rows, "BANK")
+
+    expect(request.kind).toBe("BANK")
+    expect(
+      request.lines.map((l) => [
+        l.purpose,
+        l.categoryName,
+        l.amount,
+        l.confirmed,
+      ]),
+    ).toEqual([
+      ["SPEND", "Food", 40, true],
+      ["SALARY", null, -900, true],
+      ["TRANSFER", null, 120, true],
+      ["SPEND", "Rent", 300, true],
+    ])
+  })
+
+  it("starts from each line's recorded purpose, and a payment of a recorded card as a transfer", () => {
+    const record = (
+      more: Partial<StatementLineRecord>,
+    ): StatementLineRecord => ({
+      recorded: true,
+      categoryLabelId: null,
+      categoryName: null,
+      ignored: false,
+      confirmed: false,
+      ...more,
+    })
+    const review = recordedReview(
+      proposal,
+      [
+        record({ recorded: false, paysCard: true }),
+        record({ purpose: "INCOME", confirmed: true }),
+        record({ purpose: "SPEND" }),
+        record({ purpose: "TRANSFER", confirmed: true }),
+      ],
+      ["Food", "Rent"],
+    )
+
+    const { request } = statementRecord(proposal, review, rows, "BANK")
+
+    expect(request.lines.map((l) => [l.purpose, l.confirmed])).toEqual([
+      ["TRANSFER", false],
+      ["INCOME", true],
+      ["SPEND", false],
+      ["TRANSFER", true],
+    ])
+  })
+
+  it("moves the account by every line but the ignored", () => {
+    const moved = movedLines(proposal, toggleIgnored(NEW, "0:0"))
+
+    expect(moved.map((l) => [l.id, l.amount, l.credit, l.purpose])).toEqual([
+      ["0:1", 900, true, "SALARY"],
+      ["0:2", 120, false, "TRANSFER"],
+      ["0:3", 300, false, "SPEND"],
+    ])
+  })
+
+  it("is not read when several accounts have lines", () => {
+    const two = [bank.accounts[0], bank.accounts[0]]
+
+    expect(bankReadOf({ ...bank, accounts: two })).toBeNull()
+    expect(bankReadOf({ ...bank, accounts: [] })).toBeNull()
+  })
+})
+
+describe("confirmedLines", () => {
+  const moved: MovedLine[] = [
+    {
+      id: "a",
+      date: "2026-11-04",
+      amount: 900,
+      credit: true,
+      description: "PAY",
+      purpose: "SALARY",
+    },
+  ]
+  const slip = {
+    payslip: { batch: "b", payDate: "2026-11-03" },
+    trnId: null,
+    date: "2026-11-03",
+    amount: 900,
+    settled: false,
+  }
+  const trn = { trnId: "t1", date: "2026-11-04", amount: 900, settled: false }
+  const preview = (
+    match: LinePreview["match"],
+    candidates: LinePreview["candidates"] = [],
+  ): AccountStatementPreview => ({
+    lines: [{ id: "a", match, candidates }],
+    balance: { recorded: 0, after: 0, closing: null, gap: null },
+  })
+  const posted = {
+    id: "a",
+    date: "2026-11-04",
+    amount: 900,
+    credit: true,
+    description: "PAY",
+  }
+
+  it("posts a new line, settles the entry a line is, and leaves out one already held", () => {
+    expect(confirmedLines(moved, preview("NEW"), {})).toEqual([posted])
+    expect(confirmedLines(moved, preview("SETTLES", [slip]), {})).toEqual([
+      { ...posted, payslip: slip.payslip },
+    ])
+    expect(confirmedLines(moved, preview("SETTLES", [trn]), {})).toEqual([
+      { ...posted, trnId: "t1" },
+    ])
+    expect(
+      confirmedLines(
+        moved,
+        preview("RECORDED", [{ ...trn, settled: true }]),
+        {},
+      ),
+    ).toEqual([])
+  })
+
+  it("waits for the user where a line could be several entries", () => {
+    const held = { ...trn, trnId: "t2", settled: true }
+    const choose = preview("CHOOSE", [slip, trn, held])
+
+    expect(confirmedLines(moved, choose, {})).toBeNull()
+    expect(confirmedLines(moved, choose, { a: "gone" })).toBeNull()
+    expect(confirmedLines(moved, choose, { a: "t1" })).toEqual([
+      { ...posted, trnId: "t1" },
+    ])
+    expect(confirmedLines(moved, choose, { a: "t2" })).toEqual([])
+    expect(confirmedLines(moved, choose, { a: POST_AS_NEW })).toEqual([posted])
+  })
+
+  it("waits for a payslip of another net to be corrected, unless the pay is not it", () => {
+    const check = preview("CHECK", [slip])
+
+    expect(confirmedLines(moved, check, {})).toBeNull()
+    expect(confirmedLines(moved, check, { a: "b/2026-11-03" })).toBeNull()
+    expect(confirmedLines(moved, check, { a: POST_AS_NEW })).toEqual([posted])
+  })
+})
+
+describe("commitRequest", () => {
+  const shown = {
+    portfolioId: "p1",
+    cashAssetId: "bank1",
+    currency: "SGD",
+    lines: [],
+    closingDate: "2026-11-30",
+  }
+  const off = (gap: number | null): AccountStatementPreview => ({
+    lines: [],
+    balance: { recorded: 0, after: 0, closing: null, gap },
+  })
+  const adjusted = (
+    gap: number | null,
+    adjustment: number | null,
+  ): number | undefined | null => {
+    const request = commitRequest(shown, "u", [], off(gap), {
+      picks: {},
+      adjustment,
+    })
+    return request && request.adjustment
+  }
+
+  it("posts an adjustment only when the user agreed to it, and only the amount agreed", () => {
+    expect(adjusted(40, null)).toBeUndefined()
+    expect(adjusted(40, 40)).toBe(40)
+    expect(adjusted(55, 40)).toBeNull()
+  })
+
+  it("posts none once the account comes to the statement", () => {
+    expect(adjusted(0, 40)).toBeUndefined()
+    expect(adjusted(null, null)).toBeUndefined()
+  })
+})

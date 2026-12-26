@@ -756,7 +756,7 @@ describe("StatementTab", () => {
     listed = [
       {
         id: "s1",
-        kind: "BANK",
+        kind: "CARD",
         issuer: "Example Bank",
         statementDate: "2026-11-15",
         currency: "SGD",
@@ -788,8 +788,8 @@ describe("StatementTab", () => {
     expect(screen.getByRole("group", { name: "Housing" })).toHaveTextContent(
       "-SGD 15.00",
     )
-    expect(screen.queryByLabelText(/card statement/i)).toBeNull()
-    expect(screen.getByTitle("Bank statement")).toBeInTheDocument()
+    expect(screen.queryByText(/Drop a card statement/)).toBeNull()
+    expect(screen.getByTitle("Card statement")).toBeInTheDocument()
     expect(
       (global.fetch as jest.Mock).mock.calls.some(
         ([url]) => url === "/api/agent/statement",
@@ -1162,6 +1162,7 @@ describe("StatementTab", () => {
       categoryName: "Housing",
       ignored: false,
       confirmed: false,
+      purpose: "SPEND",
     })
   })
 

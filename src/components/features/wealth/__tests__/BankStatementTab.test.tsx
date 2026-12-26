@@ -1,0 +1,386 @@
+import React from "react"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
+import { SWRConfig } from "swr"
+import "@testing-library/jest-dom"
+import StatementTab from "../StatementTab"
+import type { AccountStatementPreview } from "types/beancounter"
+import type { BankStatementProposal } from "types/independence"
+import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
+
+const mockHash = "f".repeat(64)
+jest.mock("@lib/fileHash", () => ({
+  fileHash: () => Promise.resolve(mockHash),
+}))
+jest.mock("@components/features/independence/PayslipAccountSelects", () => ({
+  ...jest.requireActual(
+    "@components/features/independence/PayslipAccountSelects",
+  ),
+  usePayslipAccounts: () => ({
+    portfolios: [{ id: "p1", code: "MAIN", name: "Main" }],
+    accountOptions: [
+      { value: "bank1", label: "Everyday", currency: "SGD" },
+      { value: "bank2", label: "Overseas", currency: "USD" },
+    ],
+    cashOptions: [],
+  }),
+  useHoldingPortfolioId: () => "",
+}))
+jest.mock("@components/features/independence/PayslipEditor", () => ({
+  __esModule: true,
+  default: ({ onClose }: { onClose: () => void }) => (
+    <button onClick={onClose}>Save payslip</button>
+  ),
+}))
+
+const line = (
+  description: string,
+  amount: number,
+  kind: BankStatementProposal["accounts"][number]["lines"][number]["kind"],
+  category: string | null = null,
+): BankStatementProposal["accounts"][number]["lines"][number] => ({
+  date: "2026-11-04",
+  description,
+  merchantKey: description,
+  amount,
+  credit: kind === "SALARY",
+  kind,
+  category,
+})
+
+const statement: BankStatementProposal = {
+  issuer: "Example Bank",
+  statementDate: "2026-11-30",
+  accounts: [
+    {
+      lastFour: "0001",
+      currency: "SGD",
+      closingBalance: 1500,
+      read: 1500,
+      difference: 0,
+      lines: [
+        line("GROCER", 40, "EXPENSE", "Food"),
+        line("PAY", 900, "SALARY"),
+        line("FAST", 300, "UNCLASSIFIED"),
+      ],
+    },
+  ],
+}
+
+const ok = (body: unknown, status = 200): Promise<unknown> =>
+  Promise.resolve({ ok: true, status, json: () => Promise.resolve(body) })
+const fail = (message: string): Promise<unknown> =>
+  Promise.resolve({
+    ok: false,
+    status: 400,
+    text: () => Promise.resolve(JSON.stringify({ message })),
+  })
+
+const payslip = {
+  payslip: { batch: "b", payDate: "2026-11-03" },
+  date: "2026-11-03",
+  amount: 900,
+  settled: false,
+}
+const settles = { id: "0:1", match: "SETTLES" as const, candidates: [payslip] }
+const isNew = (id: string): AccountStatementPreview["lines"][number] => ({
+  id,
+  match: "NEW",
+  candidates: [],
+})
+const balanced = { recorded: 940, after: 1500, closing: 1500, gap: 0 }
+
+/** The statement as svc-retire kept it: spend positive, money in negative. */
+const recorded = {
+  issuer: "Example Bank",
+  statementDate: "2026-11-30",
+  currency: "SGD",
+  account: { portfolioId: "p1", cashAssetId: "bank1", closingBalance: 1500 },
+  lines: [
+    ["GROCER", 40],
+    ["PAY", -900],
+    ["FAST", 300],
+  ].map(([description, amount]) => ({
+    lastFour: "0001",
+    date: "2026-11-04",
+    description,
+    merchantKey: description,
+    amount,
+  })),
+}
+
+let preview: () => AccountStatementPreview
+let recordAnswer: () => Promise<unknown>
+let lookup: { data: unknown[]; paidBy?: unknown[] }
+let calls: Array<{ url: string; body: any }>
+
+beforeEach(() => {
+  calls = []
+  lookup = { data: [] }
+  preview = () => ({
+    lines: [isNew("0:0"), settles, isNew("0:2")],
+    balance: balanced,
+  })
+  recordAnswer = () =>
+    ok({
+      recorded: 3,
+      updated: 0,
+      skipped: 0,
+      months: ["2026-11"],
+      unconfirmed: 0,
+    })
+  global.fetch = jest.fn((url: string, init?: RequestInit) => {
+    if (init?.method === "POST")
+      calls.push({
+        url,
+        body: typeof init.body === "string" ? JSON.parse(init.body) : init.body,
+      })
+    if (url === "/api/independence/categories")
+      return ok({
+        data: [{ id: "food", ownerId: "u", name: "Food", sortOrder: 1 }],
+      })
+    if (url === "/api/agent/bank-statement")
+      return ok({ id: "r1", status: "PENDING" }, 202)
+    if (url === "/api/agent/reads/r1") return ok(statement)
+    if (url === "/api/independence/spend/statements")
+      return init?.method === "POST" ? recordAnswer() : ok({ data: [] })
+    if (url === "/api/independence/spend/statements/recorded") return ok(lookup)
+    if (url === "/api/cash/statements/preview") return ok({ data: preview() })
+    if (url === "/api/cash/statements/commit")
+      return ok({ data: { posted: [], settled: [] } })
+    const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
+    if (month)
+      return ok(
+        makeSpendSheet({
+          month,
+          currency: "SGD",
+          rows: ["Food", "Rent"].map((name) =>
+            makeSpendSheetRow({
+              categoryLabelId: name.toLowerCase(),
+              categoryName: name,
+              actual: null,
+            }),
+          ),
+        }),
+      )
+    if (url === "/api/independence/spend/statements/s1") return ok(recorded)
+    return ok({ data: [] })
+  }) as unknown as typeof fetch
+})
+
+const to = (url: string): any[] =>
+  calls.filter((c) => c.url === url).map((c) => c.body)
+const button = (name: string | RegExp): HTMLElement =>
+  screen.getByRole("button", { name })
+
+/** Reads the statement; svc-agent answers the second time it is asked. */
+const review = async (): Promise<void> => {
+  jest.useFakeTimers()
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <StatementTab />
+    </SWRConfig>,
+  )
+  fireEvent.click(screen.getByRole("radio", { name: "Bank account" }))
+  fireEvent.change(screen.getByLabelText("Bank statement"), {
+    target: {
+      files: [new File(["%PDF-"], "bank.pdf", { type: "application/pdf" })],
+    },
+  })
+  await waitFor(() => expect(button("Read statement")).toBeEnabled())
+  fireEvent.click(button("Read statement"))
+  await act(() => jest.advanceTimersByTimeAsync(2500))
+  await screen.findByRole("region", { name: "Transactions" })
+}
+afterEach(() => jest.useRealTimers())
+
+const chooseAccount = (): void => {
+  fireEvent.change(screen.getByLabelText("Account"), {
+    target: { value: "bank1" },
+  })
+}
+const confirmAll = (): void => {
+  fireEvent.change(screen.getByLabelText("Category for FAST"), {
+    target: { value: "Rent" },
+  })
+  for (const group of ["Food", "Rent", "Salary"])
+    fireEvent.click(button(`Confirm all ${group}`))
+}
+
+describe("StatementTab, of a bank account", () => {
+  it("offers only accounts in the statement's currency, and cannot be saved without one", async () => {
+    await review()
+
+    expect(screen.queryByRole("option", { name: "Overseas" })).toBeNull()
+    expect(button("Save progress")).toBeDisabled()
+
+    chooseAccount()
+
+    await waitFor(() => expect(button("Save progress")).toBeEnabled())
+  })
+
+  it("saves progress with the account, posting nothing to it", async () => {
+    await review()
+    chooseAccount()
+    await waitFor(() => expect(button("Save progress")).toBeEnabled())
+
+    fireEvent.click(button("Save progress"))
+
+    await screen.findByRole("status")
+    expect(to("/api/independence/spend/statements")).toMatchObject([
+      {
+        kind: "BANK",
+        account: {
+          portfolioId: "p1",
+          cashAssetId: "bank1",
+          closingBalance: 1500,
+        },
+      },
+    ])
+    expect(to("/api/cash/statements/commit")).toEqual([])
+  })
+
+  it("posts the lines and settles the payslip once every line is confirmed, then records the spend", async () => {
+    await review()
+    chooseAccount()
+    confirmAll()
+    expect(
+      await screen.findByText(/Settles the payslip of 3 Nov/),
+    ).toBeVisible()
+    await waitFor(() => expect(button("Record statement")).toBeEnabled())
+
+    fireEvent.click(button("Record statement"))
+
+    await screen.findByRole("status")
+    const [commit] = to("/api/cash/statements/commit")
+    expect(commit).toMatchObject({ uploadId: mockHash, currency: "SGD" })
+    expect(commit.adjustment).toBeUndefined()
+    expect(commit.lines).toMatchObject([
+      { id: "0:0", amount: 40, credit: false },
+      { id: "0:1", credit: true, payslip: { batch: "b" } },
+      { id: "0:2", amount: 300, credit: false },
+    ])
+    const order = calls.map((c) => c.url)
+    expect(order.lastIndexOf("/api/independence/spend/statements")).toBe(
+      order.length - 1,
+    )
+  })
+
+  it("posts nothing twice when recording is tried again after the lines were posted", async () => {
+    recordAnswer = () => fail("svc-retire is away")
+    await review()
+    chooseAccount()
+    confirmAll()
+    await waitFor(() => expect(button("Record statement")).toBeEnabled())
+    fireEvent.click(button("Record statement"))
+    expect(await screen.findByText("svc-retire is away")).toBeVisible()
+
+    preview = () => ({
+      lines: ["0:0", "0:1", "0:2"].map((id) => ({
+        id,
+        match: "RECORDED",
+        candidates: [{ ...payslip, settled: true }],
+      })),
+      balance: balanced,
+    })
+    recordAnswer = () =>
+      ok({ recorded: 3, updated: 0, skipped: 0, months: [], unconfirmed: 0 })
+    fireEvent.click(button("Record statement"))
+
+    await screen.findByRole("status")
+    expect(to("/api/cash/statements/commit")).toHaveLength(1)
+  })
+
+  it("holds back while a payslip has another net, until it is corrected", async () => {
+    preview = () => ({
+      lines: [isNew("0:0"), { ...settles, match: "CHECK" }, isNew("0:2")],
+      balance: balanced,
+    })
+    await review()
+    chooseAccount()
+    confirmAll()
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Correct payslip" }),
+    )
+    expect(button("Record statement")).toBeDisabled()
+
+    preview = () => ({
+      lines: [isNew("0:0"), settles, isNew("0:2")],
+      balance: balanced,
+    })
+    fireEvent.click(button("Save payslip"))
+
+    await waitFor(() => expect(button("Record statement")).toBeEnabled())
+  })
+
+  it("shows a balance that is off, and posts an adjustment only when asked", async () => {
+    preview = () => ({
+      lines: [isNew("0:0"), settles, isNew("0:2")],
+      balance: { recorded: 900, after: 1460, closing: 1500, gap: 40 },
+    })
+    await review()
+    chooseAccount()
+    confirmAll()
+    const adjust = await screen.findByLabelText(
+      "Post an adjustment of SGD 40.00",
+    )
+    expect(adjust).not.toBeChecked()
+    expect(screen.getByText(/SGD 40.00 short of the statement/)).toBeVisible()
+
+    fireEvent.click(adjust)
+    await waitFor(() => expect(button("Record statement")).toBeEnabled())
+    fireEvent.click(button("Record statement"))
+
+    await screen.findByRole("status")
+    expect(to("/api/cash/statements/commit")[0].adjustment).toBe(40)
+  })
+
+  it("continues where the review was left: its account, each line's purpose, what is confirmed", async () => {
+    const kept = {
+      recorded: true,
+      categoryLabelId: null,
+      categoryName: null,
+      ignored: false,
+      confirmed: true,
+    }
+    lookup = {
+      data: [
+        { ...kept, categoryLabelId: "food", categoryName: "Food" },
+        { ...kept, purpose: "SALARY" },
+        { ...kept, purpose: "TRANSFER", confirmed: false },
+      ],
+    }
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab initialStatement={{ id: "s1", kind: "BANK" }} />
+      </SWRConfig>,
+    )
+
+    expect(await screen.findByText(/1 line left to confirm/)).toBeVisible()
+    expect(screen.getByLabelText("Account")).toHaveValue("bank1")
+    expect(screen.getByLabelText("Account")).toBeDisabled()
+    fireEvent.click(button("Confirm all Transfer or card payment"))
+    await waitFor(() => expect(button("Record statement")).toBeEnabled())
+    expect(to("/api/cash/statements/preview")[0].lines).toMatchObject([
+      { amount: 40, credit: false, salary: false },
+      { amount: 900, credit: true, salary: true },
+      { amount: 300, credit: false, salary: false },
+    ])
+  })
+
+  it("lets money out be a transfer but never pay", async () => {
+    await review()
+
+    const fast = within(screen.getByLabelText("Category for FAST"))
+    expect(
+      fast.getByRole("option", { name: "Transfer or card payment" }),
+    ).toBeInTheDocument()
+    expect(fast.queryByRole("option", { name: "Salary" })).toBeNull()
+  })
+})
