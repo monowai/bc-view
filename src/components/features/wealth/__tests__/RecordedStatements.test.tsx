@@ -229,6 +229,21 @@ describe("RecordedStatements", () => {
     ])
   })
 
+  it("says a deleted bank statement's cash stays, so gives no manual spend back unasked", async () => {
+    listed = [statement({ kind: "BANK", lastFour: "0001", manualTaken: 250 })]
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Delete statement Example Bank · account ending 0001 · 2026-11-15",
+      }),
+    )
+
+    expect(screen.getByText(/posted to the cash account stay/)).toBeVisible()
+    expect(
+      screen.getByRole("checkbox", { name: /Give back/ }),
+    ).not.toBeChecked()
+  })
+
   it("leaves the manual spend a deleted statement took when told to", async () => {
     listed = [statement({ manualTaken: 250 })]
     renderList()

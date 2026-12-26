@@ -19,11 +19,17 @@ import StatementKindIcon, { kindName } from "./StatementKindIcon"
 
 const months = (list: string[]): string => list.map(monthLabel).join(", ")
 
-/** A statement as the user knows it: its bank, or its kind, and its date. */
+/** A statement as the user knows it: its bank, or its kind, the account when known, and its date. */
 export const titleOf = (
-  s: Pick<RecordedStatement, "issuer" | "kind" | "statementDate">,
+  s: Pick<RecordedStatement, "issuer" | "kind" | "statementDate" | "lastFour">,
 ): string =>
-  [s.issuer ?? kindName(s.kind), s.statementDate].filter(Boolean).join(" · ")
+  [
+    s.issuer ?? kindName(s.kind),
+    s.lastFour && `account ending ${s.lastFour}`,
+    s.statementDate,
+  ]
+    .filter(Boolean)
+    .join(" · ")
 
 /** What a delete did: the lines taken out, or the spend kept in the budget. */
 type Deleted = StatementDeleteResponse & { keptSpend: boolean }
@@ -171,7 +177,8 @@ export default function RecordedStatements({
                       aria-label={`Delete statement ${titleOf(s)}`}
                       onClick={() => {
                         setAsking(s.id)
-                        setGiveBack(true)
+                        // Given back, it is withdrawn again beside the bank's own lines.
+                        setGiveBack(s.kind !== "BANK")
                         setDeleteError(null)
                       }}
                       className="rounded px-2 py-1 text-sm text-loss hover:bg-red-50 disabled:opacity-50"
@@ -190,6 +197,13 @@ export default function RecordedStatements({
                   <p className="font-medium text-gray-900">
                     Delete this statement?
                   </p>
+                  {s.kind === "BANK" && s.counted && (
+                    <p>
+                      Transactions it posted to the cash account stay there.
+                      {s.manualTaken > 0 &&
+                        " Manual spend you give back is withdrawn again, beside them."}
+                    </p>
+                  )}
                   {!s.counted ? (
                     <p>Its spend is not counted yet, so no total changes.</p>
                   ) : (

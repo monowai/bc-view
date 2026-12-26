@@ -1,20 +1,30 @@
-import React, { Fragment, useEffect, useRef, useState } from "react"
+import React, {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { createPortal } from "react-dom"
 import useSwr, { useSWRConfig } from "swr"
 import { useDropzone } from "react-dropzone"
 import type {
+  BankStatementProposal,
+  CardSpendLine,
+  LinePurpose,
   ManualChoice,
   CategoryLabelsResponse,
   RecordedStatement,
   RecordedStatementLines,
   SpendSheetResponse,
+  StatementAccount,
   StatementKind,
   StatementLineRecords,
   StatementProposal,
   StatementRecordResponse,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
-import { countOf, formatCurrency, formatDate } from "@utils/formatters"
+import { countOf, formatDate, toErrorMessage } from "@utils/formatters"
 import { IMAGE_TYPES } from "@components/features/brokers/statementImport/statementRows"
 import {
   expenseCategoriesKey,
@@ -26,6 +36,24 @@ import {
   spendSheetKey,
   spendStatementsKey,
 } from "@utils/api/client/independence"
+import {
+  ACCOUNT_CHECK_FAILED,
+  commitAccountStatement,
+  previewAccountStatement,
+  readBankStatement,
+} from "@utils/api/client/accountStatement"
+import { ApiError } from "@utils/api/client/request"
+import { isProposedTrnsKey } from "@utils/api/client/trns"
+import {
+  type BankRead,
+  bankReadsOf,
+  commitRequest,
+  confirmedLines,
+  type LinePicks,
+  previewRequest,
+  replacedCash,
+  uploadIdOf,
+} from "@lib/independence/bankStatement"
 import { fileHash } from "@lib/fileHash"
 import { statementRefusal } from "@lib/agent/statementRefusal"
 import { readErrorMessage } from "@utils/api/readErrorMessage"
@@ -35,10 +63,14 @@ import {
   comparisonTotal,
   confirmLines,
   linesToConfirm,
+  manualChoices,
   manualKey,
   countedCard,
+  movedLines,
   placeMerchant,
   proposalOf,
+  PURPOSE_LABELS,
+  purposesOf,
   type ReviewGroup,
   type StatementMonth,
   type StatementReview,
@@ -54,8 +86,14 @@ import {
 import type { StatementRef } from "@lib/home/homeState"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
+import AccountMatch from "./AccountMatch"
+import StatementAccounts, { type AccountRead } from "./StatementAccounts"
 import RecordedStatements, { titleOf } from "./RecordedStatements"
-import StatementKindIcon from "./StatementKindIcon"
+import { money, shortDate } from "./statementFormat"
+import StatementAccountPicker, {
+  type AccountChoice,
+} from "./StatementAccountPicker"
+import StatementKindIcon, { kindName } from "./StatementKindIcon"
 import ImageConsent from "./ImageConsent"
 
 /** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
@@ -66,8 +104,17 @@ const ACCEPTED: Record<string, string[]> = {
 
 const NOT_PLACED = ""
 
+const NO_ACCOUNT: StatementAccount = {
+  portfolioId: "",
+  cashAssetId: "",
+  closingBalance: null,
+}
+
+const NO_LINES = "Beancounter found no transactions on that statement."
+
 const NO_REVIEW: StatementReview = {
   choices: {},
+  purposes: {},
   ignored: new Set(),
   confirmed: new Set(),
   manual: {},
@@ -81,6 +128,8 @@ interface ReviewStart {
   review: StatementReview
   counted: Record<string, Record<string, number>>
   recordedAs: string | null
+  /** The recorded bank lines, counted as spend, that paid this card statement. */
+  paidBy: CardSpendLine[]
 }
 
 /** A read none of whose lines were recorded before. */
@@ -88,18 +137,12 @@ const UNRECORDED: ReviewStart = {
   review: NO_REVIEW,
   counted: {},
   recordedAs: null,
+  paidBy: [],
 }
-
-/** What a read is of: svc-agent reads card statements only. */
-const READ_KIND: StatementKind = "CARD"
 
 /** A statement is recorded once: to read it again, the user deletes the one recorded. */
 const alreadyRecorded = (title: string): string =>
   `This statement is already recorded: ${title}. Delete it below to read it again.`
-
-function money(n: number, currency: string): string {
-  return `${n < 0 ? "-" : ""}${currency} ${formatCurrency(Math.abs(n))}`
-}
 
 /** An amount, or a dash when there is none. */
 const moneyOrDash = (n: number | null, currency: string): string =>
@@ -115,7 +158,7 @@ function days(month: StatementMonth): string {
 }
 
 /**
- * Read a card statement, or continue one recorded before, and record its lines into
+ * Read a card or bank account statement, or continue one recorded before, and record its lines into
  * the spend log. The lines are grouped by category for the user to check first: a
  * merchant can be moved to another category, and a line ignored (a fraudulent charge
  * counts nowhere). Each line is confirmed, alone or with its category, and the statement's
@@ -123,10 +166,12 @@ function days(month: StatementMonth): string {
  * recorded while a card does not come to its printed total, unless the user ignores that
  * check. Then each month the lines fall in shows, per category, the manual spend, the card
  * total with this statement in it, and what of the budget is left. Recording adds each
- * line to its month's card total, each line counted once; recording again applies a
- * changed category or ignore. Once recorded, the first screen comes back, saying what
+ * line of spend to its month's card total, each line counted once; recording again applies a
+ * changed category or ignore. Once every account read is recorded, the first screen comes back, saying what
  * was recorded and showing the file recorded struck through. The statements recorded
- * are listed beneath, each to be continued or deleted.
+ * are listed beneath, each to be continued or deleted. A bank statement's lines are
+ * also posted to its cash account, once every one is confirmed. One that covers several
+ * accounts is read once, and each account reviewed and recorded on its own.
  */
 export default function StatementTab({
   initialStatement,
@@ -145,8 +190,17 @@ export default function StatementTab({
   const [fileRecorded, setFileRecorded] = useState(false)
   /** The recorded statement under review, when one is continued; null for a read. */
   const [continuing, setContinuing] = useState<string | null>(null)
-  /** What the statement under review is of: a read is a card statement. */
-  const [kind, setKind] = useState<StatementKind>(READ_KIND)
+  /** What the file to read is a statement of, as the user says. */
+  const [readKind, setReadKind] = useState<StatementKind>("CARD")
+  /** What the statement under review is of. */
+  const [kind, setKind] = useState<StatementKind>("CARD")
+  const bank = kind === "BANK"
+  /** The cash account a bank statement is of, once chosen. */
+  const [account, setAccount] = useState<StatementAccount>(NO_ACCOUNT)
+  const [picks, setPicks] = useState<LinePicks>({})
+  /** The adjustment the user agreed to post, as they saw it. */
+  const [adjustment, setAdjustment] = useState<number | null>(null)
+  const [paidBy, setPaidBy] = useState<CardSpendLine[]>([])
   const [reading, setReading] = useState(false)
   /** A recorded statement's lines are being fetched, to continue it. */
   const [opening, setOpening] = useState(false)
@@ -159,6 +213,14 @@ export default function StatementTab({
   // The file is an image, which svc-agent reads only once the user consents to it going whole.
   const [needsConsent, setNeedsConsent] = useState(false)
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
+  /** The accounts a bank statement read covers, when it covers several: reviewed one at a time. */
+  const [reads, setReads] = useState<AccountRead[]>([])
+  /** Which of [reads] is under review. */
+  const [reviewing, setReviewing] = useState(0)
+  /** The file was recorded before, for one account at least: the user may read it for another. */
+  const [readBefore, setReadBefore] = useState(false)
+  /** The user asked for that, whatever consent the read then waits on. */
+  const [readAgain, setReadAgain] = useState(false)
   const [review, setReview] = useState<StatementReview>(NO_REVIEW)
   /** The spend of this statement's lines already in the card totals, by month then category. */
   const [counted, setCounted] = useState<ReviewStart["counted"]>({})
@@ -175,8 +237,13 @@ export default function StatementTab({
   const startReview = (
     next: StatementProposal | null,
     from: ReviewStart = UNRECORDED,
+    of: StatementAccount = NO_ACCOUNT,
   ): void => {
     setProposal(next)
+    setAccount(of)
+    setPicks({})
+    setAdjustment(null)
+    setPaidBy(from.paidBy)
     setReview(from.review)
     setCounted(from.counted)
     setTotalsIgnored(false)
@@ -222,6 +289,8 @@ export default function StatementTab({
       const dropped = accepted[0] ?? rejected[0]?.file ?? null
       setFile(dropped)
       setFileRecorded(false)
+      setReadBefore(false)
+      setReadAgain(false)
       setRecorded(null)
       setError(null)
       // An image is known to need consent: ask before it is uploaded at all. A
@@ -230,7 +299,7 @@ export default function StatementTab({
     },
   })
 
-  const read = async (consent = false): Promise<void> => {
+  const read = async (consent = false, again = readAgain): Promise<void> => {
     if (!file) return
     abort.current?.abort()
     const controller = new AbortController()
@@ -238,6 +307,7 @@ export default function StatementTab({
     setReading(true)
     setError(null)
     setNeedsConsent(false)
+    setReadBefore(false)
     try {
       // A file recorded before is known by its hash, before a paid read. Without Web
       // Crypto (a page not served over HTTPS) the read goes ahead, and svc-retire tells after.
@@ -246,37 +316,90 @@ export default function StatementTab({
       const same = hash
         ? recordedStatements?.data.find((s) => s.fileHash === hash)
         : undefined
-      if (same) {
-        setError(alreadyRecorded(titleOf(same)))
+      if (same && !again) {
+        // Another account of a bank statement can still be to import.
+        if (readKind === "BANK") setReadBefore(true)
+        else setError(alreadyRecorded(titleOf(same)))
         return
       }
-      const res = await readStatement(
-        file,
-        categories,
-        controller.signal,
-        consent,
-      )
+      const res = await (
+        readKind === "BANK" ? readBankStatement : readStatement
+      )(file, categories, controller.signal, consent)
       if (!res.ok) {
         const refusal = await statementRefusal(res)
         if ("imageConsent" in refusal) setNeedsConsent(true)
         else setError(refusal.message)
         return
       }
-      const next = (await res.json()) as StatementProposal
-      const start = await reviewStartOf(next, null)
+      // Asked for once: the next read of this file is checked again.
+      setReadAgain(false)
+      const body: unknown = await res.json()
+      const accounts: BankRead[] =
+        readKind === "BANK"
+          ? bankReadsOf(body as BankStatementProposal)
+          : [{ proposal: body as StatementProposal, closingBalance: null }]
+      const found = await Promise.all(
+        accounts.map(async (account) => ({
+          ...account,
+          start: await reviewStartOf(account.proposal, null, readKind),
+        })),
+      )
       if (controller.signal.aborted) return
-      if (start.recordedAs) {
-        setError(alreadyRecorded(titleOf({ ...next, kind: READ_KIND })))
+      if (found.length === 0) {
+        setError(NO_LINES)
         return
       }
-      setContinuing(null)
-      setKind(READ_KIND)
-      startReview(next, start)
+      if (found.length > 1) {
+        setReads(
+          found.map(({ start, ...account }) => ({
+            ...account,
+            recorded: start.recordedAs !== null,
+          })),
+        )
+        return
+      }
+      const [{ start, ...account }] = found
+      if (start.recordedAs) {
+        setError(
+          alreadyRecorded(
+            titleOf({
+              ...account.proposal,
+              kind: readKind,
+              lastFour:
+                readKind === "BANK" ? account.proposal.cards[0].lastFour : null,
+            }),
+          ),
+        )
+        return
+      }
+      reviewRead(account, start)
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be read. Try again.")
     } finally {
       setReading(false)
+    }
+  }
+
+  /** Review a read, or one account of it, from [start]. */
+  const reviewRead = (
+    { proposal: next, closingBalance }: BankRead,
+    start: ReviewStart,
+  ): void => {
+    setContinuing(null)
+    setKind(readKind)
+    startReview(next, start, { ...NO_ACCOUNT, closingBalance })
+  }
+
+  /** Review one of the accounts read, from what the ones before it have recorded since. */
+  const reviewAccount = async (index: number): Promise<void> => {
+    setOpening(true)
+    try {
+      const start = await reviewStartOf(reads[index].proposal, null, "BANK")
+      setReviewing(index)
+      reviewRead(reads[index], start)
+    } finally {
+      setOpening(false)
     }
   }
 
@@ -298,16 +421,19 @@ export default function StatementTab({
         )
         return
       }
-      const next = proposalOf((await res.json()) as RecordedStatementLines)
-      const start = await reviewStartOf(next, id)
+      const lines = (await res.json()) as RecordedStatementLines
+      const next = proposalOf(lines)
+      const start = await reviewStartOf(next, id, statementKind)
       // A later read, continue or Back replaced this request: its answer is dropped.
       if (controller.signal.aborted) return
       setFile(null)
       setFileRecorded(false)
       setNeedsConsent(false)
+      setReads([])
+      setReadBefore(false)
       setContinuing(id)
       setKind(statementKind)
-      startReview(next, start)
+      startReview(next, start, lines.account ?? NO_ACCOUNT)
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be opened. Try again.")
@@ -316,9 +442,16 @@ export default function StatementTab({
     }
   }
 
-  /** Back to the first screen: the drop zone and the recorded statements. */
+  /** Back to the accounts read, when they are several; else to the drop zone and the recorded statements. */
   const back = (): void => {
     abort.current?.abort()
+    // From one account of several, back to the accounts.
+    if (proposal && reads.length > 0) {
+      startReview(null)
+      return
+    }
+    setReads([])
+    setReadBefore(false)
     setFile(null)
     setFileRecorded(false)
     setNeedsConsent(false)
@@ -333,12 +466,14 @@ export default function StatementTab({
   const reviewStartOf = async (
     next: StatementProposal,
     statementId: string | null,
+    of: StatementKind,
   ): Promise<ReviewStart> => {
     if (!next.currency || !form) return UNRECORDED
     const { request } = statementRecord(
       { ...next, currency: next.currency },
       NO_REVIEW,
       form.rows,
+      of,
     )
     try {
       const res = await recordedStatementLines({
@@ -346,11 +481,15 @@ export default function StatementTab({
         statementId: statementId ?? undefined,
       })
       if (!res.ok) return UNRECORDED
-      const { data, statementId: recordedAs } =
-        (await res.json()) as StatementLineRecords
+      const {
+        data,
+        statementId: recordedAs,
+        paidBy,
+      } = (await res.json()) as StatementLineRecords
       return {
         recordedAs: recordedAs ?? null,
-        review: data.some((r) => r.recorded)
+        paidBy: paidBy ?? [],
+        review: data.some((r) => r.recorded || r.paysCard)
           ? recordedReview(
               next,
               data,
@@ -386,6 +525,73 @@ export default function StatementTab({
     proposal?.currency && form
       ? { proposal: { ...proposal, currency: proposal.currency }, form }
       : null
+  const currency = proposal?.currency ?? ""
+  const moved = proposal && bank ? movedLines(proposal, review) : []
+  // Matched as the review stands: a line's purpose and whether it is ignored change its match.
+  const toMatch =
+    account.portfolioId && account.cashAssetId && moved.length > 0
+      ? previewRequest(
+          moved,
+          account,
+          currency,
+          proposal?.statementDate ?? null,
+        )
+      : null
+  const {
+    data: match,
+    error: matchError,
+    mutate: matchAgain,
+  } = useSwr(
+    toMatch && ["account-statement", JSON.stringify(toMatch)],
+    () => (toMatch ? previewAccountStatement(toMatch) : undefined),
+    { keepPreviousData: true, shouldRetryOnError: false },
+  )
+
+  // The months' forms, for the spend entered by hand that this statement replaces.
+  const months = proposal ? statementMonths(proposal, review) : []
+  const sheetKeys = months.map((m) => spendSheetKey(m.month))
+  const {
+    data: sheets,
+    error: sheetsError,
+    isValidating: sheetsLoading,
+  } = useSwr(toMatch && ["statement-sheets", ...sheetKeys], () =>
+    Promise.all(
+      sheetKeys.map(
+        (key) => simpleFetcher(key)() as Promise<SpendSheetResponse>,
+      ),
+    ),
+  )
+  const replaced =
+    toMatch && sheets && !sheetsError
+      ? replacedCash(months, sheets, review, counted, toMatch)
+      : null
+
+  /**
+   * Posts the confirmed lines to the cash account, matched against it afresh, so lines it
+   * came to hold meanwhile (this statement's, when recording failed after posting) are not
+   * posted again. False when the user has first to say what a line is; throws when refused.
+   */
+  const postToAccount = async (uploadId: string): Promise<boolean> => {
+    if (!toMatch) return true
+    const fresh = await previewAccountStatement(toMatch)
+    const request = commitRequest(toMatch, uploadId, moved, fresh, {
+      picks,
+      adjustment,
+      replaced,
+    })
+    if (!request) {
+      void matchAgain(fresh, { revalidate: false })
+      setRecordError(
+        "The cash account has changed. Check its lines and balance again.",
+      )
+      return false
+    }
+    if (request.lines.length === 0 && !request.adjustment) return true
+    await commitAccountStatement(request)
+    void mutate(isProposedTrnsKey)
+    return true
+  }
+
   const record = async (): Promise<void> => {
     if (!recordable) return
     const { proposal, form } = recordable
@@ -393,6 +599,7 @@ export default function StatementTab({
       proposal,
       review,
       form.rows,
+      kind,
     )
     setRecording(true)
     setRecordError(null)
@@ -401,11 +608,18 @@ export default function StatementTab({
       const hash = file
         ? await fileHash(file).catch(() => undefined)
         : undefined
+      if (bank && toConfirm === 0) {
+        const statement =
+          hash ??
+          recordedStatements?.data.find((s) => s.id === continuing)?.fileHash ??
+          proposal.statementDate
+        if (!(await postToAccount(uploadIdOf(statement, account)))) return
+      }
       const res = await recordStatement({
         ...request,
         statementId: continuing ?? undefined,
         fileHash: hash,
-        kind,
+        ...(bank && { account }),
       })
       if (!res.ok) {
         setRecordError(
@@ -414,35 +628,52 @@ export default function StatementTab({
         return
       }
       const done = (await res.json()) as StatementRecordResponse
-      // Back to the first screen, saying what was recorded, the file kept as recorded.
+      // Back to the accounts still to record, else to the first screen, the file kept as recorded.
       startReview(null)
       setRecorded({ ...done, unrecordable })
-      setFileRecorded(file !== null)
+      const left = reads.map((r, i) =>
+        i === reviewing ? { ...r, recorded: true } : r,
+      )
+      const more = left.some((r) => !r.recorded)
+      setReads(more ? left : [])
+      setFileRecorded(file !== null && !more)
       // Each month the statement touched now holds its card spend.
       void mutate(isSpendKey)
-    } catch {
-      setRecordError("The statement could not be recorded. Try again.")
+    } catch (e) {
+      setRecordError(
+        e instanceof ApiError
+          ? e.message
+          : "The statement could not be recorded. Try again.",
+      )
     } finally {
       setRecording(false)
     }
   }
 
-  const currency = proposal?.currency ?? ""
   const categoryNames = categories.map((c) => c.name)
-  const months = proposal ? statementMonths(proposal, review) : []
   const groups = proposal
     ? statementGroups(proposal, review, categoryNames)
     : []
   const toConfirm = linesToConfirm(groups)
   const unbalanced = proposal ? unbalancedCards(proposal) : []
   const totalsHold = unbalanced.length > 0 && !totalsIgnored
+  // Its account must be known to save a bank statement, and each line's entry there to post them.
+  const accountHold =
+    bank &&
+    (!account.portfolioId ||
+      !account.cashAssetId ||
+      (toConfirm === 0 &&
+        moved.length > 0 &&
+        (!match ||
+          sheetsLoading ||
+          confirmedLines(moved, match, picks) === null)))
   const recordButton = (
     <Dialog.SubmitButton
       onClick={() => void record()}
       label={toConfirm > 0 ? "Save progress" : "Record statement"}
       loadingLabel="Recording…"
       isSubmitting={recording}
-      disabled={!recordable || totalsHold}
+      disabled={!recordable || totalsHold || accountHold}
     />
   )
   /** A change to the review is not yet recorded. */
@@ -450,10 +681,20 @@ export default function StatementTab({
     setReview(next)
     setRecorded(null)
   }
-  const choose = (merchantKey: string, category: string | null): void => {
+  const choose = (
+    merchantKey: string,
+    category: string | null,
+    purpose: LinePurpose,
+  ): void => {
     if (proposal)
-      change((prev) => placeMerchant(proposal, prev, merchantKey, category))
+      change((prev) =>
+        placeMerchant(proposal, prev, merchantKey, category, purpose),
+      )
   }
+  const chooseAccount = useCallback(
+    (choice: AccountChoice): void => setAccount((a) => ({ ...a, ...choice })),
+    [],
+  )
   const ignore = (id: string): void => change((prev) => toggleIgnored(prev, id))
   const confirm = (ids: string[], confirmed: boolean): void =>
     change((prev) => confirmLines(prev, ids, confirmed))
@@ -462,8 +703,28 @@ export default function StatementTab({
 
   return (
     <div className="flex flex-col gap-4">
-      {proposal === null && !openingInitial && (
+      {proposal === null && reads.length > 0 && (
         <>
+          {recorded && (
+            <p role="status" className="text-sm text-gray-700">
+              {recordedSummary(recorded)}
+            </p>
+          )}
+          <StatementAccounts
+            reads={reads}
+            disabled={opening}
+            onReview={(index) => void reviewAccount(index)}
+            onBack={back}
+          />
+        </>
+      )}
+      {proposal === null && reads.length === 0 && !openingInitial && (
+        <>
+          <KindChoice
+            kind={readKind}
+            disabled={reading}
+            onChange={setReadKind}
+          />
           <div
             {...getRootProps()}
             className={`flex cursor-pointer flex-col gap-1 rounded-lg border-2 border-dashed px-5 py-4 text-sm transition-colors ${
@@ -472,7 +733,7 @@ export default function StatementTab({
                 : "border-gray-300 bg-gray-50 hover:border-gray-400"
             } ${reading ? "cursor-not-allowed opacity-60" : ""}`}
           >
-            <input {...getInputProps({ "aria-label": "Card statement" })} />
+            <input {...getInputProps({ "aria-label": kindName(readKind) })} />
             {file ? (
               <span className="flex items-center gap-2">
                 <span
@@ -486,7 +747,8 @@ export default function StatementTab({
               </span>
             ) : (
               <span className="font-medium text-gray-900">
-                Drop a card statement here, or click to choose
+                Drop a {readKind === "BANK" ? "bank" : "card"} statement here,
+                or click to choose
               </span>
             )}
             <span className="text-gray-600">
@@ -531,6 +793,24 @@ export default function StatementTab({
           {error}
         </p>
       )}
+      {readBefore && (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-amber-700">
+          <p>
+            An account on this statement is already recorded. Read it again only
+            to import another.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setReadAgain(true)
+              void read(false, true)
+            }}
+            className="rounded border border-independence-500 px-3 py-1 text-independence-700 hover:bg-independence-50"
+          >
+            Read it for another account
+          </button>
+        </div>
+      )}
       {needsConsent && (
         <ImageConsent
           disabled={reading || !readReady}
@@ -547,7 +827,10 @@ export default function StatementTab({
                   proposal.issuer,
                   proposal.statementDate &&
                     `statement of ${proposal.statementDate}`,
-                  countOf(proposal.cards.length, "card"),
+                  bank
+                    ? proposal.cards[0]?.lastFour &&
+                      `account ending ${proposal.cards[0].lastFour}`
+                    : countOf(proposal.cards.length, "card"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -566,10 +849,20 @@ export default function StatementTab({
           </div>
           {unbalanced.length > 0 && (
             <TotalCheck
+              noun={bank ? "Account" : "Card"}
               cards={unbalanced}
               currency={currency}
               ignored={totalsIgnored}
               onIgnore={setTotalsIgnored}
+            />
+          )}
+          {paidBy.length > 0 && <PaidBy lines={paidBy} currency={currency} />}
+          {bank && (
+            <StatementAccountPicker
+              currency={currency}
+              value={account}
+              fixed={continuing !== null && account.cashAssetId !== ""}
+              onChange={chooseAccount}
             />
           )}
           <section aria-label="Transactions" className="flex flex-col gap-2">
@@ -580,6 +873,8 @@ export default function StatementTab({
               A category applies to every line from that merchant. Ignore a
               line, such as a charge you did not make, to leave it out. Confirm
               each category, or a line at a time, once it is right.
+              {bank &&
+                " A payment to a card you import is not spend: its own statement holds what it bought."}
             </p>
             {groups.map((group) => (
               <TransactionGroup
@@ -587,6 +882,7 @@ export default function StatementTab({
                 group={group}
                 currency={currency}
                 categories={categoryNames}
+                bank={bank}
                 onChoose={choose}
                 onIgnore={ignore}
                 onConfirm={confirm}
@@ -598,11 +894,30 @@ export default function StatementTab({
               key={month.month}
               month={month}
               currency={currency}
+              noun={bank ? "Bank" : "Card"}
               manual={review.manual}
               counted={counted[month.month] ?? {}}
               onManual={sayManual}
             />
           ))}
+          {toMatch && (
+            <AccountMatch
+              lines={moved}
+              preview={sheetsLoading ? undefined : match}
+              replaced={replaced}
+              error={
+                matchError
+                  ? toErrorMessage(matchError, ACCOUNT_CHECK_FAILED)
+                  : null
+              }
+              currency={currency}
+              picks={picks}
+              onPick={(id, pick) => setPicks((p) => ({ ...p, [id]: pick }))}
+              adjustment={adjustment}
+              onAdjust={setAdjustment}
+              onPayslipChanged={() => void matchAgain()}
+            />
+          )}
           {toConfirm > 0 && (
             <p className="text-sm text-amber-700">
               {countOf(toConfirm, "line")} left to confirm. This
@@ -618,7 +933,7 @@ export default function StatementTab({
           )}
         </>
       )}
-      {!proposal && !openingInitial && (
+      {!proposal && reads.length === 0 && !openingInitial && (
         <RecordedStatements
           onContinue={(id, statementKind) =>
             void continueStatement(id, statementKind)
@@ -629,13 +944,79 @@ export default function StatementTab({
   )
 }
 
-/** The cards that do not come to their printed totals, and the user's choice to record anyway. */
+/** What the file to be read is a statement of. */
+function KindChoice({
+  kind,
+  disabled,
+  onChange,
+}: {
+  kind: StatementKind
+  disabled: boolean
+  onChange: (kind: StatementKind) => void
+}): React.ReactElement {
+  const kinds: StatementKind[] = ["CARD", "BANK"]
+  return (
+    <div
+      role="radiogroup"
+      aria-label="What the statement is of"
+      className="flex gap-4 text-sm text-gray-900"
+    >
+      {kinds.map((k) => (
+        <label key={k} className="flex items-center gap-1.5">
+          <input
+            type="radio"
+            name="statement-kind"
+            checked={kind === k}
+            disabled={disabled}
+            onChange={() => onChange(k)}
+          />
+          {k === "BANK" ? "Bank account" : "Credit card"}
+        </label>
+      ))}
+    </div>
+  )
+}
+
+/** The bank lines counted as spend that paid this card: counted beside its lines, they count twice. */
+function PaidBy({
+  lines,
+  currency,
+}: {
+  lines: CardSpendLine[]
+  currency: string
+}): React.ReactElement {
+  return (
+    <div
+      role="alert"
+      className="flex flex-col gap-1 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+    >
+      <p className="font-medium">
+        A bank statement you recorded counts the payment of this card as spend.
+      </p>
+      <ul>
+        {lines.map((l) => (
+          <li key={`${l.date} ${l.description} ${l.amount}`}>
+            {shortDate(l.date)} {l.description}: {money(l.amount, currency)}
+          </li>
+        ))}
+      </ul>
+      <p>
+        Continue that statement and mark it as {PURPOSE_LABELS.TRANSFER}, or it
+        counts twice.
+      </p>
+    </div>
+  )
+}
+
+/** The cards, or the account, that do not come to the printed total, and the user's choice to record anyway. */
 function TotalCheck({
+  noun,
   cards,
   currency,
   ignored,
   onIgnore,
 }: {
+  noun: "Card" | "Account"
   cards: UnbalancedCard[]
   currency: string
   ignored: boolean
@@ -650,7 +1031,7 @@ function TotalCheck({
         <ul>
           {cards.map((card, i) => (
             <li key={card.lastFour ?? i}>
-              {card.lastFour ? `Card ending ${card.lastFour}` : "Card"}: read{" "}
+              {card.lastFour ? `${noun} ending ${card.lastFour}` : noun}: read{" "}
               {money(card.read, currency)}, printed{" "}
               {money(card.total, currency)} (
               {money(Math.abs(card.difference), currency)}{" "}
@@ -712,12 +1093,15 @@ function recordedSummary({
 function MonthComparison({
   month,
   currency,
+  noun,
   manual,
   counted,
   onManual,
 }: {
   month: StatementMonth
   currency: string
+  /** What the statement is of, as its spend is headed. */
+  noun: "Card" | "Bank"
   manual: StatementReview["manual"]
   counted: Record<string, number>
   onManual: (key: string, choice: ManualChoice) => void
@@ -740,6 +1124,7 @@ function MonthComparison({
         sheet={sheet}
         failed={error !== undefined}
         currency={currency}
+        noun={noun}
         manual={manual}
         counted={counted}
         onManual={onManual}
@@ -764,6 +1149,7 @@ function MonthBody({
   sheet,
   failed,
   currency,
+  noun,
   manual,
   counted,
   onManual,
@@ -772,6 +1158,8 @@ function MonthBody({
   sheet: SpendSheetResponse | undefined
   failed: boolean
   currency: string
+  /** What the statement is of, as its spend is headed. */
+  noun: "Card" | "Bank"
   manual: StatementReview["manual"]
   counted: Record<string, number>
   onManual: (key: string, choice: ManualChoice) => void
@@ -783,13 +1171,13 @@ function MonthBody({
       </p>
     )
   if (!sheet) return <Spinner label="Loading…" />
-  const choices = Object.fromEntries(
-    Object.keys(month.read).flatMap((category) => {
-      const choice = manual[manualKey(month.month, category)]
-      return choice ? [[category, choice]] : []
-    }),
+  const compared = compareMonth(
+    month.read,
+    sheet,
+    currency,
+    manualChoices(month, manual),
+    counted,
   )
-  const compared = compareMonth(month.read, sheet, currency, choices, counted)
   if (compared === null)
     return (
       <p className="text-sm text-gray-600">
@@ -805,7 +1193,9 @@ function MonthBody({
             <th className="text-left font-normal">Category</th>
             <th className="text-right font-normal">Budget</th>
             <th className="text-right font-normal">Non-statement</th>
-            <th className="text-right font-normal">Card</th>
+            <th className="text-right font-normal">
+              {noun === "Card" ? "Card" : "Statements"}
+            </th>
             <th className="text-right font-normal">Total</th>
             <th className="text-right font-normal">Left</th>
           </tr>
@@ -837,6 +1227,7 @@ function MonthBody({
                   <td colSpan={6} className="pb-1.5 font-sans">
                     <ManualChoiceSelect
                       category={c.category}
+                      noun={noun === "Card" ? "card" : "bank"}
                       figure={moneyOrDash(c.manualWas ?? c.manual, currency)}
                       coverable={c.coverable}
                       value={c.choice}
@@ -872,12 +1263,14 @@ const MANUAL_CHOICES: Array<{ value: ManualChoice; label: string }> = [
  */
 function ManualChoiceSelect({
   category,
+  noun,
   figure,
   coverable,
   value,
   onChange,
 }: {
   category: string
+  noun: "card" | "bank"
   figure: string
   coverable: boolean
   value: ManualChoice
@@ -889,17 +1282,17 @@ function ManualChoiceSelect({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-amber-50 px-2 py-1 text-xs text-gray-700">
       <span>
-        {`You already have ${figure} for ${category} that did not come from a statement. Is it the same spending as the card's?`}
+        {`You already have ${figure} for ${category} that did not come from a statement. Is it the same spending as the ${noun}'s?`}
       </span>
       <select
-        aria-label={`Non-statement spend for ${category}: is it the same as the card's?`}
+        aria-label={`Non-statement spend for ${category}: is it the same as the ${noun}'s?`}
         value={value}
         onChange={(e) => onChange(e.target.value as ManualChoice)}
         className="rounded border border-gray-300 px-1 py-0.5 text-xs"
       >
         {choices.map((c) => (
           <option key={c.value} value={c.value}>
-            {c.label}
+            {c.label.replace("card", noun)}
           </option>
         ))}
       </select>
@@ -943,12 +1336,6 @@ function MonthTotal({
   )
 }
 
-/** `2 Nov`; "No date" for a line the reader could not date. */
-function shortDate(iso: string | null): string {
-  if (!iso) return "No date"
-  return formatDate(iso, { day: "numeric", month: "short" })
-}
-
 /** Whether a category's lines are confirmed: all, some or none of them. */
 function ConfirmedStatus({
   group,
@@ -973,11 +1360,20 @@ function ConfirmedStatus({
   )
 }
 
+/** Marks a choice that is a purpose, beside the categories, which go by name. */
+const PURPOSE_VALUE = "purpose:"
+
+const chosen = (value: string): [string | null, LinePurpose] =>
+  value.startsWith(PURPOSE_VALUE)
+    ? [null, value.slice(PURPOSE_VALUE.length) as LinePurpose]
+    : [value || null, "SPEND"]
+
 /** One category's transactions, to be checked and confirmed; or the unplaced, or the ignored. */
 function TransactionGroup({
   group,
   currency,
   categories,
+  bank,
   onChoose,
   onIgnore,
   onConfirm,
@@ -985,13 +1381,22 @@ function TransactionGroup({
   group: ReviewGroup
   currency: string
   categories: string[]
-  onChoose: (merchantKey: string, category: string | null) => void
+  /** A bank account's line can be other than spend. */
+  bank: boolean
+  onChoose: (
+    merchantKey: string,
+    category: string | null,
+    purpose: LinePurpose,
+  ) => void
   onIgnore: (id: string) => void
   onConfirm: (ids: string[], confirmed: boolean) => void
 }): React.ReactElement {
   const unplaced = group.kind === "unplaced"
   const confirmAll = group.toConfirm > 0
   const ignored = group.kind === "ignored"
+  // Spend is shown as spend; what is not, as it moved the account: money in positive.
+  const shown = (spend: number): number =>
+    group.kind === "purpose" && spend !== 0 ? -spend : spend
   return (
     <details
       aria-label={group.label}
@@ -1025,7 +1430,7 @@ function TransactionGroup({
           <span
             className={`font-mono tabular-nums ${ignored ? "text-gray-500" : "text-gray-900"}`}
           >
-            {money(group.total, currency)}
+            {money(shown(group.total), currency)}
           </span>
         </span>
       </summary>
@@ -1046,7 +1451,7 @@ function TransactionGroup({
                   <span className="block text-xs text-gray-500">
                     {[
                       line.name !== line.merchantKey && line.merchantKey,
-                      line.lastFour && `card ${line.lastFour}`,
+                      !bank && line.lastFour && `card ${line.lastFour}`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -1057,15 +1462,19 @@ function TransactionGroup({
                 >
                   {line.amount === null
                     ? "No amount"
-                    : money(line.amount, currency)}
+                    : money(shown(line.amount), currency)}
                 </td>
                 <td className="py-1 pr-2">
                   {!ignored && (
                     <select
                       aria-label={`Category for ${line.description}`}
-                      value={group.category ?? NOT_PLACED}
+                      value={
+                        group.kind === "purpose"
+                          ? PURPOSE_VALUE + group.purpose
+                          : (group.category ?? NOT_PLACED)
+                      }
                       onChange={(e) =>
-                        onChoose(line.merchantKey, e.target.value || null)
+                        onChoose(line.merchantKey, ...chosen(e.target.value))
                       }
                       className="rounded border border-gray-300 px-1 py-0.5 text-sm"
                     >
@@ -1075,6 +1484,15 @@ function TransactionGroup({
                           {name}
                         </option>
                       ))}
+                      {bank && (
+                        <optgroup label="Not spending">
+                          {purposesOf(line.credit).map((p) => (
+                            <option key={p} value={PURPOSE_VALUE + p}>
+                              {PURPOSE_LABELS[p]}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
                   )}
                 </td>

@@ -381,6 +381,20 @@ export function readStatement(
   signal?: AbortSignal,
   consent = false,
 ): Promise<Response> {
+  // No Content-Type: the browser sets it, with the multipart boundary.
+  return fetch(statementReadUrl, {
+    method: "POST",
+    body: statementForm(file, categories, consent),
+    signal,
+  })
+}
+
+/** The upload svc-agent reads a statement from, a card's or a bank account's. */
+export function statementForm(
+  file: File,
+  categories: StatementCategory[],
+  consent: boolean,
+): FormData {
   const body = new FormData()
   body.append("file", file)
   if (consent) body.append("consent", "true")
@@ -389,6 +403,5 @@ export function readStatement(
     "categories",
     new Blob([JSON.stringify(categories)], { type: "application/json" }),
   )
-  // No Content-Type: the browser sets it, with the multipart boundary.
-  return fetch(statementReadUrl, { method: "POST", body, signal })
+  return body
 }

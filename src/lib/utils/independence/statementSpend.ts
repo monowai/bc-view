@@ -1,10 +1,12 @@
 import type {
   CategoryLabel,
+  LinePurpose,
   ManualChoice,
   RecordedStatementLines,
   SpendSheetResponse,
   SpendSheetRow,
   StatementCard,
+  StatementKind,
   StatementCategory,
   StatementProposal,
   StatementLineRecord,
@@ -13,7 +15,7 @@ import type {
 import { roundMoney } from "@utils/money"
 
 /**
- * A card statement's read set against the spend log, for review only: nothing
+ * A statement's read set against the spend log, for review only: nothing
  * here is recorded. Lines count in the month they are dated in, so a statement
  * that crosses a month end fills two months in part. svc-retire takes this
  * over when imports are recorded (bc-domain SPEND_STATEMENT.md).
@@ -25,9 +27,11 @@ export type MerchantChoices = Record<string, string | null>
 /** What the user made of a read: a category per merchant, the lines left out, and those checked. */
 export interface StatementReview {
   choices: MerchantChoices
+  /** What a merchant's lines are, where the user or an earlier recording says other than the read. */
+  purposes: Record<string, LinePurpose>
   /** [lineId]s of lines that count nowhere, such as a fraudulent charge. */
   ignored: ReadonlySet<string>
-  /** [lineId]s of lines the user confirmed in the category they are in now. */
+  /** [lineId]s of lines the user confirmed in the category, or as the purpose, they have now. */
   confirmed: ReadonlySet<string>
   /** What each manual figure was, by [manualKey]; one unsaid is kept. */
   manual: Record<string, ManualChoice>
@@ -58,6 +62,8 @@ export interface StatementMonth {
 
 export interface ReviewLine {
   id: string
+  /** Money in, on a bank account; a refund on a card. */
+  credit: boolean
   date: string | null
   /** The business's name, else what was printed. */
   name: string
@@ -70,15 +76,16 @@ export interface ReviewLine {
   confirmed: boolean | null
 }
 
-/** The lines in one category, unplaced, or ignored. */
+/** The lines in one category, of one purpose other than spend, unplaced, or ignored. */
 export interface ReviewGroup {
   key: string
-  kind: "category" | "unplaced" | "ignored"
+  kind: "category" | "purpose" | "unplaced" | "ignored"
+  purpose: LinePurpose
   label: string
-  /** Null for the unplaced and ignored groups. */
+  /** Null for every group but a category's. */
   category: string | null
   lines: ReviewLine[]
-  /** Net spend of the group's lines; the ignored group's counts in no other total. */
+  /** Net spend of the group's lines, money in negative; only a category's counts in another total. */
   total: number
   /** Lines not yet confirmed. An unplaced line is one until it is placed or ignored. */
   toConfirm: number
@@ -161,6 +168,14 @@ const categoryOf = (line: Line, choices: MerchantChoices): string | null =>
     ? choices[line.merchantKey]
     : (line.category ?? null)
 
+const purposeOf = (
+  line: Line,
+  { purposes }: Pick<StatementReview, "purposes">,
+): LinePurpose =>
+  Object.hasOwn(purposes, line.merchantKey)
+    ? purposes[line.merchantKey]
+    : (line.purpose ?? "SPEND")
+
 const entries = (proposal: StatementProposal): Entry[] =>
   proposal.cards.flatMap((card, c) =>
     card.lines.map((line, l) => ({
@@ -185,7 +200,7 @@ export const unbalancedCards = (
     Boolean(card.difference),
   )
 
-/** The months the statement's dated lines fall in, newest first; ignored lines count nowhere. */
+/** The months the statement's dated spend falls in, newest first; ignored lines count nowhere. */
 export function statementMonths(
   proposal: StatementProposal,
   review: StatementReview,
@@ -201,6 +216,7 @@ export function statementMonths(
   >()
   for (const { id, line } of entries(proposal)) {
     if (!line.date || review.ignored.has(id)) continue
+    if (purposeOf(line, review) !== "SPEND") continue
     const key = line.date.slice(0, 7)
     const month = months.get(key) ?? {
       days: [] as string[],
@@ -237,6 +253,19 @@ export function statementMonths(
     })
 }
 
+/** What the user calls each purpose other than spend. */
+export const PURPOSE_LABELS: Record<Exclude<LinePurpose, "SPEND">, string> = {
+  SALARY: "Salary",
+  INCOME: "Other income",
+  TRANSFER: "Transfer or card payment",
+}
+
+/** What a line can be other than spend: only money in is pay or income. */
+export const purposesOf = (
+  credit: boolean,
+): Array<Exclude<LinePurpose, "SPEND">> =>
+  credit ? ["SALARY", "INCOME", "TRANSFER"] : ["TRANSFER"]
+
 const UNPLACED = "unplaced"
 const IGNORED = "ignored"
 const LABELS: Record<string, string> = {
@@ -246,7 +275,7 @@ const LABELS: Record<string, string> = {
 
 /**
  * The lines grouped to be checked: unplaced first, then each category in
- * [order] (the user's), then any other, then the ignored. A group keeps its
+ * [order] (the user's), then any other, then lines that are not spend, then the ignored. A group keeps its
  * place whatever moves in or out of it, and its lines are in date order,
  * undated last. Empty groups are left out.
  */
@@ -259,6 +288,7 @@ export function statementGroups(
     string,
     {
       category: string | null
+      purpose: LinePurpose
       lines: ReviewLine[]
       cents: number
       toConfirm: number
@@ -266,15 +296,20 @@ export function statementGroups(
   >()
   for (const { id, line, lastFour } of entries(proposal)) {
     const ignored = review.ignored.has(id)
-    const category = ignored ? null : categoryOf(line, review.choices)
+    const purpose = ignored ? "SPEND" : purposeOf(line, review)
+    const category =
+      ignored || purpose !== "SPEND" ? null : categoryOf(line, review.choices)
     // A category's key is prefixed, so no name can take a reserved group's.
     const key = ignored
       ? IGNORED
-      : category === null
-        ? UNPLACED
-        : `category:${category}`
+      : purpose !== "SPEND"
+        ? `purpose:${purpose}`
+        : category === null
+          ? UNPLACED
+          : `category:${category}`
     const group = groups.get(key) ?? {
       category,
+      purpose,
       lines: [],
       cents: 0,
       toConfirm: 0,
@@ -283,10 +318,13 @@ export function statementGroups(
     const spend = spendCents(line)
     const open = !ignored && datedSpend(line) !== null
     const confirmed =
-      open && category !== null ? review.confirmed.has(id) : null
+      open && (category !== null || purpose !== "SPEND")
+        ? review.confirmed.has(id)
+        : null
     if (open && !confirmed) group.toConfirm += 1
     group.lines.push({
       id,
+      credit: line.credit,
       date: line.date,
       name: line.merchant || line.description,
       description: line.description,
@@ -298,18 +336,18 @@ export function statementGroups(
     group.cents += spend ?? 0
   }
   const ranks = new Map(order.map((name, i) => [name, i]))
-  const rank = (key: string, category: string | null): number =>
-    key === UNPLACED
-      ? -1
-      : key === IGNORED
-        ? Number.MAX_SAFE_INTEGER
-        : (ranks.get(category ?? "") ?? order.length)
+  const rank = (
+    key: string,
+    { category, purpose }: { category: string | null; purpose: LinePurpose },
+  ): number => {
+    if (key === UNPLACED) return -1
+    if (key === IGNORED) return Number.MAX_SAFE_INTEGER
+    if (purpose !== "SPEND") return order.length + 1
+    return ranks.get(category ?? "") ?? order.length
+  }
   return [...groups.entries()]
-    .sort(
-      ([a, ga], [b, gb]) =>
-        rank(a, ga.category) - rank(b, gb.category) || a.localeCompare(b),
-    )
-    .map(([key, { category, lines, cents: total, toConfirm }]) => {
+    .sort(([a, ga], [b, gb]) => rank(a, ga) - rank(b, gb) || a.localeCompare(b))
+    .map(([key, { category, purpose, lines, cents: total, toConfirm }]) => {
       // Stable: equal dates keep the statement's order.
       const sorted = [...lines].sort(
         (a, b) =>
@@ -318,8 +356,17 @@ export function statementGroups(
       )
       return {
         key,
-        kind: key === UNPLACED || key === IGNORED ? key : "category",
-        label: category ?? LABELS[key],
+        kind:
+          key === UNPLACED || key === IGNORED
+            ? key
+            : purpose === "SPEND"
+              ? "category"
+              : "purpose",
+        purpose,
+        label:
+          purpose === "SPEND"
+            ? (category ?? LABELS[key])
+            : PURPOSE_LABELS[purpose],
         category,
         lines: sorted,
         total: total / 100,
@@ -349,12 +396,16 @@ export function confirmLines(
   return { ...review, confirmed: next }
 }
 
-/** The review with a merchant's every line moved to [category], each to be confirmed there. */
+/**
+ * The review with a merchant's every line moved to [category], or made other than spend by
+ * [purpose], each to be confirmed there.
+ */
 export function placeMerchant(
   proposal: StatementProposal,
   review: StatementReview,
   merchantKey: string,
   category: string | null,
+  purpose: LinePurpose = "SPEND",
 ): StatementReview {
   const moved = entries(proposal)
     .filter(({ line }) => line.merchantKey === merchantKey)
@@ -362,6 +413,7 @@ export function placeMerchant(
   return {
     ...confirmLines(review, moved, false),
     choices: { ...review.choices, [merchantKey]: category },
+    purposes: { ...review.purposes, [merchantKey]: purpose },
   }
 }
 
@@ -438,6 +490,18 @@ function manualAfter(
   return typed
 }
 
+/** What the user said each manual figure of [month] was, by category; one unsaid is left out. */
+export const manualChoices = (
+  { month, read }: StatementMonth,
+  manual: StatementReview["manual"],
+): Record<string, ManualChoice> =>
+  Object.fromEntries(
+    Object.keys(read).flatMap((category) => {
+      const choice = manual[manualKey(month, category)]
+      return choice ? [[category, choice]] : []
+    }),
+  )
+
 /**
  * A month's totals over the categories read, and apart from them the budget of
  * every category in its [sheet], read or not.
@@ -477,20 +541,15 @@ export function countedCard(
   proposal: StatementProposal,
   records: StatementLineRecord[],
 ): Record<string, Record<string, number>> {
+  const counted: Record<string, Record<string, number>> = {}
+  if (records.some((r) => r.recorded && !r.ignored && !r.confirmed))
+    return counted
   const kept = recordable(proposal).flatMap((entry, i) => {
     const record = records[i]
     return record?.recorded && !record.ignored && record.categoryName
-      ? [
-          {
-            ...entry,
-            category: record.categoryName,
-            confirmed: record.confirmed,
-          },
-        ]
+      ? [{ ...entry, category: record.categoryName }]
       : []
   })
-  const counted: Record<string, Record<string, number>> = {}
-  if (kept.some(({ confirmed }) => !confirmed)) return counted
   for (const { date, spend, category } of kept) {
     const month = (counted[date.slice(0, 7)] ??= {})
     month[category] = (cents(month[category] ?? 0) + spend) / 100
@@ -507,14 +566,42 @@ const recordable = (
     return dated ? [{ ...entry, ...dated }] : []
   })
 
+/** A line of the statement that moved the account, as the user reviewed it. */
+export interface MovedLine {
+  id: string
+  /** `YYYY-MM-DD` */
+  date: string
+  /** Never negative: [credit] says which way. */
+  amount: number
+  credit: boolean
+  description: string
+  purpose: LinePurpose
+}
+
+/** The lines that moved a bank account: dated, with an amount, and not ignored. */
+export const movedLines = (
+  proposal: StatementProposal,
+  review: StatementReview,
+): MovedLine[] =>
+  recordable(proposal)
+    .filter(({ id, spend }) => spend !== 0 && !review.ignored.has(id))
+    .map(({ id, line, date, spend }) => ({
+      id,
+      date,
+      amount: Math.abs(spend) / 100,
+      credit: line.credit,
+      description: line.description,
+      purpose: purposeOf(line, review),
+    }))
+
 /**
  * A read's review started from how its lines were recorded before ([records], one per
- * recordable line in order): each recorded merchant in the category it was recorded with,
+ * recordable line in order): each recorded merchant in the category or purpose it was recorded with,
  * the lines recorded as ignored, and those confirmed in the category the review puts them in.
  * Recording again then changes only what the user changes. What each manual figure was
  * starts unsaid: svc-retire applied it once, as the card spend it covered came in. A
  * category no longer among the user's [categories] leaves its lines unplaced, to be placed
- * again.
+ * again. A new bank line that pays a card whose statement is recorded starts as a transfer.
  */
 export function recordedReview(
   proposal: StatementProposal,
@@ -522,11 +609,16 @@ export function recordedReview(
   categories: string[],
 ): StatementReview {
   const choices: MerchantChoices = {}
+  const purposes: Record<string, LinePurpose> = {}
   const ignored = new Set<string>()
   const lines = recordable(proposal)
   lines.forEach((entry, i) => {
     const record = records[i]
-    if (!record?.recorded) return
+    if (!record?.recorded) {
+      if (record?.paysCard) purposes[entry.line.merchantKey] = "TRANSFER"
+      return
+    }
+    purposes[entry.line.merchantKey] = record.purpose ?? "SPEND"
     choices[entry.line.merchantKey] =
       categories.find((name) => name === record.categoryName) ?? null
     if (record.ignored) ignored.add(entry.id)
@@ -541,7 +633,7 @@ export function recordedReview(
       )
       .map(({ id }) => id),
   )
-  return { choices, ignored, confirmed, manual: {} }
+  return { choices, purposes, ignored, confirmed, manual: {} }
 }
 
 /**
@@ -556,11 +648,13 @@ export function statementRecord(
   proposal: StatementProposal & { currency: string },
   review: StatementReview,
   rows: SpendSheetRow[],
+  kind: StatementKind = "CARD",
 ): { request: StatementRecordRequest; unrecordable: number } {
   const ids = new Map(rows.map((r) => [r.categoryName, r.categoryLabelId]))
   const lines = recordable(proposal).map(
     ({ id, line, lastFour, date, spend }) => {
-      const name = categoryOf(line, review.choices)
+      const purpose = purposeOf(line, review)
+      const name = purpose === "SPEND" ? categoryOf(line, review.choices) : null
       const categoryLabelId = (name !== null && ids.get(name)) || null
       return {
         lastFour,
@@ -571,13 +665,16 @@ export function statementRecord(
         categoryLabelId,
         categoryName: categoryLabelId === null ? null : name,
         ignored: review.ignored.has(id),
-        confirmed: categoryLabelId !== null && review.confirmed.has(id),
+        confirmed:
+          (categoryLabelId !== null || purpose !== "SPEND") &&
+          review.confirmed.has(id),
+        purpose,
       }
     },
   )
   return {
     request: {
-      kind: "CARD",
+      kind,
       issuer: proposal.issuer,
       statementDate: proposal.statementDate,
       currency: proposal.currency,

@@ -252,7 +252,7 @@ describe("HeaderBrand", () => {
         "A cash movement",
         "A payslip",
         "This month's spending",
-        "A card statement",
+        "A card or bank statement",
       ]
       for (const name of names) {
         expect(screen.getByRole("button", { name })).toBeInTheDocument()
@@ -324,7 +324,9 @@ describe("HeaderBrand", () => {
     it("opens the spend log on its Statement tab for a card statement", () => {
       renderBar()
       open(/^Record$/)
-      fireEvent.click(screen.getByRole("button", { name: "A card statement" }))
+      fireEvent.click(
+        screen.getByRole("button", { name: "A card or bank statement" }),
+      )
       expect(
         screen.getByRole("dialog", { name: "Monthly Spend" }),
       ).toHaveAttribute("data-tab", "statement")
@@ -531,7 +533,9 @@ describe("HeaderBrand", () => {
     it("opens a card statement from its Record group", () => {
       const drawer = openDrawer()
       fireEvent.click(
-        within(drawer).getByRole("button", { name: "A card statement" }),
+        within(drawer).getByRole("button", {
+          name: "A card or bank statement",
+        }),
       )
       expect(
         screen.queryByRole("dialog", { name: "Navigation" }),

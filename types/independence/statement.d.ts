@@ -8,7 +8,7 @@ export interface StatementLine {
   description: string
   /** In the statement's currency, never negative: [credit] says which way. */
   amount: number | null
-  /** A refund or reversal: it takes spend away. */
+  /** Money in: a refund or reversal, which takes spend away, or a bank account's pay or income. */
   credit: boolean
   foreignCurrency?: string | null
   foreignAmount?: number | null
@@ -18,6 +18,38 @@ export interface StatementLine {
   merchant?: string | null
   /** One of the categories sent with the read; null when unplaced. */
   category?: string | null
+  /** What a bank account's line is for, as suggested; a card's lines are all spend. */
+  purpose?: LinePurpose
+}
+
+/** What a statement line is. Only SPEND takes a category; the others are a bank account's, and count in no budget. */
+export type LinePurpose = "SPEND" | "TRANSFER" | "SALARY" | "INCOME"
+
+/** What svc-agent takes a bank line's money to be for; UNCLASSIFIED when nothing printed says. */
+export type BankLineKind =
+  "EXPENSE" | "REFUND" | "TRANSFER" | "SALARY" | "INCOME" | "UNCLASSIFIED"
+
+export type BankStatementLine = Omit<StatementLine, "purpose"> & {
+  kind: BankLineKind
+}
+
+export interface BankStatementAccount {
+  lastFour: string | null
+  currency: string | null
+  /** The printed closing balance; negative when overdrawn. */
+  closingBalance: number | null
+  /** The closing balance the lines come to; null when no opening balance is printed. */
+  read: number | null
+  /** [read] less [closingBalance]: 0 when they agree, null when either is missing. */
+  difference: number | null
+  lines: BankStatementLine[]
+}
+
+/** A bank account statement's read (svc-agent POST /agent/reads/bank-statement). */
+export interface BankStatementProposal {
+  issuer: string | null
+  statementDate: string | null
+  accounts: BankStatementAccount[]
 }
 
 export interface StatementCard {
@@ -65,15 +97,22 @@ export interface StatementRecordLine {
   categoryName: string | null
   /** Counts nowhere, such as a charge the user did not make. */
   ignored: boolean
-  /** The user checked the line; svc-retire refuses it for an unplaced one. */
+  /** The user checked the line; svc-retire refuses it for unplaced spend. */
   confirmed: boolean
+  purpose: LinePurpose
+}
+
+/** The cash account a bank statement's lines are posted to, and the balance it closes at when printed. */
+export interface StatementAccount {
+  portfolioId: string
+  cashAssetId: string
+  closingBalance: number | null
 }
 
 /** What a statement is of: a card's charges, or a bank account's movements. */
 export type StatementKind = "CARD" | "BANK"
 
 export interface StatementRecordRequest {
-  /** svc-retire takes CARD when not sent; the reader reads card statements only. */
   kind: StatementKind
   issuer: string | null
   statementDate: string | null
@@ -85,6 +124,8 @@ export interface StatementRecordRequest {
   fileHash?: string
   /** What each manual figure was, where the statement adds card spend to its category; unsaid is kept. */
   manual?: ManualSpendChoice[]
+  /** The account a bank statement is of; svc-retire refuses one on a card's. */
+  account?: StatementAccount
 }
 
 /**
@@ -120,12 +161,17 @@ export interface StatementLineRecord {
   categoryName: string | null
   ignored: boolean
   confirmed: boolean
+  /** A bank line that pays a card whose statement is recorded: counting it too would double the spend. */
+  paysCard?: boolean
+  purpose?: LinePurpose
 }
 
 /** One record per line asked about, and the recorded statement the one asked about already is. */
 export interface StatementLineRecords {
   data: StatementLineRecord[]
   statementId?: string | null
+  /** The recorded bank lines, counted as spend, that pay the card statement asked about. */
+  paidBy?: CardSpendLine[]
 }
 
 /**
@@ -149,6 +195,8 @@ export interface RecordedStatement {
   counted: boolean
   /** Manual spend its recording took off, by the user's choice: what deleting it can give back. */
   manualTaken: number
+  /** The last digits of a bank statement's account, when printed: one file can hold several. */
+  lastFour?: string | null
 }
 
 /** A recorded statement's lines, to continue its review (svc-retire GET /spend/statements/{id}). */
@@ -157,6 +205,7 @@ export interface RecordedStatementLines {
   statementDate: string | null
   currency: string
   lines: Array<CardSpendLine & { merchantKey: string }>
+  account?: StatementAccount | null
 }
 
 /** A statement line as printed. */

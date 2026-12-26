@@ -44,6 +44,12 @@ import {
   updatePayslip,
 } from "@utils/api/client/payslips"
 
+/** Pay as a bank statement prints it. */
+export interface BankPaid {
+  net: string
+  date: string
+}
+
 interface PayslipModalProps {
   modalOpen: boolean
   onClose: () => void
@@ -52,6 +58,8 @@ interface PayslipModalProps {
    * payslip" removes them, and the recurring payslip is left alone.
    */
   payslip?: Payslip
+  /** The net pay, as shown, and date a bank statement gives an amended payslip: its pay date starts there. */
+  bankPaid?: BankPaid
 }
 
 const failure = async (res: Response, fallback: string): Promise<Error> =>
@@ -73,6 +81,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
   modalOpen,
   onClose,
   payslip,
+  bankPaid,
 }) => {
   const editing = payslip !== undefined
   const { preferences } = useUserPreferences()
@@ -183,7 +192,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
   const soleId = solePortfolioId(portfolios)
 
   // What each field shows until the user changes it. An amend shows the
-  // recorded payslip. A new one starts from the work plan's payslip template,
+  // recorded payslip, on the date the bank paid it when a statement says so. A new one starts from the work plan's payslip template,
   // on the pay date svc-retire resolved for it; template and saved-pref ids
   // the user no longer holds are skipped. Without a template: plan income and today.
   // Portfolio order: template → CPF-holding portfolio → sole portfolio →
@@ -195,7 +204,7 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
     ? {
         grossSalary: String(payslip.grossSalary),
         tax: amountText(payslip.tax),
-        payDate: payslip.tradeDate,
+        payDate: bankPaid?.date ?? payslip.tradeDate,
         portfolioId: payslip.portfolioId,
         cashAssetId: payslip.cashAssetId,
       }
@@ -228,8 +237,8 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
 
   const grossNum = parseAmount(grossSalary)
   // CPF: shown whenever it applies (on open, before any gross is typed), and
-  // for an amend the recorded amounts until gross, pay date or the pay
-  // account change. svc-retire sets it on save, at the owner's age on the
+  // for an amend the recorded amounts until the user changes gross, pay date
+  // or the pay account. svc-retire sets it on save, at the owner's age on the
   // pay date; the browser sends no age.
   const cpf = usePayslipCpf({
     modalOpen,
@@ -370,6 +379,12 @@ const PayslipModal: React.FC<PayslipModalProps> = ({
             "Record your pay: salary in, deductions out, and your pension contribution credited."
           }
         </p>
+
+        {bankPaid && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {`Your bank shows ${bankPaid.net} paid on ${formatDate(bankPaid.date)}. Correct the figures until gross salary, less your contribution and tax, comes to that.`}
+          </p>
+        )}
 
         {!editing && (
           <div
