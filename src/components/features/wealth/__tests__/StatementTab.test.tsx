@@ -26,6 +26,8 @@ jest.mock("@lib/fileHash", () => ({
 
 /** The button that records the review: it saves progress until every line is confirmed. */
 const RECORD = /^(Record statement|Save progress)$/
+const FOOD_CHOICE =
+  "Non-statement spend for Food: is it the same as the card's?"
 
 const line = (
   date: string,
@@ -288,18 +290,11 @@ describe("StatementTab", () => {
       name: "November 2026",
     })
     const october = screen.getByRole("region", { name: "October 2026" })
-    expect(
-      within(october).queryByLabelText(
-        "Non-statement spend for Food: is it the same as the card's?",
-      ),
-    ).toBeNull()
+    expect(within(october).queryByLabelText(FOOD_CHOICE)).toBeNull()
 
-    fireEvent.change(
-      within(november).getByLabelText(
-        "Non-statement spend for Food: is it the same as the card's?",
-      ),
-      { target: { value: "COVER" } },
-    )
+    fireEvent.change(within(november).getByLabelText(FOOD_CHOICE), {
+      target: { value: "COVER" },
+    })
     fireEvent.click(screen.getByRole("button", { name: RECORD }))
 
     await screen.findByRole("status")
@@ -317,24 +312,18 @@ describe("StatementTab", () => {
       within(november).getByRole("row", { name: /^Food/ })
     expect(food()).toHaveTextContent("SGD 70.00SGD 1,930.00")
 
-    fireEvent.change(
-      within(november).getByLabelText(
-        "Non-statement spend for Food: is it the same as the card's?",
-      ),
-      { target: { value: "REPLACE" } },
-    )
+    fireEvent.change(within(november).getByLabelText(FOOD_CHOICE), {
+      target: { value: "REPLACE" },
+    })
 
     expect(within(food()).getByText("SGD 30.00").tagName).toBe("S")
     expect(food()).toHaveTextContent("SGD 0.00SGD 40.00SGD 40.00SGD 1,960.00")
     const total = within(november).getByRole("row", { name: /^Total/ })
     expect(total).toHaveTextContent("SGD 2,000.00SGD 0.00SGD 40.00")
 
-    fireEvent.change(
-      within(november).getByLabelText(
-        "Non-statement spend for Food: is it the same as the card's?",
-      ),
-      { target: { value: "KEEP" } },
-    )
+    fireEvent.change(within(november).getByLabelText(FOOD_CHOICE), {
+      target: { value: "KEEP" },
+    })
 
     expect(food().querySelector("s")).toBeNull()
     expect(food()).toHaveTextContent("SGD 70.00SGD 1,930.00")
@@ -349,12 +338,9 @@ describe("StatementTab", () => {
       "You already have SGD 30.00 for Food that did not come from a statement. Is it the same spending as the card's?"
     expect(november).toHaveTextContent(question)
 
-    fireEvent.change(
-      within(november).getByLabelText(
-        "Non-statement spend for Food: is it the same as the card's?",
-      ),
-      { target: { value: "REPLACE" } },
-    )
+    fireEvent.change(within(november).getByLabelText(FOOD_CHOICE), {
+      target: { value: "REPLACE" },
+    })
 
     expect(november).toHaveTextContent(question)
   })
@@ -364,9 +350,7 @@ describe("StatementTab", () => {
     const november = await screen.findByRole("region", {
       name: "November 2026",
     })
-    const choice = within(november).getByLabelText(
-      "Non-statement spend for Food: is it the same as the card's?",
-    )
+    const choice = within(november).getByLabelText(FOOD_CHOICE)
 
     expect(
       within(choice)
