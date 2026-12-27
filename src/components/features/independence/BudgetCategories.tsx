@@ -1,16 +1,20 @@
 import React, { useEffect, useMemo, useState } from "react"
 import useSWR from "swr"
 import type { PlanExpense, PlanExpenseRequest } from "types/independence"
+import ConfirmDialog from "@components/ui/ConfirmDialog"
 import Dialog from "@components/ui/Dialog"
+import RowSafePortal from "@components/ui/RowSafePortal"
 import { INPUT_CLS_COMPACT } from "@utils/ui/formClasses"
 import { formatCurrencySymbol } from "@lib/formatters"
 import { useExpenseCategories } from "./useExpenseCategories"
 import type { BudgetSource } from "./budgetSources"
 import DueDaySelect from "./DueDaySelect"
+import NewCategoryDialog from "./NewCategoryDialog"
 
 /**
  * A monthly budget by category: the system categories in order, then the
- * owner's own, each saved to [source] when its field is left. A work plan's
+ * owner's own. A figure is saved to [source] when its field is left; one of the
+ * owner's own is added in a dialog and removed only once confirmed. A work plan's
  * and a stage plan's budgets share this table; the source decides where the
  * rows live and their phase.
  */
@@ -30,6 +34,8 @@ interface Row {
   categoryName: string
   sortOrder: number
   expense?: PlanExpense
+  /** The owner's own category, which can be removed; a standard one is always listed. */
+  own?: boolean
 }
 
 export default function BudgetCategories({
@@ -47,9 +53,11 @@ export default function BudgetCategories({
   const expenses = useMemo(() => expensesResp ?? [], [expensesResp])
 
   const [edits, setEdits] = useState<Record<string, string>>({})
-  const [newName, setNewName] = useState("")
-  const [newAmount, setNewAmount] = useState("")
-  const [saving, setSaving] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [removing, setRemoving] = useState<Row | null>(null)
+  const [removeError, setRemoveError] = useState<string | null>(null)
+  /** The categories being written, by label id: more than one can be at once. */
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
 
   const categorised = expenses.length > 0
@@ -76,6 +84,7 @@ export default function BudgetCategories({
         categoryName: e.categoryName,
         sortOrder: e.sortOrder,
         expense: e,
+        own: true,
       }))
     return [...system, ...others]
   }, [labels, expenses])
@@ -84,19 +93,27 @@ export default function BudgetCategories({
     edits[row.categoryLabelId] ??
     (row.expense ? String(row.expense.monthlyAmount) : "")
 
-  const save = async (
+  const clearEdit = (row: Row): void =>
+    setEdits((prev) => {
+      const next = { ...prev }
+      delete next[row.categoryLabelId]
+      return next
+    })
+
+  /** Writes [row]'s figure and day, zero removing it; answers why it could not, or null. */
+  const write = async (
     row: Row,
     amount: number,
     dueDay: number | null = row.expense?.dueDay ?? null,
-  ): Promise<boolean> => {
+  ): Promise<string | null> => {
     const existing = row.expense
     if (
       existing &&
       existing.monthlyAmount === amount &&
       (existing.dueDay ?? null) === dueDay
     )
-      return true
-    if (!existing && amount === 0) return true
+      return null
+    if (!existing && amount === 0) return null
     const request: PlanExpenseRequest = {
       dueDay,
       categoryLabelId: row.categoryLabelId,
@@ -106,7 +123,7 @@ export default function BudgetCategories({
       sortOrder: row.sortOrder,
       expensePhase: source.expensePhase,
     }
-    setSaving(row.categoryLabelId)
+    setSaving((prev) => new Set(prev).add(row.categoryLabelId))
     setError(null)
     try {
       const res = !existing
@@ -115,27 +132,40 @@ export default function BudgetCategories({
           ? await source.remove(existing.id)
           : await source.update(existing.id, request)
       if (!res.ok) throw new Error(`Save failed: ${res.status}`)
-      setEdits((prev) => {
-        const next = { ...prev }
-        delete next[row.categoryLabelId]
-        return next
-      })
+      clearEdit(row)
       await refreshExpenses()
       onChanged?.()
-      return true
+      return null
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Save failed")
-      return false
+      return err instanceof Error ? err.message : "Save failed"
     } finally {
-      setSaving(null)
+      setSaving((prev) => {
+        const next = new Set(prev)
+        next.delete(row.categoryLabelId)
+        return next
+      })
     }
   }
 
-  const addCustom = async (): Promise<void> => {
-    const name = newName.trim()
-    const amount = parseFloat(newAmount) || 0
-    if (!name || amount <= 0) return
-    const saved = await save(
+  const save = async (
+    row: Row,
+    amount: number,
+    dueDay?: number | null,
+  ): Promise<void> => setError(await write(row, amount, dueDay))
+
+  /** A cleared figure takes one of the owner's own off the list, so it asks first. */
+  const leaveFigure = (row: Row, input: HTMLInputElement): void => {
+    if (!input.validity.valid) {
+      setError(`Enter zero or more for ${row.categoryName}`)
+      return
+    }
+    const amount = parseFloat(valueOf(row)) || 0
+    if (row.own && amount === 0) setRemoving(row)
+    else void save(row, amount)
+  }
+
+  const addCustom = (name: string, amount: number): Promise<string | null> =>
+    write(
       {
         categoryLabelId: `custom-${Date.now()}`,
         categoryName: name,
@@ -143,12 +173,23 @@ export default function BudgetCategories({
       },
       amount,
     )
-    if (!saved) return
-    setNewName("")
-    setNewAmount("")
+
+  const closeRemove = (): void => {
+    if (removing) clearEdit(removing)
+    setRemoving(null)
+    setRemoveError(null)
+  }
+
+  const confirmRemove = async (): Promise<void> => {
+    if (!removing) return
+    const failure = await write(removing, 0)
+    if (failure === null) closeRemove()
+    else setRemoveError(failure)
   }
 
   if (!labels || !expensesResp) return null
+
+  const removable = rows.some((r) => r.own)
 
   return (
     <div className="space-y-2">
@@ -167,8 +208,11 @@ export default function BudgetCategories({
             }`}
           >
             <span className="flex-1">Category</span>
-            <span className="w-24 pr-2 text-right">{currency} / month</span>
+            <span className="w-20 sm:w-24 pr-2 text-right">
+              {currency} / month
+            </span>
             <span className="w-32 pl-2">Paid on</span>
+            {removable && <span className="w-7 shrink-0" />}
           </div>
         ))}
       </div>
@@ -204,52 +248,47 @@ export default function BudgetCategories({
                   [row.categoryLabelId]: e.target.value,
                 }))
               }
-              onBlur={() => save(row, parseFloat(valueOf(row)) || 0)}
-              disabled={saving === row.categoryLabelId}
-              className={`${INPUT_CLS_COMPACT} w-24 text-right font-mono tabular-nums`}
+              onBlur={(e) => leaveFigure(row, e.currentTarget)}
+              disabled={saving.has(row.categoryLabelId)}
+              className={`${INPUT_CLS_COMPACT} w-20 sm:w-24 text-right font-mono tabular-nums`}
             />
             <DueDaySelect
               categoryName={row.categoryName}
               value={row.expense?.dueDay ?? null}
               enabled={Boolean(row.expense)}
-              disabled={saving === row.categoryLabelId}
+              disabled={saving.has(row.categoryLabelId)}
               onChange={(dueDay) =>
                 row.expense && save(row, row.expense.monthlyAmount, dueDay)
               }
               className={`${INPUT_CLS_COMPACT} w-32`}
             />
+            {removable && (
+              <span className="w-7 shrink-0">
+                {row.own && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${row.categoryName}`}
+                    title={`Remove ${row.categoryName}`}
+                    onClick={() => setRemoving(row)}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-500 hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
+                  >
+                    <i className="fas fa-trash text-xs" aria-hidden="true" />
+                  </button>
+                )}
+              </span>
+            )}
           </li>
         ))}
       </ul>
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 pt-1">
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Another category"
-            aria-label="New category name"
-            className={`${INPUT_CLS_COMPACT} w-44`}
-          />
-          <input
-            type="number"
-            min={0}
-            step="any"
-            value={newAmount}
-            onChange={(e) => setNewAmount(e.target.value)}
-            placeholder="0"
-            aria-label="New category monthly amount"
-            className={`${INPUT_CLS_COMPACT} w-24 text-right font-mono tabular-nums`}
-          />
-          <button
-            type="button"
-            onClick={addCustom}
-            disabled={!newName.trim() || !(parseFloat(newAmount) > 0)}
-            className="px-1 text-sm font-medium text-independence-700 hover:text-independence-800 disabled:cursor-not-allowed disabled:text-gray-300"
-          >
-            Add
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="-ml-2 inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-independence-700 hover:bg-gray-100 hover:text-independence-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-independence-500"
+        >
+          <i className="fas fa-plus text-xs" aria-hidden="true" />
+          Add category
+        </button>
         {categorised && total !== undefined && (
           <div className="flex items-baseline gap-3 text-sm font-semibold text-gray-900">
             <span>Monthly Expenses</span>
@@ -269,6 +308,31 @@ export default function BudgetCategories({
           ))}
         </ul>
       </details>
+      {adding && (
+        <RowSafePortal>
+          <NewCategoryDialog
+            currency={currency}
+            taken={rows.map((r) => r.categoryName)}
+            onSave={addCustom}
+            onClose={() => setAdding(false)}
+          />
+        </RowSafePortal>
+      )}
+      {removing && (
+        <RowSafePortal>
+          <ConfirmDialog
+            title={`Remove ${removing.categoryName}?`}
+            message="It comes off this budget. A month already recorded keeps its spend on it until you save that month again."
+            confirmLabel="Remove"
+            loadingLabel="Removing..."
+            isSubmitting={saving.has(removing.categoryLabelId)}
+            error={removeError}
+            onConfirm={confirmRemove}
+            onCancel={closeRemove}
+            zClass="z-[60]"
+          />
+        </RowSafePortal>
+      )}
     </div>
   )
 }
