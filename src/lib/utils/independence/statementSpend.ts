@@ -348,7 +348,7 @@ export function statementGroups(
       amount: spend === null ? null : spend / 100,
       lastFour,
       confirmed,
-      paysCard: cardPaymentOf(id, line, purpose, review),
+      paysCard: open ? cardPaymentOf(id, line, purpose, review) : undefined,
     })
     group.cents += spend ?? 0
   }

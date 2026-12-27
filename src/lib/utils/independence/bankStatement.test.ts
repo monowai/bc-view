@@ -200,6 +200,14 @@ describe("a bank statement's review", () => {
       expect(shown(started(named))).toEqual(["TRANSFER", true, "UNRECORDED"])
     })
 
+    it("says nothing of a card payment without a date, which is never looked up or recorded", () => {
+      expect(shown(started({ ...named, date: null }))).toEqual([
+        "TRANSFER",
+        null,
+        undefined,
+      ])
+    })
+
     it("still asks about a transfer only the reader takes for one", () => {
       expect(shown(started(line("WALLET", 120, "TRANSFER"), {}))).toEqual([
         "TRANSFER",
