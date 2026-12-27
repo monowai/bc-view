@@ -221,7 +221,7 @@ const read = async (): Promise<void> => {
 }
 const review = async (): Promise<void> => {
   await read()
-  await screen.findByRole("region", { name: "Transactions" })
+  await screen.findByLabelText("Account")
 }
 afterEach(() => jest.useRealTimers())
 
@@ -239,15 +239,68 @@ const confirmAll = (): void => {
 }
 
 describe("StatementTab, of a bank account", () => {
-  it("offers only accounts in the statement's currency, and cannot be saved without one", async () => {
+  it("asks for the account first, of those in the statement's currency, then shows the lines", async () => {
     await review()
 
+    expect(screen.getByText("Choose the account")).toBeVisible()
     expect(screen.queryByRole("option", { name: "Overseas" })).toBeNull()
-    expect(button("Save progress")).toBeDisabled()
+    expect(screen.queryByRole("region", { name: "Transactions" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Save progress" })).toBeNull()
 
     chooseAccount()
 
+    expect(screen.getByRole("region", { name: "Transactions" })).toBeVisible()
     await waitFor(() => expect(button("Save progress")).toBeEnabled())
+  })
+
+  it("takes the currency from the account when none was read, and what is known of the lines then", async () => {
+    const [account] = statement.accounts
+    statementRead = {
+      ...statement,
+      accounts: [{ ...account, currency: null }],
+    }
+    const unknown = {
+      recorded: false,
+      categoryLabelId: null,
+      categoryName: null,
+      ignored: false,
+      confirmed: false,
+    }
+    lookup = {
+      data: [
+        unknown,
+        unknown,
+        { ...unknown, remembered: { categoryName: "Rent", purpose: "SPEND" } },
+      ],
+    }
+    await review()
+    expect(screen.getByRole("option", { name: "Overseas" })).toBeVisible()
+
+    chooseAccount()
+
+    expect(await screen.findByLabelText("Category for FAST")).toHaveValue(
+      "Rent",
+    )
+    await waitFor(() => expect(button("Save progress")).toBeEnabled())
+    fireEvent.click(button("Save progress"))
+    await screen.findByRole("status")
+    expect(to("/api/independence/spend/statements")).toMatchObject([
+      { currency: "SGD", account: { cashAssetId: "bank1" } },
+    ])
+  })
+
+  it("says so when an account chosen for a statement of unknown currency has it recorded", async () => {
+    const [account] = statement.accounts
+    statementRead = { ...statement, accounts: [{ ...account, currency: null }] }
+    lookup = { data: [], statementId: "s1" }
+    await review()
+
+    chooseAccount()
+
+    expect(
+      await screen.findByText(/This statement is already recorded/),
+    ).toBeVisible()
+    expect(screen.queryByRole("region", { name: "Transactions" })).toBeNull()
   })
 
   it("saves progress with the account, posting nothing to it", async () => {
@@ -412,6 +465,32 @@ describe("StatementTab, of a bank account", () => {
     expect(screen.queryByLabelText(/Post an adjustment/)).toBeNull()
   })
 
+  it("starts a transfer in the category the user chose for one like it before", async () => {
+    const unknown = {
+      recorded: false,
+      categoryLabelId: null,
+      categoryName: null,
+      ignored: false,
+      confirmed: false,
+    }
+    lookup = {
+      data: [
+        unknown,
+        unknown,
+        { ...unknown, remembered: { categoryName: "Rent", purpose: "SPEND" } },
+      ],
+    }
+
+    await review()
+    chooseAccount()
+
+    expect(screen.getByLabelText("Category for FAST")).toHaveValue("Rent")
+    expect(screen.getByLabelText("Category for GROCER")).toHaveValue("Food")
+    expect(
+      screen.getByRole("checkbox", { name: /^Confirm FAST/ }),
+    ).not.toBeChecked()
+  })
+
   it("continues where the review was left: its account, each line's purpose, what is confirmed", async () => {
     const kept = {
       recorded: true,
@@ -459,7 +538,7 @@ describe("StatementTab, of a bank account", () => {
           name: "Review Account ending 0001",
         }),
       )
-      await screen.findByRole("region", { name: "Transactions" })
+      await screen.findByLabelText("Account")
       chooseAccount()
       await waitFor(() => expect(button("Save progress")).toBeEnabled())
       fireEvent.click(button("Save progress"))
@@ -472,7 +551,7 @@ describe("StatementTab, of a bank account", () => {
 
       expect(screen.queryByRole("button", { name: /0001/ })).toBeNull()
       fireEvent.click(button("Review Account 2"))
-      await screen.findByRole("region", { name: "Transactions" })
+      await screen.findByLabelText("Account")
       expect(screen.getByLabelText("Account")).toHaveValue("")
       chooseAccount()
       await waitFor(() => expect(button("Save progress")).toBeEnabled())
@@ -493,7 +572,7 @@ describe("StatementTab, of a bank account", () => {
       fireEvent.click(
         await screen.findByRole("button", { name: "Review Account 2" }),
       )
-      await screen.findByRole("region", { name: "Transactions" })
+      await screen.findByLabelText("Account")
 
       fireEvent.click(button("Back"))
 
@@ -529,7 +608,7 @@ describe("StatementTab, of a bank account", () => {
       fireEvent.click(button("Read it for another account"))
       await act(() => jest.advanceTimersByTimeAsync(2500))
 
-      await screen.findByRole("region", { name: "Transactions" })
+      await screen.findByLabelText("Account")
       expect(to("/api/agent/bank-statement")).toHaveLength(1)
     })
 
@@ -580,6 +659,7 @@ describe("StatementTab, of a bank account", () => {
 
   it("lets money out be a transfer but never pay", async () => {
     await review()
+    chooseAccount()
 
     const fast = within(screen.getByLabelText("Category for FAST"))
     expect(

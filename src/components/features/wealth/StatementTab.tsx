@@ -159,7 +159,8 @@ function days(month: StatementMonth): string {
 
 /**
  * Read a card or bank account statement, or continue one recorded before, and record its lines into
- * the spend log. The lines are grouped by category for the user to check first: a
+ * the spend log. A bank statement's cash account is chosen first. The lines are then grouped
+ * by category for the user to check: a
  * merchant can be moved to another category, and a line ignored (a fraudulent charge
  * counts nowhere). Each line is confirmed, alone or with its category, and the statement's
  * spend counts only once every line is; until then recording saves progress. Nothing is
@@ -197,6 +198,8 @@ export default function StatementTab({
   const bank = kind === "BANK"
   /** The cash account a bank statement is of, once chosen. */
   const [account, setAccount] = useState<StatementAccount>(NO_ACCOUNT)
+  /** No currency was read: the statement takes that of the account chosen. */
+  const [currencyUnread, setCurrencyUnread] = useState(false)
   const [picks, setPicks] = useState<LinePicks>({})
   /** The adjustment the user agreed to post, as they saw it. */
   const [adjustment, setAdjustment] = useState<number | null>(null)
@@ -240,6 +243,7 @@ export default function StatementTab({
     of: StatementAccount = NO_ACCOUNT,
   ): void => {
     setProposal(next)
+    setCurrencyUnread(next !== null && !next.currency)
     setAccount(of)
     setPicks({})
     setAdjustment(null)
@@ -391,6 +395,34 @@ export default function StatementTab({
     startReview(next, start, { ...NO_ACCOUNT, closingBalance })
   }
 
+  /**
+   * The statement read without a currency is in [chosen], that of its account: its review starts
+   * again, as only now can it be told how its lines were recorded before.
+   */
+  const takeCurrency = async (chosen: string): Promise<void> => {
+    if (!proposal || proposal.currency === chosen) return
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    const next = { ...proposal, currency: chosen }
+    setOpening(true)
+    const start = await reviewStartOf(next, null, kind)
+    if (controller.signal.aborted) return
+    setOpening(false)
+    if (start.recordedAs) {
+      startReview(null)
+      setError(
+        alreadyRecorded(
+          titleOf({ ...next, kind, lastFour: next.cards[0].lastFour }),
+        ),
+      )
+      return
+    }
+    setProposal(next)
+    setReview(start.review)
+    setCounted(start.counted)
+  }
+
   /** Review one of the accounts read, from what the ones before it have recorded since. */
   const reviewAccount = async (index: number): Promise<void> => {
     setOpening(true)
@@ -460,7 +492,8 @@ export default function StatementTab({
   }
 
   /**
-   * The review a read starts from: its lines as recorded before, if any were; and
+   * The review a read starts from: its lines as recorded before, if any were,
+   * and the choices remembered for the rest; and
    * whether any line is not yet recorded.
    */
   const reviewStartOf = async (
@@ -489,7 +522,7 @@ export default function StatementTab({
       return {
         recordedAs: recordedAs ?? null,
         paidBy: paidBy ?? [],
-        review: data.some((r) => r.recorded || r.paysCard)
+        review: data.some((r) => r.recorded || r.paysCard || r.remembered)
           ? recordedReview(
               next,
               data,
@@ -499,7 +532,7 @@ export default function StatementTab({
         counted: countedCard(next, data),
       }
     } catch {
-      // A read with nothing recorded before starts from the reader's suggestions.
+      // A read with nothing recorded or remembered starts from the reader's suggestions.
       return UNRECORDED
     }
   }
@@ -657,16 +690,16 @@ export default function StatementTab({
   const toConfirm = linesToConfirm(groups)
   const unbalanced = proposal ? unbalancedCards(proposal) : []
   const totalsHold = unbalanced.length > 0 && !totalsIgnored
-  // Its account must be known to save a bank statement, and each line's entry there to post them.
+  // A bank statement is saved with its account, so that is chosen before its lines are shown;
+  // each line's entry there must be known to post them.
+  const accountChosen =
+    !bank ||
+    Boolean(account.portfolioId && account.cashAssetId && proposal?.currency)
   const accountHold =
     bank &&
-    (!account.portfolioId ||
-      !account.cashAssetId ||
-      (toConfirm === 0 &&
-        moved.length > 0 &&
-        (!match ||
-          sheetsLoading ||
-          confirmedLines(moved, match, picks) === null)))
+    toConfirm === 0 &&
+    moved.length > 0 &&
+    (!match || sheetsLoading || confirmedLines(moved, match, picks) === null)
   const recordButton = (
     <Dialog.SubmitButton
       onClick={() => void record()}
@@ -858,74 +891,97 @@ export default function StatementTab({
           )}
           {paidBy.length > 0 && <PaidBy lines={paidBy} currency={currency} />}
           {bank && (
-            <StatementAccountPicker
-              currency={currency}
-              value={account}
-              fixed={continuing !== null && account.cashAssetId !== ""}
-              onChange={chooseAccount}
-            />
-          )}
-          <section aria-label="Transactions" className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold text-gray-900">
-              Transactions
-            </h3>
-            <p className="text-xs text-gray-600">
-              A category applies to every line from that merchant. Ignore a
-              line, such as a charge you did not make, to leave it out. Confirm
-              each category, or a line at a time, once it is right.
-              {bank &&
-                " A payment to a card you import is not spend: its own statement holds what it bought."}
-            </p>
-            {groups.map((group) => (
-              <TransactionGroup
-                key={group.key}
-                group={group}
-                currency={currency}
-                categories={categoryNames}
-                bank={bank}
-                onChoose={choose}
-                onIgnore={ignore}
-                onConfirm={confirm}
+            <>
+              {!accountChosen && (
+                <div className="flex flex-col gap-0.5 text-sm">
+                  <h3 className="font-semibold text-gray-900">
+                    Choose the account
+                  </h3>
+                  <p className="text-gray-600">
+                    Which of your cash accounts is this statement of? Its lines
+                    come next.
+                  </p>
+                </div>
+              )}
+              <StatementAccountPicker
+                currency={currencyUnread ? null : currency}
+                value={account}
+                fixed={continuing !== null && account.cashAssetId !== ""}
+                onChange={chooseAccount}
+                onCurrency={(chosen) => void takeCurrency(chosen)}
               />
-            ))}
-          </section>
-          {months.map((month) => (
-            <MonthComparison
-              key={month.month}
-              month={month}
-              currency={currency}
-              noun={bank ? "Bank" : "Card"}
-              manual={review.manual}
-              counted={counted[month.month] ?? {}}
-              onManual={sayManual}
-            />
-          ))}
-          {toMatch && (
-            <AccountMatch
-              lines={moved}
-              preview={sheetsLoading ? undefined : match}
-              replaced={replaced}
-              error={
-                matchError
-                  ? toErrorMessage(matchError, ACCOUNT_CHECK_FAILED)
-                  : null
-              }
-              currency={currency}
-              picks={picks}
-              onPick={(id, pick) => setPicks((p) => ({ ...p, [id]: pick }))}
-              adjustment={adjustment}
-              onAdjust={setAdjustment}
-              onPayslipChanged={() => void matchAgain()}
-            />
+            </>
           )}
-          {toConfirm > 0 && (
-            <p className="text-sm text-amber-700">
-              {countOf(toConfirm, "line")} left to confirm. This
-              statement&apos;s spend counts once every line is confirmed and
-              recorded.
-            </p>
+          {accountChosen && (
+            <>
+              <section
+                aria-label="Transactions"
+                className="flex flex-col gap-2"
+              >
+                <h3 className="text-sm font-semibold text-gray-900">
+                  Transactions
+                </h3>
+                <p className="text-xs text-gray-600">
+                  A category applies to every line from that merchant. Ignore a
+                  line, such as a charge you did not make, to leave it out.
+                  Confirm each category, or a line at a time, once it is right.
+                  {bank &&
+                    " A payment to a card you import is not spend: its own statement holds what it bought."}
+                </p>
+                {groups.map((group) => (
+                  <TransactionGroup
+                    key={group.key}
+                    group={group}
+                    currency={currency}
+                    categories={categoryNames}
+                    bank={bank}
+                    onChoose={choose}
+                    onIgnore={ignore}
+                    onConfirm={confirm}
+                  />
+                ))}
+              </section>
+              {months.map((month) => (
+                <MonthComparison
+                  key={month.month}
+                  month={month}
+                  currency={currency}
+                  noun={bank ? "Bank" : "Card"}
+                  manual={review.manual}
+                  counted={counted[month.month] ?? {}}
+                  onManual={sayManual}
+                />
+              ))}
+              {toMatch && (
+                <AccountMatch
+                  lines={moved}
+                  preview={sheetsLoading ? undefined : match}
+                  replaced={replaced}
+                  error={
+                    matchError
+                      ? toErrorMessage(matchError, ACCOUNT_CHECK_FAILED)
+                      : null
+                  }
+                  currency={currency}
+                  picks={picks}
+                  onPick={(id, pick) => setPicks((p) => ({ ...p, [id]: pick }))}
+                  adjustment={adjustment}
+                  onAdjust={setAdjustment}
+                  onPayslipChanged={() => void matchAgain()}
+                />
+              )}
+              {toConfirm > 0 && (
+                <p className="text-sm text-amber-700">
+                  {countOf(toConfirm, "line")} left to confirm. This
+                  statement&apos;s spend counts once every line is confirmed and
+                  recorded.
+                </p>
+              )}
+              {actionSlot
+                ? createPortal(recordButton, actionSlot)
+                : recordButton}
+            </>
           )}
-          {actionSlot ? createPortal(recordButton, actionSlot) : recordButton}
           {recordError && (
             <p ref={recordErrorRef} role="alert" className="text-sm text-loss">
               {recordError}

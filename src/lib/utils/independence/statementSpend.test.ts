@@ -1,4 +1,5 @@
 import type {
+  LinePurpose,
   SpendSheetRow,
   StatementLineRecord,
   StatementProposal,
@@ -702,6 +703,77 @@ describe("recordedReview", () => {
     expect(review.choices).toEqual({ CAFE: "Housing", RIDE: "Transport" })
     expect([...review.ignored]).toEqual([lineId(0, 2)])
     expect([...review.confirmed]).toEqual([lineId(0, 0)])
+  })
+
+  describe("what the user chose on earlier statements", () => {
+    const remembering = (
+      categoryName: string | null,
+      purpose: LinePurpose = "SPEND",
+    ): StatementLineRecord => ({
+      recorded: false,
+      categoryLabelId: null,
+      categoryName: null,
+      ignored: false,
+      confirmed: false,
+      remembered: { categoryName, purpose },
+    })
+    const reviewOf = (
+      records: StatementLineRecord[],
+      ...keys: string[]
+    ): StatementReview =>
+      recordedReview(
+        {
+          ...proposal,
+          cards: [
+            {
+              ...proposal.cards[0],
+              lines: keys.map((key) => line("2026-11-02", key, 40, "Food")),
+            },
+          ],
+        },
+        records,
+        ["Food", "Housing"],
+      )
+
+    it("places a new line in it, over the reader's suggestion, still to confirm", () => {
+      const start = reviewOf(
+        [remembering("Housing"), remembering(null, "TRANSFER")],
+        "LANDLORD",
+        "SAVINGS",
+      )
+
+      expect(start.choices).toEqual({ LANDLORD: "Housing" })
+      expect(start.purposes).toEqual({ LANDLORD: "SPEND", SAVINGS: "TRANSFER" })
+      expect(start.confirmed.size).toBe(0)
+    })
+
+    it("leaves the reader's suggestion when the category is gone", () => {
+      const start = reviewOf([remembering("Old name")], "LANDLORD")
+
+      expect(start.choices).toEqual({})
+      expect(start.purposes).toEqual({})
+    })
+
+    it("gives way to how the merchant's lines were recorded on this statement, and to a card payment", () => {
+      const start = reviewOf(
+        [
+          {
+            ...remembering(null),
+            remembered: null,
+            recorded: true,
+            categoryName: "Food",
+          },
+          remembering("Housing"),
+          { ...remembering("Housing"), paysCard: true },
+        ],
+        "SHOP",
+        "SHOP",
+        "CARD",
+      )
+
+      expect(start.choices.SHOP).toBe("Food")
+      expect(start.purposes.CARD).toBe("TRANSFER")
+    })
   })
 
   it("asks again for a confirmed line whose merchant was recorded in another category since", () => {

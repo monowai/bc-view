@@ -10,6 +10,7 @@ const NO_CASH_IMPACT_TYPES = ["ADD", "REDUCE", "SPLIT", "BALANCE"] as const
 export interface SettlementAccountOption {
   value: string // Asset ID or currency code
   label: string // Display: "WISE (NZD)" or "USD"
+  code?: string // The user's own code for a named account
   currency: string // Currency code for calculations
   market?: string // "CASH" for currencies, "PRIVATE" for accounts
 }
@@ -42,6 +43,7 @@ export const toSettlementAccountOptions = (
   return accounts.map((account) => ({
     value: account.id,
     label: `${account.name || getDisplayCode(account)} (${getAssetCurrency(account) || "?"})`,
+    code: getDisplayCode(account),
     currency: getAssetCurrency(account),
     market: "PRIVATE",
   }))

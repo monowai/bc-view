@@ -601,7 +601,8 @@ export const movedLines = (
  * Recording again then changes only what the user changes. What each manual figure was
  * starts unsaid: svc-retire applied it once, as the card spend it covered came in. A
  * category no longer among the user's [categories] leaves its lines unplaced, to be placed
- * again. A new bank line that pays a card whose statement is recorded starts as a transfer.
+ * again. A new bank line that pays a card whose statement is recorded starts as a transfer, and
+ * any other new line as what the user chose for one like it before, if anything, still to confirm.
  */
 export function recordedReview(
   proposal: StatementProposal,
@@ -612,6 +613,18 @@ export function recordedReview(
   const purposes: Record<string, LinePurpose> = {}
   const ignored = new Set<string>()
   const lines = recordable(proposal)
+  // Remembered choices first: how a merchant's other lines were recorded, or a card payment, wins.
+  lines.forEach(({ line: { merchantKey } }, i) => {
+    const remembered = records[i]?.remembered
+    if (!remembered) return
+    const { categoryName, purpose } = remembered
+    if (purpose !== "SPEND") {
+      purposes[merchantKey] = purpose
+    } else if (categoryName !== null && categories.includes(categoryName)) {
+      purposes[merchantKey] = purpose
+      choices[merchantKey] = categoryName
+    }
+  })
   lines.forEach((entry, i) => {
     const record = records[i]
     if (!record?.recorded) {
