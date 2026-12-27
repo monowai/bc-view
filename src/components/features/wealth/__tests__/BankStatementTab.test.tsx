@@ -728,6 +728,37 @@ describe("StatementTab, of a bank account", () => {
     })
   })
 
+  it("tells of a card payment without asking to confirm it", async () => {
+    const [account] = statement.accounts
+    statementRead = {
+      ...statement,
+      accounts: [
+        {
+          ...account,
+          lines: [
+            line("GIRO", 300, "UNCLASSIFIED"),
+            { ...line("CARD BILL", 120, "TRANSFER"), paysCard: true },
+            line("WALLET", 20, "TRANSFER"),
+          ],
+        },
+      ],
+    }
+    lookup = {
+      data: [{ ...unrecorded, paysCard: true }, unrecorded, unrecorded],
+    }
+    await review()
+    chooseAccount()
+
+    expect(
+      await screen.findByText(/its purchases count from the card's statement/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Import this card's statement/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Confirm GIRO/)).toBeChecked()
+    expect(screen.getByLabelText(/^Confirm CARD BILL/)).toBeChecked()
+    expect(screen.getByLabelText(/^Confirm WALLET/)).not.toBeChecked()
+    expect(screen.getByText(/1 line left to confirm/)).toBeVisible()
+  })
+
   it("lets money out be a transfer but never pay", async () => {
     await review()
     chooseAccount()

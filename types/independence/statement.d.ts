@@ -20,6 +20,8 @@ export interface StatementLine {
   category?: string | null
   /** What a bank account's line is for, as suggested; a card's lines are all spend. */
   purpose?: LinePurpose
+  /** The bank's own words name it as a credit card payment. */
+  paysCard?: boolean
 }
 
 /** What a statement line is. Only SPEND takes a category; the others are a bank account's, and count in no budget. */

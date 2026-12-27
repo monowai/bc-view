@@ -35,6 +35,7 @@ const review = (
   choices,
   purposes: {},
   ignored: new Set(ignored),
+  cardsPaid: new Set(),
   confirmed: new Set(confirmed),
   manual,
 })

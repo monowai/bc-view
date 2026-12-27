@@ -4,6 +4,7 @@ import type {
   BankStatementLine,
   BankStatementProposal,
   StatementLineRecord,
+  StatementProposal,
 } from "types/independence"
 import {
   bankReadsOf,
@@ -34,6 +35,7 @@ const NEW: StatementReview = {
   purposes: {},
   ignored: new Set(),
   confirmed: new Set(),
+  cardsPaid: new Set(),
   manual: {},
 }
 const rows = [
@@ -143,12 +145,106 @@ describe("a bank statement's review", () => {
 
     const { request } = statementRecord(proposal, review, rows, "BANK")
 
+    // The first reads as food: its amount may only happen to be what a card came to.
     expect(request.lines.map((l) => [l.purpose, l.confirmed])).toEqual([
       ["TRANSFER", false],
       ["INCOME", true],
       ["SPEND", false],
       ["TRANSFER", true],
     ])
+  })
+
+  describe("with a card payment", () => {
+    const unknown: StatementLineRecord = {
+      recorded: false,
+      categoryLabelId: null,
+      categoryName: null,
+      ignored: false,
+      confirmed: false,
+    }
+    const named = { ...line("CARD BILL", 120, "TRANSFER"), paysCard: true }
+    const started = (
+      read: BankStatementLine,
+      record?: Partial<StatementLineRecord>,
+    ): { review: StatementReview; read: StatementProposal } => {
+      const [{ proposal: of }] = bankReadsOf({
+        ...bank,
+        accounts: [{ ...bank.accounts[0], lines: [read] }],
+      })
+      return {
+        read: of,
+        review: recordedReview(of, record ? [{ ...unknown, ...record }] : [], [
+          "Food",
+          "Rent",
+        ]),
+      }
+    }
+    const shown = ({ read, review }: ReturnType<typeof started>): unknown[] => {
+      const [group] = statementGroups(read, review, ["Food", "Rent"])
+      const [only] = group.lines
+      return [group.purpose, only.confirmed, only.paysCard]
+    }
+
+    it("has nothing to confirm when the card's statement is recorded", () => {
+      expect(
+        shown(started(line("GIRO", 120, "UNCLASSIFIED"), { paysCard: true })),
+      ).toEqual(["TRANSFER", true, "RECORDED"])
+    })
+
+    it("has nothing to confirm when the bank names it, and knows no statement of the card", () => {
+      expect(shown(started(named, {}))).toEqual([
+        "TRANSFER",
+        true,
+        "UNRECORDED",
+      ])
+      expect(shown(started(named))).toEqual(["TRANSFER", true, "UNRECORDED"])
+    })
+
+    it("still asks about a transfer only the reader takes for one", () => {
+      expect(shown(started(line("WALLET", 120, "TRANSFER"), {}))).toEqual([
+        "TRANSFER",
+        false,
+        undefined,
+      ])
+    })
+
+    it("still asks when the user made one like it spend before", () => {
+      const remembered = { categoryName: "Rent", purpose: "SPEND" as const }
+
+      expect(shown(started(named, { remembered }))).toEqual([
+        "SPEND",
+        false,
+        undefined,
+      ])
+      expect(shown(started(named, { remembered, paysCard: true }))).toEqual([
+        "TRANSFER",
+        false,
+        "RECORDED",
+      ])
+    })
+
+    it("stays as the user left it on a statement continued", () => {
+      expect(
+        shown(
+          started(named, {
+            recorded: true,
+            purpose: "TRANSFER",
+            paysCard: true,
+          }),
+        ),
+      ).toEqual(["TRANSFER", false, "RECORDED"])
+    })
+
+    it("asks again, and is no card payment, once the user makes it spend", () => {
+      const { read, review } = started(named)
+
+      expect(
+        shown({
+          read,
+          review: placeMerchant(read, review, "CARD BILL", "Food"),
+        }),
+      ).toEqual(["SPEND", false, undefined])
+    })
   })
 
   it("moves the account by every line but the ignored", () => {
