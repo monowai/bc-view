@@ -21,8 +21,10 @@ const VIEWS: readonly TabItem<View>[] = [
 ]
 
 /** What a last four digits are of; not said while the kind of statement is unknown. */
-const numbered = (kind: CardSpendLine["kind"]): string =>
-  kind == null ? "ending" : kind === "BANK" ? "account" : "card"
+const numbered = (kind: CardSpendLine["kind"]): string => {
+  if (!kind) return "ending"
+  return kind === "BANK" ? "account" : "card"
+}
 
 /** The card or bank account a line is on: "DBS · card 1111", as far as it is known. */
 const accountName = ({
