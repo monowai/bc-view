@@ -747,7 +747,7 @@ describe("StatementTab, of a bank account", () => {
       data: [{ ...unrecorded, paysCard: true }, unrecorded, unrecorded],
     }
     await review()
-    chooseAccount()
+    await chooseAccount()
 
     expect(
       await screen.findByText(/its purchases count from the card's statement/),
