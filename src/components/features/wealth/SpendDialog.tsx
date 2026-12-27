@@ -74,7 +74,7 @@ const PAID_ON_HELP =
 /** How saving a month moves money, for the curious; closed until asked. */
 const HOW_IT_WORKS = [
   "Manual is spend not on a card, such as cash. Saving records it and withdraws it from the account shown above.",
-  "Card is what recorded card statements hold for the month; the card pays it. Total is manual plus card.",
+  "Card is what recorded card statements hold for the month; the card pays it. Difference is what is left of the budget after both; hover over it for the total. With no budget the column is the total.",
   "Rows with no day are paid together as one withdrawal, dated the last day of the month, or today while the month is still running.",
   "A row with a day is withdrawn on its own that day. It is recorded as settled even when the day is still to come this month, and your cash balance drops on that day.",
   "A new month starts each row on the day its budget falls due, set in your work plan's Expenses, otherwise on the day it was last paid on its own. Set it to — to pay it with the rest.",
@@ -129,8 +129,7 @@ const ROW_CLS = "grid items-center gap-x-3 px-3"
 
 /**
  * The table's columns: category, budget, copy button, manual input, then card total when
- * any category has one, the total (its variance against budget in a tooltip), and the day
- * paid on.
+ * any category has one, the budget left (its total in a tooltip), and the day paid on.
  */
 function gridColumns(hasCard: boolean): string {
   // Fixed widths: each row is its own grid, so only fixed tracks line up across rows.
@@ -375,29 +374,35 @@ function SpendMonthForm({
     0,
   )
   const totalCard = categories.reduce((t, c) => t + (c.cardTotal ?? 0), 0)
-  /** Over budget reads as a loss, under as a gain; the tooltip says by how much. */
-  const againstBudget = (
-    spent: number,
+  /**
+   * What is left of a budget, over it reading as a loss, with the total in the tooltip. Spend with no
+   * budget is all over, so that the column adds up; a month with no budget at all shows its totals.
+   */
+  const difference = (
+    spent: number | null,
     budget: number | null,
-  ): { colour: string; title?: string } => {
-    if (budget == null) return { colour: "text-gray-900" }
-    if (spent === budget) return { colour: "text-gray-900", title: "On budget" }
-    const over = spent > budget
+  ): { text: string; colour: string; title?: string } => {
+    if (spent === null)
+      return { text: moneyOrDash(null), colour: "text-gray-300" }
+    if (!hasBudget) return { text: money(spent), colour: "text-gray-900" }
+    const left = (budget ?? 0) - spent
     return {
-      colour: signClass(budget - spent),
-      title: `${money(Math.abs(spent - budget))} ${over ? "over" : "under"} budget`,
+      text: money(left),
+      colour: signClass(left),
+      title: `Total ${money(spent)}`,
     }
   }
-
-  const monthAgainst = againstBudget(
-    totalActual,
-    hasBudget ? budgetRecorded : null,
-  )
+  const monthDifference = difference(totalActual, budgetRecorded)
+  // The budget shown is every row's, so say when only some are compared.
+  const monthTitle =
+    hasBudget && budgetRecorded !== totalBudget
+      ? `${monthDifference.title}, against ${money(budgetRecorded)} budgeted for the rows filled in`
+      : monthDifference.title
 
   const categoryRow = (b: SpendSheetRow): React.ReactElement => {
     const budget = b.budget
     const actual = rows[b.categoryLabelId].actual
-    const total = actualOf(b)
+    const left = difference(actualOf(b), budget)
     return (
       <div
         key={b.categoryLabelId}
@@ -462,11 +467,11 @@ function SpendMonthForm({
         )}
         <span
           role="cell"
-          data-testid={`total-${b.categoryLabelId}`}
-          title={total == null ? undefined : againstBudget(total, budget).title}
-          className={`text-right font-mono font-semibold tabular-nums ${total == null ? "text-gray-300" : againstBudget(total, budget).colour}`}
+          data-testid={`difference-${b.categoryLabelId}`}
+          title={left.title}
+          className={`text-right font-mono font-semibold tabular-nums ${left.colour}`}
         >
-          {moneyOrDash(total)}
+          {left.text}
         </span>
         <span role="cell" className="text-right">
           <select
@@ -666,7 +671,7 @@ function SpendMonthForm({
                       </span>
                     )}
                     <span role="columnheader" className="text-right">
-                      Total
+                      {hasBudget ? "Difference" : "Total"}
                     </span>
                     <span
                       role="columnheader"
@@ -711,11 +716,11 @@ function SpendMonthForm({
                     )}
                     <span
                       role="cell"
-                      title={monthAgainst.title}
-                      className={`text-right font-mono tabular-nums ${monthAgainst.colour}`}
-                      data-testid="total-actual"
+                      title={monthTitle}
+                      className={`text-right font-mono tabular-nums ${monthDifference.colour}`}
+                      data-testid="difference-month"
                     >
-                      {money(totalActual)}
+                      {monthDifference.text}
                     </span>
                     <span role="cell" />
                   </div>
