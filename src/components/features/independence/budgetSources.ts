@@ -37,7 +37,7 @@ export interface BudgetSource {
 }
 
 const SAVED_ON_LEAVE =
-  "A figure is saved when you leave its field. Clear it to remove the category."
+  "A figure is saved when you leave its field. Clear a standard category's figure to leave it out of the budget; remove one of your own with its bin."
 
 const PAID_ON = [
   "Choose a day for an expense that leaves your account on a set date, such as rent. Each new month's spend sheet dates it on that day, or on the month's last day when the month is shorter, and it is withdrawn on its own.",
