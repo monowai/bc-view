@@ -73,8 +73,8 @@ const PAID_ON_HELP =
 
 /** How saving a month moves money, for the curious; closed until asked. */
 const HOW_IT_WORKS = [
-  "Manual is spend not on a card, such as cash. Saving records it and withdraws it from the account shown above.",
-  "Card is what recorded card statements hold for the month; the card pays it. Difference is what is left of the budget after both; hover over it for the total. With no budget the column is the total.",
+  "Manual is spend on no imported statement, such as cash. Only you enter it. Saving records it and withdraws it from the account shown above.",
+  "The Statements column is what your imported card and bank statements hold for the month; saving does not withdraw it again. The Difference column is what is left of the budget after both; hover over it for the total. With no budget it is the total.",
   "Rows with no day are paid together as one withdrawal, dated the last day of the month, or today while the month is still running.",
   "A row with a day is withdrawn on its own that day. It is recorded as settled even when the day is still to come this month, and your cash balance drops on that day.",
   "A new month starts each row on the day its budget falls due, set in your work plan's Expenses, otherwise on the day it was last paid on its own. Set it to — to pay it with the rest.",
@@ -157,9 +157,8 @@ const SPEND_TABS: readonly TabItem<SpendTab>[] = [
 /**
  * Record a month's actual spend by category, set against the budget of the
  * plan phase the user is in when there is one. Each month is svc-retire's
- * sheet: its rows, budgets and opening figures (what was recorded or
- * estimated; a month with nothing yet starts at the budget, so the user only
- * changes what differs). With no budget every row is entered from blank.
+ * sheet: its rows, budgets and what was recorded. A month with nothing yet
+ * starts blank: only the user enters an amount.
  * One number per category per month, not a transaction log. The History tab
  * charts the recorded months; the Statement tab reads a card statement against
  * them. The log is the user's actual outgoings, not a plan's.
@@ -332,7 +331,7 @@ function SpendMonthForm({
   const [savedRows, setSavedRows] = useState<Record<string, RowValues> | null>(
     null,
   )
-  /** The category whose card lines are open over the form. */
+  /** The category whose statement lines are open over the form. */
   const [cardLines, setCardLines] = useState<SpendSheetRow | null>(null)
 
   const money = (n: number): string => formatSpendMoney(n, currencySymbol)
@@ -446,18 +445,18 @@ function SpendMonthForm({
           <span
             role="cell"
             data-testid={`card-${b.categoryLabelId}`}
-            title="On card statements so far: added to what you enter by hand"
+            title="On imported statements so far: added to what you enter by hand"
             className="whitespace-nowrap text-right font-mono tabular-nums text-gray-600"
           >
             {b.cardTotal === null ? (
               <span className="text-gray-300">—</span>
             ) : (
               <CardLinesButton
-                label={`Card lines for ${b.categoryName}`}
+                label={`Statement lines for ${b.categoryName}`}
                 onClick={() => setCardLines(b)}
               >
                 <i
-                  className="fas fa-credit-card mr-1.5 text-xs text-gray-400"
+                  className="fas fa-file-lines mr-1.5 text-xs text-gray-400"
                   aria-hidden="true"
                 />
                 {money(b.cardTotal)}
@@ -667,7 +666,7 @@ function SpendMonthForm({
                     </span>
                     {hasCard && (
                       <span role="columnheader" className="text-right">
-                        Card
+                        Statements
                       </span>
                     )}
                     <span role="columnheader" className="text-right">

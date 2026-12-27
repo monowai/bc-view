@@ -220,13 +220,27 @@ export interface CardSpendLine {
   description: string
   /** Spend: a refund is negative. */
   amount: number
+  /** Its statement's; null once that is deleted and its spend kept, absent before svc-retire sends it. */
+  kind?: StatementKind | null
+  issuer?: string | null
 }
 
-/** A month's counted card lines in one category, oldest first (svc-retire GET /spend/statements/lines). */
+/** The lines on one card or bank account, oldest first. */
+export interface CardSpendAccount {
+  kind: StatementKind | null
+  issuer: string | null
+  lastFour: string | null
+  total: number
+  data: CardSpendLine[]
+}
+
+/** A month's counted statement lines in one category, oldest first (svc-retire GET /spend/statements/lines). */
 export interface CardSpendLines {
   /** The category's card total for the month. */
   total: number
   data: CardSpendLine[]
+  /** The same lines by account, the most spent first; absent before svc-retire sends it. */
+  accounts?: CardSpendAccount[]
 }
 
 /** What deleting a statement took out of the totals: lines no other statement holds. */

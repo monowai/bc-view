@@ -307,7 +307,7 @@ describe("records page", () => {
     typed: 20,
     cardTotal: 1000,
   }
-  const GROCERIES_LINES = "Card lines for Groceries, November 2026"
+  const GROCERIES_LINES = "Statement lines for Groceries, November 2026"
 
   it("opens the card lines behind a category's spend, and closes them", () => {
     expandNovember(groceries)
@@ -337,7 +337,7 @@ describe("records page", () => {
     const row = screen.getByText("Groceries").closest("tr")!
     expect(within(row).getByText("SGD 1,020")).toBeInTheDocument()
     expect(
-      screen.queryByRole("button", { name: /^Card lines for/ }),
+      screen.queryByRole("button", { name: /^Statement lines for/ }),
     ).not.toBeInTheDocument()
   })
 
