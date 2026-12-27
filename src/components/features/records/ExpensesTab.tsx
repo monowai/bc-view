@@ -16,9 +16,6 @@ import {
   TH_NUM,
 } from "@components/features/records/recordsTable"
 
-const ESTIMATED_TAG =
-  "ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600"
-
 /**
  * One expense sheet per month with recorded spend, newest first. A month
  * expands into the categories it recorded. A sheet opens in the spend log at
@@ -102,9 +99,6 @@ export default function ExpensesTab(): React.ReactElement {
                             ></i>
                           </button>
                           {monthLabel(r.month)}
-                          {r.estimated && (
-                            <span className={ESTIMATED_TAG}>{"Estimated"}</span>
-                          )}
                         </td>
                         <td className={TD_NUM}>{money(r.actual)}</td>
                         <td className={TD_NUM}>{budgetCell(r.budget)}</td>
@@ -125,11 +119,6 @@ export default function ExpensesTab(): React.ReactElement {
                           <tr key={c.categoryLabelId} className="bg-gray-50/60">
                             <td className={`${TD} pl-12 text-gray-700`}>
                               {c.categoryName}
-                              {c.estimated && (
-                                <span className={ESTIMATED_TAG}>
-                                  {"Estimated"}
-                                </span>
-                              )}
                             </td>
                             <td className={`${TD_NUM} text-gray-700`}>
                               {c.cardTotal == null ? (

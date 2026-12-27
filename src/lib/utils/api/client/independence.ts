@@ -37,7 +37,7 @@ export const planPropertiesKey = (planId: string): string =>
 /** The user's monthly spend log, months `from`..`to` inclusive (`YYYY-MM`). */
 export const spendKey = (from: string, to: string): string =>
   `${base}/spend?from=${from}&to=${to}`
-/** One month's spend form (`YYYY-MM`): rows, budgets and seeded actuals. */
+/** One month's spend form (`YYYY-MM`): rows, budgets and what was recorded. */
 export const spendSheetKey = (month: string): string =>
   `${base}/spend/${month}/sheet`
 /**

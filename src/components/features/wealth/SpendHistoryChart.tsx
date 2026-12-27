@@ -2,7 +2,6 @@ import React, { useState } from "react"
 import {
   Bar,
   CartesianGrid,
-  Cell,
   ComposedChart,
   Line,
   ResponsiveContainer,
@@ -23,8 +22,6 @@ import { CHART_PALETTE, CHART_TICK, GRAY } from "@lib/chartPalette"
 const TICK = CHART_TICK
 const BUDGET_COLOR = GRAY[700]
 const SURFACE = CHART_PALETTE.surface
-/** Estimated months: same hue, lighter, so identity holds and the state reads. */
-const ESTIMATED_OPACITY = 0.4
 
 interface SpendHistoryChartProps {
   /** svc-retire's recorded months, each with its categories. */
@@ -61,14 +58,6 @@ function HistoryTooltip({
       </p>
       {row.actual == null ? (
         <p className="text-gray-500">Nothing recorded</p>
-      ) : row.estimated ? (
-        <>
-          <p className="text-gray-500">Estimated (not recorded)</p>
-          <p className="flex gap-2 font-medium text-gray-900">
-            Actual
-            <span className="ml-auto tabular-nums">{money(row.actual)}</span>
-          </p>
-        </>
       ) : (
         <>
           {series
@@ -145,9 +134,6 @@ export default function SpendHistoryChart({
           />
           Budget
         </li>
-        {rows.some((r) => r.estimated) && (
-          <li className="text-gray-500">Lighter bars are estimated</li>
-        )}
       </ul>
 
       <div className="h-64">
@@ -191,14 +177,7 @@ export default function SpendHistoryChart({
                 maxBarSize={28}
                 radius={i === series.length - 1 ? [4, 4, 0, 0] : 0}
                 isAnimationActive={false}
-              >
-                {rows.map((r) => (
-                  <Cell
-                    key={r.month}
-                    fillOpacity={r.estimated ? ESTIMATED_OPACITY : 1}
-                  />
-                ))}
-              </Bar>
+              />
             ))}
             <Line
               dataKey="budget"
@@ -245,9 +224,7 @@ export default function SpendHistoryChart({
                   {shortMonth(r.month)}
                 </th>
                 <td className="px-2 py-1 text-right">
-                  {r.actual == null
-                    ? "—"
-                    : `${money(r.actual)}${r.estimated ? " est." : ""}`}
+                  {r.actual == null ? "—" : money(r.actual)}
                 </td>
                 <td className="px-2 py-1 text-right">
                   {r.budget == null ? "—" : money(r.budget)}

@@ -97,12 +97,6 @@ function daysOf(month: string): number[] {
 const dayOf = (date: string | null): string =>
   date ? String(Number(date.split("-")[2])) : ""
 
-/** The month's figures are all svc-retire's estimates, none recorded by the user. */
-function isEstimatedMonth(rows: SpendSheetRow[]): boolean {
-  const actuals = rows.filter((r) => r.actual != null)
-  return actuals.length > 0 && actuals.every((r) => r.estimated)
-}
-
 const NO_CURRENCY =
   "Could not tell which currency to record your spend in. Try again later."
 
@@ -319,7 +313,6 @@ function SpendMonthForm({
     }
     return [...categories].sort((a, b) => rank(a) - rank(b))
   })
-  const estimated = isEstimatedMonth(categories)
   const [saving, setSaving] = useState(false)
   const accountName =
     accounts.find((a) => a.id === debit?.cashAssetId)?.name ?? "your account"
@@ -631,11 +624,6 @@ function SpendMonthForm({
             <Dialog.SuccessAlert
               message={savedRows === rows ? `Saved ${monthLabel(month)}` : null}
             />
-            {estimated && (
-              <p className="text-sm text-gray-600">
-                Estimated — change what differs, then save to record it
-              </p>
-            )}
             {otherCurrency && (
               <p className="text-sm text-gray-600">
                 Spend is logged in {currency}, so it is not compared with your

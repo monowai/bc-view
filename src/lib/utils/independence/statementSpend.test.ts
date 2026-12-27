@@ -494,10 +494,10 @@ describe("compareMonth", () => {
     ])
   })
 
-  it("counts nothing entered by hand for a figure svc-retire seeded or estimated from the budget", () => {
+  it("counts nothing entered by hand when only the card total is recorded", () => {
     const compared = compareMonth(
       { Food: 35 },
-      sheetOf([row("Food", null, 30, { actual: 100, seeded: true })]),
+      sheetOf([row("Food", null, 30, { actual: 30 })]),
       "SGD",
     )
 

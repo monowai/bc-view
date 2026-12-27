@@ -4,7 +4,6 @@ import {
   currentPayslipTemplate,
   homeView,
   INVEST_STRIP,
-  loggedSpendMonths,
   NOTHING_NEEDED,
   PANEL_LINKS,
   payslipRecurs,
@@ -699,20 +698,6 @@ describe("the fixed links", () => {
       label: "Open Invest",
       target: { kind: "link", href: "/rebalance/models" },
     })
-  })
-})
-
-describe("loggedSpendMonths", () => {
-  it("counts the months the user recorded, not those estimated for them", () => {
-    expect(
-      loggedSpendMonths([
-        { estimated: false },
-        { estimated: true },
-        { estimated: false },
-      ]),
-    ).toBe(2)
-    expect(loggedSpendMonths([{ estimated: true }])).toBe(0)
-    expect(loggedSpendMonths([])).toBe(0)
   })
 })
 

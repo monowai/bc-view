@@ -10,14 +10,12 @@ const entry = (
   month: string,
   categoryLabelId: string,
   actual: number | null,
-  estimated = false,
 ): SpendEntry => ({
   month,
   categoryLabelId,
   categoryName: categoryLabelId,
   actual,
   currency: "SGD",
-  estimated,
 })
 
 const expense = (
@@ -116,18 +114,6 @@ describe("spendSummary", () => {
       window,
     )
     expect(s).toMatchObject({ monthsEntered: 1, actual: 3000 })
-  })
-
-  it("counts the months the system estimated", () => {
-    const s = spendSummary(
-      [
-        entry("2026-09", "housing", 2000, true),
-        entry("2026-10", "housing", 2100),
-      ],
-      budgets,
-      window,
-    )
-    expect(s).toMatchObject({ monthsEntered: 2, monthsEstimated: 1 })
   })
 
   it("is null when no month in the window has an actual", () => {
