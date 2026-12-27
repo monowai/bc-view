@@ -678,7 +678,8 @@ export function useStatementImport(): StatementImportFlow {
       if (!asset) return []
       const named: HeldSinceQuery = {
         ...asset,
-        costPerShare: preview.cost / preview.quantity,
+        cost: preview.cost,
+        quantity: preview.quantity,
       }
       return [{ key: row.key, code: row.code.trim(), named }]
     })
