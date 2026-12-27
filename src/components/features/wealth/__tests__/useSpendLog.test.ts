@@ -109,6 +109,31 @@ describe("useSpendLog", () => {
     ])
   })
 
+  it("names an account by its code too, as holdings do, unless its name says it", () => {
+    const account = (
+      id: string,
+      name: string,
+      displayCode: string,
+    ): object => ({
+      id,
+      name,
+      displayCode,
+      market: { code: "PRIVATE" },
+      accountingType: { currency: { code: "SGD" } },
+    })
+    accountRows = [
+      account("uob", "Cash Savings", "UOB"),
+      account("dbs", "DBS Savings", "DBS"),
+      account("bare", "", "WISE"),
+    ]
+    const { result } = renderHook(() => useSpendLog())
+    expect(result.current.accounts.map((a) => a.name)).toEqual([
+      "UOB: Cash Savings",
+      "DBS Savings",
+      "WISE",
+    ])
+  })
+
   it("waits for the bank accounts, so the remembered one can be chosen", () => {
     accountsLoading = true
     const { result } = renderHook(() => useSpendLog())

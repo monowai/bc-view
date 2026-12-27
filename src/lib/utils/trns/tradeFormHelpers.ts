@@ -11,6 +11,7 @@ import {
   isSellSide,
 } from "./tradeUtils"
 import {
+  accountLabel,
   getAssetCurrency,
   getDisplayCode,
   stripOwnerPrefix,
@@ -427,6 +428,7 @@ export const buildInitialSettlementAccount = (
 interface AssetLike {
   id: string
   code: string
+  displayCode?: string
   name?: string
   market: { code: string; currency?: { code: string } }
   accountingType?: { currency?: { code?: string } }
@@ -524,7 +526,7 @@ export const resolveSelfSettleAccount = (params: {
   const currency = getAssetCurrency(account)
   return {
     value: account.id,
-    label: `${account.name || stripOwnerPrefix(account.code)} (${currency || "?"})`,
+    label: accountLabel(account),
     currency,
     market: account.market?.code || "PRIVATE",
   }
@@ -556,7 +558,7 @@ export const resolveBrokerSettlementAccount = (params: {
 
   return {
     value: bankAccount.id,
-    label: bankAccount.name || bankAccount.code,
+    label: accountLabel(bankAccount),
     currency: getAssetCurrency(bankAccount),
   }
 }

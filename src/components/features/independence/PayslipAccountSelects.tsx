@@ -87,13 +87,26 @@ export function preferredCashAssetId(
 }
 
 /**
- * The portfolio holding `assetId`, from its where-held lookup (one targeted
- * request, not a scan of every portfolio), or "" until known or when none.
+ * The portfolios holding `assetId`, from its where-held lookup (one targeted
+ * request, not a scan of every portfolio); undefined until known.
  */
-export function useHoldingPortfolioId(assetId: string | undefined): string {
+export function useHoldingPortfolioIds(assetId: string | undefined): {
+  ids: string[] | undefined
+  failed: boolean
+} {
   const key = assetId ? assetPositionsKey(assetId) : null
-  const { data } = useSWR(key, simpleFetcher(key ?? ""))
-  return data?.data?.[0]?.portfolio?.id ?? ""
+  const { data, error } = useSWR<{
+    data?: Array<{ portfolio?: { id: string } }>
+  }>(key, simpleFetcher(key ?? ""))
+  return {
+    ids: data && (data.data ?? []).flatMap((p) => p.portfolio?.id ?? []),
+    failed: error !== undefined && data === undefined,
+  }
+}
+
+/** The first portfolio holding `assetId`, or "" until known or when none. */
+export function useHoldingPortfolioId(assetId: string | undefined): string {
+  return useHoldingPortfolioIds(assetId).ids?.[0] ?? ""
 }
 
 interface SelectProps {

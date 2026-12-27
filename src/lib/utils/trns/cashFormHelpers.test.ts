@@ -127,7 +127,7 @@ describe("cashFormHelpers", () => {
       expect(result).toHaveLength(1)
       expect(result[0]).toMatchObject({
         value: "IBKR",
-        label: "Interactive Brokers (USD)",
+        label: "IBKR: Interactive Brokers (USD)",
         market: "TRADE",
         currency: "USD",
         assetId: "uuid-3",

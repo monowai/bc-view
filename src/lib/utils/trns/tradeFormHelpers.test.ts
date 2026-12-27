@@ -740,7 +740,7 @@ describe("tradeFormHelpers", () => {
       })
       expect(result).toEqual({
         value: "a1",
-        label: "SCB USD",
+        label: "SCB USD (USD)",
         currency: "USD",
       })
     })
@@ -764,7 +764,7 @@ describe("tradeFormHelpers", () => {
       })
       expect(result).toEqual({
         value: "a1",
-        label: "SCB USD",
+        label: "SCB USD (USD)",
         currency: "USD",
       })
     })

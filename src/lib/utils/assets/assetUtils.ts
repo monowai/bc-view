@@ -109,6 +109,34 @@ export function stripOwnerPrefix(code: string): string {
   return dropOwnerPrefix(code)
 }
 
+const words = (text: string): string[] =>
+  text.toUpperCase().split(/[^\p{L}\p{N}]+/u)
+
+/** Whether whole words of [name] spell [code]: "UOB One" says "UOB-ONE", but "Aspire" does not say "SP". */
+const saysCode = (name: string, code: string): boolean => {
+  const said = words(name)
+  const spelled = words(code).join("")
+  return said.some((_, from) =>
+    said.some((_, to) => said.slice(from, to + 1).join("") === spelled),
+  )
+}
+
+type NamedAccount = Pick<Asset, "code"> &
+  Partial<Pick<Asset, "name" | "displayCode">>
+
+/** An account by its code too, as holdings show it ("UOB: Cash Savings"), unless its name already says it. */
+export function accountName(account: NamedAccount): string {
+  const code = account.displayCode || stripOwnerPrefix(account.code)
+  const { name } = account
+  if (!name || !code) return name || code
+  return saysCode(name, code) ? name : `${code}: ${name}`
+}
+
+/** An account as a dropdown offers it: "UOB: Cash Savings (SGD)". */
+export const accountLabel = (
+  account: NamedAccount & Parameters<typeof getAssetCurrency>[0],
+): string => `${accountName(account)} (${getAssetCurrency(account) || "?"})`
+
 export interface FxPairLegs {
   from: string
   to: string

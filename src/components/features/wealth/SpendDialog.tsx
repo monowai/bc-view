@@ -612,6 +612,7 @@ function SpendMonthForm({
           />
         ) : tab === "statement" ? (
           <StatementTab
+            accounts={accounts}
             initialStatement={initialStatement}
             onInitialStatementOpened={onStatementOpened}
             actionSlot={statementActions}
