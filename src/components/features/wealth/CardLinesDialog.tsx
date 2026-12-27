@@ -15,10 +15,14 @@ import { monthLabel } from "@lib/independence/spendSummary"
 import StatementKindIcon from "./StatementKindIcon"
 
 type View = "date" | "account"
-const VIEWS: TabItem<View>[] = [
+const VIEWS: readonly TabItem<View>[] = [
   { id: "date", label: "By date" },
   { id: "account", label: "By account" },
 ]
+
+/** What a last four digits are of; not said while the kind of statement is unknown. */
+const numbered = (kind: CardSpendLine["kind"]): string =>
+  kind == null ? "ending" : kind === "BANK" ? "account" : "card"
 
 /** The card or bank account a line is on: "DBS · card 1111", as far as it is known. */
 const accountName = ({
@@ -26,10 +30,7 @@ const accountName = ({
   issuer,
   lastFour,
 }: Pick<CardSpendLine, "kind" | "issuer" | "lastFour">): string =>
-  [
-    issuer,
-    lastFour ? `${kind === "BANK" ? "account" : "card"} ${lastFour}` : null,
-  ]
+  [issuer, lastFour ? `${numbered(kind)} ${lastFour}` : null]
     .filter(Boolean)
     .join(" · ")
 
@@ -61,7 +62,7 @@ export default function CardLinesDialog({
   if (error && !data) {
     body = (
       <p role="alert" className="text-sm text-loss">
-        Could not load the card lines.
+        Could not load the statement lines.
       </p>
     )
   } else if (!data) {
@@ -69,7 +70,7 @@ export default function CardLinesDialog({
   } else if (data.data.length === 0) {
     body = (
       <p className="text-sm text-gray-600">
-        No card lines are recorded for this month.
+        No statement lines are recorded for this month.
       </p>
     )
   } else {
@@ -114,32 +115,34 @@ export default function CardLinesDialog({
               <th>Amount</th>
             </tr>
           </thead>
-          <tbody>
-            {view === "account" && data.accounts
-              ? data.accounts.map((account, i) => (
-                  <React.Fragment key={i}>
-                    <tr className="border-b border-gray-200 bg-gray-50 font-medium text-gray-900">
-                      <th
-                        scope="rowgroup"
-                        colSpan={2}
-                        className="py-1.5 pl-2 pr-3 text-left"
-                      >
-                        <span className="flex items-center gap-1.5">
-                          {account.kind && (
-                            <StatementKindIcon kind={account.kind} />
-                          )}
-                          {accountName(account) || "Account not known"}
-                        </span>
-                      </th>
-                      <td className="whitespace-nowrap py-1.5 text-right font-mono tabular-nums">
-                        {money(account.total)}
-                      </td>
-                    </tr>
-                    {account.data.map((line, j) => lineRow(line, j, null))}
-                  </React.Fragment>
-                ))
-              : data.data.map((line, i) => lineRow(line, i, accountName(line)))}
-          </tbody>
+          {view === "account" && data.accounts ? (
+            data.accounts.map((account, i) => (
+              <tbody key={i}>
+                <tr className="border-b border-gray-200 bg-gray-50 font-medium text-gray-900">
+                  <th
+                    scope="rowgroup"
+                    colSpan={2}
+                    className="py-1.5 pl-2 pr-3 text-left"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      {account.kind && (
+                        <StatementKindIcon kind={account.kind} />
+                      )}
+                      {accountName(account) || "Account not known"}
+                    </span>
+                  </th>
+                  <td className="whitespace-nowrap py-1.5 text-right font-mono tabular-nums">
+                    {money(account.total)}
+                  </td>
+                </tr>
+                {account.data.map((line, j) => lineRow(line, j, null))}
+              </tbody>
+            ))
+          ) : (
+            <tbody>
+              {data.data.map((line, i) => lineRow(line, i, accountName(line)))}
+            </tbody>
+          )}
           <tfoot>
             <tr>
               <th
@@ -147,7 +150,7 @@ export default function CardLinesDialog({
                 colSpan={2}
                 className="pt-2 text-left font-medium text-gray-900"
               >
-                Card total
+                Statement total
               </th>
               <td className="pt-2 text-right font-mono font-semibold tabular-nums text-gray-900">
                 {money(data.total)}
@@ -189,7 +192,7 @@ export default function CardLinesDialog({
 
   return (
     <Dialog
-      title={`${category.categoryName} on card, ${monthLabel(month)}`}
+      title={`${category.categoryName} on statements, ${monthLabel(month)}`}
       onClose={onClose}
       maxWidth="lg"
       scrollable

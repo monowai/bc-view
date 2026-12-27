@@ -481,7 +481,7 @@ describe("SpendDialog", () => {
       screen.queryByRole("columnheader", { name: "Total" }),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole("columnheader", { name: "Card" }),
+      screen.queryByRole("columnheader", { name: "Statements" }),
     ).not.toBeInTheDocument()
   })
 
@@ -1128,17 +1128,17 @@ describe("SpendDialog", () => {
     await renderDialog()
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Card lines for Travel" }),
+      screen.getByRole("button", { name: "Statement lines for Travel" }),
     )
 
     const lines = await screen.findByRole("dialog", {
-      name: "Travel on card, November 2026",
+      name: "Travel on statements, November 2026",
     })
     expect(await within(lines).findByText("CAFE")).toBeInTheDocument()
-    expect(within(lines).getByText("card 1111")).toBeInTheDocument()
+    expect(within(lines).getByText("ending 1111")).toBeInTheDocument()
     expect(within(lines).getByText("REFUND")).toBeInTheDocument()
     expect(
-      within(lines).getByRole("row", { name: /Card total/ }),
+      within(lines).getByRole("row", { name: /Statement total/ }),
     ).toHaveTextContent("SGD 33")
     expect(
       (global.fetch as jest.Mock).mock.calls.map(([url]) => url),
@@ -1148,7 +1148,9 @@ describe("SpendDialog", () => {
 
     fireEvent.click(within(lines).getByRole("button", { name: "Close" }))
     expect(
-      screen.queryByRole("dialog", { name: "Travel on card, November 2026" }),
+      screen.queryByRole("dialog", {
+        name: "Travel on statements, November 2026",
+      }),
     ).not.toBeInTheDocument()
     expect(screen.getByLabelText("Housing manual")).toBeInTheDocument()
   })

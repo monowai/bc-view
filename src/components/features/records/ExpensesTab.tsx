@@ -136,7 +136,7 @@ export default function ExpensesTab(): React.ReactElement {
                                 money(c.actual)
                               ) : (
                                 <CardLinesButton
-                                  label={`Card lines for ${c.categoryName}, ${monthLabel(r.month)}`}
+                                  label={`Statement lines for ${c.categoryName}, ${monthLabel(r.month)}`}
                                   onClick={() =>
                                     setCardLines({
                                       month: r.month,

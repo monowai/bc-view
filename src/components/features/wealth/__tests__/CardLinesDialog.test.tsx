@@ -40,11 +40,11 @@ describe("CardLinesDialog", () => {
   it("reconciles to the spent figure with the entered-by-hand amount", async () => {
     renderDialog({ typed: 17, actual: 50 })
     const dialog = await screen.findByRole("dialog", {
-      name: "Travel on card, November 2026",
+      name: "Travel on statements, November 2026",
     })
     await within(dialog).findByText("CAFE")
     expect(
-      within(dialog).getByRole("row", { name: /Card total/ }),
+      within(dialog).getByRole("row", { name: /Statement total/ }),
     ).toHaveTextContent("SGD 33")
     expect(
       within(dialog).getByRole("row", { name: /Entered by hand/ }),
@@ -59,7 +59,7 @@ describe("CardLinesDialog", () => {
     const dialog = await screen.findByRole("dialog")
     await within(dialog).findByText("CAFE")
     expect(
-      within(dialog).getByRole("row", { name: /Card total/ }),
+      within(dialog).getByRole("row", { name: /Statement total/ }),
     ).toBeInTheDocument()
     expect(within(dialog).queryByText("Entered by hand")).toBeNull()
     expect(within(dialog).queryByText("Spent")).toBeNull()
@@ -112,7 +112,7 @@ describe("CardLinesDialog", () => {
         expect.stringMatching(/MARKETUOB · account 2222SGD 50$/),
         expect.stringMatching(/CAFEDBS · card 1111SGD 33$/),
         expect.stringMatching(/KEPTSGD 5$/),
-        "Card totalSGD 88",
+        "Statement totalSGD 88",
       ])
     })
 
@@ -126,14 +126,14 @@ describe("CardLinesDialog", () => {
         expect.stringMatching(/CAFESGD 33$/),
         "Account not knownSGD 5",
         expect.stringMatching(/KEPTSGD 5$/),
-        "Card totalSGD 88",
+        "Statement totalSGD 88",
       ])
     })
   })
 
   it("offers no choice when svc-retire does not send the accounts", async () => {
     renderDialog()
-    await screen.findByText("card 1111")
+    await screen.findByText("ending 1111")
     expect(screen.queryByRole("tab")).toBeNull()
   })
 })
