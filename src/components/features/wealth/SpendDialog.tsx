@@ -157,9 +157,8 @@ const SPEND_TABS: readonly TabItem<SpendTab>[] = [
 /**
  * Record a month's actual spend by category, set against the budget of the
  * plan phase the user is in when there is one. Each month is svc-retire's
- * sheet: its rows, budgets and opening figures (what was recorded or
- * estimated; a month with nothing yet starts at the budget, so the user only
- * changes what differs). With no budget every row is entered from blank.
+ * sheet: its rows, budgets and what was recorded. A month with nothing yet
+ * starts blank: only the user enters an amount.
  * One number per category per month, not a transaction log. The History tab
  * charts the recorded months; the Statement tab reads a card statement against
  * them. The log is the user's actual outgoings, not a plan's.
