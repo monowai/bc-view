@@ -19,10 +19,13 @@ export type AccountChoice = Pick<
 >
 
 /** The account by its code too, as holdings show it, unless its name already says it. */
-const withCode = (option: SettlementAccountOption): SettlementAccountOption =>
-  option.code && !option.label.toUpperCase().includes(option.code.toUpperCase())
+const withCode = (option: SettlementAccountOption): SettlementAccountOption => {
+  // The label ends with the currency, which is no part of the name.
+  const name = option.label.replace(/ \([^()]*\)$/, "").toUpperCase()
+  return option.code && !name.includes(option.code.toUpperCase())
     ? { ...option, label: `${option.code}: ${option.label}` }
     : option
+}
 
 /**
  * Which cash account a bank statement is of. Only accounts in the statement's [currency] are

@@ -71,6 +71,7 @@ describe("StatementAccountPicker", () => {
         currency: "SGD",
       },
       { value: "bank2", code: "WISE", label: "Wise (SGD)", currency: "SGD" },
+      { value: "bank3", code: "SG", label: "Everyday (SGD)", currency: "SGD" },
     ]
     render(<Picker />)
 
@@ -78,6 +79,9 @@ describe("StatementAccountPicker", () => {
       screen.getByRole("option", { name: "UOB: Cash Savings (SGD)" }),
     ).toBeVisible()
     expect(screen.getByRole("option", { name: "Wise (SGD)" })).toBeVisible()
+    expect(
+      screen.getByRole("option", { name: "SG: Everyday (SGD)" }),
+    ).toBeVisible()
   })
 
   it("says when there is no account in the statement's currency", () => {

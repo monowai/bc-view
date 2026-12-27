@@ -747,6 +747,31 @@ describe("recordedReview", () => {
       expect(start.confirmed.size).toBe(0)
     })
 
+    it("leaves the reader's suggestions for a payee paid and paying whose lines are for different things", () => {
+      const start = recordedReview(
+        {
+          ...proposal,
+          cards: [
+            {
+              ...proposal.cards[0],
+              lines: [
+                line("2026-11-02", "FRIEND", 40, "Food"),
+                {
+                  ...line("2026-11-03", "FRIEND", 5, "Food"),
+                  credit: true,
+                },
+              ],
+            },
+          ],
+        },
+        [remembering("Housing"), remembering(null, "INCOME")],
+        ["Food", "Housing"],
+      )
+
+      expect(start.purposes).toEqual({})
+      expect(start.choices).toEqual({})
+    })
+
     it("leaves the reader's suggestion when the category is gone", () => {
       const start = reviewOf([remembering("Old name")], "LANDLORD")
 

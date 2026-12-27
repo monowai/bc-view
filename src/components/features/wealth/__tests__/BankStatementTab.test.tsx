@@ -124,6 +124,25 @@ const recorded = {
   })),
 }
 
+const unrecorded = {
+  recorded: false,
+  categoryLabelId: null,
+  categoryName: null,
+  ignored: false,
+  confirmed: false,
+}
+/** No line recorded before; the last one's payee was confirmed as Rent on another statement. */
+const rentRemembered = {
+  data: [
+    unrecorded,
+    unrecorded,
+    {
+      ...unrecorded,
+      remembered: { categoryName: "Rent", purpose: "SPEND" },
+    },
+  ],
+}
+
 let preview: () => AccountStatementPreview
 let recordAnswer: () => Promise<unknown>
 let lookup: { data: unknown[]; paidBy?: unknown[]; statementId?: string }
@@ -275,20 +294,7 @@ describe("StatementTab, of a bank account", () => {
       ...statement,
       accounts: [{ ...account, currency: null }],
     }
-    const unknown = {
-      recorded: false,
-      categoryLabelId: null,
-      categoryName: null,
-      ignored: false,
-      confirmed: false,
-    }
-    lookup = {
-      data: [
-        unknown,
-        unknown,
-        { ...unknown, remembered: { categoryName: "Rent", purpose: "SPEND" } },
-      ],
-    }
+    lookup = rentRemembered
     await review()
     expect(screen.getByRole("option", { name: "Overseas" })).toBeVisible()
 
@@ -544,20 +550,7 @@ describe("StatementTab, of a bank account", () => {
   })
 
   it("starts a transfer in the category the user chose for one like it before", async () => {
-    const unknown = {
-      recorded: false,
-      categoryLabelId: null,
-      categoryName: null,
-      ignored: false,
-      confirmed: false,
-    }
-    lookup = {
-      data: [
-        unknown,
-        unknown,
-        { ...unknown, remembered: { categoryName: "Rent", purpose: "SPEND" } },
-      ],
-    }
+    lookup = rentRemembered
 
     await review()
     chooseAccount()

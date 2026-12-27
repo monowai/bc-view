@@ -614,9 +614,18 @@ export function recordedReview(
   const ignored = new Set<string>()
   const lines = recordable(proposal)
   // Remembered choices first: how a merchant's other lines were recorded, or a card payment, wins.
+  // A review holds one purpose per merchant, so one whose lines differ, paid and paying, takes none.
+  const wanted = new Map<string, Set<LinePurpose>>()
+  lines.forEach(({ line }, i) => {
+    const purpose = records[i]?.remembered?.purpose ?? line.purpose ?? "SPEND"
+    wanted.set(
+      line.merchantKey,
+      (wanted.get(line.merchantKey) ?? new Set()).add(purpose),
+    )
+  })
   lines.forEach(({ line: { merchantKey } }, i) => {
     const remembered = records[i]?.remembered
-    if (!remembered) return
+    if (!remembered || wanted.get(merchantKey)?.size !== 1) return
     const { categoryName, purpose } = remembered
     if (purpose !== "SPEND") {
       purposes[merchantKey] = purpose

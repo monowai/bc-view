@@ -144,6 +144,19 @@ const UNRECORDED: ReviewStart = {
 const alreadyRecorded = (title: string): string =>
   `This statement is already recorded: ${title}. Delete it below to read it again.`
 
+/** The same, of a statement just read. A bank read has one account, which its title names. */
+const proposalRecorded = (
+  proposal: StatementProposal,
+  kind: StatementKind,
+): string =>
+  alreadyRecorded(
+    titleOf({
+      ...proposal,
+      kind,
+      lastFour: kind === "BANK" ? proposal.cards[0].lastFour : null,
+    }),
+  )
+
 /** An amount, or a dash when there is none. */
 const moneyOrDash = (n: number | null, currency: string): string =>
   n === null ? "—" : money(n, currency)
@@ -364,16 +377,7 @@ export default function StatementTab({
       }
       const [{ start, ...account }] = found
       if (start.recordedAs) {
-        setError(
-          alreadyRecorded(
-            titleOf({
-              ...account.proposal,
-              kind: readKind,
-              lastFour:
-                readKind === "BANK" ? account.proposal.cards[0].lastFour : null,
-            }),
-          ),
-        )
+        setError(proposalRecorded(account.proposal, readKind))
         return
       }
       reviewRead(account, start)
@@ -419,11 +423,7 @@ export default function StatementTab({
     setOpening(false)
     if (start.recordedAs) {
       startReview(null)
-      setError(
-        alreadyRecorded(
-          titleOf({ ...next, kind, lastFour: next.cards[0].lastFour }),
-        ),
-      )
+      setError(proposalRecorded(next, kind))
       return
     }
     setProposal(next)
