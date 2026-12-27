@@ -68,7 +68,7 @@ let sheetFails = false
 
 // Portfolios holding each account, served by the asset positions endpoint.
 let holders: Record<string, Array<{ id: string; code: string }>> = {}
-/** The user's portfolios: one is zen mode. */
+/** The user's portfolios. */
 let portfolios = [MAIN]
 
 const ok = (body: unknown): Promise<unknown> =>
@@ -843,6 +843,12 @@ describe("SpendDialog", () => {
       )
       return call && JSON.parse(call[1].body)
     }
+    /** Saves the account, once it is known who holds it. */
+    const useThisAccount = async (): Promise<void> => {
+      const button = screen.getByRole("button", { name: "Use this account" })
+      await waitFor(() => expect(button).toBeEnabled())
+      fireEvent.click(button)
+    }
     const renderStep = (
       overrides: Partial<React.ComponentProps<typeof SpendDialog>> = {},
     ): void => {
@@ -884,7 +890,7 @@ describe("SpendDialog", () => {
       ).toEqual(["Choose an account", "DBS Savings (SGD)", "OCBC (SGD)"])
 
       fireEvent.change(account, { target: { value: "ocbc" } })
-      fireEvent.click(screen.getByRole("button", { name: "Use this account" }))
+      await useThisAccount()
 
       expect(await screen.findByLabelText("Housing manual")).toBeInTheDocument()
       expect(patchedBody()).toEqual({
@@ -1006,7 +1012,7 @@ describe("SpendDialog", () => {
       fireEvent.change(await screen.findByLabelText("Account"), {
         target: { value: "ocbc" },
       })
-      fireEvent.click(screen.getByRole("button", { name: "Use this account" }))
+      await useThisAccount()
       expect(await screen.findByText("From OCBC · MAIN")).toBeInTheDocument()
       fireEvent.click(screen.getByRole("button", { name: "Save" }))
       await waitFor(() => expect(onSaved).toHaveBeenCalled())

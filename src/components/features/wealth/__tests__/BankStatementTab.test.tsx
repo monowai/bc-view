@@ -205,6 +205,7 @@ beforeEach(() => {
           },
         }),
       )
+    if (url.includes("/positions")) return ok({ data: [] })
     if (url === "/api/portfolios?inactive=true")
       return ok({ data: [{ id: "p1", code: "MAIN", name: "Main" }] })
     if (url === "/api/independence/spend/statements/s1") return ok(recorded)
@@ -241,11 +242,14 @@ const review = async (): Promise<void> => {
 }
 afterEach(() => jest.useRealTimers())
 
-const chooseAccount = (id = "bank1"): void => {
-  fireEvent.change(screen.getByLabelText("Account"), {
-    target: { value: id },
+/** Chooses the account, once it is known who holds it. */
+const chooseAccount = (id = "bank1"): Promise<void> =>
+  act(async () => {
+    fireEvent.change(screen.getByLabelText("Account"), {
+      target: { value: id },
+    })
+    await jest.advanceTimersByTimeAsync(0)
   })
-}
 /** Holds the lookup of lines recorded before until the function returned is called. */
 const holdLookup = (): (() => Promise<void>) => {
   let release = (): void => undefined
@@ -275,7 +279,7 @@ describe("StatementTab, of a bank account", () => {
     expect(screen.queryByRole("region", { name: "Transactions" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Save progress" })).toBeNull()
 
-    chooseAccount()
+    await chooseAccount()
 
     expect(screen.getByRole("region", { name: "Transactions" })).toBeVisible()
     await waitFor(() => expect(button("Save progress")).toBeEnabled())
@@ -291,7 +295,7 @@ describe("StatementTab, of a bank account", () => {
     await review()
     expect(screen.getByRole("option", { name: "Overseas (USD)" })).toBeVisible()
 
-    chooseAccount()
+    await chooseAccount()
 
     expect(await screen.findByLabelText("Category for FAST")).toHaveValue(
       "Rent",
@@ -310,7 +314,7 @@ describe("StatementTab, of a bank account", () => {
     lookup = { data: [], statementId: "s1" }
     await review()
 
-    chooseAccount()
+    await chooseAccount()
 
     expect(
       await screen.findByText(/This statement is already recorded/),
@@ -329,16 +333,16 @@ describe("StatementTab, of a bank account", () => {
 
     it("hides the lines while an account of another currency is looked up, and keeps the last one chosen", async () => {
       await review()
-      chooseAccount()
+      await chooseAccount()
       await screen.findByRole("region", { name: "Transactions" })
       const release = holdLookup()
 
-      chooseAccount("bank2")
+      await chooseAccount("bank2")
 
       expect(screen.queryByRole("region", { name: "Transactions" })).toBeNull()
       expect(screen.queryByRole("button", { name: "Save progress" })).toBeNull()
 
-      chooseAccount()
+      await chooseAccount()
       await release()
 
       expect(screen.queryByText("Opening…")).toBeNull()
@@ -352,7 +356,7 @@ describe("StatementTab, of a bank account", () => {
     it("matches the lines against the account only once its currency is taken", async () => {
       await review()
       const release = holdLookup()
-      chooseAccount()
+      await chooseAccount()
       await act(() => jest.advanceTimersByTimeAsync(0))
 
       expect(to("/api/cash/statements/preview")).toEqual([])
@@ -369,7 +373,7 @@ describe("StatementTab, of a bank account", () => {
     it("stops opening when the user goes back before the lookup answers", async () => {
       await review()
       const release = holdLookup()
-      chooseAccount()
+      await chooseAccount()
       expect(screen.getByText("Opening…")).toBeVisible()
 
       fireEvent.click(button("Back"))
@@ -382,7 +386,7 @@ describe("StatementTab, of a bank account", () => {
 
   it("saves progress with the account, posting nothing to it", async () => {
     await review()
-    chooseAccount()
+    await chooseAccount()
     await waitFor(() => expect(button("Save progress")).toBeEnabled())
 
     fireEvent.click(button("Save progress"))
@@ -403,7 +407,7 @@ describe("StatementTab, of a bank account", () => {
 
   it("posts the lines and settles the payslip once every line is confirmed, then records the spend", async () => {
     await review()
-    chooseAccount()
+    await chooseAccount()
     confirmAll()
     expect(
       await screen.findByText(
@@ -435,7 +439,7 @@ describe("StatementTab, of a bank account", () => {
   it("posts nothing twice when recording is tried again after the lines were posted", async () => {
     recordAnswer = () => fail("svc-retire is away")
     await review()
-    chooseAccount()
+    await chooseAccount()
     confirmAll()
     await waitFor(() => expect(button("Record statement")).toBeEnabled())
     fireEvent.click(button("Record statement"))
@@ -463,7 +467,7 @@ describe("StatementTab, of a bank account", () => {
       balance: balanced,
     })
     await review()
-    chooseAccount()
+    await chooseAccount()
     confirmAll()
     fireEvent.click(
       await screen.findByRole("button", { name: "Correct payslip" }),
@@ -485,7 +489,7 @@ describe("StatementTab, of a bank account", () => {
       balance: { recorded: 900, after: 1460, closing: 1500, gap: 40 },
     })
     await review()
-    chooseAccount()
+    await chooseAccount()
     confirmAll()
     const adjust = await screen.findByLabelText(
       "Post an adjustment of SGD 40.00",
@@ -512,7 +516,7 @@ describe("StatementTab, of a bank account", () => {
       balance: { recorded: 900, after: 1460, closing: null, gap: null },
     })
     await review()
-    chooseAccount()
+    await chooseAccount()
 
     expect(await screen.findByText(/No closing balance was read/)).toBeVisible()
     expect(to("/api/cash/statements/preview")[0]).not.toHaveProperty(
@@ -527,7 +531,7 @@ describe("StatementTab, of a bank account", () => {
       balance: { recorded: 900, after: 1460, closing: 1500, gap: 40 },
     })
     await review()
-    chooseAccount()
+    await chooseAccount()
     expect(
       await screen.findByLabelText("Post an adjustment of SGD 40.00"),
     ).toBeVisible()
@@ -546,7 +550,7 @@ describe("StatementTab, of a bank account", () => {
     lookup = rentRemembered
 
     await review()
-    chooseAccount()
+    await chooseAccount()
 
     expect(screen.getByLabelText("Category for FAST")).toHaveValue("Rent")
     expect(screen.getByLabelText("Category for GROCER")).toHaveValue("Food")
@@ -606,7 +610,7 @@ describe("StatementTab, of a bank account", () => {
         }),
       )
       await screen.findByLabelText("Account")
-      chooseAccount()
+      await chooseAccount()
       await waitFor(() => expect(button("Save progress")).toBeEnabled())
       fireEvent.click(button("Save progress"))
       await screen.findByRole("status")
@@ -620,7 +624,7 @@ describe("StatementTab, of a bank account", () => {
       fireEvent.click(button("Review Account 2"))
       await screen.findByLabelText("Account")
       expect(screen.getByLabelText("Account")).toHaveValue("")
-      chooseAccount()
+      await chooseAccount()
       await waitFor(() => expect(button("Save progress")).toBeEnabled())
       fireEvent.click(button("Save progress"))
 
@@ -726,7 +730,7 @@ describe("StatementTab, of a bank account", () => {
 
   it("lets money out be a transfer but never pay", async () => {
     await review()
-    chooseAccount()
+    await chooseAccount()
 
     const fast = within(screen.getByLabelText("Category for FAST"))
     expect(

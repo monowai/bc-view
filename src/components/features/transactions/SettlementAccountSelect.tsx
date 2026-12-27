@@ -2,11 +2,7 @@ import React, { useMemo } from "react"
 import { Controller, Control } from "react-hook-form"
 import Select from "react-select"
 import { Asset, Currency } from "types/beancounter"
-import {
-  getDisplayCode,
-  getAssetCurrency,
-  nameWithCode,
-} from "@lib/assets/assetUtils"
+import { accountLabel, getAssetCurrency } from "@lib/assets/assetUtils"
 
 // Transaction types that do not impact cash positions
 const NO_CASH_IMPACT_TYPES = ["ADD", "REDUCE", "SPLIT", "BALANCE"] as const
@@ -45,7 +41,7 @@ export const toSettlementAccountOptions = (
 ): SettlementAccountOption[] => {
   return accounts.map((account) => ({
     value: account.id,
-    label: `${nameWithCode(account.name, getDisplayCode(account))} (${getAssetCurrency(account) || "?"})`,
+    label: accountLabel(account),
     currency: getAssetCurrency(account),
     market: "PRIVATE",
   }))

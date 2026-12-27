@@ -1,5 +1,5 @@
 import React from "react"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { SWRConfig } from "swr"
 import "@testing-library/jest-dom"
 import BankAccountPicker from "../BankAccountPicker"
@@ -18,6 +18,8 @@ let portfolios: Portfolio[]
 /** The portfolios holding bank1. */
 let holders: Portfolio[]
 let portfoliosFail: boolean
+/** The lookup of who holds bank1: answered, failed, or still out. */
+let holding: "known" | "failed" | "pending"
 
 function Picker({
   accounts,
@@ -67,18 +69,21 @@ describe("BankAccountPicker", () => {
     portfolios = [live]
     holders = []
     portfoliosFail = false
-    global.fetch = jest.fn((url: string) =>
-      Promise.resolve({
-        ok: !(portfoliosFail && url.startsWith("/api/portfolios")),
+    holding = "known"
+    global.fetch = jest.fn((url: string) => {
+      const positions = url.includes("/positions")
+      if (positions && holding === "pending") return new Promise(() => {})
+      return Promise.resolve({
+        ok: !(positions ? holding === "failed" : portfoliosFail),
         status: 500,
         json: () =>
           Promise.resolve({
-            data: url.includes("/positions")
+            data: positions
               ? holders.map((portfolio) => ({ portfolio }))
               : portfolios,
           }),
-      }),
-    ) as unknown as typeof fetch
+      })
+    }) as unknown as typeof fetch
   })
 
   it("offers the accounts in the currency asked for", () => {
@@ -118,7 +123,7 @@ describe("BankAccountPicker", () => {
       expect(screen.getByLabelText("Portfolio")).toHaveValue("other"),
     )
     expect(options("Portfolio")).toEqual([
-      "Choose a portfolio",
+      "Select a portfolio...",
       expect.stringContaining("OTHER"),
     ])
   })
@@ -132,6 +137,35 @@ describe("BankAccountPicker", () => {
     await waitFor(() => expect(options("Portfolio")).toHaveLength(3))
     expect(screen.getByLabelText("Portfolio")).toHaveValue("")
     expect(screen.queryByRole("option", { name: /OLD/ })).toBeNull()
+  })
+
+  it("takes no portfolio before it is known who holds the account", async () => {
+    holding = "pending"
+    show()
+    choose()
+    await act(async () => {})
+
+    expect(screen.getByRole("status")).toBeEmptyDOMElement()
+  })
+
+  it("takes no portfolio when who holds the account cannot be looked up", async () => {
+    holding = "failed"
+    show()
+    choose()
+
+    expect(await screen.findByText(/Could not look up/)).toBeVisible()
+    expect(screen.getByRole("status")).toBeEmptyDOMElement()
+  })
+
+  it("shows a recorded statement's account whatever its currency, without looking up who holds it", async () => {
+    show([overseas], { portfolioId: "live", cashAssetId: "bank2" }, true)
+
+    expect(screen.getByLabelText("Account")).toHaveValue("bank2")
+    await act(async () => {})
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining("/positions"),
+      expect.anything(),
+    )
   })
 
   it("still names a recorded statement's portfolio once it is archived", async () => {

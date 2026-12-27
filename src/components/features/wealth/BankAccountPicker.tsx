@@ -4,24 +4,15 @@ import type { Portfolio } from "types/beancounter"
 import type { SpendAccountRef } from "types/independence"
 import type { SpendAccount } from "@components/features/wealth/useSpendLog"
 import { simpleFetcher } from "@utils/api/fetchHelper"
-import { assetPositionsKey } from "@utils/api/client/assets"
+import {
+  PayslipPortfolioSelect,
+  useHoldingPortfolioIds,
+} from "@components/features/independence/PayslipAccountSelects"
 import { portfoliosKey } from "@utils/api/client/portfolios"
 import { activePortfolios, solePortfolioId } from "@lib/user/zenMode"
 
 const SELECT =
   "rounded border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-independence-500"
-
-/** The portfolios holding an account; none until known. */
-function useHolders(assetId: string): string[] {
-  const key = assetId ? assetPositionsKey(assetId) : null
-  const { data } = useSWR<{ data?: Array<{ portfolio?: { id: string } }> }>(
-    key,
-    simpleFetcher(key ?? ""),
-  )
-  return (data?.data ?? []).flatMap((p) =>
-    p.portfolio ? [p.portfolio.id] : [],
-  )
-}
 
 /**
  * Which bank account spend leaves, or a statement is of: one list wherever the spend log asks. Only
@@ -51,27 +42,29 @@ export default function BankAccountPicker({
   const all = data?.data ?? []
   // A recorded choice still names its portfolio once that is archived.
   const portfolios = fixed ? all : activePortfolios(all)
-  const holders = useHolders(value.cashAssetId)
-  const holding = portfolios.filter((p) => holders.includes(p.id))
+  const holders = useHoldingPortfolioIds(fixed ? "" : value.cashAssetId)
+  const holding = portfolios.filter((p) => holders.ids?.includes(p.id))
   // An account held somewhere is never debited in a portfolio that does not hold it.
   const choices = fixed || holding.length === 0 ? portfolios : holding
   const offered = accounts.filter(
-    (a) => currency === null || a.currency === currency,
+    (a) => fixed || currency === null || a.currency === currency,
   )
-  const suggested = holding[0]?.id ?? solePortfolioId(portfolios)
+  // No portfolio is taken before it is known who holds the account.
+  const suggested =
+    holders.ids && (holding[0]?.id ?? solePortfolioId(portfolios))
   React.useEffect(() => {
     if (!fixed && value.cashAssetId && !value.portfolioId && suggested)
       onChange({ ...value, portfolioId: suggested })
   }, [fixed, value, suggested, onChange])
 
-  if (offered.length === 0)
+  if (offered.length === 0 && !fixed)
     return (
       <p className="text-sm text-amber-700">
         You have no bank account{currency && ` in ${currency}`}. Add one under
         Accounts first.
       </p>
     )
-  if (error && !data)
+  if ((error && !data) || holders.failed)
     return (
       <p className="text-sm text-loss">
         Could not look up your portfolios. Try again later.
@@ -103,24 +96,16 @@ export default function BankAccountPicker({
           ))}
         </select>
       </label>
-      {portfolios.length > 1 && (
+      {portfolios.length > 1 && (fixed || holders.ids) && (
         <label className="flex items-center gap-2">
           Portfolio
-          <select
+          <PayslipPortfolioSelect
             id="spend-account-portfolio"
             value={value.portfolioId}
-            onChange={(e) =>
-              onChange({ ...value, portfolioId: e.target.value })
-            }
+            onChange={(portfolioId) => onChange({ ...value, portfolioId })}
             className={SELECT}
-          >
-            <option value="">Choose a portfolio</option>
-            {choices.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.code} — {p.name}
-              </option>
-            ))}
-          </select>
+            portfolios={choices}
+          />
         </label>
       )}
       {data && portfolios.length === 0 && (

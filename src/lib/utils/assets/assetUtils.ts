@@ -100,16 +100,6 @@ export function getDisplayCode(asset: Asset | null | undefined): string {
   return asset?.displayCode ?? ""
 }
 
-/** Letters and digits alone, so "UOB-ONE" and "UOB One" are the same. */
-const bare = (text: string): string =>
-  text.toUpperCase().replace(/[^\p{L}\p{N}]/gu, "")
-
-/** An account by its code too, as holdings show it ("UOB: Cash Savings"), unless its [name] already says it. */
-export const nameWithCode = (name: string, code: string): string =>
-  !name || !code || bare(name).includes(bare(code))
-    ? name || code
-    : `${code}: ${name}`
-
 /**
  * Strip the owner prefix from a raw code string. See [getDisplayCode] for
  * the contract — same heuristic; public dotted tickers are left intact.
@@ -118,6 +108,34 @@ export function stripOwnerPrefix(code: string): string {
   if (!code) return ""
   return dropOwnerPrefix(code)
 }
+
+const words = (text: string): string[] =>
+  text.toUpperCase().split(/[^\p{L}\p{N}]+/u)
+
+/** Whether whole words of [name] spell [code]: "UOB One" says "UOB-ONE", but "Aspire" does not say "SP". */
+const saysCode = (name: string, code: string): boolean => {
+  const said = words(name)
+  const spelled = words(code).join("")
+  return said.some((_, from) =>
+    said.some((_, to) => said.slice(from, to + 1).join("") === spelled),
+  )
+}
+
+type NamedAccount = Pick<Asset, "code"> &
+  Partial<Pick<Asset, "name" | "displayCode">>
+
+/** An account by its code too, as holdings show it ("UOB: Cash Savings"), unless its name already says it. */
+export function accountName(account: NamedAccount): string {
+  const code = account.displayCode || stripOwnerPrefix(account.code)
+  const { name } = account
+  if (!name || !code) return name || code
+  return saysCode(name, code) ? name : `${code}: ${name}`
+}
+
+/** An account as a dropdown offers it: "UOB: Cash Savings (SGD)". */
+export const accountLabel = (
+  account: NamedAccount & Parameters<typeof getAssetCurrency>[0],
+): string => `${accountName(account)} (${getAssetCurrency(account) || "?"})`
 
 export interface FxPairLegs {
   from: string

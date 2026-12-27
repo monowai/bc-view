@@ -1,5 +1,5 @@
 import { Asset, Currency, CurrencyOption } from "types/beancounter"
-import { getAssetCurrency } from "@lib/assets/assetUtils"
+import { accountLabel, getAssetCurrency } from "@lib/assets/assetUtils"
 import { currencyOptions } from "@lib/currency"
 
 /** Extended option that includes market info for accounts */
@@ -31,7 +31,7 @@ export const buildCombinedAssetOptions = (
       const accountCurrency = getAssetCurrency(account) || "?"
       options.push({
         value: account.displayCode,
-        label: `${account.name} (${accountCurrency})`,
+        label: accountLabel(account),
         market: "PRIVATE",
         currency: accountCurrency,
         assetId: account.id,
@@ -44,7 +44,7 @@ export const buildCombinedAssetOptions = (
       const accountCurrency = getAssetCurrency(account) || "?"
       options.push({
         value: account.displayCode,
-        label: `${account.name} (${accountCurrency})`,
+        label: accountLabel(account),
         market: "TRADE",
         currency: accountCurrency,
         assetId: account.id,

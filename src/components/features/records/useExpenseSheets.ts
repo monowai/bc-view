@@ -19,7 +19,9 @@ const accountNames = (
 ): string | undefined => {
   const debited = debitedAccounts ?? (debitedFrom ? [debitedFrom] : [])
   const ids = new Set(debited.map((a) => a.cashAssetId))
-  const names = accounts.filter((a) => ids.has(a.id)).map((a) => a.name)
+  const names = [...ids].flatMap(
+    (id) => accounts.find((a) => a.id === id)?.name ?? [],
+  )
   return names.join(", ") || undefined
 }
 
