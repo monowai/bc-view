@@ -144,6 +144,20 @@ describe("ScenarioExpenses", () => {
     expect(global.fetch).not.toHaveBeenCalled()
   })
 
+  it("saves no figure below zero, and says so", () => {
+    scenarioExpenses = [food]
+    renderExpenses()
+
+    const input = screen.getByLabelText("Monthly Food")
+    fireEvent.change(input, { target: { value: "-5" } })
+    fireEvent.blur(input)
+
+    expect(global.fetch).not.toHaveBeenCalled()
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter zero or more for Food",
+    )
+  })
+
   describe("adding a category", () => {
     const open = (): HTMLElement => {
       fireEvent.click(screen.getByRole("button", { name: "Add category" }))
@@ -188,6 +202,19 @@ describe("ScenarioExpenses", () => {
       await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1))
     })
 
+    it("leaves an Enter that ends composed text to the text", () => {
+      renderExpenses()
+      open()
+      fill("Gym", "80")
+
+      fireEvent.keyDown(screen.getByLabelText("Name"), {
+        key: "Enter",
+        isComposing: true,
+      })
+
+      expect(global.fetch).not.toHaveBeenCalled()
+    })
+
     it("saves nothing on Cancel, and starts empty next time", () => {
       renderExpenses()
       const dialog = open()
@@ -228,7 +255,34 @@ describe("ScenarioExpenses", () => {
       expect(await within(dialog).findByRole("alert")).toHaveTextContent("400")
       expect(screen.getByLabelText("Name")).toHaveValue("Gym")
       expect(screen.getAllByRole("alert")).toHaveLength(1)
+
+      fill("Gym club", "80")
+      expect(screen.queryByRole("alert")).toBeNull()
     })
+  })
+
+  it("drops a failed save's message once a category is added", async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 400 })
+      .mockResolvedValue({ ok: true }) as jest.Mock
+    renderExpenses()
+    const input = screen.getByLabelText("Monthly Food")
+    fireEvent.change(input, { target: { value: "300" } })
+    fireEvent.blur(input)
+    await screen.findByRole("alert")
+
+    fireEvent.click(screen.getByRole("button", { name: "Add category" }))
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Gym" },
+    })
+    fireEvent.change(screen.getByLabelText("Monthly budget (SGD)"), {
+      target: { value: "80" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 
   describe("removing a category", () => {
@@ -286,6 +340,36 @@ describe("ScenarioExpenses", () => {
       expect(await within(dialog).findByRole("alert")).toHaveTextContent("500")
     })
 
+    it("keeps Remove disabled while it runs, though another save ends", async () => {
+      scenarioExpenses = [food, gym]
+      const settle: Record<string, (response: unknown) => void> = {}
+      global.fetch = jest.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((resolve) => {
+            settle[String(init.method)] = resolve
+          }),
+      ) as jest.Mock
+      const onChanged = jest.fn()
+      renderExpenses(onChanged)
+      const input = screen.getByLabelText("Monthly Food")
+      fireEvent.change(input, { target: { value: "650" } })
+      fireEvent.blur(input)
+      fireEvent.click(screen.getByRole("button", { name: "Remove Gym" }))
+      const dialog = screen.getByRole("dialog")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }))
+      expect(input).toBeDisabled()
+
+      settle.PATCH({ ok: true })
+
+      await waitFor(() => expect(input).toBeEnabled())
+      expect(
+        within(dialog).getByRole("button", { name: "Removing..." }),
+      ).toBeDisabled()
+      settle.DELETE({ ok: true })
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      expect(onChanged).toHaveBeenCalledTimes(2)
+    })
+
     it("keeps it on Cancel", () => {
       scenarioExpenses = [gym]
       renderExpenses()
@@ -298,10 +382,12 @@ describe("ScenarioExpenses", () => {
     })
 
     it("offers it for no standard category, which every budget lists", () => {
-      scenarioExpenses = [food]
+      scenarioExpenses = [food, gym]
       renderExpenses()
 
-      expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull()
+      expect(screen.getAllByRole("button", { name: /^Remove/ })).toEqual([
+        screen.getByRole("button", { name: "Remove Gym" }),
+      ])
     })
   })
 

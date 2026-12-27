@@ -44,7 +44,8 @@ export default function NewCategoryDialog({
   }
 
   const saveOnEnter = (e: React.KeyboardEvent): void => {
-    if (e.key === "Enter") void save()
+    // An Enter that ends IME composition belongs to the text being typed.
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) void save()
   }
 
   const message = existing ? `Your budget already has ${existing}` : error
@@ -82,7 +83,10 @@ export default function NewCategoryDialog({
           maxLength={MAX_NAME}
           autoComplete="off"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            setError(null)
+          }}
           onKeyDown={saveOnEnter}
           className={INPUT_CLS}
         />
@@ -101,7 +105,10 @@ export default function NewCategoryDialog({
           step="any"
           placeholder="0"
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onChange={(e) => {
+            setAmount(e.target.value)
+            setError(null)
+          }}
           onKeyDown={saveOnEnter}
           className={`${INPUT_CLS} text-right font-mono tabular-nums`}
         />

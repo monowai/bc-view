@@ -56,7 +56,8 @@ export default function BudgetCategories({
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<Row | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
-  const [saving, setSaving] = useState<string | null>(null)
+  /** The categories being written, by label id: more than one can be at once. */
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
 
   const categorised = expenses.length > 0
@@ -122,7 +123,8 @@ export default function BudgetCategories({
       sortOrder: row.sortOrder,
       expensePhase: source.expensePhase,
     }
-    setSaving(row.categoryLabelId)
+    setSaving((prev) => new Set(prev).add(row.categoryLabelId))
+    setError(null)
     try {
       const res = !existing
         ? await source.add(request)
@@ -137,7 +139,11 @@ export default function BudgetCategories({
     } catch (err: unknown) {
       return err instanceof Error ? err.message : "Save failed"
     } finally {
-      setSaving(null)
+      setSaving((prev) => {
+        const next = new Set(prev)
+        next.delete(row.categoryLabelId)
+        return next
+      })
     }
   }
 
@@ -148,7 +154,11 @@ export default function BudgetCategories({
   ): Promise<void> => setError(await write(row, amount, dueDay))
 
   /** A cleared figure takes one of the owner's own off the list, so it asks first. */
-  const leaveFigure = (row: Row): void => {
+  const leaveFigure = (row: Row, input: HTMLInputElement): void => {
+    if (!input.validity.valid) {
+      setError(`Enter zero or more for ${row.categoryName}`)
+      return
+    }
     const amount = parseFloat(valueOf(row)) || 0
     if (row.own && amount === 0) setRemoving(row)
     else void save(row, amount)
@@ -238,15 +248,15 @@ export default function BudgetCategories({
                   [row.categoryLabelId]: e.target.value,
                 }))
               }
-              onBlur={() => leaveFigure(row)}
-              disabled={saving === row.categoryLabelId}
+              onBlur={(e) => leaveFigure(row, e.currentTarget)}
+              disabled={saving.has(row.categoryLabelId)}
               className={`${INPUT_CLS_COMPACT} w-20 sm:w-24 text-right font-mono tabular-nums`}
             />
             <DueDaySelect
               categoryName={row.categoryName}
               value={row.expense?.dueDay ?? null}
               enabled={Boolean(row.expense)}
-              disabled={saving === row.categoryLabelId}
+              disabled={saving.has(row.categoryLabelId)}
               onChange={(dueDay) =>
                 row.expense && save(row, row.expense.monthlyAmount, dueDay)
               }
@@ -315,7 +325,7 @@ export default function BudgetCategories({
             message="It comes off this budget. A month already recorded keeps its spend on it until you save that month again."
             confirmLabel="Remove"
             loadingLabel="Removing..."
-            isSubmitting={saving === removing.categoryLabelId}
+            isSubmitting={saving.has(removing.categoryLabelId)}
             error={removeError}
             onConfirm={confirmRemove}
             onCancel={closeRemove}
