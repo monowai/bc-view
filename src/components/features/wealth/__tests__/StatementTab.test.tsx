@@ -193,7 +193,7 @@ beforeEach(() => {
 const readStatement = async (actionSlot?: HTMLElement): Promise<void> => {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <StatementTab actionSlot={actionSlot} />
+      <StatementTab accounts={[]} actionSlot={actionSlot} />
     </SWRConfig>,
   )
   await uploadAndRead("statement.pdf")
@@ -604,7 +604,7 @@ describe("StatementTab", () => {
   it("asks consent for an image before uploading it at all", async () => {
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <StatementTab />
+        <StatementTab accounts={[]} />
       </SWRConfig>,
     )
     const image = new File(["png"], "statement.png", { type: "image/png" })
@@ -635,7 +635,7 @@ describe("StatementTab", () => {
     categoriesFail = true
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <StatementTab />
+        <StatementTab accounts={[]} />
       </SWRConfig>,
     )
     fireEvent.change(screen.getByLabelText(/card statement/i), {
@@ -656,7 +656,7 @@ describe("StatementTab", () => {
     noBudget = true
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <StatementTab />
+        <StatementTab accounts={[]} />
       </SWRConfig>,
     )
     fireEvent.change(screen.getByLabelText(/card statement/i), {
@@ -735,7 +735,7 @@ describe("StatementTab", () => {
     ]
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <StatementTab />
+        <StatementTab accounts={[]} />
       </SWRConfig>,
     )
     const image = new File(["png"], "statement.png", { type: "image/png" })
@@ -779,7 +779,7 @@ describe("StatementTab", () => {
       })
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <StatementTab />
+        <StatementTab accounts={[]} />
       </SWRConfig>,
     )
 
@@ -834,7 +834,7 @@ describe("StatementTab", () => {
     ]
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <StatementTab />
+        <StatementTab accounts={[]} />
       </SWRConfig>,
     )
     await screen.findByRole("button", {
@@ -876,7 +876,7 @@ describe("StatementTab", () => {
       })
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <StatementTab />
+        <StatementTab accounts={[]} />
       </SWRConfig>,
     )
     fireEvent.change(screen.getByLabelText(/card statement/i), {
@@ -939,7 +939,7 @@ describe("StatementTab", () => {
       }).then(() => late())
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <StatementTab />
+        <StatementTab accounts={[]} />
       </SWRConfig>,
     )
     fireEvent.click(
@@ -987,7 +987,7 @@ describe("StatementTab", () => {
       })
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <StatementTab />
+        <StatementTab accounts={[]} />
       </SWRConfig>,
     )
 
@@ -1019,7 +1019,10 @@ describe("StatementTab", () => {
       render(
         <React.StrictMode>
           <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-            <StatementTab initialStatement={{ id: "s1", kind: "BANK" }} />
+            <StatementTab
+              accounts={[]}
+              initialStatement={{ id: "s1", kind: "BANK" }}
+            />
           </SWRConfig>
         </React.StrictMode>,
       )
@@ -1057,6 +1060,7 @@ describe("StatementTab", () => {
       render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
           <StatementTab
+            accounts={[]}
             initialStatement={{ id: "s1", kind: "BANK" }}
             onInitialStatementOpened={opened}
           />

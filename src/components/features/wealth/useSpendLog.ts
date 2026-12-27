@@ -4,7 +4,12 @@ import type { SpendMonthSummary, SpendSheetsResponse } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { accountsKey } from "@utils/api/client/assets"
 import { spendSheetsKey } from "@utils/api/client/independence"
-import { getAssetCurrency, toAssetArray } from "@lib/assets/assetUtils"
+import {
+  getAssetCurrency,
+  getDisplayCode,
+  nameWithCode,
+  toAssetArray,
+} from "@lib/assets/assetUtils"
 import { monthsThrough, trailingMonths } from "@lib/independence/spendSummary"
 
 /** Months of spend the log shows. */
@@ -75,7 +80,7 @@ export function useSpendLog(): SpendLog {
   // says when none is, and a debit's account is named whatever its currency.
   const accounts = toAssetArray(accountData?.data).map((a) => ({
     id: a.id,
-    name: a.name || a.code,
+    name: nameWithCode(a.name, getDisplayCode(a) || a.code),
     currency: getAssetCurrency(a),
   }))
 

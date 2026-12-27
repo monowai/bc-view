@@ -1,18 +1,32 @@
 import type { SpendMonthSummary } from "types/independence"
-import { useSpendLog } from "@components/features/wealth/useSpendLog"
+import {
+  useSpendLog,
+  type SpendAccount,
+} from "@components/features/wealth/useSpendLog"
 
 export interface ExpenseSheetRow extends Omit<
   SpendMonthSummary,
   "debitedFrom"
 > {
-  /** The name of the bank account the month's withdrawal debited; absent when none. */
+  /** The names of the bank accounts the month's spend left; absent when none. */
   debitedFrom?: string
+}
+
+/** Each account once: two portfolios can hold the same one. */
+const accountNames = (
+  { debitedAccounts, debitedFrom }: SpendMonthSummary,
+  accounts: SpendAccount[],
+): string | undefined => {
+  const debited = debitedAccounts ?? (debitedFrom ? [debitedFrom] : [])
+  const ids = new Set(debited.map((a) => a.cashAssetId))
+  const names = accounts.filter((a) => ids.has(a.id)).map((a) => a.name)
+  return names.join(", ") || undefined
 }
 
 /**
  * svc-retire's recorded months in the spend log's window (the last 24
- * months and any saved ahead), newest first, naming the account each month's
- * withdrawal debited.
+ * months and any saved ahead), newest first, naming the accounts each month's
+ * spend left.
  */
 export function useExpenseSheets(): {
   rows: ExpenseSheetRow[]
@@ -25,9 +39,7 @@ export function useExpenseSheets(): {
   return {
     rows: log.sheets.map((sheet) => ({
       ...sheet,
-      debitedFrom: log.accounts.find(
-        (a) => a.id === sheet.debitedFrom?.cashAssetId,
-      )?.name,
+      debitedFrom: accountNames(sheet, log.accounts),
     })),
     currency: log.currency ?? "",
     isLoading: log.isLoading,

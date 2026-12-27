@@ -19,20 +19,6 @@ const mockHash = "f".repeat(64)
 jest.mock("@lib/fileHash", () => ({
   fileHash: () => Promise.resolve(mockHash),
 }))
-jest.mock("@components/features/independence/PayslipAccountSelects", () => ({
-  ...jest.requireActual(
-    "@components/features/independence/PayslipAccountSelects",
-  ),
-  usePayslipAccounts: () => ({
-    portfolios: [{ id: "p1", code: "MAIN", name: "Main" }],
-    accountOptions: [
-      { value: "bank1", label: "Everyday", currency: "SGD" },
-      { value: "bank2", label: "Overseas", currency: "USD" },
-    ],
-    cashOptions: [],
-  }),
-  useHoldingPortfolioId: () => "",
-}))
 jest.mock("@components/features/independence/PayslipEditor", () => ({
   __esModule: true,
   default: ({
@@ -47,6 +33,11 @@ jest.mock("@components/features/independence/PayslipEditor", () => ({
     </button>
   ),
 }))
+
+const bankAccounts = [
+  { id: "bank1", name: "Everyday", currency: "SGD" },
+  { id: "bank2", name: "Overseas", currency: "USD" },
+]
 
 const line = (
   description: string,
@@ -214,6 +205,8 @@ beforeEach(() => {
           },
         }),
       )
+    if (url === "/api/portfolios?inactive=true")
+      return ok({ data: [{ id: "p1", code: "MAIN", name: "Main" }] })
     if (url === "/api/independence/spend/statements/s1") return ok(recorded)
     return ok({ data: [] })
   }) as unknown as typeof fetch
@@ -229,7 +222,7 @@ const read = async (): Promise<void> => {
   jest.useFakeTimers()
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <StatementTab />
+      <StatementTab accounts={bankAccounts} />
     </SWRConfig>,
   )
   fireEvent.click(screen.getByRole("radio", { name: "Bank account" }))
@@ -278,7 +271,7 @@ describe("StatementTab, of a bank account", () => {
     await review()
 
     expect(screen.getByText("Choose the account")).toBeVisible()
-    expect(screen.queryByRole("option", { name: "Overseas" })).toBeNull()
+    expect(screen.queryByRole("option", { name: "Overseas (USD)" })).toBeNull()
     expect(screen.queryByRole("region", { name: "Transactions" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Save progress" })).toBeNull()
 
@@ -296,7 +289,7 @@ describe("StatementTab, of a bank account", () => {
     }
     lookup = rentRemembered
     await review()
-    expect(screen.getByRole("option", { name: "Overseas" })).toBeVisible()
+    expect(screen.getByRole("option", { name: "Overseas (USD)" })).toBeVisible()
 
     chooseAccount()
 
@@ -579,7 +572,10 @@ describe("StatementTab, of a bank account", () => {
     }
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <StatementTab initialStatement={{ id: "s1", kind: "BANK" }} />
+        <StatementTab
+          accounts={bankAccounts}
+          initialStatement={{ id: "s1", kind: "BANK" }}
+        />
       </SWRConfig>,
     )
 
@@ -701,7 +697,7 @@ describe("StatementTab, of a bank account", () => {
       jest.useFakeTimers()
       render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-          <StatementTab />
+          <StatementTab accounts={bankAccounts} />
         </SWRConfig>,
       )
       await screen.findByText(/Example Bank/)

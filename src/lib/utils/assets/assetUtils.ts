@@ -100,6 +100,16 @@ export function getDisplayCode(asset: Asset | null | undefined): string {
   return asset?.displayCode ?? ""
 }
 
+/** Letters and digits alone, so "UOB-ONE" and "UOB One" are the same. */
+const bare = (text: string): string =>
+  text.toUpperCase().replace(/[^\p{L}\p{N}]/gu, "")
+
+/** An account by its code too, as holdings show it ("UOB: Cash Savings"), unless its [name] already says it. */
+export const nameWithCode = (name: string, code: string): string =>
+  !name || !code || bare(name).includes(bare(code))
+    ? name || code
+    : `${code}: ${name}`
+
 /**
  * Strip the owner prefix from a raw code string. See [getDisplayCode] for
  * the contract — same heuristic; public dotted tickers are left intact.

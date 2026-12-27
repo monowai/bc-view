@@ -11,8 +11,20 @@ const mockLog = {
       debitedFrom: { portfolioId: "p1", cashAssetId: "dbs" },
     }),
     makeSpendMonthSummary({ month: "2026-10", actual: 300, budget: 400 }),
+    makeSpendMonthSummary({
+      month: "2026-09",
+      debitedFrom: { portfolioId: "p1", cashAssetId: "dbs" },
+      debitedAccounts: [
+        { portfolioId: "p1", cashAssetId: "dbs" },
+        { portfolioId: "p2", cashAssetId: "dbs" },
+        { portfolioId: "p1", cashAssetId: "wise" },
+      ],
+    }),
   ],
-  accounts: [{ id: "dbs", name: "DBS Savings" }],
+  accounts: [
+    { id: "dbs", name: "DBS Savings" },
+    { id: "wise", name: "Wise" },
+  ],
   currency: "SGD",
   historyMonths: ["2026-10", "2026-11"],
   isLoading: false,
@@ -41,6 +53,7 @@ describe("useExpenseSheets", () => {
         estimated: false,
         debitedFrom: undefined,
       },
+      { month: "2026-09", debitedFrom: "DBS Savings, Wise" },
     ])
     expect(result.current.rows[0].categories).toEqual(
       mockLog.sheets[0].categories,

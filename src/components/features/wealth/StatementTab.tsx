@@ -22,6 +22,7 @@ import type {
   StatementLineRecords,
   StatementProposal,
   StatementRecordResponse,
+  SpendAccountRef,
 } from "types/independence"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { countOf, formatDate, toErrorMessage } from "@utils/formatters"
@@ -90,9 +91,8 @@ import AccountMatch from "./AccountMatch"
 import StatementAccounts, { type AccountRead } from "./StatementAccounts"
 import RecordedStatements, { titleOf } from "./RecordedStatements"
 import { money, shortDate } from "./statementFormat"
-import StatementAccountPicker, {
-  type AccountChoice,
-} from "./StatementAccountPicker"
+import type { SpendAccount } from "./useSpendLog"
+import BankAccountPicker from "./BankAccountPicker"
 import StatementKindIcon, { kindName } from "./StatementKindIcon"
 import ImageConsent from "./ImageConsent"
 
@@ -188,17 +188,20 @@ function days(month: StatementMonth): string {
  * accounts is read once, and each account reviewed and recorded on its own.
  */
 export default function StatementTab({
+  accounts,
   initialStatement,
   onInitialStatementOpened,
   actionSlot,
 }: {
+  /** The user's bank accounts, one of which a bank statement is of. */
+  accounts: SpendAccount[]
   /** A recorded statement to open on the review of, as if continued from the list. */
   initialStatement?: StatementRef
   /** Told once `initialStatement` has been opened, so a later mount is not given it again. */
   onInitialStatementOpened?: () => void
   /** Where the Record button goes, such as the dialog's footer; else it ends the review. */
   actionSlot?: HTMLElement | null
-} = {}): React.ReactElement {
+}): React.ReactElement {
   const [file, setFile] = useState<File | null>(null)
   /** The file shown was just recorded: it is not to be read again. */
   const [fileRecorded, setFileRecorded] = useState(false)
@@ -734,7 +737,7 @@ export default function StatementTab({
       )
   }
   const chooseAccount = useCallback(
-    (choice: AccountChoice): void => setAccount((a) => ({ ...a, ...choice })),
+    (choice: SpendAccountRef): void => setAccount((a) => ({ ...a, ...choice })),
     [],
   )
   const ignore = (id: string): void => change((prev) => toggleIgnored(prev, id))
@@ -912,7 +915,8 @@ export default function StatementTab({
                   </p>
                 </div>
               )}
-              <StatementAccountPicker
+              <BankAccountPicker
+                accounts={accounts}
                 currency={currencyUnread ? null : currency}
                 value={account}
                 fixed={continuing !== null && account.cashAssetId !== ""}

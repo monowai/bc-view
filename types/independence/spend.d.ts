@@ -123,8 +123,10 @@ export interface SpendMonthSummary {
   band?: BudgetBand
   /** Every actual this month was estimated by svc-retire. */
   estimated: boolean
-  /** The account the month's withdrawal debited; null when none. */
+  /** The first of [debitedAccounts]; null when none. */
   debitedFrom: SpendAccountRef | null
+  /** The accounts the spend left, by its withdrawals or its bank statements. Absent from older svc-retire. */
+  debitedAccounts?: SpendAccountRef[]
   /** The recorded categories, largest actual first. */
   categories: SpendMonthCategory[]
 }
