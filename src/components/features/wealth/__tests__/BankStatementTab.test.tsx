@@ -127,6 +127,8 @@ const recorded = {
 let preview: () => AccountStatementPreview
 let recordAnswer: () => Promise<unknown>
 let lookup: { data: unknown[]; paidBy?: unknown[]; statementId?: string }
+/** What the lookup of lines recorded before waits on. */
+let lookupHeld: Promise<void>
 let statementRead: BankStatementProposal
 let listed: unknown[]
 let foodTyped: number | null
@@ -138,6 +140,7 @@ beforeEach(() => {
   listed = []
   foodTyped = null
   lookup = { data: [] }
+  lookupHeld = Promise.resolve()
   preview = () => ({
     lines: [isNew("0:0"), settles, isNew("0:2")],
     balance: balanced,
@@ -165,7 +168,8 @@ beforeEach(() => {
     if (url === "/api/agent/reads/r1") return ok(statementRead)
     if (url === "/api/independence/spend/statements")
       return init?.method === "POST" ? recordAnswer() : ok({ data: listed })
-    if (url === "/api/independence/spend/statements/recorded") return ok(lookup)
+    if (url === "/api/independence/spend/statements/recorded")
+      return lookupHeld.then(() => ok(lookup))
     if (url === "/api/cash/statements/preview") return ok({ data: preview() })
     if (url === "/api/cash/statements/commit")
       return ok({ data: { posted: [], settled: [] } })
@@ -225,10 +229,22 @@ const review = async (): Promise<void> => {
 }
 afterEach(() => jest.useRealTimers())
 
-const chooseAccount = (): void => {
+const chooseAccount = (id = "bank1"): void => {
   fireEvent.change(screen.getByLabelText("Account"), {
-    target: { value: "bank1" },
+    target: { value: id },
   })
+}
+/** Holds the lookup of lines recorded before until the function returned is called. */
+const holdLookup = (): (() => Promise<void>) => {
+  let release = (): void => undefined
+  lookupHeld = new Promise((resolve) => {
+    release = resolve
+  })
+  return () =>
+    act(async () => {
+      release()
+      await jest.advanceTimersByTimeAsync(0)
+    })
 }
 const confirmAll = (): void => {
   fireEvent.change(screen.getByLabelText("Category for FAST"), {
@@ -301,6 +317,68 @@ describe("StatementTab, of a bank account", () => {
       await screen.findByText(/This statement is already recorded/),
     ).toBeVisible()
     expect(screen.queryByRole("region", { name: "Transactions" })).toBeNull()
+  })
+
+  describe("whose currency was not read", () => {
+    beforeEach(() => {
+      const [account] = statement.accounts
+      statementRead = {
+        ...statement,
+        accounts: [{ ...account, currency: null }],
+      }
+    })
+
+    it("hides the lines while an account of another currency is looked up, and keeps the last one chosen", async () => {
+      await review()
+      chooseAccount()
+      await screen.findByRole("region", { name: "Transactions" })
+      const release = holdLookup()
+
+      chooseAccount("bank2")
+
+      expect(screen.queryByRole("region", { name: "Transactions" })).toBeNull()
+      expect(screen.queryByRole("button", { name: "Save progress" })).toBeNull()
+
+      chooseAccount()
+      await release()
+
+      expect(screen.queryByText("Opening…")).toBeNull()
+      fireEvent.click(button("Save progress"))
+      await screen.findByRole("status")
+      expect(to("/api/independence/spend/statements")).toMatchObject([
+        { currency: "SGD", account: { cashAssetId: "bank1" } },
+      ])
+    })
+
+    it("matches the lines against the account only once its currency is taken", async () => {
+      await review()
+      const release = holdLookup()
+      chooseAccount()
+      await act(() => jest.advanceTimersByTimeAsync(0))
+
+      expect(to("/api/cash/statements/preview")).toEqual([])
+
+      await release()
+
+      await waitFor(() =>
+        expect(to("/api/cash/statements/preview")).toMatchObject([
+          { currency: "SGD", cashAssetId: "bank1" },
+        ]),
+      )
+    })
+
+    it("stops opening when the user goes back before the lookup answers", async () => {
+      await review()
+      const release = holdLookup()
+      chooseAccount()
+      expect(screen.getByText("Opening…")).toBeVisible()
+
+      fireEvent.click(button("Back"))
+      await release()
+
+      expect(screen.queryByText("Opening…")).toBeNull()
+      expect(screen.queryByLabelText("Account")).toBeNull()
+    })
   })
 
   it("saves progress with the account, posting nothing to it", async () => {

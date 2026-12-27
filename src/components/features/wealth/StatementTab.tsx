@@ -395,13 +395,21 @@ export default function StatementTab({
     startReview(next, start, { ...NO_ACCOUNT, closingBalance })
   }
 
+  /** Drops the request in flight: its answer will not come, so nothing is opening. */
+  const cancelOpening = (): void => {
+    abort.current?.abort()
+    setOpening(false)
+  }
+
   /**
    * The statement read without a currency is in [chosen], that of its account: its review starts
    * again, as only now can it be told how its lines were recorded before.
    */
   const takeCurrency = async (chosen: string): Promise<void> => {
-    if (!proposal || proposal.currency === chosen) return
-    abort.current?.abort()
+    if (!proposal) return
+    // A lookup for the account chosen before this one is dropped, even when none follows.
+    cancelOpening()
+    if (proposal.currency === chosen) return
     const controller = new AbortController()
     abort.current = controller
     const next = { ...proposal, currency: chosen }
@@ -476,7 +484,7 @@ export default function StatementTab({
 
   /** Back to the accounts read, when they are several; else to the drop zone and the recorded statements. */
   const back = (): void => {
-    abort.current?.abort()
+    cancelOpening()
     // From one account of several, back to the accounts.
     if (proposal && reads.length > 0) {
       startReview(null)
@@ -560,9 +568,14 @@ export default function StatementTab({
       : null
   const currency = proposal?.currency ?? ""
   const moved = proposal && bank ? movedLines(proposal, review) : []
+  // A bank statement is saved with its account, so that is chosen, and its currency taken,
+  // before the lines are shown or matched.
+  const accountChosen =
+    !bank ||
+    Boolean(account.portfolioId && account.cashAssetId && currency && !opening)
   // Matched as the review stands: a line's purpose and whether it is ignored change its match.
   const toMatch =
-    account.portfolioId && account.cashAssetId && moved.length > 0
+    accountChosen && moved.length > 0
       ? previewRequest(
           moved,
           account,
@@ -690,11 +703,7 @@ export default function StatementTab({
   const toConfirm = linesToConfirm(groups)
   const unbalanced = proposal ? unbalancedCards(proposal) : []
   const totalsHold = unbalanced.length > 0 && !totalsIgnored
-  // A bank statement is saved with its account, so that is chosen before its lines are shown;
-  // each line's entry there must be known to post them.
-  const accountChosen =
-    !bank ||
-    Boolean(account.portfolioId && account.cashAssetId && proposal?.currency)
+  // Each line's entry in the account must be known to post them.
   const accountHold =
     bank &&
     toConfirm === 0 &&
