@@ -1,4 +1,5 @@
 import React, { useId, useState } from "react"
+import Alert from "@components/ui/Alert"
 import Dialog from "@components/ui/Dialog"
 import { INPUT_CLS } from "@utils/ui/formClasses"
 
@@ -113,11 +114,7 @@ export default function NewCategoryDialog({
           className={`${INPUT_CLS} text-right font-mono tabular-nums`}
         />
       </div>
-      {message && (
-        <div role="alert">
-          <Dialog.ErrorAlert message={message} />
-        </div>
-      )}
+      {message && <Alert>{message}</Alert>}
     </Dialog>
   )
 }
