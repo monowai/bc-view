@@ -1,7 +1,9 @@
 import React from "react"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
-import PayslipModal from "@components/features/independence/PayslipModal"
+import PayslipModal, {
+  type BankPaid,
+} from "@components/features/independence/PayslipModal"
 import { usePayslip } from "@components/features/independence/usePayslips"
 
 const loadFailure = (error: unknown): string =>
@@ -15,10 +17,12 @@ const loadFailure = (error: unknown): string =>
 export default function PayslipEditor({
   batch,
   payDate,
+  bankPaid,
   onClose,
 }: {
   batch: string
   payDate: string
+  bankPaid?: BankPaid
   onClose: () => void
 }): React.ReactElement {
   const { payslip, isLoading, error } = usePayslip(batch, payDate)
@@ -43,5 +47,12 @@ export default function PayslipEditor({
       </Dialog>
     )
   }
-  return <PayslipModal modalOpen payslip={payslip} onClose={onClose} />
+  return (
+    <PayslipModal
+      modalOpen
+      payslip={payslip}
+      bankPaid={bankPaid}
+      onClose={onClose}
+    />
+  )
 }

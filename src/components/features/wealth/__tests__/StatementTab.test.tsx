@@ -26,6 +26,8 @@ jest.mock("@lib/fileHash", () => ({
 
 /** The button that records the review: it saves progress until every line is confirmed. */
 const RECORD = /^(Record statement|Save progress)$/
+const FOOD_CHOICE =
+  "Non-statement spend for Food: is it the same as the card's?"
 
 const line = (
   date: string,
@@ -81,6 +83,7 @@ let categoriesFail = false
 let sheetCurrency = "SGD"
 let noBudget = false
 let foodCard: number | null = null
+let foodTyped = 30
 let listed: unknown[] = []
 let listing: () => Promise<unknown>
 let continued: () => Promise<unknown>
@@ -93,8 +96,8 @@ const sheetRows = (month: string): SpendSheetRow[] =>
         makeSpendSheetRow({
           categoryLabelId: "food",
           categoryName: "Food",
-          actual: month === "2026-11" ? 30 : null,
-          typed: month === "2026-11" ? 30 : null,
+          actual: month === "2026-11" ? foodTyped : null,
+          typed: month === "2026-11" ? foodTyped : null,
           cardTotal: month === "2026-11" ? foodCard : null,
         }),
         makeSpendSheetRow({
@@ -126,6 +129,7 @@ beforeEach(() => {
   categoriesFail = false
   noBudget = false
   foodCard = null
+  foodTyped = 30
   listed = []
   listing = () => ok({ data: listed })
   continued = () =>
@@ -164,6 +168,13 @@ beforeEach(() => {
       if (url === "/api/agent/statement") return read()
       if (url === "/api/independence/spend/statements")
         return init?.method === "POST" ? record() : listing()
+      if (url === "/api/cash/statements/preview")
+        return ok({
+          data: {
+            lines: [],
+            balance: { recorded: 0, after: 0, closing: null, gap: null },
+          },
+        })
       if (url === "/api/independence/spend/statements/recorded") return lookup()
       if (url === "/api/independence/spend/statements/s1") return continued()
       const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
@@ -179,13 +190,17 @@ beforeEach(() => {
     }) as jest.Mock
 })
 
-const readStatement = async (): Promise<void> => {
+const readStatement = async (actionSlot?: HTMLElement): Promise<void> => {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <StatementTab />
+      <StatementTab actionSlot={actionSlot} />
     </SWRConfig>,
   )
-  const file = new File(["%PDF-"], "statement.pdf", { type: "application/pdf" })
+  await uploadAndRead("statement.pdf")
+}
+
+const uploadAndRead = async (name: string): Promise<void> => {
+  const file = new File(["%PDF-"], name, { type: "application/pdf" })
   fireEvent.change(screen.getByLabelText(/card statement/i), {
     target: { files: [file] },
   })
@@ -242,13 +257,13 @@ describe("StatementTab", () => {
     ])
   })
 
-  it("sets each category's manual spend plus its recorded card total against its budget", async () => {
+  it("sets each category's manual spend plus its card total, this statement's spend in it, against its budget", async () => {
     await readStatement()
 
     const november = await screen.findByRole("region", {
       name: "November 2026",
     })
-    for (const header of ["Budget", "Manual", "Card", "Total", "Left"])
+    for (const header of ["Budget", "Non-statement", "Card", "Total", "Left"])
       expect(
         within(november).getByRole("columnheader", { name: header }),
       ).toBeInTheDocument()
@@ -256,15 +271,13 @@ describe("StatementTab", () => {
       expect(
         within(november).queryByRole("columnheader", { name: gone }),
       ).toBeNull()
-    const food = within(november).getByRole("row", { name: /Food/ })
-    expect(food).toHaveTextContent("SGD 2,000.00")
-    expect(food).toHaveTextContent("SGD 30.00")
-    expect(food).toHaveTextContent("SGD 0.00")
-    expect(food).toHaveTextContent("SGD 1,970.00")
-    expect(food).not.toHaveTextContent("SGD 40.00")
+    const food = within(november).getByRole("row", { name: /^Food/ })
+    expect(food).toHaveTextContent(
+      "SGD 2,000.00SGD 30.00SGD 40.00SGD 70.00SGD 1,930.00",
+    )
     const total = within(november).getByRole("row", { name: /^Total/ })
     expect(total).toHaveTextContent("SGD 2,000.00")
-    expect(total).toHaveTextContent("SGD 1,970.00")
+    expect(total).toHaveTextContent("SGD 1,930.00")
     expect(total).not.toHaveTextContent("SGD 3,500.00")
     expect(november).toHaveTextContent(
       "Budget for the whole month: SGD 3,500.00",
@@ -272,9 +285,114 @@ describe("StatementTab", () => {
     expect(november).toHaveTextContent("Lines dated 2–4 Nov")
     expect(november).toHaveTextContent("Not placed: SGD 15.00")
     const october = screen.getByRole("region", { name: "October 2026" })
-    const octoberFood = within(october).getByRole("row", { name: /Food/ })
+    const octoberFood = within(october).getByRole("row", { name: /^Food/ })
     expect(octoberFood).toHaveTextContent("—")
     expect(octoberFood).toHaveTextContent("SGD 2,000.00")
+  })
+
+  it("asks what a manual figure was where the statement adds card spend to it, and records the answer", async () => {
+    foodTyped = 100
+    await readStatement()
+    const november = await screen.findByRole("region", {
+      name: "November 2026",
+    })
+    const october = screen.getByRole("region", { name: "October 2026" })
+    expect(within(october).queryByLabelText(FOOD_CHOICE)).toBeNull()
+
+    fireEvent.change(within(november).getByLabelText(FOOD_CHOICE), {
+      target: { value: "COVER" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: RECORD }))
+
+    await screen.findByRole("status")
+    expect(recordedBody().manual).toEqual([
+      { month: "2026-11", categoryLabelId: "food", choice: "COVER" },
+    ])
+  })
+
+  it("shows how the manual figure, total and what is left change as the user says what it was", async () => {
+    await readStatement()
+    const november = await screen.findByRole("region", {
+      name: "November 2026",
+    })
+    const food = (): HTMLElement =>
+      within(november).getByRole("row", { name: /^Food/ })
+    expect(food()).toHaveTextContent("SGD 70.00SGD 1,930.00")
+
+    fireEvent.change(within(november).getByLabelText(FOOD_CHOICE), {
+      target: { value: "REPLACE" },
+    })
+
+    expect(within(food()).getByText("SGD 30.00").tagName).toBe("S")
+    expect(food()).toHaveTextContent("SGD 0.00SGD 40.00SGD 40.00SGD 1,960.00")
+    const total = within(november).getByRole("row", { name: /^Total/ })
+    expect(total).toHaveTextContent("SGD 2,000.00SGD 0.00SGD 40.00")
+
+    fireEvent.change(within(november).getByLabelText(FOOD_CHOICE), {
+      target: { value: "KEEP" },
+    })
+
+    expect(food().querySelector("s")).toBeNull()
+    expect(food()).toHaveTextContent("SGD 70.00SGD 1,930.00")
+  })
+
+  it("asks whether the user's own figure is the same spending, naming the figure even once it is replaced", async () => {
+    await readStatement()
+    const november = await screen.findByRole("region", {
+      name: "November 2026",
+    })
+    const question =
+      "You already have SGD 30.00 for Food that did not come from a statement. Is it the same spending as the card's?"
+    expect(november).toHaveTextContent(question)
+
+    fireEvent.change(within(november).getByLabelText(FOOD_CHOICE), {
+      target: { value: "REPLACE" },
+    })
+
+    expect(november).toHaveTextContent(question)
+  })
+
+  it("offers covering part of a manual figure only while the card spend is less than it", async () => {
+    await readStatement()
+    const november = await screen.findByRole("region", {
+      name: "November 2026",
+    })
+    const choice = within(november).getByLabelText(FOOD_CHOICE)
+
+    expect(
+      within(choice)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "No, it is separate: keep both",
+      "Yes, all of it: use the card spend",
+    ])
+  })
+
+  it("puts the Record button in the place it is given, such as the dialog's footer", async () => {
+    const footer = document.createElement("div")
+    document.body.appendChild(footer)
+
+    await readStatement(footer)
+    await screen.findByText("November 2026")
+
+    expect(
+      within(footer).getByRole("button", { name: RECORD }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole("button", { name: RECORD })).toHaveLength(1)
+    footer.remove()
+  })
+
+  it("lists the newest month first", async () => {
+    await readStatement()
+    await screen.findByRole("region", { name: "November 2026" })
+
+    expect(
+      screen
+        .getAllByRole("region")
+        .map((r) => r.getAttribute("aria-labelledby"))
+        .filter((id) => id?.startsWith("statement-")),
+    ).toEqual(["statement-2026-11", "statement-2026-10"])
   })
 
   it("offers a category only the budget holds", async () => {
@@ -311,7 +429,7 @@ describe("StatementTab", () => {
     })
 
     const november = screen.getByRole("region", { name: "November 2026" })
-    const transport = within(november).getByRole("row", { name: /Transport/ })
+    const transport = within(november).getByRole("row", { name: /^Transport/ })
     expect(transport).toHaveTextContent("SGD 2,100.00")
     expect(transport).toHaveTextContent("—")
     expect(november).not.toHaveTextContent("Not placed")
@@ -327,7 +445,7 @@ describe("StatementTab", () => {
     fireEvent.click(screen.getByLabelText("Ignore CAFE 0001 of 2026-11-02"))
 
     const november = screen.getByRole("region", { name: "November 2026" })
-    expect(within(november).queryByRole("row", { name: /Food/ })).toBeNull()
+    expect(within(november).queryByRole("row", { name: /^Food/ })).toBeNull()
     const ignored = screen.getByRole("group", { name: "Ignored" })
     expect(ignored).toHaveTextContent("CAFE 0001")
     expect(ignored).toHaveTextContent("SGD 40.00")
@@ -335,7 +453,7 @@ describe("StatementTab", () => {
     fireEvent.click(screen.getByLabelText("Ignore CAFE 0001 of 2026-11-02"))
 
     expect(
-      within(november).getByRole("row", { name: /Food/ }),
+      within(november).getByRole("row", { name: /^Food/ }),
     ).toBeInTheDocument()
     expect(screen.queryByRole("group", { name: "Ignored" })).toBeNull()
   })
@@ -347,10 +465,10 @@ describe("StatementTab", () => {
     const november = await screen.findByRole("region", {
       name: "November 2026",
     })
-    const food = within(november).getByRole("row", { name: /Food/ })
-    expect(food).toHaveTextContent("SGD 1,990.00")
-    expect(food).toHaveTextContent("SGD 2,020.00")
-    expect(within(food).getByText("-SGD 20.00")).toHaveClass("text-loss")
+    const food = within(november).getByRole("row", { name: /^Food/ })
+    expect(food).toHaveTextContent("SGD 2,030.00")
+    expect(food).toHaveTextContent("SGD 2,060.00")
+    expect(within(food).getByText("-SGD 60.00")).toHaveClass("text-loss")
   })
 
   it("starts a read from how its lines were recorded before", async () => {
@@ -364,34 +482,30 @@ describe("StatementTab", () => {
       await screen.findByLabelText("Category for MYSTERY 0001"),
     ).toHaveValue("Housing")
     expect(screen.queryByText(/were recorded before/)).toBeNull()
-    expect(screen.queryByText(/Card shows what is recorded/)).toBeNull()
   })
 
-  it("says the card total is behind the review once recording would bring it in", async () => {
+  it("counts a recorded statement's spend in the card total once, and follows the review as it changes", async () => {
+    foodCard = 40
     const confirmed = asRecorded({ confirmed: true })
-    lookup = () => ok({ data: [confirmed, confirmed, asRecorded(housing)] })
+    lookup = () =>
+      ok({
+        data: [
+          confirmed,
+          confirmed,
+          asRecorded({ ...housing, confirmed: true }),
+        ],
+      })
     await readStatement()
-    await screen.findByText("November 2026")
-    expect(screen.queryByText(/Card shows what is recorded/)).toBeNull()
-
-    fireEvent.click(screen.getByRole("button", { name: "Confirm all Housing" }))
-
-    expect(
-      screen.getByText(
-        "Card shows what is recorded. Record to bring this statement's changes in.",
-      ),
-    ).toBeInTheDocument()
-  })
-
-  it("says nothing is behind when every line is recorded, until the review changes", async () => {
-    const confirmed = asRecorded({ confirmed: true })
-    lookup = () => ok({ data: [confirmed, confirmed, confirmed] })
-    await readStatement()
-    await screen.findByText("November 2026")
-    expect(screen.queryByText(/Card shows what is recorded/)).toBeNull()
+    const november = await screen.findByRole("region", {
+      name: "November 2026",
+    })
+    const food = (): HTMLElement =>
+      within(november).getByRole("row", { name: /^Food/ })
+    expect(food()).toHaveTextContent("SGD 30.00SGD 40.00SGD 70.00")
 
     fireEvent.click(screen.getByLabelText("Ignore CAFE 0001 of 2026-11-02"))
-    expect(screen.getByText(/Card shows what is recorded/)).toBeInTheDocument()
+
+    expect(within(november).queryByRole("row", { name: /^Food/ })).toBeNull()
   })
 
   it("heads a read with its statement alone, transactions before the months and Record last", async () => {
@@ -649,7 +763,7 @@ describe("StatementTab", () => {
     listed = [
       {
         id: "s1",
-        kind: "BANK",
+        kind: "CARD",
         issuer: "Example Bank",
         statementDate: "2026-11-15",
         currency: "SGD",
@@ -681,8 +795,8 @@ describe("StatementTab", () => {
     expect(screen.getByRole("group", { name: "Housing" })).toHaveTextContent(
       "-SGD 15.00",
     )
-    expect(screen.queryByLabelText(/card statement/i)).toBeNull()
-    expect(screen.getByTitle("Bank statement")).toBeInTheDocument()
+    expect(screen.queryByText(/Drop a card statement/)).toBeNull()
+    expect(screen.getByTitle("Card statement")).toBeInTheDocument()
     expect(
       (global.fetch as jest.Mock).mock.calls.some(
         ([url]) => url === "/api/agent/statement",
@@ -913,6 +1027,10 @@ describe("StatementTab", () => {
     it("opens on that statement's review, from its recorded lines, asking for it once", async () => {
       listed = [recordedOne]
       lookup = () => ok({ data: [asRecorded(), asRecorded(housing)] })
+      const answer = (await continued()) as { json: () => Promise<object> }
+      const lines = await answer.json()
+      const account = { portfolioId: "p1", cashAssetId: "bank1" }
+      continued = () => ok({ ...lines, account })
       renderOn()
 
       expect(
@@ -1055,11 +1173,93 @@ describe("StatementTab", () => {
       categoryName: "Housing",
       ignored: false,
       confirmed: false,
+      purpose: "SPEND",
     })
   })
 
   const group = (name: string): HTMLElement =>
     screen.getByRole("group", { name })
+  describe("when a card does not come to its printed total", () => {
+    const withCard = (check: object): StatementProposal => ({
+      ...proposal,
+      cards: [{ ...proposal.cards[0], ...check }],
+    })
+    const recordButton = (): HTMLElement =>
+      screen.getByRole("button", { name: RECORD })
+    const ignoreBox = (): HTMLElement =>
+      screen.getByRole("checkbox", { name: /ignore the total check/i })
+
+    beforeEach(() => {
+      read = () => ok(withCard({ total: 61, read: 65.1, difference: 4.1 }))
+    })
+
+    it("says which card, what it read and what is printed, and holds recording back", async () => {
+      await readStatement()
+
+      const alert = await screen.findByRole("alert")
+      expect(alert).toHaveTextContent(
+        "Card ending 1111: read SGD 65.10, printed SGD 61.00 (SGD 4.10 too much)",
+      )
+      expect(recordButton()).toBeDisabled()
+    })
+
+    it("records once the user ignores the check", async () => {
+      await readStatement()
+      await screen.findByRole("alert")
+      fireEvent.click(ignoreBox())
+
+      expect(recordButton()).toBeEnabled()
+      fireEvent.click(recordButton())
+      await screen.findByRole("status")
+      expect(recordedBody().lines).toHaveLength(3)
+    })
+
+    it("asks again for the next read", async () => {
+      await readStatement()
+      await screen.findByRole("alert")
+      fireEvent.click(ignoreBox())
+      fireEvent.click(screen.getByRole("button", { name: /Back/ }))
+      await uploadAndRead("next.pdf")
+
+      await screen.findByRole("alert")
+      expect(ignoreBox()).not.toBeChecked()
+      expect(recordButton()).toBeDisabled()
+    })
+
+    it.each([
+      ["comes to its total", { total: 65.1, read: 65.1, difference: 0 }],
+      [
+        "prints no total to check",
+        { total: null, read: null, difference: null },
+      ],
+    ])("asks nothing when the card %s", async (_, check) => {
+      read = () => ok(withCard(check))
+      await readStatement()
+      await screen.findByText("November 2026")
+
+      expect(
+        screen.queryByRole("checkbox", { name: /ignore the total check/i }),
+      ).toBeNull()
+      expect(recordButton()).toBeEnabled()
+    })
+  })
+
+  it("confirms a whole group in one click from its heading, without opening it", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+    const food = group("Food")
+    expect(food).not.toHaveAttribute("open")
+
+    const confirm = within(food).getByRole("button", {
+      name: "Confirm all Food",
+    })
+    expect(confirm).toBeVisible()
+    fireEvent.click(confirm)
+
+    expect(within(food).getByText("Confirmed")).toBeInTheDocument()
+    expect(food).not.toHaveAttribute("open")
+  })
+
   it("confirms a group whole or a line at a time, its heading saying which", async () => {
     await readStatement()
     await screen.findByText("November 2026")
@@ -1103,7 +1303,6 @@ describe("StatementTab", () => {
     expect(
       screen.getByRole("button", { name: "Save progress" }),
     ).toBeInTheDocument()
-    expect(screen.queryByText(/Card shows what is recorded/)).toBeNull()
 
     fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
       target: { value: "Housing" },

@@ -1,4 +1,5 @@
 import type {
+  LinePurpose,
   SpendSheetRow,
   StatementLineRecord,
   StatementProposal,
@@ -7,8 +8,10 @@ import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 import {
   compareMonth,
   comparisonTotal,
+  countedCard,
   confirmLines,
   lineId,
+  manualKey,
   linesToConfirm,
   placeMerchant,
   proposalOf,
@@ -20,16 +23,20 @@ import {
   statementGroups,
   statementMonths,
   toggleIgnored,
+  unbalancedCards,
 } from "./statementSpend"
 
 const review = (
   choices: StatementReview["choices"] = {},
   ignored: string[] = [],
   confirmed: string[] = [],
+  manual: StatementReview["manual"] = {},
 ): StatementReview => ({
   choices,
+  purposes: {},
   ignored: new Set(ignored),
   confirmed: new Set(confirmed),
+  manual,
 })
 
 const line = (
@@ -76,16 +83,16 @@ const proposal: StatementProposal & { currency: string } = {
 }
 
 describe("statementMonths", () => {
-  it("puts each line in the month it is dated in, by category, refunds taken off", () => {
+  it("puts each line in the month it is dated in, newest month first, by category, refunds taken off", () => {
     const months = statementMonths(proposal, review())
 
-    expect(months.map((m) => m.month)).toEqual(["2026-10", "2026-11"])
-    expect(months[0].read).toEqual({ Food: 10.1, Transport: 2.2 })
-    expect(months[1].read).toEqual({ Food: 35 })
+    expect(months.map((m) => m.month)).toEqual(["2026-11", "2026-10"])
+    expect(months[0].read).toEqual({ Food: 35 })
+    expect(months[1].read).toEqual({ Food: 10.1, Transport: 2.2 })
   })
 
   it("keeps unplaced spend out of every category, and says which days each month's lines cover", () => {
-    const [october, november] = statementMonths(proposal, review())
+    const [november, october] = statementMonths(proposal, review())
 
     expect(november.unplaced).toBe(13)
     expect(october.unplaced).toBe(0)
@@ -94,7 +101,7 @@ describe("statementMonths", () => {
   })
 
   it("moves a merchant's every line to the category the user chose, or out of all of them", () => {
-    const [october, november] = statementMonths(
+    const [november, october] = statementMonths(
       proposal,
       review({ MYSTERY: "Transport", CAFE: null }),
     )
@@ -128,7 +135,7 @@ describe("statementMonths", () => {
 
 describe("statementMonths, with lines ignored", () => {
   it("counts an ignored line in no category and not as unplaced", () => {
-    const [, november] = statementMonths(
+    const [november] = statementMonths(
       proposal,
       review({}, [lineId(0, 2), lineId(1, 1)]),
     )
@@ -357,7 +364,7 @@ describe("compareMonth", () => {
       ...more,
     })
 
-  it("sets the spend entered by hand plus the card total recorded against the budget", () => {
+  it("sets the spend entered by hand plus the card total, this statement's spend in it, against the budget", () => {
     const compared = compareMonth(
       { Food: 35, Transport: 2.2 },
       sheetOf([
@@ -373,18 +380,116 @@ describe("compareMonth", () => {
         category: "Food",
         budget: 100,
         manual: 60.1,
-        card: 20.2,
-        total: 80.3,
-        left: 19.7,
+        card: 55.2,
+        total: 115.3,
+        left: -15.3,
+        choosable: true,
+        coverable: true,
+        choice: "KEEP",
       },
       {
         category: "Transport",
         budget: 100,
         manual: 105,
-        card: 0,
-        total: 105,
-        left: -5,
+        card: 2.2,
+        total: 107.2,
+        left: -7.2,
+        choosable: true,
+        coverable: true,
+        choice: "KEEP",
       },
+    ])
+  })
+
+  it("takes out of the card total what this statement already brought in, so its spend counts once", () => {
+    const [food] =
+      compareMonth(
+        { Food: 50 },
+        sheetOf([row("Food", null, 55.2)]),
+        "SGD",
+        {},
+        { Food: 35 },
+      ) ?? []
+
+    expect(food.card).toBe(70.2)
+    expect(food.total).toBe(70.2)
+  })
+
+  it("shows what the manual figure becomes once the user says what it was", () => {
+    const sheet = sheetOf([row("Food", 60.1, 20.2), row("Transport", 30)])
+    const read = { Food: 35, Transport: 40 }
+
+    expect(
+      compareMonth(read, sheet, "SGD", { Food: "COVER", Transport: "REPLACE" }),
+    ).toEqual([
+      {
+        category: "Food",
+        budget: 100,
+        manual: 25.1,
+        manualWas: 60.1,
+        card: 55.2,
+        total: 80.3,
+        left: 19.7,
+        choosable: true,
+        coverable: true,
+        choice: "COVER",
+      },
+      {
+        category: "Transport",
+        budget: 100,
+        manual: 0,
+        manualWas: 30,
+        card: 40,
+        total: 40,
+        left: 60,
+        choosable: true,
+        coverable: false,
+        choice: "REPLACE",
+      },
+    ])
+  })
+
+  it("covers a manual figure by what this recording adds, not what the statement brought in before", () => {
+    const sheet = sheetOf([row("Food", 60.1, 55.2), row("Transport", 30, 40)])
+    const counted = { Food: 35, Transport: 40 }
+
+    const [food, transport] =
+      compareMonth(
+        { Food: 50, Transport: 40 },
+        sheet,
+        "SGD",
+        { Food: "COVER", Transport: "REPLACE" },
+        counted,
+      ) ?? []
+
+    expect(food.manual).toBe(45.1)
+    expect(food.coverable).toBe(true)
+    expect(transport.choosable).toBe(false)
+    expect(transport.manual).toBe(30)
+  })
+
+  it("leaves nothing of a manual figure the card spend covers more than", () => {
+    const [food] =
+      compareMonth({ Food: 80 }, sheetOf([row("Food", 60.1)]), "SGD", {
+        Food: "COVER",
+      }) ?? []
+
+    expect(food.manual).toBe(0)
+    expect(food.manualWas).toBe(60.1)
+    expect(food.coverable).toBe(false)
+    expect(food.choice).toBe("REPLACE")
+  })
+
+  it("keeps a manual figure as it is when the user keeps it", () => {
+    const compared = compareMonth(
+      { Food: 35 },
+      sheetOf([row("Food", 60.1)]),
+      "SGD",
+      { Food: "KEEP" },
+    )
+
+    expect(compared?.map((c) => [c.manual, c.manualWas])).toEqual([
+      [60.1, undefined],
     ])
   })
 
@@ -400,9 +505,12 @@ describe("compareMonth", () => {
         category: "Food",
         budget: 100,
         manual: null,
-        card: 30,
-        total: 30,
-        left: 70,
+        card: 65,
+        total: 65,
+        left: 35,
+        choosable: false,
+        coverable: false,
+        choice: "KEEP",
       },
     ])
   })
@@ -413,11 +521,24 @@ describe("compareMonth", () => {
         category: "Travel",
         budget: null,
         manual: null,
-        card: 0,
-        total: 0,
+        card: 50,
+        total: 50,
         left: null,
+        choosable: false,
+        coverable: false,
+        choice: "KEEP",
       },
     ])
+  })
+
+  it("asks nothing of a manual figure the statement adds no card spend to", () => {
+    const compared = compareMonth(
+      { Food: -5 },
+      sheetOf([row("Food", 60)]),
+      "SGD",
+    )
+
+    expect(compared?.[0].choosable).toBe(false)
   })
 })
 
@@ -441,6 +562,9 @@ describe("comparisonTotal", () => {
             card: 10.1,
             total: 30.1,
             left: 70,
+            choosable: false,
+            coverable: false,
+            choice: "KEEP",
           },
           {
             category: "Travel",
@@ -449,6 +573,9 @@ describe("comparisonTotal", () => {
             card: 0.1,
             total: 0.1,
             left: null,
+            choosable: false,
+            coverable: false,
+            choice: "KEEP",
           },
           {
             category: "Transport",
@@ -457,6 +584,9 @@ describe("comparisonTotal", () => {
             card: 2.2,
             total: 7.2,
             left: -7,
+            choosable: false,
+            coverable: false,
+            choice: "KEEP",
           },
         ],
         sheet,
@@ -469,6 +599,55 @@ describe("comparisonTotal", () => {
       left: 62.9,
       monthBudget: 1000.3,
     })
+  })
+})
+
+describe("countedCard", () => {
+  const recordedAs = (
+    categoryName: string | null,
+    more: Partial<StatementLineRecord> = {},
+  ): StatementLineRecord => ({
+    recorded: true,
+    categoryLabelId: categoryName?.toLowerCase() ?? null,
+    categoryName,
+    ignored: false,
+    confirmed: true,
+    ...more,
+  })
+
+  it("sums by month and category the lines svc-retire counts, as they were recorded", () => {
+    expect(
+      countedCard(proposal, [
+        recordedAs("Food"),
+        recordedAs("Transport"),
+        recordedAs("Food"),
+        recordedAs("Food"),
+        recordedAs("Housing"),
+      ]),
+    ).toEqual({
+      "2026-10": { Food: 10.1, Transport: 2.2 },
+      "2026-11": { Food: 35, Housing: 13 },
+    })
+  })
+
+  it("counts nothing ignored, unplaced or never recorded", () => {
+    expect(
+      countedCard(proposal, [
+        recordedAs("Food", { ignored: true }),
+        recordedAs(null),
+        recordedAs("Food", { recorded: false }),
+        recordedAs("Food"),
+      ]),
+    ).toEqual({ "2026-11": { Food: -5 } })
+  })
+
+  it("counts nothing of a statement with a kept line left to confirm", () => {
+    expect(
+      countedCard(proposal, [
+        recordedAs("Food"),
+        recordedAs("Transport", { confirmed: false }),
+      ]),
+    ).toEqual({})
   })
 })
 
@@ -524,6 +703,102 @@ describe("recordedReview", () => {
     expect(review.choices).toEqual({ CAFE: "Housing", RIDE: "Transport" })
     expect([...review.ignored]).toEqual([lineId(0, 2)])
     expect([...review.confirmed]).toEqual([lineId(0, 0)])
+  })
+
+  describe("what the user chose on earlier statements", () => {
+    const remembering = (
+      categoryName: string | null,
+      purpose: LinePurpose = "SPEND",
+    ): StatementLineRecord => ({
+      recorded: false,
+      categoryLabelId: null,
+      categoryName: null,
+      ignored: false,
+      confirmed: false,
+      remembered: { categoryName, purpose },
+    })
+    const reviewOf = (
+      records: StatementLineRecord[],
+      ...keys: string[]
+    ): StatementReview =>
+      recordedReview(
+        {
+          ...proposal,
+          cards: [
+            {
+              ...proposal.cards[0],
+              lines: keys.map((key) => line("2026-11-02", key, 40, "Food")),
+            },
+          ],
+        },
+        records,
+        ["Food", "Housing"],
+      )
+
+    it("places a new line in it, over the reader's suggestion, still to confirm", () => {
+      const start = reviewOf(
+        [remembering("Housing"), remembering(null, "TRANSFER")],
+        "LANDLORD",
+        "SAVINGS",
+      )
+
+      expect(start.choices).toEqual({ LANDLORD: "Housing" })
+      expect(start.purposes).toEqual({ LANDLORD: "SPEND", SAVINGS: "TRANSFER" })
+      expect(start.confirmed.size).toBe(0)
+    })
+
+    it("leaves the reader's suggestions for a payee paid and paying whose lines are for different things", () => {
+      const start = recordedReview(
+        {
+          ...proposal,
+          cards: [
+            {
+              ...proposal.cards[0],
+              lines: [
+                line("2026-11-02", "FRIEND", 40, "Food"),
+                {
+                  ...line("2026-11-03", "FRIEND", 5, "Food"),
+                  credit: true,
+                },
+              ],
+            },
+          ],
+        },
+        [remembering("Housing"), remembering(null, "INCOME")],
+        ["Food", "Housing"],
+      )
+
+      expect(start.purposes).toEqual({})
+      expect(start.choices).toEqual({})
+    })
+
+    it("leaves the reader's suggestion when the category is gone", () => {
+      const start = reviewOf([remembering("Old name")], "LANDLORD")
+
+      expect(start.choices).toEqual({})
+      expect(start.purposes).toEqual({})
+    })
+
+    it("gives way to how the merchant's lines were recorded on this statement, and to a card payment", () => {
+      const start = reviewOf(
+        [
+          {
+            ...remembering(null),
+            remembered: null,
+            recorded: true,
+            categoryName: "Food",
+          },
+          remembering("Housing"),
+          { ...remembering("Housing"), paysCard: true },
+        ],
+        "SHOP",
+        "SHOP",
+        "CARD",
+      )
+
+      expect(start.choices.SHOP).toBe("Food")
+      expect(start.purposes.CARD).toBe("TRANSFER")
+    })
   })
 
   it("asks again for a confirmed line whose merchant was recorded in another category since", () => {
@@ -653,6 +928,7 @@ describe("statementRecord", () => {
           categoryName: "Food",
           ignored: false,
           confirmed: true,
+          purpose: "SPEND",
         },
         {
           lastFour: "1111",
@@ -664,6 +940,7 @@ describe("statementRecord", () => {
           categoryName: null,
           ignored: false,
           confirmed: false,
+          purpose: "SPEND",
         },
         {
           lastFour: "1111",
@@ -675,6 +952,7 @@ describe("statementRecord", () => {
           categoryName: "Food",
           ignored: true,
           confirmed: false,
+          purpose: "SPEND",
         },
         {
           lastFour: "2222",
@@ -686,6 +964,7 @@ describe("statementRecord", () => {
           categoryName: "Food",
           ignored: false,
           confirmed: false,
+          purpose: "SPEND",
         },
         {
           lastFour: "2222",
@@ -697,9 +976,27 @@ describe("statementRecord", () => {
           categoryName: "Gym",
           ignored: false,
           confirmed: false,
+          purpose: "SPEND",
         },
       ],
+      manual: [],
     })
+  })
+
+  it("sends what each manual figure was, by category id, saying nothing of one kept", () => {
+    const { request } = statementRecord(
+      proposal,
+      review({}, [], [], {
+        [manualKey("2026-11", "Food")]: "COVER",
+        [manualKey("2026-10", "Gym")]: "KEEP",
+        [manualKey("2026-11", "Travel")]: "REPLACE",
+      }),
+      rows,
+    )
+
+    expect(request.manual).toEqual([
+      { month: "2026-11", categoryLabelId: "food-id", choice: "COVER" },
+    ])
   })
 
   it("leaves a line unplaced when its category is not on the form", () => {
@@ -811,5 +1108,37 @@ describe("proposalOf", () => {
         },
       ],
     })
+  })
+})
+
+describe("unbalancedCards", () => {
+  const card = (
+    lastFour: string,
+    check: Partial<StatementProposal["cards"][number]>,
+  ): StatementProposal["cards"][number] => ({
+    lastFour,
+    subTotal: null,
+    lines: [],
+    ...check,
+  })
+
+  it("gives the cards read above or below their printed total, a card in credit too", () => {
+    const cards = [
+      card("1111", { total: 61, read: 65.1, difference: 4.1 }),
+      card("2222", { total: 0, read: -0.3, difference: -0.3 }),
+      card("3333", { total: -5.05, read: -5, difference: 0.05 }),
+    ]
+
+    expect(unbalancedCards({ ...proposal, cards })).toEqual(cards)
+  })
+
+  it("leaves out a card that agrees, and one with no total to check", () => {
+    const cards = [
+      card("1111", { total: 61, read: 61, difference: 0 }),
+      card("2222", { total: null, read: 61, difference: null }),
+      card("3333", {}),
+    ]
+
+    expect(unbalancedCards({ ...proposal, cards })).toEqual([])
   })
 })

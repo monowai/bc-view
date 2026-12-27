@@ -29,8 +29,8 @@ export default function ImageConsent({
         to be read.
       </p>
       <p>
-        Before you send it, black out your name, address and card number. To
-        send no image at all, upload the PDF your bank issued.
+        Before you send it, black out your name, address and card or account
+        number. To send no image at all, upload the PDF your bank issued.
       </p>
       <div className="flex items-start gap-2">
         <input
@@ -41,8 +41,8 @@ export default function ImageConsent({
           className="mt-0.5"
         />
         <label htmlFor={id}>
-          I have blacked out my name, address and card number, and agree to this
-          image being sent to a third-party AI service to be read.
+          I have blacked out my name, address and card or account number, and
+          agree to this image being sent to a third-party AI service to be read.
         </label>
       </div>
       <div>

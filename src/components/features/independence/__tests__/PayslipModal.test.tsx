@@ -740,6 +740,22 @@ describe("PayslipModal", () => {
       expect(value("CPF MA")).toBe("690")
     })
 
+    it("starts from the date the bank paid, and says what it paid", () => {
+      render(
+        <PayslipModal
+          modalOpen
+          payslip={recorded}
+          bankPaid={{ net: "SGD 5,250.00", date: "2026-10-25" }}
+          onClose={jest.fn()}
+        />,
+      )
+
+      expect(screen.getByLabelText("Pay date")).toHaveValue("2026-10-25")
+      expect(screen.getByText(/bank shows SGD 5,250.00/)).toBeVisible()
+      expect(screen.getByLabelText("Gross salary")).toHaveValue("7000")
+      expect(screen.getByLabelText("CPF OA")).toHaveValue("1500")
+    })
+
     it("notes how the recorded CPF was set", () => {
       render(
         <PayslipModal

@@ -24,6 +24,7 @@ const statement = (
   months: ["2026-10", "2026-11"],
   unconfirmed: 0,
   counted: true,
+  manualTaken: 0,
   ...more,
 })
 
@@ -94,6 +95,18 @@ describe("RecordedStatements", () => {
     expect(row).not.toHaveTextContent("SGD")
   })
 
+  it("marks only the statement holding unconfirmed spend, beside its name", async () => {
+    listed = [
+      statement({ id: "s2", issuer: "Counted Bank" }),
+      statement({ total: 0, unconfirmed: 5, counted: false }),
+    ]
+    renderList()
+
+    const [counted, waiting] = await screen.findAllByRole("listitem")
+    expect(within(waiting).getByText("Unconfirmed spend")).toBeInTheDocument()
+    expect(within(counted).queryByText("Unconfirmed spend")).toBeNull()
+  })
+
   it("deletes a statement not yet counted, offering no spend to keep", async () => {
     listed = [statement({ total: 0, unconfirmed: 5, counted: false })]
     deleteResponse = () => ok({ lines: 0, months: [] })
@@ -157,6 +170,7 @@ describe("RecordedStatements", () => {
 
     const ask = screen.getByRole("group", { name: "Delete this statement?" })
     expect(ask).toHaveTextContent("Manual spend stays")
+    expect(within(ask).queryByRole("checkbox")).toBeNull()
     expect(ask).toHaveTextContent(
       "except those another recorded statement also holds",
     )
@@ -191,6 +205,59 @@ describe("RecordedStatements", () => {
         screen.getByText(/No statements recorded yet/),
       ).toBeInTheDocument(),
     )
+  })
+
+  it("gives back the manual spend a deleted statement took, unless told not to", async () => {
+    listed = [statement({ manualTaken: 250 })]
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Delete statement/ }),
+    )
+
+    const giveBack = screen.getByRole("checkbox", {
+      name: "Give back the SGD 250.00 of manual spend it took off",
+    })
+    expect(giveBack).toBeChecked()
+    fireEvent.click(screen.getByRole("button", { name: "Remove its spend" }))
+
+    await screen.findByRole("status")
+    expect(deleteCalls()).toEqual([
+      [
+        "/api/independence/spend/statements/s1?restoreManual=true",
+        { method: "DELETE" },
+      ],
+    ])
+  })
+
+  it("says a deleted bank statement's cash stays, so gives no manual spend back unasked", async () => {
+    listed = [statement({ kind: "BANK", lastFour: "0001", manualTaken: 250 })]
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Delete statement Example Bank · account ending 0001 · 2026-11-15",
+      }),
+    )
+
+    expect(screen.getByText(/posted to the cash account stay/)).toBeVisible()
+    expect(
+      screen.getByRole("checkbox", { name: /Give back/ }),
+    ).not.toBeChecked()
+  })
+
+  it("leaves the manual spend a deleted statement took when told to", async () => {
+    listed = [statement({ manualTaken: 250 })]
+    renderList()
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Delete statement/ }),
+    )
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Give back/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove its spend" }))
+
+    await screen.findByRole("status")
+    expect(deleteCalls()).toEqual([
+      ["/api/independence/spend/statements/s1", { method: "DELETE" }],
+    ])
   })
 
   it("deletes a statement keeping its spend in the budget", async () => {

@@ -88,6 +88,18 @@ describe("spend statements route", () => {
     expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "DELETE" })
   })
 
+  it("should forward restoreManual when deleting a statement that gives back manual spend", async () => {
+    const req = {
+      ...makeReq("DELETE"),
+      query: { id: "s1", restoreManual: "true", other: "x" },
+    } as unknown as NextApiRequest
+    await statementHandler(req, makeRes())
+
+    expect(mockFetch.mock.calls[0][0]).toBe(
+      "http://retire/spend/statements/s1?restoreManual=true",
+    )
+  })
+
   it("should not forward keepSpend when reading a statement", async () => {
     const req = {
       ...makeReq("GET"),
