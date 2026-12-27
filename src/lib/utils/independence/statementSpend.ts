@@ -33,6 +33,8 @@ export interface StatementReview {
   ignored: ReadonlySet<string>
   /** [lineId]s of lines the user confirmed in the category, or as the purpose, they have now. */
   confirmed: ReadonlySet<string>
+  /** [lineId]s of bank lines that pay a card whose statement is recorded. */
+  cardsPaid: ReadonlySet<string>
   /** What each manual figure was, by [manualKey]; one unsaid is kept. */
   manual: Record<string, ManualChoice>
 }
@@ -74,6 +76,8 @@ export interface ReviewLine {
   lastFour: string | null
   /** Null when it cannot be confirmed: unplaced, ignored, or never recorded for want of a date or amount. */
   confirmed: boolean | null
+  /** A card payment, and whether a statement of that card is recorded. Absent for any other line. */
+  paysCard?: "RECORDED" | "UNRECORDED"
 }
 
 /** The lines in one category, of one purpose other than spend, unplaced, or ignored. */
@@ -175,6 +179,18 @@ const purposeOf = (
   Object.hasOwn(purposes, line.merchantKey)
     ? purposes[line.merchantKey]
     : (line.purpose ?? "SPEND")
+
+/** Whether a line left as a transfer pays a card, and one with a recorded statement. */
+const cardPaymentOf = (
+  id: string,
+  line: Line,
+  purpose: LinePurpose,
+  { cardsPaid }: Pick<StatementReview, "cardsPaid">,
+): ReviewLine["paysCard"] => {
+  if (purpose !== "TRANSFER") return undefined
+  if (cardsPaid.has(id)) return "RECORDED"
+  return line.paysCard ? "UNRECORDED" : undefined
+}
 
 const entries = (proposal: StatementProposal): Entry[] =>
   proposal.cards.flatMap((card, c) =>
@@ -332,6 +348,7 @@ export function statementGroups(
       amount: spend === null ? null : spend / 100,
       lastFour,
       confirmed,
+      paysCard: open ? cardPaymentOf(id, line, purpose, review) : undefined,
     })
     group.cents += spend ?? 0
   }
@@ -602,7 +619,8 @@ export const movedLines = (
  * starts unsaid: svc-retire applied it once, as the card spend it covered came in. A
  * category no longer among the user's [categories] leaves its lines unplaced, to be placed
  * again. A new bank line that pays a card whose statement is recorded starts as a transfer, and
- * any other new line as what the user chose for one like it before, if anything, still to confirm.
+ * any other new line as what the user chose for one like it before, if anything. A new line is still
+ * to confirm, but for a card payment: that is a fact, unless the read or an earlier choice has it as spend.
  */
 export function recordedReview(
   proposal: StatementProposal,
@@ -645,17 +663,29 @@ export function recordedReview(
       categories.find((name) => name === record.categoryName) ?? null
     if (record.ignored) ignored.add(entry.id)
   })
+  const cardsPaid = new Set(
+    lines.filter((_, i) => records[i]?.paysCard).map(({ id }) => id),
+  )
   const confirmed = new Set(
     lines
-      .filter(
-        ({ line, id }, i) =>
-          records[i]?.confirmed &&
-          !ignored.has(id) &&
-          records[i].categoryName === choices[line.merchantKey],
-      )
+      .filter(({ line, id }, i) => {
+        const record = records[i]
+        if (record?.recorded)
+          return (
+            record.confirmed &&
+            !ignored.has(id) &&
+            record.categoryName === choices[line.merchantKey]
+          )
+        const purpose = purposeOf(line, { purposes })
+        return (
+          cardPaymentOf(id, line, purpose, { cardsPaid }) !== undefined &&
+          !line.category &&
+          record?.remembered?.purpose !== "SPEND"
+        )
+      })
       .map(({ id }) => id),
   )
-  return { choices, purposes, ignored, confirmed, manual: {} }
+  return { choices, purposes, ignored, confirmed, cardsPaid, manual: {} }
 }
 
 /**

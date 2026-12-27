@@ -73,6 +73,7 @@ import {
   PURPOSE_LABELS,
   purposesOf,
   type ReviewGroup,
+  type ReviewLine,
   type StatementMonth,
   type StatementReview,
   statementCategories,
@@ -117,6 +118,7 @@ const NO_REVIEW: StatementReview = {
   purposes: {},
   ignored: new Set(),
   confirmed: new Set(),
+  cardsPaid: new Set(),
   manual: {},
 }
 
@@ -175,7 +177,7 @@ function days(month: StatementMonth): string {
  * the spend log. A bank statement's cash account is chosen first. The lines are then grouped
  * by category for the user to check: a
  * merchant can be moved to another category, and a line ignored (a fraudulent charge
- * counts nowhere). Each line is confirmed, alone or with its category, and the statement's
+ * counts nowhere). Each line is confirmed, alone or with its category (a card payment starts so), and the statement's
  * spend counts only once every line is; until then recording saves progress. Nothing is
  * recorded while a card does not come to its printed total, unless the user ignores that
  * check. Then each month the lines fall in shows, per category, the manual spend, the card
@@ -504,15 +506,15 @@ export default function StatementTab({
 
   /**
    * The review a read starts from: its lines as recorded before, if any were,
-   * and the choices remembered for the rest; and
-   * whether any line is not yet recorded.
+   * and the choices remembered for the rest.
    */
   const reviewStartOf = async (
     next: StatementProposal,
     statementId: string | null,
     of: StatementKind,
   ): Promise<ReviewStart> => {
-    if (!next.currency || !form) return UNRECORDED
+    const unrecorded = { ...UNRECORDED, review: recordedReview(next, [], []) }
+    if (!next.currency || !form) return unrecorded
     const { request } = statementRecord(
       { ...next, currency: next.currency },
       NO_REVIEW,
@@ -524,7 +526,7 @@ export default function StatementTab({
         ...request,
         statementId: statementId ?? undefined,
       })
-      if (!res.ok) return UNRECORDED
+      if (!res.ok) return unrecorded
       const {
         data,
         statementId: recordedAs,
@@ -533,18 +535,16 @@ export default function StatementTab({
       return {
         recordedAs: recordedAs ?? null,
         paidBy: paidBy ?? [],
-        review: data.some((r) => r.recorded || r.paysCard || r.remembered)
-          ? recordedReview(
-              next,
-              data,
-              form.rows.map((r) => r.categoryName),
-            )
-          : NO_REVIEW,
+        review: recordedReview(
+          next,
+          data,
+          form.rows.map((r) => r.categoryName),
+        ),
         counted: countedCard(next, data),
       }
     } catch {
       // A read with nothing recorded or remembered starts from the reader's suggestions.
-      return UNRECORDED
+      return unrecorded
     }
   }
 
@@ -1437,6 +1437,17 @@ const chosen = (value: string): [string | null, LinePurpose] =>
     ? [null, value.slice(PURPOSE_VALUE.length) as LinePurpose]
     : [value || null, "SPEND"]
 
+/** What a card payment means for the budget: it is no spend itself, the card's statement has that. */
+const CARD_PAYMENT_NOTES: Record<
+  NonNullable<ReviewLine["paysCard"]>,
+  string
+> = {
+  RECORDED:
+    "Pays a card you import: its purchases count from the card's statement.",
+  UNRECORDED:
+    "Pays a card. Import this card's statement, or its purchases will be missing from your budget.",
+}
+
 /** One category's transactions, to be checked and confirmed; or the unplaced, or the ignored. */
 function TransactionGroup({
   group,
@@ -1525,6 +1536,11 @@ function TransactionGroup({
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
+                  {line.paysCard && (
+                    <span className="block text-xs text-gray-600">
+                      {CARD_PAYMENT_NOTES[line.paysCard]}
+                    </span>
+                  )}
                 </td>
                 <td
                   className={`py-1 pr-2 text-right font-mono tabular-nums ${ignored ? "line-through" : ""}`}
