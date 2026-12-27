@@ -124,9 +124,30 @@ const recorded = {
   })),
 }
 
+const unrecorded = {
+  recorded: false,
+  categoryLabelId: null,
+  categoryName: null,
+  ignored: false,
+  confirmed: false,
+}
+/** No line recorded before; the last one's payee was confirmed as Rent on another statement. */
+const rentRemembered = {
+  data: [
+    unrecorded,
+    unrecorded,
+    {
+      ...unrecorded,
+      remembered: { categoryName: "Rent", purpose: "SPEND" },
+    },
+  ],
+}
+
 let preview: () => AccountStatementPreview
 let recordAnswer: () => Promise<unknown>
 let lookup: { data: unknown[]; paidBy?: unknown[]; statementId?: string }
+/** What the lookup of lines recorded before waits on. */
+let lookupHeld: Promise<void>
 let statementRead: BankStatementProposal
 let listed: unknown[]
 let foodTyped: number | null
@@ -138,6 +159,7 @@ beforeEach(() => {
   listed = []
   foodTyped = null
   lookup = { data: [] }
+  lookupHeld = Promise.resolve()
   preview = () => ({
     lines: [isNew("0:0"), settles, isNew("0:2")],
     balance: balanced,
@@ -165,7 +187,8 @@ beforeEach(() => {
     if (url === "/api/agent/reads/r1") return ok(statementRead)
     if (url === "/api/independence/spend/statements")
       return init?.method === "POST" ? recordAnswer() : ok({ data: listed })
-    if (url === "/api/independence/spend/statements/recorded") return ok(lookup)
+    if (url === "/api/independence/spend/statements/recorded")
+      return lookupHeld.then(() => ok(lookup))
     if (url === "/api/cash/statements/preview") return ok({ data: preview() })
     if (url === "/api/cash/statements/commit")
       return ok({ data: { posted: [], settled: [] } })
@@ -221,14 +244,26 @@ const read = async (): Promise<void> => {
 }
 const review = async (): Promise<void> => {
   await read()
-  await screen.findByRole("region", { name: "Transactions" })
+  await screen.findByLabelText("Account")
 }
 afterEach(() => jest.useRealTimers())
 
-const chooseAccount = (): void => {
+const chooseAccount = (id = "bank1"): void => {
   fireEvent.change(screen.getByLabelText("Account"), {
-    target: { value: "bank1" },
+    target: { value: id },
   })
+}
+/** Holds the lookup of lines recorded before until the function returned is called. */
+const holdLookup = (): (() => Promise<void>) => {
+  let release = (): void => undefined
+  lookupHeld = new Promise((resolve) => {
+    release = resolve
+  })
+  return () =>
+    act(async () => {
+      release()
+      await jest.advanceTimersByTimeAsync(0)
+    })
 }
 const confirmAll = (): void => {
   fireEvent.change(screen.getByLabelText("Category for FAST"), {
@@ -239,15 +274,117 @@ const confirmAll = (): void => {
 }
 
 describe("StatementTab, of a bank account", () => {
-  it("offers only accounts in the statement's currency, and cannot be saved without one", async () => {
+  it("asks for the account first, of those in the statement's currency, then shows the lines", async () => {
     await review()
 
+    expect(screen.getByText("Choose the account")).toBeVisible()
     expect(screen.queryByRole("option", { name: "Overseas" })).toBeNull()
-    expect(button("Save progress")).toBeDisabled()
+    expect(screen.queryByRole("region", { name: "Transactions" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Save progress" })).toBeNull()
 
     chooseAccount()
 
+    expect(screen.getByRole("region", { name: "Transactions" })).toBeVisible()
     await waitFor(() => expect(button("Save progress")).toBeEnabled())
+  })
+
+  it("takes the currency from the account when none was read, and what is known of the lines then", async () => {
+    const [account] = statement.accounts
+    statementRead = {
+      ...statement,
+      accounts: [{ ...account, currency: null }],
+    }
+    lookup = rentRemembered
+    await review()
+    expect(screen.getByRole("option", { name: "Overseas" })).toBeVisible()
+
+    chooseAccount()
+
+    expect(await screen.findByLabelText("Category for FAST")).toHaveValue(
+      "Rent",
+    )
+    await waitFor(() => expect(button("Save progress")).toBeEnabled())
+    fireEvent.click(button("Save progress"))
+    await screen.findByRole("status")
+    expect(to("/api/independence/spend/statements")).toMatchObject([
+      { currency: "SGD", account: { cashAssetId: "bank1" } },
+    ])
+  })
+
+  it("says so when an account chosen for a statement of unknown currency has it recorded", async () => {
+    const [account] = statement.accounts
+    statementRead = { ...statement, accounts: [{ ...account, currency: null }] }
+    lookup = { data: [], statementId: "s1" }
+    await review()
+
+    chooseAccount()
+
+    expect(
+      await screen.findByText(/This statement is already recorded/),
+    ).toBeVisible()
+    expect(screen.queryByRole("region", { name: "Transactions" })).toBeNull()
+  })
+
+  describe("whose currency was not read", () => {
+    beforeEach(() => {
+      const [account] = statement.accounts
+      statementRead = {
+        ...statement,
+        accounts: [{ ...account, currency: null }],
+      }
+    })
+
+    it("hides the lines while an account of another currency is looked up, and keeps the last one chosen", async () => {
+      await review()
+      chooseAccount()
+      await screen.findByRole("region", { name: "Transactions" })
+      const release = holdLookup()
+
+      chooseAccount("bank2")
+
+      expect(screen.queryByRole("region", { name: "Transactions" })).toBeNull()
+      expect(screen.queryByRole("button", { name: "Save progress" })).toBeNull()
+
+      chooseAccount()
+      await release()
+
+      expect(screen.queryByText("Opening…")).toBeNull()
+      fireEvent.click(button("Save progress"))
+      await screen.findByRole("status")
+      expect(to("/api/independence/spend/statements")).toMatchObject([
+        { currency: "SGD", account: { cashAssetId: "bank1" } },
+      ])
+    })
+
+    it("matches the lines against the account only once its currency is taken", async () => {
+      await review()
+      const release = holdLookup()
+      chooseAccount()
+      await act(() => jest.advanceTimersByTimeAsync(0))
+
+      expect(to("/api/cash/statements/preview")).toEqual([])
+
+      await release()
+
+      await waitFor(() =>
+        expect(to("/api/cash/statements/preview")).toMatchObject([
+          { currency: "SGD", cashAssetId: "bank1" },
+        ]),
+      )
+    })
+
+    it("stops opening when the user goes back before the lookup answers", async () => {
+      await review()
+      const release = holdLookup()
+      chooseAccount()
+      expect(screen.getByText("Opening…")).toBeVisible()
+
+      fireEvent.click(button("Back"))
+      await release()
+
+      expect(screen.queryByText("Opening…")).toBeNull()
+      expect(screen.queryByLabelText("Account")).toBeNull()
+    })
   })
 
   it("saves progress with the account, posting nothing to it", async () => {
@@ -412,6 +549,19 @@ describe("StatementTab, of a bank account", () => {
     expect(screen.queryByLabelText(/Post an adjustment/)).toBeNull()
   })
 
+  it("starts a transfer in the category the user chose for one like it before", async () => {
+    lookup = rentRemembered
+
+    await review()
+    chooseAccount()
+
+    expect(screen.getByLabelText("Category for FAST")).toHaveValue("Rent")
+    expect(screen.getByLabelText("Category for GROCER")).toHaveValue("Food")
+    expect(
+      screen.getByRole("checkbox", { name: /^Confirm FAST/ }),
+    ).not.toBeChecked()
+  })
+
   it("continues where the review was left: its account, each line's purpose, what is confirmed", async () => {
     const kept = {
       recorded: true,
@@ -459,7 +609,7 @@ describe("StatementTab, of a bank account", () => {
           name: "Review Account ending 0001",
         }),
       )
-      await screen.findByRole("region", { name: "Transactions" })
+      await screen.findByLabelText("Account")
       chooseAccount()
       await waitFor(() => expect(button("Save progress")).toBeEnabled())
       fireEvent.click(button("Save progress"))
@@ -472,7 +622,7 @@ describe("StatementTab, of a bank account", () => {
 
       expect(screen.queryByRole("button", { name: /0001/ })).toBeNull()
       fireEvent.click(button("Review Account 2"))
-      await screen.findByRole("region", { name: "Transactions" })
+      await screen.findByLabelText("Account")
       expect(screen.getByLabelText("Account")).toHaveValue("")
       chooseAccount()
       await waitFor(() => expect(button("Save progress")).toBeEnabled())
@@ -493,7 +643,7 @@ describe("StatementTab, of a bank account", () => {
       fireEvent.click(
         await screen.findByRole("button", { name: "Review Account 2" }),
       )
-      await screen.findByRole("region", { name: "Transactions" })
+      await screen.findByLabelText("Account")
 
       fireEvent.click(button("Back"))
 
@@ -529,7 +679,7 @@ describe("StatementTab, of a bank account", () => {
       fireEvent.click(button("Read it for another account"))
       await act(() => jest.advanceTimersByTimeAsync(2500))
 
-      await screen.findByRole("region", { name: "Transactions" })
+      await screen.findByLabelText("Account")
       expect(to("/api/agent/bank-statement")).toHaveLength(1)
     })
 
@@ -580,6 +730,7 @@ describe("StatementTab, of a bank account", () => {
 
   it("lets money out be a transfer but never pay", async () => {
     await review()
+    chooseAccount()
 
     const fast = within(screen.getByLabelText("Category for FAST"))
     expect(
