@@ -74,7 +74,7 @@ const PAID_ON_HELP =
 /** How saving a month moves money, for the curious; closed until asked. */
 const HOW_IT_WORKS = [
   "Manual is spend not on a card, such as cash. Saving records it and withdraws it from the account shown above.",
-  "Card is what recorded card statements hold for the month; the card pays it. Difference is what is left of the budget after both; hover over it for the total.",
+  "Card is what recorded card statements hold for the month; the card pays it. Difference is what is left of the budget after both; hover over it for the total. With no budget the column is the total.",
   "Rows with no day are paid together as one withdrawal, dated the last day of the month, or today while the month is still running.",
   "A row with a day is withdrawn on its own that day. It is recorded as settled even when the day is still to come this month, and your cash balance drops on that day.",
   "A new month starts each row on the day its budget falls due, set in your work plan's Expenses, otherwise on the day it was last paid on its own. Set it to — to pay it with the rest.",
