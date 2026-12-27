@@ -164,6 +164,8 @@ export interface StatementLineRecord {
   /** A bank line that pays a card whose statement is recorded: counting it too would double the spend. */
   paysCard?: boolean
   purpose?: LinePurpose
+  /** What the user confirmed a line like this new one to be, on a statement recorded before. */
+  remembered?: { categoryName: string | null; purpose: LinePurpose } | null
 }
 
 /** One record per line asked about, and the recorded statement the one asked about already is. */

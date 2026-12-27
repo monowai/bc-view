@@ -168,6 +168,13 @@ beforeEach(() => {
       if (url === "/api/agent/statement") return read()
       if (url === "/api/independence/spend/statements")
         return init?.method === "POST" ? record() : listing()
+      if (url === "/api/cash/statements/preview")
+        return ok({
+          data: {
+            lines: [],
+            balance: { recorded: 0, after: 0, closing: null, gap: null },
+          },
+        })
       if (url === "/api/independence/spend/statements/recorded") return lookup()
       if (url === "/api/independence/spend/statements/s1") return continued()
       const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
@@ -1020,6 +1027,10 @@ describe("StatementTab", () => {
     it("opens on that statement's review, from its recorded lines, asking for it once", async () => {
       listed = [recordedOne]
       lookup = () => ok({ data: [asRecorded(), asRecorded(housing)] })
+      const answer = (await continued()) as { json: () => Promise<object> }
+      const lines = await answer.json()
+      const account = { portfolioId: "p1", cashAssetId: "bank1" }
+      continued = () => ok({ ...lines, account })
       renderOn()
 
       expect(

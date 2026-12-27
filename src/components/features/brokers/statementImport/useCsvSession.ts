@@ -16,10 +16,10 @@ import {
   type DateFormat,
   inferDateFormat,
   isBeancounterHeader,
+  MAX_SAMPLE_ROWS,
   type MappedRow,
   missingRequired,
 } from "@utils/csvImport/csvMapping"
-import { MAX_SAMPLE_ROWS } from "@utils/csvImport/mappingPrompt"
 import type { Portfolio, TrnType } from "types/beancounter"
 import type { ImportAccount } from "./newAccount"
 import type { ImportTarget } from "./useStatementImport"
