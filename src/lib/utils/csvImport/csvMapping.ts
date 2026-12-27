@@ -69,10 +69,10 @@ export const TRN_TYPES: TrnType[] = [
   "COST_ADJUST",
 ]
 
-/** When no mapping can be suggested, from the server or the browser. */
 /** Sample rows svc-agent is sent; the rest of the file never leaves the browser. */
 export const MAX_SAMPLE_ROWS = 20
 
+/** When no mapping can be suggested, from the server or the browser. */
 export const COULD_NOT_SUGGEST =
   "Could not suggest how this file maps. Map the columns yourself."
 

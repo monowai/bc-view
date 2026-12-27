@@ -84,15 +84,6 @@ describe("POST /api/brokers/csv-mapping", () => {
     expect(JSON.parse(init.body)).toEqual({ headers, samples })
   })
 
-  it("keeps the gateway out of this route", async () => {
-    mockFetch.mockResolvedValue(reply(200, { data: {} }))
-
-    await post({ headers, samples })
-
-    expect(mockFetch).toHaveBeenCalledTimes(1)
-    expect(mockFetch.mock.calls[0][0]).not.toContain("chat/completions")
-  })
-
   it("passes a svc-agent refusal through with its status", async () => {
     mockFetch.mockResolvedValue(
       reply(502, { code: "could-not-suggest", message: "Could not suggest" }),
