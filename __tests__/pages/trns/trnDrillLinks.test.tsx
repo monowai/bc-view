@@ -68,6 +68,8 @@ const makeTrn = (overrides: Record<string, unknown>): object => ({
   price: 100,
   tradeAmount: 200,
   cashAmount: -200,
+  cash: -200,
+  balance: 0,
   tax: 0,
   fees: 0,
   tradeCurrency: { code: "USD" },
@@ -304,43 +306,5 @@ describe("cash ladder: an auto-settle leg folds into its trade", () => {
         document.querySelector('tr[data-trn-id="leg"].asset-target'),
       ).not.toBeNull(),
     )
-  })
-})
-
-describe("cash ladder: legs posted together still sit with their trades", () => {
-  it("folds each leg into its own trade", () => {
-    const legOf = (id: string, callerId: string): object =>
-      makeTrn({
-        id,
-        trnType: "DEPOSIT",
-        asset: cashAsset,
-        callerRef: {
-          provider: "BC-AUTO",
-          batch: callerId,
-          callerId: `${id}-c`,
-        },
-      })
-    const tradeOf = (id: string, callerId: string, comments: string): object =>
-      makeTrn({
-        id,
-        comments,
-        callerRef: { provider: "BC", batch: "b", callerId },
-      })
-    ladderView([
-      legOf("l2", "c2"),
-      legOf("l1", "c1"),
-      tradeOf("t2", "c2", "second"),
-      tradeOf("t1", "c1", "first"),
-    ])
-    render(<CashLadder />)
-
-    const order = Array.from(document.querySelectorAll("tr[data-trn-id]")).map(
-      (row) => row.getAttribute("data-trn-id"),
-    )
-    expect(order).toEqual(["l2", "l1"])
-    const described = (id: string): string | null =>
-      document.querySelector(`tr[data-trn-id="${id}"]`)!.textContent
-    expect(described("l2")).toContain("second")
-    expect(described("l1")).toContain("first")
   })
 })

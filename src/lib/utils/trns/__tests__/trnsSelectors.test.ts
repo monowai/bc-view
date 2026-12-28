@@ -1,6 +1,7 @@
 import type { TrnPayload } from "types/beancounter"
 import {
   denormalizeTrnPayload,
+  transformCashLadderJson,
   transformTrnEnvelopeJson,
 } from "@utils/trns/trnsSelectors"
 import {
@@ -49,6 +50,22 @@ const envelope: TrnPayload = {
 }
 
 describe("trnsSelectors", () => {
+  it("puts each ladder entry's cash and balance on its transaction", () => {
+    const sale = { ...envelope.trns[0], id: "t2" }
+    const { data } = transformCashLadderJson({
+      data: { ...envelope, trns: [sale, envelope.trns[0]] },
+      balances: {
+        t1: { cash: -2000, balance: 500 },
+        t2: { cash: 75, balance: 575 },
+      },
+    })
+
+    expect(data.map((e) => [e.id, e.cash, e.balance, e.asset.id])).toEqual([
+      ["t2", 75, 575, aapl.id],
+      ["t1", -2000, 500, aapl.id],
+    ])
+  })
+
   describe("denormalizeTrnPayload", () => {
     it("re-attaches asset and portfolio from envelope maps", () => {
       const [trn] = denormalizeTrnPayload(envelope)
