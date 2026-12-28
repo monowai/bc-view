@@ -310,9 +310,7 @@ const PositionPnL: React.FC<PositionPnLProps> = ({
     </div>
     {!asset.cashLike && (
       <div className="text-right">
-        <div
-          className={`text-lg font-semibold ${irr === null ? "text-gray-500" : gainLossClass(irr)}`}
-        >
+        <div className={`text-lg font-semibold ${gainLossClass(irr)}`}>
           {formatSignedPercent(irr, 1)}
         </div>
         <div className="text-sm text-gray-500">Growth</div>

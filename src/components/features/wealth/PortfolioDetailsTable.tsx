@@ -135,7 +135,7 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                   </td>
                   <td className="px-5 py-2.5 text-right text-sm">
                     <span
-                      className={`font-medium tabular-nums ${portfolio.irr === null ? "text-gray-500" : gainLossClass(portfolio.irr)}`}
+                      className={`font-medium tabular-nums ${gainLossClass(portfolio.irr)}`}
                     >
                       {formatSignedPercent(portfolio.irr)}
                     </span>

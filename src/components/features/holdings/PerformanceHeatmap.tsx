@@ -656,11 +656,9 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
                         <FormatValue value={cell.marketValue} />
                       </td>
                       <td
-                        className={`py-3 text-right font-medium ${
-                          cell.irr === null
-                            ? "text-gray-500"
-                            : gainLossClass(cell.irr)
-                        }`}
+                        className={`py-3 text-right font-medium ${gainLossClass(
+                          cell.irr,
+                        )}`}
                       >
                         {formatSignedPercent(cell.irr, 1)}
                       </td>

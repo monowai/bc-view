@@ -292,10 +292,11 @@ export function toErrorMessage(
 
 /**
  * Returns a Tailwind text-colour class for a gain/loss value.
- * Zero is treated as a gain (green).
- * @param value - Numeric gain/loss value
+ * Zero is treated as a gain (green). Grey for a figure that is not known.
+ * @param value - Numeric gain/loss value, null when not known
  */
-export function gainLossClass(value: number): string {
+export function gainLossClass(value: number | null): string {
+  if (value === null) return "text-gray-500"
   return value >= 0 ? "text-green-700" : "text-red-600"
 }
 
