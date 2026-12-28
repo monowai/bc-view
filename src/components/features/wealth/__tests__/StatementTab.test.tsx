@@ -169,6 +169,8 @@ beforeEach(() => {
               json: () => Promise.resolve({}),
             })
           : ok({ data: categories })
+      if (url === "/api/currencies")
+        return ok({ data: [{ code: "NZD" }, { code: "SGD" }] })
       if (url === "/api/agent/statement") return read()
       if (url === "/api/independence/spend/statements")
         return init?.method === "POST" ? record() : listing()
@@ -1229,8 +1231,12 @@ describe("StatementTab", () => {
 
       const digits = await screen.findByLabelText("Last four digits")
       const go = screen.getByRole("button", { name: "Continue" })
-      expect(screen.getByLabelText("Currency")).toHaveValue("SGD")
+      const currency = screen.getByLabelText("Currency")
+      expect(currency).toHaveValue("SGD")
       expect(screen.queryByText("November 2026")).toBeNull()
+      await within(currency).findByRole("option", { name: "NZD" })
+      expect(within(currency).getAllByRole("option")).toHaveLength(2)
+      fireEvent.change(currency, { target: { value: "NZD" } })
       fireEvent.change(digits, { target: { value: "12a" } })
       expect(go).toBeDisabled()
       fireEvent.change(digits, { target: { value: "1234" } })
@@ -1246,7 +1252,7 @@ describe("StatementTab", () => {
         screen.getByRole("button", { name: "Record transactions" }),
       )
       await screen.findByRole("status")
-      expect(recordedBody().currency).toBe("SGD")
+      expect(recordedBody().currency).toBe("NZD")
       expect(recordedBody().lines.map((l) => l.lastFour)).toEqual([
         "1234",
         "1234",

@@ -1,4 +1,5 @@
 import React, { useId, useState } from "react"
+import { useCurrencies } from "@lib/hooks/useDisplayCurrencyConversion"
 import type { StatementProposal } from "types/independence"
 
 interface UnknownCardProps {
@@ -25,11 +26,14 @@ export default function UnknownCard({
   const id = useId()
   const [lastFour, setLastFour] = useState("")
   const [currency, setCurrency] = useState(defaultCurrency)
+  const { currencies } = useCurrencies()
+  const codes = currencies.map(({ code }) => code)
+  // The one chosen stays listed while the list loads, and none until one is.
+  const options = codes.includes(currency) ? codes : [currency, ...codes]
   const askCard = proposal.cards.some((card) => !card.lastFour)
   const askCurrency = !proposal.currency
   const complete =
-    (!askCard || /^\d{4}$/.test(lastFour)) &&
-    (!askCurrency || /^[A-Z]{3}$/.test(currency))
+    (!askCard || /^\d{4}$/.test(lastFour)) && (!askCurrency || currency !== "")
   return (
     <form
       aria-label="About the card"
@@ -64,16 +68,18 @@ export default function UnknownCard({
         {askCurrency && (
           <div className="flex items-center gap-2">
             <label htmlFor={`${id}-currency`}>Currency</label>
-            <input
+            <select
               id={`${id}-currency`}
-              autoComplete="off"
-              maxLength={3}
               value={currency}
-              onChange={(event) =>
-                setCurrency(event.target.value.trim().toUpperCase())
-              }
+              onChange={(event) => setCurrency(event.target.value)}
               className={FIELD}
-            />
+            >
+              {options.map((code) => (
+                <option key={code} value={code}>
+                  {code || "Choose"}
+                </option>
+              ))}
+            </select>
           </div>
         )}
         <button
