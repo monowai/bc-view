@@ -11,7 +11,7 @@ import { usePermissions } from "@hooks/usePermissions"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { usePortfolioReview } from "@components/features/portfolios/usePortfolioReview"
 import { convertAt } from "@lib/currency"
-import { percentOf, sumKnown } from "@lib/known"
+import { compareKnown, percentOf, sumKnown } from "@lib/known"
 import { NO_FIGURE, todayIso } from "@lib/formatters"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
@@ -96,13 +96,14 @@ function gainOnDayText(
   return `${gainOnDay >= 0 ? "+" : ""}${displayCurrency?.code || ""} ${amount}`
 }
 
-// Gain-on-day percentage: undefined when there is no previous value to compare.
+// Gain-on-day percentage: undefined when the previous value is zero or less, as
+// nothing is a share of that.
 function gainOnDayPercent(
   gainOnDay: number,
   marketValue: number,
 ): number | undefined {
   const previousValue = marketValue - gainOnDay
-  if (previousValue === 0) return undefined
+  if (previousValue <= 0) return undefined
   return (gainOnDay / previousValue) * 100
 }
 
@@ -259,11 +260,9 @@ function sortPortfolios(
         bValue = b.gainOnDay || 0
         break
       case "gainOnDayPercent": {
-        const aPrev = (a.marketValue || 0) - (a.gainOnDay || 0)
-        aValue = aPrev !== 0 ? (a.gainOnDay || 0) / aPrev : 0
-        const bPrev = (b.marketValue || 0) - (b.gainOnDay || 0)
-        bValue = bPrev !== 0 ? (b.gainOnDay || 0) / bPrev : 0
-        break
+        const percent = (p: Portfolio): number | null =>
+          gainOnDayPercent(p.gainOnDay || 0, p.marketValue || 0) ?? null
+        return compareKnown(percent(a), percent(b), sortConfig.direction)
       }
       case "valuedAt":
         aValue = a.valuedAt || ""

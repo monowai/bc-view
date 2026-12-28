@@ -33,10 +33,13 @@ const nzdPortfolio = makePortfolio({
   marketValue: 20000,
 })
 
-function renderList(fxRates: Record<string, number>): void {
+function renderList(
+  fxRates: Record<string, number>,
+  portfolios = [usdPortfolio, nzdPortfolio],
+): void {
   render(
     <PortfoliosList
-      portfolios={[usdPortfolio, nzdPortfolio]}
+      portfolios={portfolios}
       displayCurrency={USD}
       currencies={[USD, NZD]}
       fxRates={fxRates}
@@ -81,6 +84,17 @@ describe("PortfoliosList FX conversion", () => {
 describe("PortfoliosList AI access", () => {
   afterEach(() => {
     mockPermissions = {
+describe("PortfoliosList with a portfolio that owes more than it holds", () => {
+  it("shows its value and no percentage: nothing is a share of what is owed", () => {
+    renderList({ USD: 1 }, [
+      { ...usdPortfolio, marketValue: -900, gainOnDay: 100, irr: null },
+    ])
+
+    expect(screen.getAllByText("-900.00").length).toBeGreaterThan(0)
+    expect(document.body).not.toHaveTextContent(/\d%/)
+  })
+})
+
       ai: false,
       preview: false,
       admin: false,
