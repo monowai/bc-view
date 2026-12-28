@@ -169,6 +169,8 @@ beforeEach(() => {
               json: () => Promise.resolve({}),
             })
           : ok({ data: categories })
+      if (url === "/api/currencies")
+        return ok({ data: [{ code: "NZD" }, { code: "SGD" }] })
       if (url === "/api/agent/statement") return read()
       if (url === "/api/independence/spend/statements")
         return init?.method === "POST" ? record() : listing()
@@ -1179,7 +1181,7 @@ describe("StatementTab", () => {
       categoryLabelId: "housing",
       categoryName: "Housing",
       ignored: false,
-      confirmed: false,
+      confirmed: true,
       purpose: "SPEND",
     })
   })
@@ -1206,6 +1208,78 @@ describe("StatementTab", () => {
 
     beforeEach(() => {
       read = () => ok({ ...proposal, unbilled: true })
+    })
+
+    it("names no bank, as any bank's file is read", () => {
+      render(<StatementTab accounts={[]} />)
+
+      expect(
+        screen.getByText(/a CSV you download from your bank/),
+      ).toBeVisible()
+      expect(screen.queryByText(/DBS/)).toBeNull()
+    })
+
+    it("asks for the card and currency the file does not say before the review", async () => {
+      read = () =>
+        ok({
+          ...proposal,
+          unbilled: true,
+          currency: null,
+          cards: [{ ...proposal.cards[0], lastFour: null }],
+        })
+      await readStatement()
+
+      const digits = await screen.findByLabelText("Last four digits")
+      const go = screen.getByRole("button", { name: "Continue" })
+      const currency = screen.getByLabelText("Currency")
+      expect(currency).toHaveValue("SGD")
+      expect(screen.queryByText("November 2026")).toBeNull()
+      await within(currency).findByRole("option", { name: "NZD" })
+      expect(within(currency).getAllByRole("option")).toHaveLength(2)
+      fireEvent.change(currency, { target: { value: "NZD" } })
+      fireEvent.change(digits, { target: { value: "12a" } })
+      expect(go).toBeDisabled()
+      fireEvent.change(digits, { target: { value: "1234" } })
+      fireEvent.click(go)
+
+      expect(await screen.findByText("November 2026")).toBeInTheDocument()
+      expect(screen.queryByLabelText("Last four digits")).toBeNull()
+      const [, asked] = (global.fetch as jest.Mock).mock.calls.find(
+        ([url]) => url === "/api/independence/spend/statements/recorded",
+      )
+      expect(JSON.parse(asked.body).lines[0].lastFour).toBe("1234")
+      fireEvent.click(
+        screen.getByRole("button", { name: "Record transactions" }),
+      )
+      await screen.findByRole("status")
+      expect(recordedBody().currency).toBe("NZD")
+      expect(recordedBody().lines.map((l) => l.lastFour)).toEqual([
+        "1234",
+        "1234",
+        "1234",
+      ])
+    })
+
+    it("asks only for what is missing, and keeps the cards the file names", async () => {
+      read = () =>
+        ok({
+          ...proposal,
+          unbilled: true,
+          cards: [proposal.cards[0], { ...proposal.cards[0], lastFour: null }],
+        })
+      await readStatement()
+
+      const digits = await screen.findByLabelText("Last four digits")
+      expect(screen.queryByLabelText("Currency")).toBeNull()
+      fireEvent.change(digits, { target: { value: "1234" } })
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Record transactions" }),
+      )
+      await screen.findByRole("status")
+      expect(new Set(recordedBody().lines.map((l) => l.lastFour))).toEqual(
+        new Set(["1111", "1234"]),
+      )
     })
 
     it("records them as unbilled and says that placed lines count already", async () => {
@@ -1331,34 +1405,81 @@ describe("StatementTab", () => {
     expect(food).not.toHaveAttribute("open")
 
     const confirm = within(food).getByRole("button", {
-      name: "Confirm all Food",
+      name: "Confirm 2 Food",
     })
     expect(confirm).toBeVisible()
     fireEvent.click(confirm)
 
-    expect(within(food).getByText("Confirmed")).toBeInTheDocument()
+    expect(confirm).toHaveTextContent("Confirmed")
     expect(food).not.toHaveAttribute("open")
   })
 
-  it("confirms a group whole or a line at a time, its heading saying which", async () => {
+  it("confirms a group or a line with one button that says so and undoes it", async () => {
     await readStatement()
     await screen.findByText("November 2026")
-    expect(group("Food")).toHaveTextContent("Not confirmed")
+    const heading = within(group("Food")).getByRole("button", {
+      name: "Confirm 2 Food",
+    })
+    const lineButton = screen.getByRole("button", {
+      name: "Confirm CAFE 0001 of 2026-11-02",
+    })
 
-    fireEvent.click(screen.getByLabelText("Confirm CAFE 0001 of 2026-11-02"))
-    expect(group("Food")).toHaveTextContent("1 of 2 confirmed")
+    fireEvent.click(lineButton)
+    expect(lineButton).toHaveAccessibleName(
+      "Confirmed CAFE 0001 of 2026-11-02. Undo",
+    )
+    expect(heading).toHaveTextContent("Confirm 1")
 
-    fireEvent.click(screen.getByRole("button", { name: "Confirm all Food" }))
-    expect(within(group("Food")).getByText("Confirmed")).toBeInTheDocument()
+    fireEvent.click(heading)
+    expect(heading).toHaveTextContent("Confirmed")
     expect(
-      screen.getByLabelText("Confirm CAFE 0001 of 2026-10-14"),
-    ).toBeChecked()
+      screen.getByRole("button", {
+        name: "Confirmed CAFE 0001 of 2026-10-14. Undo",
+      }),
+    ).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole("button", { name: "Unconfirm all Food" }))
-    expect(group("Food")).toHaveTextContent("Not confirmed")
+    fireEvent.click(heading)
+    expect(heading).toHaveTextContent("Confirm 2")
+    expect(lineButton).toHaveTextContent(/^Confirm$/)
+  })
+
+  it("confirms the only line of a category from its heading alone", async () => {
+    read = () =>
+      ok({
+        ...proposal,
+        cards: [{ ...proposal.cards[0], lines: [proposal.cards[0].lines[0]] }],
+      })
+    await readStatement()
+
+    const food = await screen.findByRole("group", { name: "Food" })
+    fireEvent.click(
+      within(food).getByRole("button", { name: "Confirm 1 Food" }),
+    )
+
+    expect(within(food).getAllByRole("button", { hidden: true })).toHaveLength(
+      1,
+    )
+    expect(screen.queryByText(/left to confirm/)).toBeNull()
+  })
+
+  it("confirms a line once the user chooses its category, and not when they take it out", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+    const choose = (value: string): boolean =>
+      fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
+        target: { value },
+      })
+
+    choose("Housing")
     expect(
-      screen.getByLabelText("Confirm CAFE 0001 of 2026-11-02"),
-    ).not.toBeChecked()
+      within(group("Housing")).getByRole("button", {
+        name: "Confirmed Housing. Undo",
+      }),
+    ).toBeInTheDocument()
+
+    choose("")
+    expect(within(group("Not placed")).queryByRole("button")).toBeNull()
+    expect(screen.getByText(/3 lines left to confirm/)).toBeInTheDocument()
   })
 
   it("offers no confirming for unplaced or ignored lines", async () => {
@@ -1387,8 +1508,7 @@ describe("StatementTab", () => {
     fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
       target: { value: "Housing" },
     })
-    fireEvent.click(screen.getByRole("button", { name: "Confirm all Food" }))
-    fireEvent.click(screen.getByRole("button", { name: "Confirm all Housing" }))
+    fireEvent.click(screen.getByRole("button", { name: "Confirm 2 Food" }))
     expect(screen.queryByText(/left to confirm/)).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
 
@@ -1412,7 +1532,7 @@ describe("StatementTab", () => {
     await readStatement()
     await screen.findByText("November 2026")
 
-    expect(group("Food")).toHaveTextContent("2 of 3 confirmed")
+    expect(group("Food")).toHaveTextContent("Confirm 1")
   })
 
   it.each([

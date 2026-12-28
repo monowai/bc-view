@@ -96,11 +96,6 @@ export function NavItemRow({
   )
 }
 
-const PANEL_SIDE = {
-  left: { edge: "left-0", origin: "origin-top-left" },
-  right: { edge: "right-0", origin: "origin-top-right" },
-}
-
 // A bar dropdown — opens on hover with a close delay, click also toggles.
 // `items` are the entries this user is offered; with none, nothing renders.
 // `triggerClass` styles the trigger from whether the list is open and whether
@@ -113,7 +108,6 @@ export default function HeaderDropdown({
   counts,
   triggerClass,
   leadingIcon,
-  align = "left",
   onAction,
 }: {
   title: string
@@ -124,7 +118,6 @@ export default function HeaderDropdown({
   counts?: BadgeCounts
   triggerClass: (open: boolean, current: boolean) => string
   leadingIcon?: React.ReactNode
-  align?: keyof typeof PANEL_SIDE
   onAction: (action: NavAction) => void
 }): React.ReactElement | null {
   const [isOpen, setIsOpen] = useState(false)
@@ -167,7 +160,6 @@ export default function HeaderDropdown({
 
   const current = currentItem(here, items)
   const pending = items.reduce((sum, item) => sum + pendingOf(item, counts), 0)
-  const side = PANEL_SIDE[align]
 
   if (items.length === 0) return null
 
@@ -220,8 +212,8 @@ export default function HeaderDropdown({
       {isOpen && (
         // pt-1.5 instead of a margin: the gap stays inside the hover region,
         // so crossing from trigger to panel never starts the close timer.
-        <div className={`absolute top-full z-50 pt-1.5 ${side.edge}`}>
-          <div className={`menu-panel w-56 animate-menu-in ${side.origin}`}>
+        <div className="absolute left-0 top-full z-50 pt-1.5">
+          <div className="menu-panel w-56 origin-top-left animate-menu-in">
             {items.map((item) => (
               <NavItemRow
                 key={navKey(item)}

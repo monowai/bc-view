@@ -325,10 +325,21 @@ describe("confirming", () => {
     ])
   })
 
-  it("asks again for every line of a merchant moved to another category, and no other", () => {
-    const moved = placeMerchant(proposal, review({}, [], all), "CAFE", "Travel")
+  it("confirms every line of a merchant the user puts in a category, but no ignored one and no other", () => {
+    const moved = placeMerchant(
+      proposal,
+      review({}, [all[0]]),
+      "CAFE",
+      "Travel",
+    )
 
     expect(moved.choices).toEqual({ CAFE: "Travel" })
+    expect([...moved.confirmed]).toEqual([lineId(0, 2), lineId(1, 0)])
+  })
+
+  it("asks again for a merchant's lines taken out of their category", () => {
+    const moved = placeMerchant(proposal, review({}, [], all), "CAFE", null)
+
     expect([...moved.confirmed]).toEqual([lineId(0, 1)])
   })
 

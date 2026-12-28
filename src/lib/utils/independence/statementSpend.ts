@@ -289,6 +289,10 @@ const LABELS: Record<string, string> = {
   [IGNORED]: "Ignored",
 }
 
+/** Whether a line has a place, so can be confirmed: a category, or a purpose other than spend. */
+const isPlaced = (category: string | null, purpose: LinePurpose): boolean =>
+  category !== null || purpose !== "SPEND"
+
 /**
  * The lines grouped to be checked: unplaced first, then each category in
  * [order] (the user's), then any other, then lines that are not spend, then the ignored. A group keeps its
@@ -334,9 +338,7 @@ export function statementGroups(
     const spend = spendCents(line)
     const open = !ignored && datedSpend(line) !== null
     const confirmed =
-      open && (category !== null || purpose !== "SPEND")
-        ? review.confirmed.has(id)
-        : null
+      open && isPlaced(category, purpose) ? review.confirmed.has(id) : null
     if (open && !confirmed) group.toConfirm += 1
     group.lines.push({
       id,
@@ -415,7 +417,7 @@ export function confirmLines(
 
 /**
  * The review with a merchant's every line moved to [category], or made other than spend by
- * [purpose], each to be confirmed there.
+ * [purpose]. The user chose it, so each is confirmed there; one left unplaced, or ignored, is not.
  */
 export function placeMerchant(
   proposal: StatementProposal,
@@ -428,7 +430,11 @@ export function placeMerchant(
     .filter(({ line }) => line.merchantKey === merchantKey)
     .map(({ id }) => id)
   return {
-    ...confirmLines(review, moved, false),
+    ...confirmLines(
+      review,
+      moved.filter((id) => !review.ignored.has(id)),
+      isPlaced(category, purpose),
+    ),
     choices: { ...review.choices, [merchantKey]: category },
     purposes: { ...review.purposes, [merchantKey]: purpose },
   }
@@ -569,6 +575,27 @@ export function countedCard(
   }
   return counted
 }
+
+/**
+ * An unbilled read whose file does not say its currency, or the card of every line. Its statement
+ * knows a line by its card, so without one the same spend would count twice.
+ */
+export const lacksCard = (proposal: StatementProposal): boolean =>
+  Boolean(proposal.unbilled) &&
+  (!proposal.currency || proposal.cards.some((card) => !card.lastFour))
+
+/** [proposal] with what its file does not say, as the user gave it. */
+export const withCard = (
+  proposal: StatementProposal,
+  { lastFour, currency }: { lastFour: string; currency: string },
+): StatementProposal => ({
+  ...proposal,
+  currency: proposal.currency || currency,
+  cards: proposal.cards.map((card) => ({
+    ...card,
+    lastFour: card.lastFour || lastFour,
+  })),
+})
 
 /**
  * An unbilled read without the lines a recorded statement already has, as its [records] say (one per
@@ -741,8 +768,7 @@ export function statementRecord(
         categoryName: categoryLabelId === null ? null : name,
         ignored: review.ignored.has(id),
         confirmed:
-          (categoryLabelId !== null || purpose !== "SPEND") &&
-          review.confirmed.has(id),
+          isPlaced(categoryLabelId, purpose) && review.confirmed.has(id),
         purpose,
         ...(ownEntries.has(id) && { ownEntry: true }),
       }

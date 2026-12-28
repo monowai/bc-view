@@ -128,19 +128,11 @@ describe("header menu", () => {
       "A cash movement",
       "A payslip",
       "This month's spending",
-      "A card or bank statement",
       "A broker statement",
     ])
     expect(
       RECORD_SECTION.items.map((item) => item.action ?? item.href),
-    ).toEqual([
-      "trade",
-      "cash",
-      "payslip",
-      "spend",
-      "statement",
-      "/brokers/import",
-    ])
+    ).toEqual(["trade", "cash", "payslip", "spend", "/brokers/import"])
   })
 
   it("gives each entry of Record its own key and an icon", () => {

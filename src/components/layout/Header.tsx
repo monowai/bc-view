@@ -26,9 +26,11 @@ export default function Header(): React.ReactElement {
       <nav className="flex items-center justify-between gap-3 px-2 py-2 sm:px-3 bg-gray-800 text-white">
         <HeaderDialogsProvider>
           <HeaderBrand />
-          <HeaderAssetSearch />
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center justify-center md:flex-1">
             <HeaderRecord />
+            <HeaderAssetSearch />
+          </div>
+          <div className="flex items-center gap-2">
             <SharesBadge />
             <WatchlistAlertsBadge />
             <ProposedBadge />

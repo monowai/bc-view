@@ -9,13 +9,7 @@ export type NavBadge = "proposed"
 
 // The dialogs a nav entry can open instead of navigating.
 export type NavAction =
-  | "trade"
-  | "cash"
-  | "payslip"
-  | "payslipSetup"
-  | "spend"
-  | "statement"
-  | "budget"
+  "trade" | "cash" | "payslip" | "payslipSetup" | "spend" | "budget"
 
 interface NavEntry {
   label: string
@@ -165,11 +159,6 @@ export const RECORD_SECTION: NavSection = {
       label: "This month's spending",
       icon: "fa-basket-shopping",
       action: "spend",
-    },
-    {
-      label: "A card or bank statement",
-      icon: "fa-credit-card",
-      action: "statement",
     },
     {
       href: IMAGE_IMPORT_PATH,
