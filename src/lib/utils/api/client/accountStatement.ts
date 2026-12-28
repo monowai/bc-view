@@ -55,6 +55,16 @@ export async function readBankStatement(
   return res
 }
 
+const ACCOUNT_STATEMENT = "account-statement"
+
+/** The cache key of what [request]'s lines do in the cash account. */
+export const accountStatementKey = (
+  request: AccountStatementPreviewRequest,
+): [string, string] => [ACCOUNT_STATEMENT, JSON.stringify(request)]
+
+export const isAccountStatementKey = (key: unknown): boolean =>
+  Array.isArray(key) && key[0] === ACCOUNT_STATEMENT
+
 /** What recording the statement's lines would do to the cash account. Writes nothing. */
 export async function previewAccountStatement(
   request: AccountStatementPreviewRequest,

@@ -39,6 +39,7 @@ import {
 } from "@utils/api/client/independence"
 import {
   ACCOUNT_CHECK_FAILED,
+  accountStatementKey,
   commitAccountStatement,
   previewAccountStatement,
   readBankStatement,
@@ -679,9 +680,10 @@ export default function StatementTab({
   const {
     data: match,
     error: matchError,
+    isLoading: matching,
     mutate: matchAgain,
   } = useSwr(
-    toMatch && ["account-statement", JSON.stringify(toMatch)],
+    toMatch && accountStatementKey(toMatch),
     () => (toMatch ? previewAccountStatement(toMatch) : undefined),
     { keepPreviousData: true, shouldRetryOnError: false },
   )
@@ -708,7 +710,8 @@ export default function StatementTab({
   const calculated = calculatedClosing(
     proposal,
     account.cashAssetId,
-    match,
+    // An earlier answer is kept until a new one comes, but its balance is not to be recorded.
+    matching || matchError ? undefined : match,
     recordedStatements?.data.filter((s) => s.id !== continuing) ?? [],
   )
   const closingBalance = everyLine

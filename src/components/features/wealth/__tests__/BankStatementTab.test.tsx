@@ -80,6 +80,7 @@ const fail = (message: string): Promise<unknown> =>
     ok: false,
     status: 400,
     text: () => Promise.resolve(JSON.stringify({ message })),
+    json: () => Promise.resolve({ message }),
   })
 
 const payslip = {
@@ -135,6 +136,9 @@ const rentRemembered = {
 }
 
 let preview: () => AccountStatementPreview
+/** What svc-data's answer on the account waits on. */
+let previewHeld: Promise<void>
+let previewFails: boolean
 let recordAnswer: () => Promise<unknown>
 let lookup: { data: unknown[]; paidBy?: unknown[]; statementId?: string }
 /** What the lookup of lines recorded before waits on. */
@@ -156,6 +160,8 @@ beforeEach(() => {
   ]
   lookup = { data: [] }
   lookupHeld = Promise.resolve()
+  previewHeld = Promise.resolve()
+  previewFails = false
   preview = () => ({
     lines: [isNew("0:0"), settles, isNew("0:2")],
     balance: balanced,
@@ -189,7 +195,10 @@ beforeEach(() => {
       return ok({ statements: 2, removed: 31, withoutBalance: 1 })
     if (url === "/api/independence/spend/statements/recorded")
       return lookupHeld.then(() => ok(lookup))
-    if (url === "/api/cash/statements/preview") return ok({ data: preview() })
+    if (url === "/api/cash/statements/preview")
+      return previewHeld.then(() =>
+        previewFails ? fail("Ruled out by svc-data") : ok({ data: preview() }),
+      )
     if (url === "/api/cash/statements/commit")
       return ok({ data: { posted: [], settled: [] } })
     const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
@@ -259,17 +268,26 @@ const chooseAccount = (id = "bank1"): Promise<void> =>
     })
     await jest.advanceTimersByTimeAsync(0)
   })
-/** Holds the lookup of lines recorded before until the function returned is called. */
-const holdLookup = (): (() => Promise<void>) => {
+/** Something for an answer to wait on, and what lets it go. */
+const hold = (): [Promise<void>, () => Promise<void>] => {
   let release = (): void => undefined
-  lookupHeld = new Promise((resolve) => {
+  const held = new Promise<void>((resolve) => {
     release = resolve
   })
-  return () =>
-    act(async () => {
-      release()
-      await jest.advanceTimersByTimeAsync(0)
-    })
+  return [
+    held,
+    () =>
+      act(async () => {
+        release()
+        await jest.advanceTimersByTimeAsync(0)
+      }),
+  ]
+}
+/** Holds the lookup of lines recorded before until the function returned is called. */
+const holdLookup = (): (() => Promise<void>) => {
+  const [held, release] = hold()
+  lookupHeld = held
+  return release
 }
 const confirmAll = (): void => {
   fireEvent.change(screen.getByLabelText("Category for FAST"), {
@@ -946,6 +964,94 @@ describe("StatementTab, of a bank account", () => {
           [{ everyLine: true }],
         ),
       )
+    })
+  })
+
+  describe("whose closing balance comes from what svc-data says of the account", () => {
+    const [account] = statement.accounts
+    const setting = (everyLine: boolean): unknown[] => [
+      { cashAssetId: "bank1", everyLine, statements: 1, withoutBalance: 0 },
+    ]
+    const comesTo = (after: number) => (): AccountStatementPreview => ({
+      lines: [isNew("0:0"), settles, isNew("0:2")],
+      balance: { recorded: 940, after, closing: null, gap: null },
+    })
+    const closing = (): HTMLElement => screen.getByLabelText("Closing balance")
+    /** Has svc-retire take the lines the earlier statement posted out of the account. */
+    const replaceLines = async (): Promise<void> => {
+      settings = setting(false)
+      fireEvent.click(button("Keep closing balance only"))
+      fireEvent.click(button("Replace the lines"))
+      await screen.findByLabelText("Closing balance")
+    }
+
+    beforeEach(async () => {
+      statementRead = {
+        ...statement,
+        accounts: [{ ...account, closingBalance: null, read: null }],
+      }
+      listed = [
+        {
+          id: "s0",
+          kind: "BANK",
+          fileHash: "earlier",
+          statementDate: "2026-10-31",
+          account: {
+            portfolioId: "p1",
+            cashAssetId: "bank1",
+            closingBalance: 5,
+          },
+          months: [],
+          lines: 3,
+          total: 40,
+        },
+      ]
+      settings = setting(true)
+      preview = comesTo(1500)
+      await review()
+      await chooseAccount()
+      await waitFor(() => expect(button("Save progress")).toBeEnabled())
+    })
+
+    it("works it out again once the posted lines are replaced, and holds the save until then", async () => {
+      preview = comesTo(1200)
+      const [held, answer] = hold()
+      previewHeld = held
+
+      await replaceLines()
+
+      expect(closing()).toHaveValue(null)
+      expect(button("Save progress")).toBeDisabled()
+      await answer()
+      await waitFor(() => expect(closing()).toHaveValue(1200))
+      expect(button("Save progress")).toBeEnabled()
+    })
+
+    it("does not go back to what it was the last time the account was recorded so", async () => {
+      preview = comesTo(1200)
+      await replaceLines()
+      await waitFor(() => expect(closing()).toHaveValue(1200))
+      settings = setting(true)
+      fireEvent.click(button("Post every line instead"))
+      await screen.findByRole("button", { name: "Keep closing balance only" })
+
+      previewHeld = hold()[0]
+      await replaceLines()
+
+      expect(closing()).toHaveValue(null)
+    })
+
+    it("is not taken from an earlier answer when svc-data gives none", async () => {
+      preview = comesTo(1200)
+      await replaceLines()
+      await waitFor(() => expect(closing()).toHaveValue(1200))
+
+      previewFails = true
+      fireEvent.click(screen.getByLabelText(/^Ignore GROCER/))
+
+      expect(await screen.findByText("Ruled out by svc-data")).toBeVisible()
+      expect(closing()).toHaveValue(null)
+      expect(button("Save progress")).toBeDisabled()
     })
   })
 
