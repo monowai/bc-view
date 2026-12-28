@@ -233,7 +233,7 @@ describe("a bank statement's review", () => {
       ).toEqual(["TRANSFER", false, "RECORDED"])
     })
 
-    it("asks again, and is no card payment, once the user makes it spend", () => {
+    it("is confirmed as spend, and is no card payment, once the user makes it so", () => {
       const { read, review } = started(named)
 
       expect(
@@ -241,7 +241,7 @@ describe("a bank statement's review", () => {
           read,
           review: placeMerchant(read, review, "CARD BILL", "Food"),
         }),
-      ).toEqual(["SPEND", false, undefined])
+      ).toEqual(["SPEND", true, undefined])
     })
   })
 

@@ -192,7 +192,7 @@ function days(month: StatementMonth): string {
  * the spend log. A bank statement's cash account is chosen first. The lines are then grouped
  * by category for the user to check: a
  * merchant can be moved to another category, and a line ignored (a fraudulent charge
- * counts nowhere). Each line is confirmed, alone or with its category (a card payment starts so), and the statement's
+ * counts nowhere). Each line is confirmed, alone, with its category or by choosing one (a card payment starts so), and the statement's
  * spend counts only once every line is; until then recording saves progress. A card's unbilled
  * transactions count as soon as they are placed. Nothing is
  * recorded while a card does not come to its printed total, unless the user ignores that
@@ -1023,7 +1023,8 @@ export default function StatementTab({
                 <p className="text-xs text-gray-600">
                   A category applies to every line from that merchant. Ignore a
                   line, such as a charge you did not make, to leave it out.
-                  Confirm each category, or a line at a time, once it is right.
+                  Choosing a category confirms its lines. Confirm the rest, by
+                  category or a line at a time, once they are right.
                   {bank &&
                     " A payment to a card you import is not spend: its own statement holds what it bought."}
                 </p>
@@ -1498,29 +1499,48 @@ function MonthTotal({
   )
 }
 
-/** Whether a category's lines are confirmed: all, some or none of them. */
-function ConfirmedStatus({
-  group,
+/**
+ * Confirms a line or a whole category, and says whether it is: one button, which undoes it once
+ * done. As wide either way, so that nothing beside it moves.
+ */
+function ConfirmButton({
+  confirmed,
+  label,
+  of,
+  onToggle,
 }: {
-  group: ReviewGroup
-}): React.ReactElement | null {
-  const of = group.confirmable.length
-  if (of === 0) return null
-  if (group.toConfirm === 0)
-    return (
-      <span className="text-xs text-gain">
-        <i className="fas fa-check mr-1" aria-hidden="true" />
-        Confirmed
-      </span>
-    )
+  confirmed: boolean
+  /** What it does while there is something to confirm: "Confirm all". */
+  label: string
+  /** What is confirmed, for a screen reader. */
+  of: string
+  onToggle: () => void
+}): React.ReactElement {
   return (
-    <span className="text-xs text-amber-700">
-      {group.toConfirm === of
-        ? "Not confirmed"
-        : `${of - group.toConfirm} of ${of} confirmed`}
-    </span>
+    <button
+      type="button"
+      onClick={(e) => {
+        // In a group's heading: confirming it leaves the group open or closed as it was.
+        e.preventDefault()
+        onToggle()
+      }}
+      aria-label={confirmed ? `Confirmed ${of}. Undo` : `${label} ${of}`}
+      title={confirmed ? "Undo" : undefined}
+      className={`min-w-24 whitespace-nowrap rounded border px-2 py-0.5 text-center text-xs font-medium ${
+        confirmed
+          ? "border-transparent text-gain hover:border-gray-300 hover:bg-gray-50"
+          : "border-independence-500 text-independence-700 hover:bg-independence-50"
+      }`}
+    >
+      {confirmed && <i className="fas fa-check mr-1" aria-hidden="true" />}
+      {confirmed ? "Confirmed" : label}
+    </button>
   )
 }
+
+/** What is left to confirm of a group: all of it, or as many lines. */
+const confirmLabel = ({ toConfirm, confirmable }: ReviewGroup): string =>
+  toConfirm === confirmable.length ? "Confirm all" : `Confirm ${toConfirm} more`
 
 /** Marks a choice that is a purpose, beside the categories, which go by name. */
 const PURPOSE_VALUE = "purpose:"
@@ -1585,20 +1605,13 @@ function TransactionGroup({
           </span>
         </span>
         <span className="flex items-center gap-3">
-          <ConfirmedStatus group={group} />
           {group.confirmable.length > 0 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                // In the heading: confirming the group leaves it open or closed as it was.
-                e.preventDefault()
-                onConfirm(group.confirmable, confirmAll)
-              }}
-              aria-label={`${confirmAll ? "Confirm" : "Unconfirm"} all ${group.label}`}
-              className="rounded border border-independence-500 px-2 py-0.5 text-xs font-medium text-independence-700 hover:bg-independence-50"
-            >
-              {confirmAll ? "Confirm all" : "Unconfirm all"}
-            </button>
+            <ConfirmButton
+              confirmed={!confirmAll}
+              label={confirmLabel(group)}
+              of={group.label}
+              onToggle={() => onConfirm(group.confirmable, confirmAll)}
+            />
           )}
           <span
             className={`font-mono tabular-nums ${ignored ? "text-gray-500" : "text-gray-900"}`}
@@ -1676,15 +1689,12 @@ function TransactionGroup({
                 </td>
                 <td className="py-1 pr-2 text-xs">
                   {line.confirmed !== null && (
-                    <label className="flex items-center gap-1 text-gray-600">
-                      <input
-                        type="checkbox"
-                        checked={line.confirmed}
-                        onChange={(e) => onConfirm([line.id], e.target.checked)}
-                        aria-label={`Confirm ${label}`}
-                      />
-                      Confirm
-                    </label>
+                    <ConfirmButton
+                      confirmed={line.confirmed}
+                      label="Confirm"
+                      of={label}
+                      onToggle={() => onConfirm([line.id], !line.confirmed)}
+                    />
                   )}
                 </td>
                 <td className="py-1 pr-3 text-xs">

@@ -415,7 +415,7 @@ export function confirmLines(
 
 /**
  * The review with a merchant's every line moved to [category], or made other than spend by
- * [purpose], each to be confirmed there.
+ * [purpose]. The user chose it, so each is confirmed there; one left unplaced, or ignored, is not.
  */
 export function placeMerchant(
   proposal: StatementProposal,
@@ -428,7 +428,11 @@ export function placeMerchant(
     .filter(({ line }) => line.merchantKey === merchantKey)
     .map(({ id }) => id)
   return {
-    ...confirmLines(review, moved, false),
+    ...confirmLines(
+      review,
+      moved.filter((id) => !review.ignored.has(id)),
+      category !== null || purpose !== "SPEND",
+    ),
     choices: { ...review.choices, [merchantKey]: category },
     purposes: { ...review.purposes, [merchantKey]: purpose },
   }

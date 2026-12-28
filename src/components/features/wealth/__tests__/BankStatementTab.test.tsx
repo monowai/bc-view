@@ -266,7 +266,8 @@ const confirmAll = (): void => {
   fireEvent.change(screen.getByLabelText("Category for FAST"), {
     target: { value: "Rent" },
   })
-  for (const group of ["Food", "Rent", "Salary"])
+  // Choosing Rent confirmed it.
+  for (const group of ["Food", "Salary"])
     fireEvent.click(button(`Confirm all ${group}`))
 }
 
@@ -554,9 +555,7 @@ describe("StatementTab, of a bank account", () => {
 
     expect(screen.getByLabelText("Category for FAST")).toHaveValue("Rent")
     expect(screen.getByLabelText("Category for GROCER")).toHaveValue("Food")
-    expect(
-      screen.getByRole("checkbox", { name: /^Confirm FAST/ }),
-    ).not.toBeChecked()
+    expect(screen.getByLabelText(/^Confirm FAST/)).toBeInTheDocument()
   })
 
   it("continues where the review was left: its account, each line's purpose, what is confirmed", async () => {
@@ -753,9 +752,9 @@ describe("StatementTab, of a bank account", () => {
       await screen.findByText(/its purchases count from the card's statement/),
     ).toBeInTheDocument()
     expect(screen.getByText(/Import this card's statement/)).toBeInTheDocument()
-    expect(screen.getByLabelText(/^Confirm GIRO/)).toBeChecked()
-    expect(screen.getByLabelText(/^Confirm CARD BILL/)).toBeChecked()
-    expect(screen.getByLabelText(/^Confirm WALLET/)).not.toBeChecked()
+    expect(screen.getByLabelText(/^Confirmed GIRO/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Confirmed CARD BILL/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Confirm WALLET/)).toBeInTheDocument()
     expect(screen.getByText(/1 line left to confirm/)).toBeVisible()
   })
 

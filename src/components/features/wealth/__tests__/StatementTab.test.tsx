@@ -1179,7 +1179,7 @@ describe("StatementTab", () => {
       categoryLabelId: "housing",
       categoryName: "Housing",
       ignored: false,
-      confirmed: false,
+      confirmed: true,
       purpose: "SPEND",
     })
   })
@@ -1404,29 +1404,57 @@ describe("StatementTab", () => {
     expect(confirm).toBeVisible()
     fireEvent.click(confirm)
 
-    expect(within(food).getByText("Confirmed")).toBeInTheDocument()
+    expect(confirm).toHaveTextContent("Confirmed")
     expect(food).not.toHaveAttribute("open")
   })
 
-  it("confirms a group whole or a line at a time, its heading saying which", async () => {
+  it("confirms a group or a line with one button that says so and undoes it", async () => {
     await readStatement()
     await screen.findByText("November 2026")
-    expect(group("Food")).toHaveTextContent("Not confirmed")
+    const heading = within(group("Food")).getByRole("button", {
+      name: "Confirm all Food",
+    })
+    const lineButton = screen.getByRole("button", {
+      name: "Confirm CAFE 0001 of 2026-11-02",
+    })
 
-    fireEvent.click(screen.getByLabelText("Confirm CAFE 0001 of 2026-11-02"))
-    expect(group("Food")).toHaveTextContent("1 of 2 confirmed")
+    fireEvent.click(lineButton)
+    expect(lineButton).toHaveAccessibleName(
+      "Confirmed CAFE 0001 of 2026-11-02. Undo",
+    )
+    expect(heading).toHaveTextContent("Confirm 1 more")
 
-    fireEvent.click(screen.getByRole("button", { name: "Confirm all Food" }))
-    expect(within(group("Food")).getByText("Confirmed")).toBeInTheDocument()
+    fireEvent.click(heading)
+    expect(heading).toHaveTextContent("Confirmed")
     expect(
-      screen.getByLabelText("Confirm CAFE 0001 of 2026-10-14"),
-    ).toBeChecked()
+      screen.getByRole("button", {
+        name: "Confirmed CAFE 0001 of 2026-10-14. Undo",
+      }),
+    ).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole("button", { name: "Unconfirm all Food" }))
-    expect(group("Food")).toHaveTextContent("Not confirmed")
+    fireEvent.click(heading)
+    expect(heading).toHaveTextContent("Confirm all")
+    expect(lineButton).toHaveTextContent(/^Confirm$/)
+  })
+
+  it("confirms a line once the user chooses its category, and not when they take it out", async () => {
+    await readStatement()
+    await screen.findByText("November 2026")
+    const choose = (value: string): boolean =>
+      fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
+        target: { value },
+      })
+
+    choose("Housing")
     expect(
-      screen.getByLabelText("Confirm CAFE 0001 of 2026-11-02"),
-    ).not.toBeChecked()
+      within(group("Housing")).getByRole("button", {
+        name: "Confirmed Housing. Undo",
+      }),
+    ).toBeInTheDocument()
+
+    choose("")
+    expect(within(group("Not placed")).queryByRole("button")).toBeNull()
+    expect(screen.getByText(/3 lines left to confirm/)).toBeInTheDocument()
   })
 
   it("offers no confirming for unplaced or ignored lines", async () => {
@@ -1456,7 +1484,6 @@ describe("StatementTab", () => {
       target: { value: "Housing" },
     })
     fireEvent.click(screen.getByRole("button", { name: "Confirm all Food" }))
-    fireEvent.click(screen.getByRole("button", { name: "Confirm all Housing" }))
     expect(screen.queryByText(/left to confirm/)).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
 
@@ -1480,7 +1507,7 @@ describe("StatementTab", () => {
     await readStatement()
     await screen.findByText("November 2026")
 
-    expect(group("Food")).toHaveTextContent("2 of 3 confirmed")
+    expect(group("Food")).toHaveTextContent("Confirm 1 more")
   })
 
   it.each([
