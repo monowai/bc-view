@@ -1,4 +1,5 @@
 import type { Currency } from "./asset"
+import type { LeftOut } from "./leftOut"
 
 // ============ Monthly Income Report ============
 
@@ -78,9 +79,12 @@ export interface NetWorthPortfolio {
   id: string
   code: string
   name: string
+  /** The known part of it. */
   value: number | null
   percentage: number | null
   irr: number | null
+  /** What `value` does not count. Absent from an older svc-position. */
+  leftOut?: LeftOut[]
 }
 
 export interface NetWorth {
@@ -109,6 +113,8 @@ export interface NetWorth {
   /** Sorted by value, descending. */
   classificationBreakdown: NetWorthClassification[]
   portfolios: NetWorthPortfolio[]
+  /** What the totals and changes do not count. Absent from an older svc-position. */
+  leftOut?: LeftOut[]
 }
 
 export interface NetWorthResponse {

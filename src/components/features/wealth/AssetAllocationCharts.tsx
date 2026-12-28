@@ -20,9 +20,11 @@ import {
   transformFxAllocationSlices,
   GroupingMode,
 } from "@lib/allocation/aggregateHoldings"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import WealthSection from "@components/features/wealth/WealthSection"
 import AllocationControls from "@components/features/allocation/AllocationControls"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
+import { mergeLeftOut } from "@lib/leftOut"
 import { getLocalValue, setLocalValue } from "@lib/storage/localState"
 
 const GROUP_BY_STORAGE_KEY = "wealth-allocation-groupby"
@@ -112,7 +114,11 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                 short and fall back to the list only for a long tail. */}
           <div>
             <h3 className="text-sm font-semibold text-gray-700 mb-3">
-              {`By ${GROUP_LABELS[groupBy]}`}
+              {`By ${GROUP_LABELS[groupBy]}`}{" "}
+              <LeftOutNote
+                leftOut={mergeLeftOut(allocationData.map((s) => s.leftOut))}
+                className="font-normal text-gray-500"
+              />
             </h3>
             {allocationData.length === 0 ? (
               <div className="flex items-center justify-center h-64 text-gray-500">

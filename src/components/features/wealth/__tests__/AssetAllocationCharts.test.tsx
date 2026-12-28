@@ -40,6 +40,7 @@ function makeHoldings(count: number): HoldingContract {
         market: { code: "NASDAQ" },
         assetCategory: { id: "EQUITY", name: "Equity" },
       },
+      quantityValues: { total: 1 },
       moneyValues: {
         BASE: {
           currency: { code: "USD" },
@@ -153,5 +154,8 @@ describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
     const { container } = renderCharts(holdings)
     expect(container).not.toHaveTextContent("NaN")
     expect(screen.getAllByText("–").length).toBeGreaterThan(0)
+    expect(screen.getByText("without Asset 1")).toBeInTheDocument()
+    // The two others, 3,000 and 1,000, share the known part.
+    expect(screen.getByText("75.0%")).toBeInTheDocument()
   })
 })

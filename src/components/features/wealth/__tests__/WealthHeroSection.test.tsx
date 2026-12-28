@@ -53,6 +53,21 @@ describe("WealthHeroSection — whole units", () => {
   })
 })
 
+describe("WealthHeroSection — a holding without a price", () => {
+  it("names what the net worth leaves out, outside the link to the holdings", () => {
+    renderHero(
+      makeSummary({
+        totalValue: 96_380,
+        leftOut: [
+          { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+        ],
+      }),
+    )
+    expect(screen.getByText("96,380")).toBeInTheDocument()
+    expect(screen.getByText("without Acme").closest("a")).toBeNull()
+  })
+})
+
 describe("WealthHeroSection — today's gain percent", () => {
   it("renders the gain percent next to the dollar gain when totalGainOnDay > 0", () => {
     // gain 2,500 on prior-day value 97,500 → ~2.56% rise

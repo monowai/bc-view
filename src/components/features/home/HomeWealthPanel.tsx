@@ -1,5 +1,6 @@
 import React from "react"
 import Link from "next/link"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import type { PanelItem } from "@lib/home/homeState"
@@ -48,6 +49,7 @@ export default function HomeWealthPanel({
               <FormatValue value={answer.total} scale={0} />
             </Link>
           </p>
+          <LeftOutNote leftOut={netWorth?.leftOut} />
           {netWorth && (
             <NetWorthToday change={toTodayChange(netWorth)} symbol={symbol} />
           )}

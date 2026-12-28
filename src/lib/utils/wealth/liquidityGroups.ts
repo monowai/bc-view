@@ -1,4 +1,4 @@
-import type { Portfolio } from "types/beancounter"
+import type { LeftOut, Portfolio } from "types/beancounter"
 
 /**
  * Asset-classification keys representing PRIVATE-market real estate —
@@ -44,7 +44,7 @@ export type TodayChange = Pick<
 >
 
 export interface WealthSummary {
-  // Null wherever it is not known: something held has no value.
+  // Null wherever nothing of it is known.
   totalValue: number | null
   totalGainOnDay: number | null
   // Today's external cash flows (deposits, income, withdrawals, spending).
@@ -71,7 +71,10 @@ export interface WealthSummary {
     value: number | null
     percentage: number | null
     irr: number | null
+    leftOut?: LeftOut[]
   }[]
+  /** What the totals and changes do not count. */
+  leftOut?: LeftOut[]
 }
 
 // Color palette for charts

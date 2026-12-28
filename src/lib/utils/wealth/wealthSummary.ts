@@ -109,6 +109,7 @@ export function toWealthSummary(
       value: p.value,
       percentage: p.percentage,
       irr: p.irr,
+      leftOut: p.leftOut,
     }))
     .sort(comparePortfolioRows(sortConfig))
 
@@ -118,5 +119,6 @@ export function toWealthSummary(
     healthcareReserve: netWorth.healthcareReserve,
     classificationBreakdown: netWorth.classificationBreakdown,
     portfolioBreakdown,
+    leftOut: netWorth.leftOut,
   }
 }

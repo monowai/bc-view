@@ -1,6 +1,7 @@
 import React from "react"
 import Link from "next/link"
 import { Currency, Portfolio } from "types/beancounter"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import {
@@ -148,6 +149,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
             ))}
           </select>
         )}
+        <LeftOutNote leftOut={summary.leftOut} />
       </div>
       <NetWorthToday change={summary} symbol={displayCurrency?.symbol ?? ""} />
       {summary.healthcareReserve !== 0 && (

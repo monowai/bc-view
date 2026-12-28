@@ -19,6 +19,9 @@ jest.mock("../useHomeWealth", () => ({
       totalValue: 100_260,
       gainOnDay: 260,
       monthChange: 18420,
+      leftOut: [
+        { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+      ],
     }),
     failed: false,
     symbol: "$",
@@ -37,5 +40,10 @@ describe("HomeWealthPanel", () => {
       today.compareDocumentPosition(screen.getByTestId("home-change")) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+  })
+
+  it("names what the total leaves out", () => {
+    render(<HomeWealthPanel items={[]} onOpen={jest.fn()} />)
+    expect(screen.getByText("without Acme").closest("a")).toBeNull()
   })
 })

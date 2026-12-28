@@ -2,6 +2,7 @@ import React from "react"
 import Link from "next/link"
 import { useRouter } from "next/router"
 import { Currency } from "types/beancounter"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { WealthSummary } from "@lib/wealth/liquidityGroups"
 import { getSortIcon, SortConfig } from "@lib/sortIcon"
@@ -134,6 +135,10 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                   <td className="px-5 py-2.5 text-right text-sm font-medium tabular-nums text-gray-900">
                     {displayCurrency?.symbol}
                     <FormatValue value={portfolio.value} />
+                    <LeftOutNote
+                      leftOut={portfolio.leftOut}
+                      className="block text-xs font-normal text-gray-500"
+                    />
                   </td>
                   <td className="px-5 py-2.5 text-right text-sm tabular-nums text-gray-600">
                     {formatPercentValue(portfolio.percentage)}
@@ -156,6 +161,10 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                 <td className="px-5 py-2.5 text-right text-sm font-semibold tabular-nums text-gray-900">
                   {displayCurrency?.symbol}
                   <FormatValue value={summary.totalValue} />
+                  <LeftOutNote
+                    leftOut={summary.leftOut}
+                    className="block text-xs font-normal text-gray-500"
+                  />
                 </td>
                 <td className="px-5 py-2.5 text-right text-sm tabular-nums text-gray-600">
                   {summary.totalValue === null ? NO_FIGURE : "100%"}
