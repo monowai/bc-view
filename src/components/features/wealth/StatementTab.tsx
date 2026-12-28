@@ -1510,7 +1510,7 @@ function ConfirmButton({
   onToggle,
 }: {
   confirmed: boolean
-  /** What it does while there is something to confirm: "Confirm all". */
+  /** What it does while there is something to confirm: "Confirm 3". */
   label: string
   /** What is confirmed, for a screen reader. */
   of: string
@@ -1537,10 +1537,6 @@ function ConfirmButton({
     </button>
   )
 }
-
-/** What is left to confirm of a group: all of it, or as many lines. */
-const confirmLabel = ({ toConfirm, confirmable }: ReviewGroup): string =>
-  toConfirm === confirmable.length ? "Confirm all" : `Confirm ${toConfirm} more`
 
 /** Marks a choice that is a purpose, beside the categories, which go by name. */
 const PURPOSE_VALUE = "purpose:"
@@ -1608,7 +1604,7 @@ function TransactionGroup({
           {group.confirmable.length > 0 && (
             <ConfirmButton
               confirmed={!confirmAll}
-              label={confirmLabel(group)}
+              label={`Confirm ${group.toConfirm}`}
               of={group.label}
               onToggle={() => onConfirm(group.confirmable, confirmAll)}
             />
@@ -1688,7 +1684,8 @@ function TransactionGroup({
                   )}
                 </td>
                 <td className="py-1 pr-2 text-xs">
-                  {line.confirmed !== null && (
+                  {/* The only one is confirmed from the heading. */}
+                  {line.confirmed !== null && group.confirmable.length > 1 && (
                     <ConfirmButton
                       confirmed={line.confirmed}
                       label="Confirm"

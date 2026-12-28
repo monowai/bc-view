@@ -1399,7 +1399,7 @@ describe("StatementTab", () => {
     expect(food).not.toHaveAttribute("open")
 
     const confirm = within(food).getByRole("button", {
-      name: "Confirm all Food",
+      name: "Confirm 2 Food",
     })
     expect(confirm).toBeVisible()
     fireEvent.click(confirm)
@@ -1412,7 +1412,7 @@ describe("StatementTab", () => {
     await readStatement()
     await screen.findByText("November 2026")
     const heading = within(group("Food")).getByRole("button", {
-      name: "Confirm all Food",
+      name: "Confirm 2 Food",
     })
     const lineButton = screen.getByRole("button", {
       name: "Confirm CAFE 0001 of 2026-11-02",
@@ -1422,7 +1422,7 @@ describe("StatementTab", () => {
     expect(lineButton).toHaveAccessibleName(
       "Confirmed CAFE 0001 of 2026-11-02. Undo",
     )
-    expect(heading).toHaveTextContent("Confirm 1 more")
+    expect(heading).toHaveTextContent("Confirm 1")
 
     fireEvent.click(heading)
     expect(heading).toHaveTextContent("Confirmed")
@@ -1433,8 +1433,27 @@ describe("StatementTab", () => {
     ).toBeInTheDocument()
 
     fireEvent.click(heading)
-    expect(heading).toHaveTextContent("Confirm all")
+    expect(heading).toHaveTextContent("Confirm 2")
     expect(lineButton).toHaveTextContent(/^Confirm$/)
+  })
+
+  it("confirms the only line of a category from its heading alone", async () => {
+    read = () =>
+      ok({
+        ...proposal,
+        cards: [{ ...proposal.cards[0], lines: [proposal.cards[0].lines[0]] }],
+      })
+    await readStatement()
+
+    const food = await screen.findByRole("group", { name: "Food" })
+    fireEvent.click(
+      within(food).getByRole("button", { name: "Confirm 1 Food" }),
+    )
+
+    expect(within(food).getAllByRole("button", { hidden: true })).toHaveLength(
+      1,
+    )
+    expect(screen.queryByText(/left to confirm/)).toBeNull()
   })
 
   it("confirms a line once the user chooses its category, and not when they take it out", async () => {
@@ -1483,7 +1502,7 @@ describe("StatementTab", () => {
     fireEvent.change(screen.getByLabelText("Category for MYSTERY 0001"), {
       target: { value: "Housing" },
     })
-    fireEvent.click(screen.getByRole("button", { name: "Confirm all Food" }))
+    fireEvent.click(screen.getByRole("button", { name: "Confirm 2 Food" }))
     expect(screen.queryByText(/left to confirm/)).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Record statement" }))
 
@@ -1507,7 +1526,7 @@ describe("StatementTab", () => {
     await readStatement()
     await screen.findByText("November 2026")
 
-    expect(group("Food")).toHaveTextContent("Confirm 1 more")
+    expect(group("Food")).toHaveTextContent("Confirm 1")
   })
 
   it.each([

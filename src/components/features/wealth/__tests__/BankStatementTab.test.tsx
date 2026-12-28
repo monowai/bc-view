@@ -268,7 +268,7 @@ const confirmAll = (): void => {
   })
   // Choosing Rent confirmed it.
   for (const group of ["Food", "Salary"])
-    fireEvent.click(button(`Confirm all ${group}`))
+    fireEvent.click(button(`Confirm 1 ${group}`))
 }
 
 describe("StatementTab, of a bank account", () => {
@@ -555,7 +555,7 @@ describe("StatementTab, of a bank account", () => {
 
     expect(screen.getByLabelText("Category for FAST")).toHaveValue("Rent")
     expect(screen.getByLabelText("Category for GROCER")).toHaveValue("Food")
-    expect(screen.getByLabelText(/^Confirm FAST/)).toBeInTheDocument()
+    expect(button("Confirm 1 Rent")).toBeVisible()
   })
 
   it("continues where the review was left: its account, each line's purpose, what is confirmed", async () => {
@@ -585,7 +585,7 @@ describe("StatementTab, of a bank account", () => {
     expect(await screen.findByText(/1 line left to confirm/)).toBeVisible()
     expect(screen.getByLabelText("Account")).toHaveValue("bank1")
     expect(screen.getByLabelText("Account")).toBeDisabled()
-    fireEvent.click(button("Confirm all Transfer or card payment"))
+    fireEvent.click(button("Confirm 1 Transfer or card payment"))
     await waitFor(() => expect(button("Record statement")).toBeEnabled())
     expect(to("/api/cash/statements/preview")[0].lines).toMatchObject([
       { amount: 40, credit: false, salary: false },
