@@ -162,6 +162,25 @@ export interface TrnPayload {
   brokers: Record<string, Broker>
 }
 
+/** What a cash ladder entry did to the account, and what the account then held. */
+export interface LadderBalance {
+  cash: number
+  balance: number
+}
+
+/**
+ * svc-data's cash ladder. `trns` come newest first, each auto-settle leg directly above the
+ * trade it settles that day; the page pairs and folds rows in this order and never re-sorts.
+ * `balances` holds one entry per transaction, by its id.
+ */
+export interface CashLadderResponse {
+  data: TrnPayload
+  balances: Record<string, LadderBalance>
+}
+
+/** A cash ladder entry as the page lists it, in the account's currency. */
+export interface CashLadderEntry extends Transaction, LadderBalance {}
+
 /**
  * Split-adjusted quantity held for one group (a broker or a portfolio) of an
  * asset's trades. `groupId` is the broker id ("" for "No Broker") or the

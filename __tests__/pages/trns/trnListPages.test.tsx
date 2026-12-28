@@ -81,6 +81,8 @@ const makeTrn = (overrides: Record<string, unknown>): object => ({
   tax: 1.5,
   fees: 2.255,
   comments: "a note",
+  cash: 0,
+  balance: 0,
   tradeCurrency: { code: "USD" },
   portfolio: { id: "p1", code: "PF1" },
   asset,
@@ -125,20 +127,30 @@ const ladder = [
     quantity: 1000.125,
     price: 1,
     comments: undefined,
+    cash: 1000.125,
+    balance: 815.875,
   }),
-  makeTrn({ id: "t2", trnType: "BUY", cashAmount: -250.5, price: 0 }),
+  makeTrn({
+    id: "t2",
+    trnType: "BUY",
+    price: 0,
+    cash: -250.5,
+    balance: -184.25,
+  }),
   makeTrn({
     id: "t3",
     trnType: "INCOME",
     asset: cashAsset,
-    tradeAmount: 75.25,
+    cash: 75.25,
+    balance: 66.25,
     status: "PROPOSED",
   }),
   makeTrn({
     id: "t4",
     trnType: "EXPENSE",
     asset: cashAsset,
-    cashAmount: -9,
+    cash: -9,
+    balance: -9,
     status: "OTHER",
   }),
 ]
@@ -281,23 +293,16 @@ describe("transaction list scales", () => {
     expect(screen.getAllByTitle("Delete")).toHaveLength(1)
   })
 
-  it("restarts the cash ladder's balance from one set on the account", () => {
-    const move = (overrides: Record<string, unknown>): object =>
-      makeTrn({ asset: cashAsset, price: 1, cashAmount: 0, ...overrides })
+  it("shows the cash and balance the server sends, not its own sums", () => {
     ladderView([
-      move({ id: "after", trnType: "WITHDRAWAL", quantity: 40 }),
-      move({ id: "set", trnType: "BALANCE", quantity: 500, tradeAmount: 500 }),
-      move({ id: "before", trnType: "DEPOSIT", quantity: 900 }),
+      makeTrn({ trnType: "INCOME", tradeAmount: 50, cash: 67.5, balance: 460 }),
     ])
     const { container } = render(<CashLadder />)
 
-    const cells = (id: string): (string | null)[] =>
-      Array.from(
-        container.querySelectorAll(`tr[data-trn-id="${id}"] td.text-right`),
-      ).map((cell) => cell.textContent)
-    expect(cells("after")).toEqual(["-40.00", "460.00"])
-    expect(cells("set")).toEqual(["-400.00", "500.00"])
-    expect(cells("before")).toEqual(["+900.00", "900.00"])
+    const cells = Array.from(
+      container.querySelectorAll('tr[data-trn-id="t1"] td.text-right'),
+    ).map((cell) => cell.textContent)
+    expect(cells).toEqual(["+67.50", "460.00"])
   })
 
   it("signs cash ladder credits", () => {
