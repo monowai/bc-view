@@ -6,8 +6,8 @@ import Dialog from "@components/ui/Dialog"
 import { useConfirm } from "@hooks/useConfirm"
 import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import Spinner from "@components/ui/Spinner"
-import { simpleFetcher, accountsKey } from "@utils/api/fetchHelper"
-import { resolveBrokerCashAssetId } from "@utils/trns/tradeFormHelpers"
+import { simpleFetcher } from "@utils/api/fetchHelper"
+import { usePortfolioBroker } from "@components/features/rebalance/hooks/usePortfolioBroker"
 import BrokerSelect, {
   confirmBrokerSelection,
 } from "@components/features/rebalance/common/BrokerSelect"
@@ -29,14 +29,12 @@ import {
   CommitExecutionRequest,
   PlanDto,
 } from "types/rebalance"
-import { BrokerWithAccounts } from "types/beancounter"
 import {
   commitExecution,
   createExecution,
   modelPlanKey,
   updateExecution,
 } from "@utils/api/client/rebalance"
-import { brokersWithAccountsKey } from "@utils/api/client/brokers"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 import { parseWarnings } from "@utils/trns/tradeSubmit"
 
@@ -92,9 +90,8 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
   // Execution state - backend returns complete payload
   const [execution, setExecution] = useState<ExecutionDto | null>(null)
   const [itemEdits, setItemEdits] = useState<ItemEdits>({})
-  const [selectedBrokerId, setSelectedBrokerId] = useState<string | undefined>(
-    undefined,
-  )
+  const { brokers, brokerId, setBrokerId, resetBroker, hasDefault } =
+    usePortfolioBroker(portfolioId, modalOpen)
   // The user agrees to invest without the assets that have no price
   const [skipUnpriced, setSkipUnpriced] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -106,40 +103,6 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
     useApprovedModels(modalOpen)
 
   const router = useRouter()
-
-  // Fetch brokers (with settlement accounts) + the account assets, so the
-  // commit can route cash into the selected broker's own cash line.
-  const { data: brokersData } = useSWR(
-    modalOpen ? brokersWithAccountsKey : null,
-    simpleFetcher(brokersWithAccountsKey),
-  )
-  const brokers: BrokerWithAccounts[] = brokersData?.data || []
-  const { data: accountAssetsData } = useSWR(
-    modalOpen ? accountsKey : null,
-    simpleFetcher(accountsKey),
-  )
-  const accountAssets = useMemo(
-    () =>
-      accountAssetsData?.data
-        ? (Object.values(accountAssetsData.data) as any[])
-        : [],
-    [accountAssetsData],
-  )
-
-  // Convenience: if the user has exactly one broker, pre-select it
-  // when the dialog opens. Skip if user already chose (or cleared it).
-  // Render-phase trigger pattern: re-evaluate when modalOpen or the broker
-  // count changes (mirrors the prior effect deps) without a cascading effect.
-  const [prevBrokerTrigger, setPrevBrokerTrigger] = useState<string>(
-    `${modalOpen}:${brokers.length}`,
-  )
-  const brokerTrigger = `${modalOpen}:${brokers.length}`
-  if (brokerTrigger !== prevBrokerTrigger) {
-    setPrevBrokerTrigger(brokerTrigger)
-    if (brokers.length === 1 && selectedBrokerId === undefined) {
-      setSelectedBrokerId(brokers[0].id)
-    }
-  }
 
   // Fetch plan details when a model is selected
   const { data: planData, isLoading: loadingPlan } = useSWR<{ data: PlanDto }>(
@@ -259,9 +222,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
 
     // Warn (but don't block) when the user has more than one broker but
     // hasn't tagged the orders. They can still proceed if they meant to.
-    if (
-      !(await confirmBrokerSelection(brokers.length, selectedBrokerId, confirm))
-    )
+    if (!(await confirmBrokerSelection(brokers.length, brokerId, confirm)))
       return
 
     setCommitting(true)
@@ -298,23 +259,11 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
         }
       }
 
-      // Route settlement into the selected broker's own cash line (e.g.
-      // IBRK-USD) when resolvable; otherwise omit so the backend falls back
-      // to the generic CASH/{ccy} for the execution currency.
-      const cashAssetId =
-        resolveBrokerCashAssetId({
-          brokerId: selectedBrokerId,
-          currency: execution.currency,
-          brokers,
-          accountAssets,
-        }) ?? undefined
-
       // Commit to create transactions
       const commitRequest: CommitExecutionRequest = {
         portfolioId,
         transactionStatus,
-        brokerId: selectedBrokerId,
-        cashAssetId,
+        brokerId,
       }
       const response = await commitExecution(execution.id, commitRequest)
 
@@ -353,7 +302,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
     setSelectedModel(null)
     setExecution(null)
     setItemEdits({})
-    setSelectedBrokerId(undefined)
+    resetBroker()
     setCommitWarnings([])
     setError(null)
     onClose()
@@ -784,8 +733,9 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
               <BrokerSelect
                 id="invest-cash-broker"
                 brokers={brokers}
-                value={selectedBrokerId}
-                onChange={setSelectedBrokerId}
+                value={brokerId}
+                onChange={setBrokerId}
+                required={hasDefault}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 text-sm"
               />
             </div>

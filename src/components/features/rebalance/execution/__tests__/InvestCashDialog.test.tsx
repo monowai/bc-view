@@ -34,13 +34,20 @@ const execution = (items: unknown[]): Record<string, unknown> => ({
   items,
 })
 
-async function preview(items: unknown[]): Promise<jest.Mock> {
+async function preview(
+  items: unknown[],
+  answers: Record<string, unknown> = {},
+): Promise<jest.Mock> {
   const fetchMock = jest.fn().mockResolvedValue({
     ok: true,
     json: () => Promise.resolve({ data: execution(items) }),
   })
   global.fetch = fetchMock
-  ;(useSWR as unknown as jest.Mock).mockReturnValue({ data: undefined })
+  ;(useSWR as unknown as jest.Mock).mockImplementation(
+    (key: string | null) => ({
+      data: key && answers[key] ? { data: answers[key] } : undefined,
+    }),
+  )
   render(
     <InvestCashDialog
       modalOpen
@@ -92,6 +99,36 @@ describe("InvestCashDialog", () => {
     commitAnswers(fetchMock, { transactionsCreated: 1 })
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/trns/proposed"))
+  })
+
+  it("commits through the portfolio's default broker and names no cash account", async () => {
+    const fetchMock = await preview([item({})], {
+      "/api/brokers?includeAccounts=true": [
+        {
+          id: "b1",
+          name: "One",
+          settlementAccounts: [{ currencyCode: "NZD", accountId: "one-nzd" }],
+        },
+        {
+          id: "b2",
+          name: "Two",
+          settlementAccounts: [{ currencyCode: "NZD", accountId: "two-nzd" }],
+        },
+      ],
+      "/api/portfolios/p1": { id: "p1", defaultBrokerId: "b2" },
+    })
+    // The portfolio settles through a broker whatever is picked here.
+    expect(screen.queryByText("-- No account --")).not.toBeInTheDocument()
+    commitAnswers(fetchMock, { transactionsCreated: 1 })
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalled())
+    const [url, init] = fetchMock.mock.calls[fetchMock.mock.calls.length - 1]
+    expect(url).toBe("/api/rebalance/executions/exec-1/commit")
+    expect(JSON.parse(init.body)).toEqual({
+      portfolioId: "p1",
+      transactionStatus: "PROPOSED",
+      brokerId: "b2",
+    })
   })
 
   it("invests without an unpriced asset only once the user agrees", async () => {

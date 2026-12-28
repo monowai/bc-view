@@ -199,6 +199,7 @@ function mockHookResult(
     brokers: [],
     selectedBrokerId: undefined,
     setSelectedBrokerId: jest.fn(),
+    hasDefaultBroker: false,
     states: {
       loading: false,
       saving: false,
@@ -827,6 +828,7 @@ describe("ExecuteRebalancePage", () => {
             brokers: [],
             selectedBrokerId: undefined,
             setSelectedBrokerId: jest.fn(),
+            hasDefaultBroker: false,
             states: {
               loading: false,
               saving: false,

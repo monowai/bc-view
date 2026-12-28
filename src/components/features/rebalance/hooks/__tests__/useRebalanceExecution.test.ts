@@ -106,26 +106,9 @@ const makeExecution = (
   updatedAt: overrides.updatedAt ?? "2025-01-01",
 })
 
-/** Standard SWR mock: accounts + brokers */
-function setupSwrMocks(
-  accounts: Record<string, unknown> = {},
-  brokers: unknown[] = [],
-): void {
-  mockUseSwr.mockImplementation(((key: string) => {
-    if (key === "/api/assets?category=ACCOUNT") {
-      return {
-        data: { data: accounts },
-        isLoading: false,
-        error: undefined,
-      }
-    }
-    // brokers
-    return {
-      data: { data: brokers },
-      isLoading: false,
-      error: undefined,
-    }
-  }) as typeof useSwr)
+/** Nothing loaded: no brokers and no portfolio */
+function setupSwrMocks(): void {
+  mockUseSwr.mockReturnValue({ data: undefined } as ReturnType<typeof useSwr>)
 }
 
 /** Mock fetch to return an execution, with optional extra responses queued after */
@@ -1495,124 +1478,73 @@ describe("useRebalanceExecution", () => {
   })
 })
 
-// --- Commit: broker settlement cash asset resolution (#1157) ---
-//
-// The execute-screen commit path must resolve cashAssetId the same way
-// InvestCashDialog does (resolveBrokerCashAssetId over brokers +
-// accountAssets), not omit it outright — otherwise broker-tagged trades
-// settle into the generic currency cash asset instead of the broker's own
-// settlement account.
-describe("commit: broker settlement cash asset resolution (#1157)", () => {
-  // This describe is a sibling of the main `describe("useRebalanceExecution")`
-  // block above, not nested inside it, so it does not inherit that block's
-  // beforeEach (mockUseSwr.mockReset / fresh global.fetch) — without its own
-  // reset here, global.fetch (and its mockResolvedValueOnce queue) would
-  // accumulate calls across these tests and findCommitCall() below could
-  // match a previous test's commit request instead of this test's own.
+// --- Commit: the portfolio decides settlement (svc-rebalance#87) ---
+describe("commit: broker", () => {
+  // A sibling of the main describe, so it resets the mocks itself.
   beforeEach(() => {
     mockUseSwr.mockReset()
     global.fetch = jest.fn()
   })
 
-  const brokerWithUsdSettlement = {
-    id: "broker-1",
-    name: "IBKR",
-    settlementAccounts: [{ currencyCode: "USD", accountId: "cash-asset-usd" }],
-  }
-  // A second broker so a two-broker fixture never triggers the "exactly one
-  // broker" auto-select convenience — keeps selectedBrokerId under explicit
-  // test control.
-  const otherBroker = {
-    id: "broker-2",
-    name: "Schwab",
-    settlementAccounts: [],
-  }
+  const brokers = [
+    {
+      id: "broker-1",
+      name: "IBKR",
+      settlementAccounts: [
+        { currencyCode: "USD", accountId: "cash-asset-usd" },
+      ],
+    },
+    { id: "broker-2", name: "Schwab", settlementAccounts: [] },
+  ]
 
-  const findCommitCall = (): [string, RequestInit] | undefined =>
-    (global.fetch as jest.Mock).mock.calls.find(
-      ([url, opts]: [string, RequestInit]) =>
-        url === "/api/rebalance/executions/exec-1/commit" &&
-        opts?.method === "POST",
-    )
-
-  it("includes the broker's resolved settlement cash asset when a broker with a matching account is selected", async () => {
-    setupSwrMocks({}, [brokerWithUsdSettlement, otherBroker])
-    const exec = makeExecution({ currency: "USD" })
+  /** The body of a commit, the user having picked a broker or not. */
+  const commitBody = async (
+    defaultBrokerId: string | null,
+    pick?: string,
+  ): Promise<Record<string, unknown>> => {
+    const answers: Record<string, unknown> = {
+      "/api/brokers?includeAccounts=true": brokers,
+      "/api/portfolios/p1": { id: "p1", defaultBrokerId },
+    }
+    mockUseSwr.mockImplementation(((key: string) => ({
+      data: { data: answers[key] },
+    })) as unknown as typeof useSwr)
     const { result } = await renderWithExecution(
-      exec,
+      makeExecution({ currency: "USD", portfolioIds: ["p1", "p2"] }),
       {},
-      {
-        ok: true,
-        data: { data: { transactionsCreated: 1, transactionIds: ["t1"] } },
-      },
+      { ok: true, data: { data: { transactionsCreated: 1 } } },
     )
-
-    act(() => {
-      result.current.setSelectedBrokerId("broker-1")
-    })
-
+    if (pick) act(() => result.current.setSelectedBrokerId(pick))
     await act(async () => {
       await result.current.handlers.commit()
     })
+    const call = (global.fetch as jest.Mock).mock.calls.find(
+      ([url]) => url === "/api/rebalance/executions/exec-1/commit",
+    )
+    return JSON.parse(call[1].body)
+  }
 
-    const call = findCommitCall()
-    expect(call).toBeDefined()
-    const body = JSON.parse(call![1].body as string)
-    expect(body.cashAssetId).toBe("cash-asset-usd")
-    expect(body.brokerId).toBe("broker-1")
+  it("starts at the default broker of the portfolio being committed to", async () => {
+    expect(await commitBody("broker-2")).toEqual({
+      portfolioId: "p1",
+      transactionStatus: "PROPOSED",
+      brokerId: "broker-2",
+    })
   })
 
-  it("omits cashAssetId when no broker is selected", async () => {
-    setupSwrMocks({}, [brokerWithUsdSettlement, otherBroker])
-    const exec = makeExecution({ currency: "USD" })
-    const { result } = await renderWithExecution(
-      exec,
-      {},
-      {
-        ok: true,
-        data: { data: { transactionsCreated: 1, transactionIds: ["t1"] } },
-      },
-    )
-
-    await act(async () => {
-      await result.current.handlers.commit()
+  it("sends the broker picked and leaves the cash account to its settings", async () => {
+    expect(await commitBody("broker-2", "broker-1")).toEqual({
+      portfolioId: "p1",
+      transactionStatus: "PROPOSED",
+      brokerId: "broker-1",
     })
-
-    const call = findCommitCall()
-    expect(call).toBeDefined()
-    const body = JSON.parse(call![1].body as string)
-    expect(body).not.toHaveProperty("cashAssetId")
   })
 
-  it("omits cashAssetId when the selected broker has no settlement account for the execution's currency", async () => {
-    // Two brokers (not one) so the "exactly one broker" auto-select
-    // convenience never fires — selectedBrokerId stays under this test's
-    // explicit control.
-    setupSwrMocks({}, [brokerWithUsdSettlement, otherBroker])
-    const exec = makeExecution({ currency: "EUR" })
-    const { result } = await renderWithExecution(
-      exec,
-      {},
-      {
-        ok: true,
-        data: { data: { transactionsCreated: 1, transactionIds: ["t1"] } },
-      },
-    )
-
-    act(() => {
-      result.current.setSelectedBrokerId("broker-1")
+  it("names no broker when neither the portfolio nor the user does", async () => {
+    expect(await commitBody(null)).toEqual({
+      portfolioId: "p1",
+      transactionStatus: "PROPOSED",
     })
-
-    await act(async () => {
-      await result.current.handlers.commit()
-    })
-
-    const call = findCommitCall()
-    expect(call).toBeDefined()
-    const body = JSON.parse(call![1].body as string)
-    expect(body).not.toHaveProperty("cashAssetId")
-    // Broker is still tagged even though no settlement account matched.
-    expect(body.brokerId).toBe("broker-1")
   })
 })
 

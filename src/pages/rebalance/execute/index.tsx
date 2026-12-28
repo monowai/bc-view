@@ -351,6 +351,7 @@ function ExecuteRebalancePage(): React.ReactElement {
     brokers,
     selectedBrokerId,
     setSelectedBrokerId,
+    hasDefaultBroker,
     states,
     handlers,
     createdExecutionId,
@@ -1463,13 +1464,16 @@ function ExecuteRebalancePage(): React.ReactElement {
                   </a>
                 </div>
                 <p className="text-sm text-gray-500 mb-4">
-                  {"Select the brokerage account for all proposed transactions"}
+                  {(execution?.portfolioIds.length ?? 0) > 1
+                    ? "Select the brokerage account for the first portfolio. The others use their own default."
+                    : "Select the brokerage account for the proposed transactions"}
                 </p>
                 <BrokerSelect
                   id="execute-broker"
                   brokers={brokers}
                   value={selectedBrokerId}
                   onChange={setSelectedBrokerId}
+                  required={hasDefaultBroker}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-invest-500 focus:border-invest-500"
                 />
               </div>

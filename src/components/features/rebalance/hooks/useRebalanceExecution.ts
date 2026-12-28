@@ -1,8 +1,6 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from "react"
-import useSwr from "swr"
-import { simpleFetcher, accountsKey } from "@utils/api/fetchHelper"
+import { usePortfolioBroker } from "@components/features/rebalance/hooks/usePortfolioBroker"
 import { toErrorMessage } from "@lib/formatters"
-import { resolveBrokerCashAssetId } from "@utils/trns/tradeFormHelpers"
 import { parseWarnings } from "@utils/trns/tradeSubmit"
 import {
   ExecutionDto,
@@ -10,7 +8,7 @@ import {
   ExecutionItemUpdate,
   CommitExecutionRequest,
 } from "types/rebalance"
-import { Asset, BrokerWithAccounts, TrnStatus } from "types/beancounter"
+import { BrokerWithAccounts, TrnStatus } from "types/beancounter"
 import { TRN_STATUS } from "types/constants"
 import {
   commitExecution,
@@ -19,7 +17,6 @@ import {
   refreshExecution,
   updateExecution,
 } from "@utils/api/client/rebalance"
-import { brokersWithAccountsKey } from "@utils/api/client/brokers"
 
 // --- Public types ---
 
@@ -96,6 +93,7 @@ export interface UseRebalanceExecutionResult {
   brokers: BrokerWithAccounts[]
   selectedBrokerId: string | undefined
   setSelectedBrokerId: (id: string | undefined) => void
+  hasDefaultBroker: boolean
   states: {
     loading: boolean
     saving: boolean
@@ -271,10 +269,13 @@ export function useRebalanceExecution(
   // silently force-included.
   const [initialExcluded, setInitialExcluded] = useState<Set<string>>(new Set())
 
-  // Broker selection (settlement account auto-defaults on backend)
-  const [selectedBrokerId, setSelectedBrokerId] = useState<string | undefined>(
-    undefined,
-  )
+  // Trades are committed to the first portfolio, so its broker is offered.
+  const {
+    brokers,
+    brokerId: selectedBrokerId,
+    setBrokerId: setSelectedBrokerId,
+    hasDefault: hasDefaultBroker,
+  } = usePortfolioBroker(execution?.portfolioIds[0])
 
   // For URL update after creation
   const [createdExecutionId, setCreatedExecutionId] = useState<string | null>(
@@ -315,49 +316,6 @@ export function useRebalanceExecution(
       ),
     )
   }, [])
-
-  // --- SWR data ---
-
-  const { data: brokersData } = useSwr(
-    brokersWithAccountsKey,
-    simpleFetcher(brokersWithAccountsKey),
-  )
-  const brokers: BrokerWithAccounts[] = useMemo(
-    () => brokersData?.data || [],
-    [brokersData],
-  )
-
-  // Account assets (incl. broker settlement lines) — same source
-  // InvestCashDialog uses to resolve a broker's own cash line for commit
-  // (see resolveBrokerCashAssetId below). `Asset` is structurally
-  // compatible with that helper's expected shape (id/code/market.currency/
-  // accountingType.currency/priceSymbol) — verified against types/beancounter's
-  // Asset/Market/AccountingType/Currency, not just assumed.
-  const { data: accountAssetsData } = useSwr(
-    accountsKey,
-    simpleFetcher(accountsKey),
-  )
-  const accountAssets = useMemo(
-    () =>
-      accountAssetsData?.data
-        ? (Object.values(accountAssetsData.data) as Asset[])
-        : [],
-    [accountAssetsData],
-  )
-
-  // Convenience default: if the user has exactly one broker, pre-select it.
-  // No reason to make them pick from a single-item list. We only set this
-  // once (when brokers first resolve) — if the user has explicitly cleared
-  // the selection back to "No account" we don't re-apply. Render-phase "store
-  // previous value" pattern (mirrors the prior effect keyed on [brokers])
-  // avoids a cascading effect.
-  const [prevBrokers, setPrevBrokers] = useState(brokers)
-  if (brokers !== prevBrokers) {
-    setPrevBrokers(brokers)
-    if (brokers.length === 1 && selectedBrokerId === undefined) {
-      setSelectedBrokerId(brokers[0].id)
-    }
-  }
 
   // --- Operations ---
 
@@ -681,12 +639,8 @@ export function useRebalanceExecution(
     setHasChanges(true)
   }, [])
 
-  // Commit execution - create transactions. Routes settlement into the
-  // selected broker's own cash line (e.g. IBRK-USD) when resolvable —
-  // mirrors InvestCashDialog's resolution exactly (same brokers +
-  // accountAssets sources, see resolveBrokerCashAssetId) — otherwise omits
-  // cashAssetId so the backend falls back to the generic CASH/{currency}
-  // asset for the execution's currency.
+  // Commit execution - create transactions. How each one settles is its
+  // portfolio's own rule, so only the broker is sent.
   const handleCommit = useCallback(async (): Promise<
     | { portfolioId: string; transactionStatus: TrnStatus; warnings: string[] }
     | undefined
@@ -699,19 +653,10 @@ export function useRebalanceExecution(
     try {
       const portfolioId = execution.portfolioIds[0]
       const transactionStatus: TrnStatus = TRN_STATUS.PROPOSED
-      const cashAssetId =
-        resolveBrokerCashAssetId({
-          brokerId: selectedBrokerId,
-          currency: execution.currency,
-          brokers,
-          accountAssets,
-        }) ?? undefined
-
       const commitRequest: CommitExecutionRequest = {
         portfolioId,
         transactionStatus,
         brokerId: selectedBrokerId,
-        cashAssetId,
       }
 
       const response = await commitExecution(execution.id, commitRequest)
@@ -736,7 +681,7 @@ export function useRebalanceExecution(
     } finally {
       setCommitting(false)
     }
-  }, [execution, selectedBrokerId, brokers, accountAssets])
+  }, [execution, selectedBrokerId])
 
   // --- Computed values ---
 
@@ -955,6 +900,7 @@ export function useRebalanceExecution(
     brokers,
     selectedBrokerId,
     setSelectedBrokerId,
+    hasDefaultBroker,
     states: {
       loading,
       saving,

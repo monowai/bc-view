@@ -23,6 +23,8 @@ interface BrokerSelectProps {
   /** Optional id, forwarded to the <select> so a caller's <label htmlFor>
    *  can associate with it. */
   id?: string
+  /** Leaves out "No account": the trades go through a broker whatever is picked. */
+  required?: boolean
 }
 
 /**
@@ -34,6 +36,7 @@ const BrokerSelect: React.FC<BrokerSelectProps> = ({
   onChange,
   className,
   id,
+  required,
 }) => (
   <select
     id={id}
@@ -41,7 +44,7 @@ const BrokerSelect: React.FC<BrokerSelectProps> = ({
     onChange={(e) => onChange(e.target.value || undefined)}
     className={className}
   >
-    <option value="">{"-- No account --"}</option>
+    {!required && <option value="">{"-- No account --"}</option>}
     {brokers.map((broker) => (
       <option key={broker.id} value={broker.id}>
         {broker.name}

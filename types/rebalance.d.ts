@@ -290,9 +290,7 @@ export interface CommitExecutionRequest {
   portfolioId: string
   /** Transaction status: PROPOSED (default) or SETTLED */
   transactionStatus?: "PROPOSED" | "SETTLED"
-  /** Optional cash asset ID for settlement (e.g., a brokerage account asset) */
-  cashAssetId?: string
-  /** Broker tag applied to the created transactions */
+  /** Broker for this portfolio's trades. Other portfolios use their own default. */
   brokerId?: string
 }
 
