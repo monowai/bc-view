@@ -32,6 +32,7 @@ import {
   DisplayItem,
   CashSummary,
 } from "@components/features/rebalance/hooks/useRebalanceExecution"
+import { mustBookTheRest } from "@lib/rebalance/executionActions"
 import { clampWeightPercent, weightsSumValid } from "@lib/rebalance/weights"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import { Asset } from "types/beancounter"
@@ -326,7 +327,6 @@ function ExecuteRebalancePage(): React.ReactElement {
 
   // Page-only UI state
   const [step, setStep] = useState<"configure" | "preview">("configure")
-  const { leftOut, toggleLeftOut } = useLeftOut()
 
   // Slider precision toggle for target-weight editing — pure UI state, not
   // persisted. Drives both the range input's `step` and the numeric input's
@@ -369,6 +369,7 @@ function ExecuteRebalancePage(): React.ReactElement {
     adhoc: adhoc === "1",
     currency: currency as string | undefined,
   })
+  const { leftOut, toggleLeftOut } = useLeftOut(execution)
 
   // Handle URL update after new execution creation. The executionId guard is
   // load-bearing: Pages Router rebuilds the router object every render, so an
@@ -546,7 +547,7 @@ function ExecuteRebalancePage(): React.ReactElement {
 
   // An earlier commit booked some of the trades and was refused the others. The
   // server no longer takes edits, so all that is left is to book the rest.
-  const partlyBooked = execution.status === "IN_PROGRESS"
+  const partlyBooked = mustBookTheRest(execution)
 
   // How far the trades move cash. The row's own deltaValue is what its target
   // asks for, which the trades may not reach.
@@ -736,7 +737,7 @@ function ExecuteRebalancePage(): React.ReactElement {
           : "That is excluded, and the weights here leave it out."}
       </UnpricedAlert>
 
-      {partlyBooked && <PartlyBookedAlert />}
+      {partlyBooked && <PartlyBookedAlert actions={execution.actions} />}
 
       {step === "configure" && !partlyBooked ? (
         <>
@@ -1395,6 +1396,7 @@ function ExecuteRebalancePage(): React.ReactElement {
                             <BookedOrLeaveOut
                               item={item}
                               leftOut={leftOut}
+                              actions={execution.actions}
                               onToggle={toggleLeftOut}
                             />
                           )}

@@ -153,6 +153,16 @@ export type ExecutionPlanStatus =
 
 export type ExecutionMode = "REBALANCE" | "INVEST_CASH" | "AD_HOC"
 
+/** What can be done with an execution now, apart from committing it */
+export interface ExecutionActionsDto {
+  /** Edit, refresh and delete */
+  change: boolean
+  /** When `change` opens, should nothing turn out to be booked */
+  changeFrom: string | null
+  /** The assets whose trade a commit can leave out */
+  leaveOut: string[]
+}
+
 export interface ExecutionDto {
   id: string
   /** Null for AD_HOC mode (no model/plan behind the execution) */
@@ -173,6 +183,8 @@ export interface ExecutionDto {
   /** Every amount of money in the execution is in this currency, bar `nativePrice` */
   currency: string
   status: ExecutionPlanStatus
+  /** Absent from an older server, which takes changes to a draft only */
+  actions?: ExecutionActionsDto
   mode: ExecutionMode
   /** Investment amount for INVEST_CASH mode */
   investmentAmount?: number
@@ -198,6 +210,8 @@ export interface ExecutionSummaryDto {
   name?: string
   portfolioCount: number
   status: ExecutionPlanStatus
+  /** Absent from an older server, which takes changes to a draft only */
+  actions?: ExecutionActionsDto
   mode: ExecutionMode
   snapshotTotalValue: number
   currency: string

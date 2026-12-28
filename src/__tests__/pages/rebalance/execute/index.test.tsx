@@ -1103,7 +1103,8 @@ describe("ExecuteRebalancePage", () => {
       handlers: { commit },
     } as unknown as Partial<UseRebalanceExecutionResult>)
     execution!.status = "IN_PROGRESS"
-    render(<ExecuteRebalancePage />)
+    execution!.actions = { change: false, changeFrom: null, leaveOut: ["a2"] }
+    const { rerender } = render(<ExecuteRebalancePage />)
 
     expect(screen.getByText(/already booked/)).toBeInTheDocument()
     expect(screen.getAllByText("Booked")).toHaveLength(1)
@@ -1113,6 +1114,38 @@ describe("ExecuteRebalancePage", () => {
     fireEvent.click(screen.getByLabelText("Leave out MSFT"))
     fireEvent.click(screen.getByRole("button", { name: /Book the rest/ }))
     await waitFor(() => expect(commit).toHaveBeenCalledWith(["a2"]))
+
+    // The server found it booked after all: it is shown as booked and no longer sent.
+    items[1].locked = true
+    execution!.actions = { change: false, changeFrom: null, leaveOut: [] }
+    rerender(<ExecuteRebalancePage />)
+    expect(screen.getAllByText("Booked")).toHaveLength(2)
+    commit.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: /Book the rest/ }))
+    await waitFor(() => expect(commit).toHaveBeenCalledWith([]))
+  })
+
+  it("follows the server on whether an unanswered rebalance can be changed", () => {
+    const { execution } = mockHookResult([makeItem({ assetId: "a1" })])
+    execution!.status = "IN_PROGRESS"
+    execution!.actions = {
+      change: false,
+      changeFrom: "2026-01-05T10:10:00Z",
+      leaveOut: [],
+    }
+    const { rerender } = render(<ExecuteRebalancePage />)
+    expect(screen.getByText(/not answered/)).toHaveTextContent(
+      new Date("2026-01-05T10:10:00Z").toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    )
+    expect(screen.queryByText("Refresh")).not.toBeInTheDocument()
+
+    execution!.actions = { change: true, changeFrom: null, leaveOut: [] }
+    rerender(<ExecuteRebalancePage />)
+    expect(screen.getByText("Refresh")).toBeInTheDocument()
+    expect(screen.queryByText(/not answered/)).not.toBeInTheDocument()
   })
 
   describe("commit confirmation", () => {

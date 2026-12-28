@@ -20,6 +20,7 @@ import {
   PartlyBookedAlert,
 } from "@components/features/rebalance/execution/PartlyBooked"
 import { useLeftOut } from "@components/features/rebalance/hooks/useLeftOut"
+import { useRereadWhenChangeable } from "@components/features/rebalance/hooks/useRereadWhenChangeable"
 import ModelCard from "@components/features/rebalance/common/ModelCard"
 import { useApprovedModels } from "@components/features/rebalance/hooks/useApprovedModels"
 import {
@@ -41,6 +42,7 @@ import {
   rereadExecution,
   updateExecution,
 } from "@utils/api/client/rebalance"
+import { mustBookTheRest } from "@lib/rebalance/executionActions"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
 import { parseWarnings } from "@utils/trns/tradeSubmit"
 
@@ -99,9 +101,10 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
   // The edits the server has. They are not sent again when a commit is repeated,
   // because it refuses edits once anything is booked.
   const [savedUpdates, setSavedUpdates] = useState("")
-  const { leftOut, toggleLeftOut, resetLeftOut } = useLeftOut()
+  const { leftOut, toggleLeftOut, resetLeftOut } = useLeftOut(execution)
+  useRereadWhenChangeable(execution, setExecution)
   // A commit that could not finish leaves nothing to edit, only trades to book.
-  const partlyBooked = execution?.status === "IN_PROGRESS"
+  const partlyBooked = execution !== null && mustBookTheRest(execution)
   const { brokers, brokerId, setBrokerId, resetBroker, withoutBroker } =
     usePortfolioBroker(portfolioId, modalOpen)
   // The user agrees to invest without the assets that have no price
@@ -559,7 +562,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
-            {partlyBooked && <PartlyBookedAlert />}
+            {partlyBooked && <PartlyBookedAlert actions={execution?.actions} />}
             <UnpricedAlert
               names={unpricedItems.map(
                 (item) => formatAssetCode(item.assetCode) || item.assetId,
@@ -607,6 +610,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                           <BookedOrLeaveOut
                             item={item}
                             leftOut={leftOut}
+                            actions={execution?.actions}
                             onToggle={toggleLeftOut}
                           />
                         )}
@@ -699,6 +703,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                             <BookedOrLeaveOut
                               item={item}
                               leftOut={leftOut}
+                              actions={execution?.actions}
                               onToggle={toggleLeftOut}
                             />
                           )}

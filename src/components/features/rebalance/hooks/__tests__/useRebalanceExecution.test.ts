@@ -77,6 +77,7 @@ const makeExecution = (
   actionThreshold: overrides.actionThreshold ?? 10,
   currency: overrides.currency ?? "USD",
   status: overrides.status ?? "DRAFT",
+  actions: overrides.actions,
   mode: overrides.mode ?? "REBALANCE",
   items: overrides.items ?? [
     makeItem(),
@@ -783,6 +784,40 @@ describe("useRebalanceExecution", () => {
 
     expect(commitResult).toBeUndefined()
     expect(result.current.states.error).toBe("Server error")
+  })
+
+  it("works out trades and reads again when the server lets it be changed", async () => {
+    jest.useFakeTimers()
+    try {
+      const at = new Date(Date.now() + 60_000).toISOString()
+      const waiting = makeExecution({
+        status: "IN_PROGRESS",
+        actions: { change: false, changeFrom: at, leaveOut: [] },
+      })
+      const open = {
+        ...waiting,
+        actions: { change: true, changeFrom: null, leaveOut: [] },
+      }
+      const { result } = await renderWithExecution(waiting)
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ data: open }),
+      })
+
+      await act(() => jest.advanceTimersByTimeAsync(59_000))
+      expect(global.fetch).not.toHaveBeenCalled()
+      await act(() => jest.advanceTimersByTimeAsync(2_000))
+
+      expect(result.current.execution?.actions?.change).toBe(true)
+      const asset = result.current.displayItems.find((i) => !i.isCash)!
+      act(() => result.current.handlers.targetChange(asset.assetId, 0))
+      const edited = result.current.displayItems.find(
+        (i) => i.assetId === asset.assetId,
+      )
+      expect(edited?.deltaQuantity).toBe(-asset.snapshotQuantity)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it("shows how far a refused commit got, and can leave a trade out", async () => {

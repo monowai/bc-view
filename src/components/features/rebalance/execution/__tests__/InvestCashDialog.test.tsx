@@ -161,6 +161,7 @@ describe("InvestCashDialog", () => {
     const partlyBooked = {
       ...execution([{ ...items[0], locked: true }, items[1]]),
       status: "IN_PROGRESS",
+      actions: { change: false, changeFrom: null, leaveOut: ["a2"] },
     }
     fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
       Promise.resolve(
@@ -187,6 +188,35 @@ describe("InvestCashDialog", () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toMatch(/commit$/)
     expect(JSON.parse(init.body).leaveOut).toEqual(["a2"])
+  })
+
+  it("can be edited again once the server says that nothing was booked", async () => {
+    const fetchMock = await preview([item({})])
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "POST"
+          ? { ok: false, json: () => Promise.resolve({ message: "Refused" }) }
+          : {
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  data: {
+                    ...execution([item({})]),
+                    status: "IN_PROGRESS",
+                    actions: { change: true, changeFrom: null, leaveOut: [] },
+                  },
+                }),
+            },
+      ),
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Create Proposed/ }))
+    await screen.findByText("Refused")
+
+    screen
+      .getAllByRole("textbox")
+      .forEach((input) => expect(input).toBeEnabled())
+    expect(screen.getByText("Back")).toBeInTheDocument()
+    expect(screen.queryByText(/already booked/)).not.toBeInTheDocument()
   })
 
   it("invests without an unpriced asset only once the user agrees", async () => {

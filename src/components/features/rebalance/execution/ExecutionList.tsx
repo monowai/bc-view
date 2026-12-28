@@ -8,6 +8,7 @@ import { FormatValue } from "@components/ui/MoneyUtils"
 import { formatDate } from "@utils/formatters"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import { tbodyBase, hiddenSm, hiddenMd, hiddenLg } from "@utils/tableStyles"
+import { canChange } from "@lib/rebalance/executionActions"
 import { deleteExecution } from "@utils/api/client/rebalance"
 
 const ExecutionList: React.FC = () => {
@@ -123,7 +124,7 @@ const ExecutionList: React.FC = () => {
                 {formatDate(execution.updatedAt)}
               </td>
               <td className="px-4 py-3">
-                {execution.status === "DRAFT" && (
+                {canChange(execution) && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation()

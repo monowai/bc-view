@@ -1,7 +1,9 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from "react"
 import type { WithoutBroker } from "@components/features/rebalance/common/BrokerSelect"
 import { usePortfolioBroker } from "@components/features/rebalance/hooks/usePortfolioBroker"
+import { useRereadWhenChangeable } from "@components/features/rebalance/hooks/useRereadWhenChangeable"
 import { toErrorMessage } from "@lib/formatters"
+import { canChange } from "@lib/rebalance/executionActions"
 import { readServerMessage } from "@utils/api/client/request"
 import { parseWarnings } from "@utils/trns/tradeSubmit"
 import {
@@ -241,6 +243,7 @@ export function useRebalanceExecution(
 
   // Core state
   const [execution, setExecution] = useState<ExecutionDto | null>(null)
+  useRereadWhenChangeable(execution, setExecution)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -765,7 +768,7 @@ export function useRebalanceExecution(
     }
 
     const tradeFor = (item: ExecutionItemDto, target: number): Trade => {
-      if (execution.status !== "DRAFT") return item
+      if (!canChange(execution)) return item
       if (execution.mode === "INVEST_CASH") {
         if (item.isCash || target === item.effectiveTarget) return item
         return tradeToTarget(
