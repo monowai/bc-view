@@ -5,7 +5,7 @@
  *
  * The one rule: a sum with a part that is not known is not known either, so a
  * total never silently leaves something out. Where the known parts are drawn
- * on their own, {@link notKnownNote} names the ones that are not.
+ * on their own, {@link notDrawnNote} names the ones that are not.
  */
 
 /** The sum of two figures: not known when either is not. */
@@ -57,14 +57,26 @@ export const compareKnown = (
   return direction === "asc" ? a - b : b - a
 }
 
-/** The labels of the items whose value is not known. */
-export const namesOfUnknown = (
-  items: { label: string; value: number | null }[],
-): string[] =>
-  items.filter(({ value }) => value === null).map(({ label }) => label)
+/** The items a chart of areas can draw: known, and above zero. */
+export const drawable = <T extends { value: number | null }>(items: T[]): T[] =>
+  items.filter(({ value }) => value !== null && value > 0)
 
-/** What a chart says of the items it cannot draw; null when it drew them all. */
-export const notKnownNote = (names: string[]): string | null =>
-  names.length === 0
-    ? null
-    : `Value not known, so not drawn: ${names.join(", ")}`
+/** What such a chart says of the items it cannot draw; null when none is. */
+export function notDrawnNote(
+  items: { label: string; value: number | null }[],
+): string | null {
+  const naming = (
+    reason: string,
+    left: (value: number | null) => boolean,
+  ): string[] => {
+    const labels = items.filter((i) => left(i.value)).map((i) => i.label)
+    return labels.length === 0
+      ? []
+      : [`${reason}, so not drawn: ${labels.join(", ")}`]
+  }
+  const notes = [
+    ...naming("Value not known", (value) => value === null),
+    ...naming("Below zero", (value) => value !== null && value < 0),
+  ]
+  return notes.length === 0 ? null : notes.join(". ")
+}

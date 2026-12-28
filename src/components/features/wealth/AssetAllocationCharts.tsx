@@ -10,11 +10,12 @@ import {
 } from "recharts"
 import {
   WealthSummary,
+  barShare,
   knownShares,
   liquidityColor,
 } from "@lib/wealth/liquidityGroups"
 import { formatKnown, formatPercentValue } from "@lib/formatters"
-import { namesOfUnknown, notKnownNote } from "@lib/known"
+import { drawable, notDrawnNote } from "@lib/known"
 import {
   transformFxAllocationSlices,
   GroupingMode,
@@ -71,7 +72,8 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
     [holdings, groupBy, fxRates],
   )
 
-  const notDrawn = notKnownNote(namesOfUnknown(allocationData))
+  const drawn = drawable(allocationData)
+  const notDrawn = notDrawnNote(allocationData)
 
   // Clamp the active page if the underlying data shrinks beneath it.
   const pageCount = Math.max(1, Math.ceil(allocationData.length / PAGE_SIZE))
@@ -122,7 +124,7 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
-                        data={allocationData}
+                        data={drawn}
                         cx="50%"
                         cy="50%"
                         innerRadius={60}
@@ -131,7 +133,7 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                         dataKey="value"
                         nameKey="label"
                       >
-                        {allocationData.map((slice) => (
+                        {drawn.map((slice) => (
                           <Cell key={slice.key} fill={slice.color} />
                         ))}
                       </Pie>
@@ -221,7 +223,7 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                     key={item.classification}
                     className="transition-all"
                     style={{
-                      width: `${Math.max(item.percentage, 1)}%`,
+                      width: `${barShare(item.percentage)}%`,
                       backgroundColor: liquidityColor(item.classification),
                     }}
                     title={`${item.classification}: ${item.percentage.toFixed(1)}%`}

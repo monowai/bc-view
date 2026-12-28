@@ -98,6 +98,13 @@ export const LIQUIDITY_COLORS: Record<string, string> = {
 export const liquidityColor = (classification: string): string =>
   LIQUIDITY_COLORS[classification] ?? LIQUIDITY_COLORS.Other
 
+/** A sliver still shows: the narrowest segment of a bar, in percent. */
+const MIN_BAR_SHARE = 1
+
+/** The width of a share in a bar of proportions: none for one below zero. */
+export const barShare = (percentage: number): number =>
+  percentage < 0 ? 0 : Math.max(percentage, MIN_BAR_SHARE)
+
 /**
  * The groups of a breakdown with their shares, for a bar of proportions: none
  * when one share is not known, as the others then have no whole to be part of.

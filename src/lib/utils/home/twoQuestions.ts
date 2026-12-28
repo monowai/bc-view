@@ -15,7 +15,11 @@ import {
   signClass,
   signOf,
 } from "@utils/formatters"
-import { knownShares, liquidityColor } from "@lib/wealth/liquidityGroups"
+import {
+  barShare,
+  knownShares,
+  liquidityColor,
+} from "@lib/wealth/liquidityGroups"
 import {
   VALUATION_NOT_KNOWN,
   compositeOutlook,
@@ -82,9 +86,6 @@ export type WealthAnswer =
 
 export const WEALTH_QUESTION = "What do I have?"
 
-/** A sliver still shows: the narrowest segment is one part in a hundred. */
-const MIN_SEGMENT = 1
-
 /**
  * How the total splits by liquidity group, percentages as the backend sent
  * them. Without a share for each there is no bar: it would show parts of a
@@ -108,7 +109,7 @@ export function wealthSplit(
       .join(", "),
     legend,
     segments: knownShares(breakdown).map(({ classification, percentage }) => ({
-      weight: Math.max(percentage, MIN_SEGMENT),
+      weight: barShare(percentage),
       color: liquidityColor(classification),
     })),
   }

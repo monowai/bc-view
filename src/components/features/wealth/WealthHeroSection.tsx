@@ -10,6 +10,7 @@ import {
 import { netWorthHoldingsHref } from "@lib/holdings/aggregatedPath"
 import {
   WealthSummary,
+  barShare,
   knownShares,
   liquidityColor,
 } from "@lib/wealth/liquidityGroups"
@@ -169,7 +170,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
               <div
                 key={item.classification}
                 style={{
-                  width: `${Math.max(item.percentage, 1)}%`,
+                  width: `${barShare(item.percentage)}%`,
                   backgroundColor: liquidityColor(item.classification),
                 }}
                 title={`${item.classification}: ${item.percentage.toFixed(1)}%`}

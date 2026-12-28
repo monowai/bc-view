@@ -53,10 +53,13 @@ function makeHoldings(count: number): HoldingContract {
   return { positions } as unknown as HoldingContract
 }
 
-function renderCharts(holdings: HoldingContract): RenderResult {
+function renderCharts(
+  holdings: HoldingContract,
+  summary: Partial<WealthSummary> = {},
+): RenderResult {
   return render(
     <AssetAllocationCharts
-      summary={makeSummary()}
+      summary={makeSummary(summary)}
       holdings={holdings}
       fxRates={{ USD: 1 }}
       displayCurrency={USD}
@@ -113,6 +116,34 @@ describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
     // The per-asset list rows are gone under a non-asset grouping.
     expect(screen.queryByText("Asset 0")).toBeNull()
     expect(screen.queryByRole("button", { name: /Next/i })).toBeNull()
+  })
+
+  it("names a group below zero instead of drawing it", () => {
+    const holdings = makeHoldings(2)
+    const overdrawn = holdings.positions.AST01
+    overdrawn.asset.market.code = "CASH"
+    overdrawn.moneyValues.BASE.marketValue = -500
+    renderCharts(holdings)
+    fireEvent.click(screen.getByRole("button", { name: "Market" }))
+    expect(
+      screen.getByText("Below zero, so not drawn: CASH"),
+    ).toBeInTheDocument()
+  })
+
+  it("gives an overdraft no width in the liquidity bar, and lists its share", () => {
+    const { container } = renderCharts(makeHoldings(1), {
+      classificationBreakdown: [
+        { classification: "Investment", value: 1100, percentage: 110 },
+        { classification: "Cash", value: -100, percentage: -10 },
+      ],
+    })
+    expect(container.querySelector('[title^="Investment"]')).toHaveStyle({
+      width: "110%",
+    })
+    expect(container.querySelector('[title^="Cash"]')).toHaveStyle({
+      width: "0%",
+    })
+    expect(screen.getByText("-10.0%")).toBeInTheDocument()
   })
 
   it("names a holding without a value instead of drawing it, and dashes its row", () => {

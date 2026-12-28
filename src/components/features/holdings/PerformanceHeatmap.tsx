@@ -21,13 +21,7 @@ import {
   gainLossClass,
   NO_FIGURE,
 } from "@lib/formatters"
-import {
-  compareKnown,
-  namesOfUnknown,
-  notKnownNote,
-  partOf,
-  sumKnown,
-} from "@lib/known"
+import { compareKnown, notDrawnNote, partOf, sumKnown } from "@lib/known"
 import { squarify, TreemapRect } from "@lib/holdings/treemapLayout"
 
 interface PerformanceHeatmapProps {
@@ -432,13 +426,11 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
 
   // A tile's size is its value, so a cell without one cannot be drawn: it is
   // named below the map instead.
-  const notDrawn = notKnownNote(
-    namesOfUnknown(
-      activeCells.map(({ code, marketValue }) => ({
-        label: code,
-        value: marketValue,
-      })),
-    ),
+  const notDrawn = notDrawnNote(
+    activeCells.map(({ code, marketValue }) => ({
+      label: code,
+      value: marketValue,
+    })),
   )
 
   const rects = useMemo(

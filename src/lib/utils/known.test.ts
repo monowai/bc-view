@@ -1,9 +1,9 @@
 import {
   addKnown,
   compareKnown,
+  drawable,
   lessKnown,
-  namesOfUnknown,
-  notKnownNote,
+  notDrawnNote,
   partOf,
   percentOf,
   sumKnown,
@@ -72,21 +72,31 @@ describe("compareKnown", () => {
   })
 })
 
-describe("naming what is missing", () => {
-  const slices = [
-    { label: "Alpha", value: 1 },
-    { label: "Beta", value: null },
-    { label: "Gamma", value: null },
-  ]
+describe("a chart of areas", () => {
+  const alpha = { label: "Alpha", value: 1 }
+  const beta = { label: "Beta", value: null }
+  const gamma = { label: "Gamma", value: null }
+  const cash = { label: "Cash", value: -5 }
+  const empty = { label: "Empty", value: 0 }
 
-  it("lists the labels of the values not known", () => {
-    expect(namesOfUnknown(slices)).toEqual(["Beta", "Gamma"])
+  it("draws what is known and above zero", () => {
+    expect(drawable([alpha, beta, cash, empty])).toEqual([alpha])
   })
 
-  it("says so in words, and nothing when all are known", () => {
-    expect(notKnownNote(["Beta", "Gamma"])).toBe(
+  it("names what is not known", () => {
+    expect(notDrawnNote([alpha, beta, gamma])).toBe(
       "Value not known, so not drawn: Beta, Gamma",
     )
-    expect(notKnownNote([])).toBeNull()
+  })
+
+  it("names what is below zero, which has no area", () => {
+    expect(notDrawnNote([alpha, cash])).toBe("Below zero, so not drawn: Cash")
+    expect(notDrawnNote([beta, cash])).toBe(
+      "Value not known, so not drawn: Beta. Below zero, so not drawn: Cash",
+    )
+  })
+
+  it("has nothing to say when all is drawn, or worth nothing", () => {
+    expect(notDrawnNote([alpha, empty])).toBeNull()
   })
 })

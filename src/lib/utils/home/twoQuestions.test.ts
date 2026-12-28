@@ -139,6 +139,18 @@ describe("wealthSplit", () => {
     ])
   })
 
+  it("gives an overdraft no segment, and names its share below zero", () => {
+    const split = wealthSplit([
+      { classification: "Investment", value: 1100, percentage: 110 },
+      { classification: "Cash", value: -100, percentage: -10 },
+    ])
+    expect(split?.segments).toEqual([
+      { weight: 110, color: "#3B82F6" },
+      { weight: 0, color: "#10B981" },
+    ])
+    expect(split?.legend[1]).toEqual({ text: "Cash", figure: "-10%" })
+  })
+
   it("names each group with its whole percentage", () => {
     expect(wealthSplit(breakdown)?.legend).toEqual([
       { text: "Investment", figure: "58%" },

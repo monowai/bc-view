@@ -24,7 +24,7 @@ import {
   NO_FIGURE,
   signOf,
 } from "@lib/formatters"
-import { namesOfUnknown, notKnownNote, percentOf, sumKnown } from "@lib/known"
+import { drawable, notDrawnNote, percentOf, sumKnown } from "@lib/known"
 import { useDisplayCurrencyConversion } from "@lib/hooks/useDisplayCurrencyConversion"
 
 // Color palette for report categories
@@ -237,35 +237,35 @@ const SummaryView: React.FC<SummaryViewProps> = ({
       .sort((a, b) => sorter(a.key, b.key))
   }, [allocationData, excludedCategories, groupBy])
 
-  // Calculate filtered total (with FX conversion)
-  const filteredTotal = useMemo(() => {
-    return sumKnown(filteredAllocation.map((slice) => convert(slice.value)))
-  }, [filteredAllocation, convert])
+  // What the charts and the total are made of, in the display currency.
+  const converted = useMemo(
+    () =>
+      filteredAllocation.map((slice) => ({
+        ...slice,
+        value: convert(slice.value),
+      })),
+    [filteredAllocation, convert],
+  )
+  const filteredTotal = sumKnown(converted.map((slice) => slice.value))
+  const drawn = drawable(converted)
+  const notDrawn = notDrawnNote(converted)
 
   const filteredGainOnDay = useMemo(
     () => sumKnown(filteredAllocation.map((slice) => convert(slice.gainOnDay))),
     [filteredAllocation, convert],
   )
   const isFiltered = excludedCategories.size > 0
-  const notDrawn = notKnownNote(
-    namesOfUnknown(
-      filteredAllocation.map(({ label, value }) => ({
-        label,
-        value: convert(value),
-      })),
-    ),
-  )
 
-  // Transform data for stacked bar chart - single row with all categories (with FX conversion)
-  const barData = useMemo(() => {
-    const dataPoint: Record<string, number | string | null> = {
-      name: "Allocation",
-    }
-    filteredAllocation.forEach((slice) => {
-      dataPoint[slice.key] = convert(slice.value)
-    })
-    return [dataPoint]
-  }, [filteredAllocation, convert])
+  // The stacked bar chart is a single row with a figure per category.
+  const barData = [
+    Object.fromEntries<string | number | null>([
+      ["name", "Allocation"],
+      ...drawn.map((slice): [string, number | null] => [
+        slice.key,
+        slice.value,
+      ]),
+    ]),
+  ]
 
   // Get colors for each category
   const getColor = (key: string, index: number): string => {
@@ -422,7 +422,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                     />
                   }
                 />
-                {filteredAllocation.map((slice, index) => (
+                {drawn.map((slice, index) => (
                   <Bar
                     key={slice.key}
                     dataKey={slice.key}
@@ -431,7 +431,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                     radius={
                       index === 0
                         ? [4, 0, 0, 4]
-                        : index === filteredAllocation.length - 1
+                        : index === drawn.length - 1
                           ? [0, 4, 4, 0]
                           : [0, 0, 0, 0]
                     }
@@ -446,7 +446,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={filteredAllocation.map((slice, index) => ({
+                  data={drawn.map((slice, index) => ({
                     ...slice,
                     fill: getColor(slice.key, index),
                   }))}

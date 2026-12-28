@@ -55,6 +55,7 @@ const allocation = [
 
 function renderSummary(
   groupBy: "asset" | string = "Asset Classification",
+  allocationData: AllocationSlice[] = allocation,
 ): void {
   render(
     <SummaryView
@@ -71,7 +72,7 @@ function renderSummary(
         },
         totals: { irr: 0.123 },
       })}
-      allocationData={allocation}
+      allocationData={allocationData}
       groupBy={groupBy as never}
     />,
   )
@@ -113,6 +114,21 @@ describe("SummaryView", () => {
     expect(figure("Dividends")).toHaveTextContent("$40.00")
     expect(figure("Purchases")).toHaveTextContent("$8,000.00")
     expect(figure("Sales")).toHaveTextContent("$500.00")
+  })
+
+  it("names an overdraft under a chart that cannot draw it, and lists its share below zero", async () => {
+    renderSummary("Asset Classification", [
+      slice("Cash", -2000, 0, 0),
+      slice("Equity", 10000, 120, 0.2),
+    ])
+    expect(within(rowFor("Cash")).getByText("-25.0%")).toBeVisible()
+
+    for (const view of ["Donut chart", "Bar chart"]) {
+      await userEvent.click(screen.getByRole("button", { name: view }))
+      expect(
+        screen.getByText("Below zero, so not drawn: Cash"),
+      ).toBeInTheDocument()
+    }
   })
 
   it("lists each allocation group with weight, gain on day and IRR", () => {

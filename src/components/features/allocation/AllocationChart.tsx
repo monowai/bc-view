@@ -3,7 +3,7 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts"
 import { AllocationSlice } from "@lib/allocation/aggregateHoldings"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { formatPercentValue } from "@lib/formatters"
-import { namesOfUnknown, notKnownNote, percentOf, sumKnown } from "@lib/known"
+import { drawable, notDrawnNote, percentOf, sumKnown } from "@lib/known"
 
 interface AllocationChartProps {
   data: AllocationSlice[]
@@ -148,8 +148,8 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
 
   // Recalculate percentages based on filtered total
   const filteredTotal = sumKnown(filteredData.map((slice) => slice.value))
-  const notDrawn = notKnownNote(namesOfUnknown(filteredData))
-  const chartData = filteredData.map((slice) => ({
+  const notDrawn = notDrawnNote(filteredData)
+  const chartData = drawable(filteredData).map((slice) => ({
     ...slice,
     percentage: percentOf(slice.value, filteredTotal),
   }))
