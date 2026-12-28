@@ -67,9 +67,12 @@ describe("PortfoliosList FX conversion", () => {
     expect(screen.queryAllByText("20,000.00")).toHaveLength(0)
   })
 
-  it("does not add a portfolio without a rate into the total", () => {
+  it("totals the portfolios it can convert, and names the one it cannot", () => {
     renderList({ USD: 1 })
 
+    const summary = screen.getByTestId("portfolios-summary")
+    expect(summary).toHaveTextContent("10,000.00")
+    expect(summary).toHaveTextContent("without Kiwi Portfolio")
     expect(screen.queryAllByText("30,000.00")).toHaveLength(0)
     expect(screen.getAllByText("–").length).toBeGreaterThan(0)
   })
@@ -81,9 +84,6 @@ describe("PortfoliosList FX conversion", () => {
   })
 })
 
-describe("PortfoliosList AI access", () => {
-  afterEach(() => {
-    mockPermissions = {
 describe("PortfoliosList with a portfolio that owes more than it holds", () => {
   it("shows its value and no percentage: nothing is a share of what is owed", () => {
     renderList({ USD: 1 }, [
@@ -95,6 +95,21 @@ describe("PortfoliosList with a portfolio that owes more than it holds", () => {
   })
 })
 
+describe("PortfoliosList with a value of an earlier day", () => {
+  it("shows the day of the value in the card as in the table", () => {
+    renderList({ USD: 1 }, [{ ...usdPortfolio, valuedAt: "2024-03-14" }])
+
+    const day = new Date("2024-03-14").toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    })
+    expect(screen.getAllByText(day)).toHaveLength(2)
+  })
+})
+
+describe("PortfoliosList AI access", () => {
+  afterEach(() => {
+    mockPermissions = {
       ai: false,
       preview: false,
       admin: false,

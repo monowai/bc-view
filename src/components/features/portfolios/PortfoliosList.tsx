@@ -1,7 +1,8 @@
 import React, { useMemo, useState, useCallback, useEffect } from "react"
 import { useRouter } from "next/router"
 import Link from "next/link"
-import { Portfolio, Currency } from "types/beancounter"
+import { Portfolio, Currency, LeftOut } from "types/beancounter"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { QuickTooltip } from "@components/ui/Tooltip"
 import PortfolioActions from "./PortfolioActions"
@@ -12,6 +13,7 @@ import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { usePortfolioReview } from "@components/features/portfolios/usePortfolioReview"
 import { convertAt } from "@lib/currency"
 import { compareKnown, percentOf, sumKnown } from "@lib/known"
+import { knownTotal } from "@lib/leftOut"
 import { NO_FIGURE, todayIso } from "@lib/formatters"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
@@ -425,7 +427,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
   }
 
   // A portfolio already in the display currency needs no rate; any other
-  // without one shows a placeholder and keeps the total from being summed.
+  // without one shows a placeholder, and the total names it as left out.
   const rateFor = (portfolio: Portfolio): number | undefined =>
     portfolio.base.code === displayCurrency?.code
       ? 1
@@ -438,11 +440,21 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
     selected: effectiveSelected.has(portfolio.code),
   }))
 
-  const totalMarketValue = sumKnown(rows.map((row) => row.value))
-  const totalGainOnDay = sumKnown(rows.map((row) => row.gain))
-  const selectedValue = sumKnown(
-    rows.filter((row) => row.selected).map((row) => row.value),
+  const totalMarketValue = knownTotal(rows.map((row) => row.value))
+  const totalGainOnDay = sumKnown(
+    rows.filter((row) => row.value !== null).map((row) => row.gain),
   )
+  const withoutRate = (of: typeof rows): LeftOut[] =>
+    of
+      .filter((row) => row.value === null)
+      .map(({ portfolio: { id, code, name } }) => ({
+        assetId: id,
+        code,
+        name,
+        reason: "NO_RATE",
+      }))
+  const selectedRows = rows.filter((row) => row.selected)
+  const selectedValue = knownTotal(selectedRows.map((row) => row.value))
 
   const shareOf = (value: number | null): number | null =>
     percentOf(value, totalMarketValue)
@@ -532,6 +544,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                 {mark}
                 <FormatValue value={totalMarketValue} />
               </span>
+              <LeftOutNote leftOut={withoutRate(rows)} noun="portfolio" />
               {totalGainOnDay !== null && totalMarketValue ? (
                 <span className="flex items-baseline gap-1.5 text-sm">
                   <SignedPercent
@@ -633,7 +646,8 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                           className="text-amber-700"
                           title={`Valued: ${formatValuedAt(portfolio.valuedAt)}${portfolio.lastUpdated ? ` (Updated: ${formatLastUpdated(portfolio.lastUpdated)})` : ""}`}
                         >
-                          <i className="fas fa-clock text-xs"></i>
+                          <i className="fas fa-clock mr-1 text-xs"></i>
+                          {formatValuedAt(portfolio.valuedAt)}
                         </span>
                       )}
                     </div>
@@ -868,6 +882,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
             {mark}
             <FormatValue value={selectedValue} />
           </span>
+          <LeftOutNote leftOut={withoutRate(selectedRows)} noun="portfolio" />
           <button
             type="button"
             onClick={clearSelection}
