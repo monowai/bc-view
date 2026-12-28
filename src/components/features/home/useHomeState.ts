@@ -39,7 +39,6 @@ import {
 import {
   currentPayslipTemplate,
   homeView,
-  loggedSpendMonths,
   payslipRecurs,
   proposedPayslips,
   valuationsDueCount,
@@ -133,7 +132,7 @@ export function useHomeState(): HomeState {
       payslipDates: payslips.data.data.map((p) => p.payDate),
       payslipTemplate: currentPayslipTemplate(scenarios.data.data),
       hasRecurringPayslip: payslipRecurs(recurring.data.data),
-      spendMonthCount: loggedSpendMonths(spend.sheets),
+      spendMonthCount: spend.sheets.length,
       profileComplete: !isProfileIncomplete(settings.settings),
       workScenarioCount: scenarios.data.data.length,
       journeyPhased: isJourneyPhased(primaryJourney(plans.data.data)),

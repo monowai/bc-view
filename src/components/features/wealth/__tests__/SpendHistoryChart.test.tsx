@@ -29,9 +29,6 @@ jest.mock("recharts", () => {
         {children}
       </div>
     ),
-    Cell: ({ fillOpacity }: { fillOpacity?: number }): React.ReactElement => (
-      <span data-testid="cell" data-opacity={fillOpacity} />
-    ),
     Line: Named,
     XAxis: () => <div />,
     YAxis: () => <div />,
@@ -44,13 +41,11 @@ const category = (
   categoryLabelId: string,
   categoryName: string,
   actual: number,
-  estimated = false,
 ): SpendMonthCategory => ({
   categoryLabelId,
   categoryName,
   actual,
   budget: null,
-  estimated,
   typed: actual,
   cardTotal: null,
 })
@@ -145,34 +140,6 @@ describe("SpendHistoryChart", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show table" }))
     expect(screen.getByRole("row", { name: /Oct 2026/ })).not.toHaveTextContent(
       "%",
-    )
-  })
-
-  it("draws estimated months lighter and marks them in the table", () => {
-    renderChart([
-      makeSpendMonthSummary({
-        month: "2026-11",
-        actual: 3100,
-        categories: [category("housing", "Housing", 3100)],
-      }),
-      makeSpendMonthSummary({
-        month: "2026-10",
-        actual: 3000,
-        estimated: true,
-        categories: [category("housing", "Housing", 3000, true)],
-      }),
-    ])
-    const opacities = screen
-      .getAllByTestId("cell")
-      .map((c) => c.getAttribute("data-opacity"))
-    expect(opacities).toEqual(["0.4", "1"])
-    expect(screen.getByText("Lighter bars are estimated")).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Show table" }))
-    expect(screen.getByRole("row", { name: /Oct 2026/ })).toHaveTextContent(
-      "est.",
-    )
-    expect(screen.getByRole("row", { name: /Nov 2026/ })).not.toHaveTextContent(
-      "est.",
     )
   })
 

@@ -4,11 +4,7 @@
  * path and of what needs the user are here, as pure functions of
  * {@link HomeFacts}; the components only draw the answer.
  */
-import type {
-  RecordedStatement,
-  SpendMonthSummary,
-  StatementKind,
-} from "types/independence"
+import type { RecordedStatement, StatementKind } from "types/independence"
 import type { Payslip } from "types/beancounter"
 import { countOf, formatDate, formatMoney } from "@utils/formatters"
 import { monthLabel } from "@lib/independence/spendSummary"
@@ -53,7 +49,7 @@ export interface HomeFacts {
   payslipTemplate: { payDate: string } | null
   /** A recurring payslip posts itself on its pay day. */
   hasRecurringPayslip: boolean
-  /** Months of spend the user logged: see {@link loggedSpendMonths}. */
+  /** Months of spend the user logged. */
   spendMonthCount: number
   profileComplete: boolean
   workScenarioCount: number
@@ -106,16 +102,6 @@ export function proposedPayslips(payslips: Payslip[]): ProposedPayslip[] {
   return payslips
     .filter((p) => p.status === "PROPOSED")
     .sort((a, b) => a.payDate.localeCompare(b.payDate))
-}
-
-/**
- * The months the user logged spend in. A month svc-retire filled in from the
- * budget alone is its estimate, not something the user told it.
- */
-export function loggedSpendMonths(
-  sheets: Pick<SpendMonthSummary, "estimated">[],
-): number {
-  return sheets.filter((sheet) => !sheet.estimated).length
 }
 
 /** A recorded statement to open: its id, and what it is a statement of. */

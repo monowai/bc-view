@@ -24,14 +24,12 @@ let mockSheets = {
     month: string
     actual: number
     budget: number
-    estimated: boolean
     debitedFrom?: string
     categories: Array<{
       categoryLabelId: string
       categoryName: string
       actual: number
       budget: number | null
-      estimated: boolean
       typed: number | null
       cardTotal: number | null
     }>
@@ -191,7 +189,6 @@ describe("records page", () => {
         month: "2026-11",
         actual: 2500,
         budget: 3000,
-        estimated: false,
         debitedFrom: "DBS Savings",
         categories: [],
       },
@@ -199,7 +196,6 @@ describe("records page", () => {
         month: "2026-10",
         actual: 2800,
         budget: 0,
-        estimated: true,
         categories: [],
       },
     ]
@@ -211,7 +207,6 @@ describe("records page", () => {
     expect(within(rows[0]).getByText("SGD 2,500")).toBeInTheDocument()
     expect(within(rows[0]).getByText("SGD 3,000")).toBeInTheDocument()
     expect(within(rows[0]).getByText("DBS Savings")).toBeInTheDocument()
-    expect(within(rows[1]).getByText("Estimated")).toBeInTheDocument()
   })
 
   it("opens the spend log at a sheet's month", () => {
@@ -220,7 +215,6 @@ describe("records page", () => {
         month: "2026-10",
         actual: 2800,
         budget: 3000,
-        estimated: false,
         categories: [],
       },
     ]
@@ -236,14 +230,12 @@ describe("records page", () => {
         month: "2026-11",
         actual: 1330,
         budget: 1400,
-        estimated: false,
         categories: [
           {
             categoryLabelId: "groceries",
             categoryName: "Groceries",
             actual: 1020,
             budget: 1100,
-            estimated: false,
             typed: 20,
             cardTotal: 1000,
           },
@@ -252,7 +244,6 @@ describe("records page", () => {
             categoryName: "Utilities",
             actual: 310,
             budget: null,
-            estimated: true,
             typed: null,
             cardTotal: null,
           },
@@ -274,7 +265,6 @@ describe("records page", () => {
     expect(within(groceries).getByText("SGD 1,020")).toBeInTheDocument()
     expect(within(groceries).getByText("SGD 1,100")).toBeInTheDocument()
     const utilities = screen.getByText("Utilities").closest("tr")!
-    expect(within(utilities).getByText("Estimated")).toBeInTheDocument()
     // No budget to compare: a dash, not a zero.
     expect(within(utilities).getByText("–")).toBeInTheDocument()
   })
@@ -288,7 +278,6 @@ describe("records page", () => {
         month: "2026-11",
         actual: category.actual,
         budget: category.budget ?? 0,
-        estimated: false,
         categories: [category],
       },
     ]
@@ -303,7 +292,6 @@ describe("records page", () => {
     categoryName: "Groceries",
     actual: 1020,
     budget: 1100,
-    estimated: false,
     typed: 20,
     cardTotal: 1000,
   }

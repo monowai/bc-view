@@ -103,7 +103,7 @@ export interface CategoryComparison {
   budget: number | null
   /**
    * Spend entered by hand (not on a card), as it stands once the user's choice is
-   * applied; null when none was, or the figure was seeded or estimated.
+   * applied; null when none was.
    */
   manual: number | null
   /** The manual figure before the user's choice changed it; absent while it stands. */
@@ -451,8 +451,7 @@ export function toggleIgnored(
  * of the budget is left. A choice applies only where the recording adds card spend, and
  * covers by what it adds, as svc-retire applies it. Matched
  * by name: the reader is given the user's categories by name and answers with one, so a
- * name is all a read can carry. A figure svc-retire seeded or estimated from the budget was
- * never entered. Null when the month's spend is kept in another currency than the
+ * name is all a read can carry. Null when the month's spend is kept in another currency than the
  * statement's [currency]: never compared 1:1.
  */
 export function compareMonth(
@@ -467,7 +466,7 @@ export function compareMonth(
     const row = sheet.rows.find((r) => r.categoryName === category)
     const added = cents(read[category]) - cents(counted[category] ?? 0)
     const card = (cents(row?.cardTotal ?? 0) + added) / 100
-    const typed = row && !row.seeded && !row.estimated ? row.typed : null
+    const typed = row?.typed ?? null
     const choosable = (typed ?? 0) > 0 && added > 0
     const coverable = choosable && added < cents(typed ?? 0)
     const said = choosable ? (choices[category] ?? "KEEP") : "KEEP"

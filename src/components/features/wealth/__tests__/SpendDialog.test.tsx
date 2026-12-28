@@ -54,14 +54,14 @@ const debit = (
   currency: "SGD",
 })
 
-/** The month's sheet svc-retire serves; an unlisted month opens seeded from the budget. */
+/** The month's sheet svc-retire serves; an unlisted month opens with these. */
 let sheets: Record<string, SpendSheetResponse> = {}
-const seededSheet = (month: string): SpendSheetResponse =>
+const recordedSheet = (month: string): SpendSheetResponse =>
   accountSheet({
     month,
     rows: [
-      makeSpendSheetRow({ actual: 2000, seeded: true }),
-      makeSpendSheetRow({ ...travel, actual: 1000, seeded: true }),
+      makeSpendSheetRow({ actual: 2000 }),
+      makeSpendSheetRow({ ...travel, actual: 1000 }),
     ],
   })
 let sheetFails = false
@@ -122,7 +122,7 @@ describe("SpendDialog", () => {
             json: () => Promise.resolve({ message: "HTTP 500" }),
           })
         }
-        return ok(sheets[month] ?? seededSheet(month))
+        return ok(sheets[month] ?? recordedSheet(month))
       }
       const held = /assets\/([^/]+)\/positions/.exec(url)?.[1]
       const data = held
@@ -444,25 +444,12 @@ describe("SpendDialog", () => {
     expect(difference).not.toHaveClass("text-loss")
   })
 
-  it("starts an estimated month at the system's estimate", async () => {
+  it("starts a month with nothing recorded blank, whatever is budgeted", async () => {
     sheets["2026-11"] = accountSheet({
-      rows: [makeSpendSheetRow({ actual: 2500, estimated: true })],
+      rows: [makeSpendSheetRow({ budget: 2000, actual: null })],
     })
     await renderDialog()
-    expect(screen.getByLabelText("Housing manual")).toHaveValue("2500")
-    expect(
-      screen.getByText(
-        "Estimated — change what differs, then save to record it",
-      ),
-    ).toBeInTheDocument()
-  })
-
-  it("starts an empty month at the actual the sheet seeded from the budget", async () => {
-    sheets["2026-11"] = seededSheet("2026-11")
-    await renderDialog()
-    expect(screen.getByLabelText("Housing manual")).toHaveValue("2000")
-    expect(screen.getByLabelText("Travel manual")).toHaveValue("1000")
-    expect(screen.queryByText(/^Estimated/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Housing manual")).toHaveValue("")
   })
 
   it("fetches each month's own sheet as the user steps months", async () => {

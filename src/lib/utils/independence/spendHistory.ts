@@ -35,9 +35,7 @@ export type SpendHistoryRow = {
   variance: number | null
   /** svc-retire's actual as a percentage of budget; null when it sent none or the budget is zero. */
   percentOfBudget: number | null
-  /** Every actual this month was estimated by svc-retire. */
-  estimated: boolean
-} & Record<string, number | string | boolean | null>
+} & Record<string, number | string | null>
 
 export interface SpendHistory {
   series: SpendSeries[]
@@ -100,7 +98,6 @@ export function spendHistory(
       variance: sheet?.variance ?? null,
       percentOfBudget:
         sheet && sheet.budget > 0 ? (sheet.percentOfBudget ?? null) : null,
-      estimated: sheet?.estimated ?? false,
     }
     for (const c of sheet?.categories ?? []) {
       const key = topKeys.has(c.categoryLabelId) ? c.categoryLabelId : OTHER_KEY

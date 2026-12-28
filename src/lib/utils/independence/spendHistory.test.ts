@@ -7,19 +7,16 @@ const sheet = (
   month: string,
   actuals: Record<string, number>,
   budget = 0,
-  estimated = false,
 ): SpendMonthSummary =>
   makeSpendMonthSummary({
     month,
     actual: Object.values(actuals).reduce((t, n) => t + n, 0),
     budget,
-    estimated,
     categories: Object.entries(actuals).map(([id, actual]) => ({
       categoryLabelId: id,
       categoryName: id.toUpperCase(),
       actual,
       budget: null,
-      estimated,
       typed: actual,
       cardTotal: null,
     })),
@@ -86,15 +83,6 @@ describe("spendHistory", () => {
     expect(h.series[0]).toMatchObject({ key: "b", name: "B" })
     expect(h.series[1]).toMatchObject({ key: "a", name: "A" })
     expect(h.series[0].color).not.toBe(h.series[1].color)
-  })
-
-  it("flags a month whose actuals the system estimated", () => {
-    const h = spendHistory(
-      [sheet("2026-10", { a: 900 }), sheet("2026-09", { a: 1000 }, 0, true)],
-      months,
-    )
-    expect(h.rows[0].estimated).toBe(true)
-    expect(h.rows[1].estimated).toBe(false)
   })
 
   it("has no series when nothing is recorded", () => {

@@ -8,8 +8,6 @@ export interface SpendEntry {
   categoryName: string
   actual: number | null
   currency: string
-  /** Filled by svc-retire from the budget for a past month the user left unrecorded. */
-  estimated: boolean
   /** `YYYY-MM-DD`: the day this category was withdrawn on its own; null when it went with the rest. */
   paidOn?: string | null
 }
@@ -39,17 +37,13 @@ export interface SpendRequest {
 
 /**
  * One category on a month's spend form. [budget] is null when there is none to
- * compare; [seeded] marks an actual started at the budget because the month
- * has nothing recorded yet.
+ * compare, [actual] when nothing is recorded.
  */
 export interface SpendSheetRow {
   categoryLabelId: string
   categoryName: string
   budget: number | null
   actual: number | null
-  /** Filled by svc-retire from the budget for a past month the user left unrecorded. */
-  estimated: boolean
-  seeded: boolean
   /**
    * `YYYY-MM-DD`, always in [month]: the day the category is withdrawn on its
    * own; null when it goes with the rest. svc-retire seeds an empty month from
@@ -58,7 +52,7 @@ export interface SpendSheetRow {
   paidOn?: string | null
   /**
    * Manual spend: what the user entered by hand, not on a card (such as cash), and
-   * withdrawn from the bank. Null when nothing was (seeded, estimated, or card only).
+   * withdrawn from the bank. Null when nothing was (card only).
    */
   typed: number | null
   /**
@@ -90,10 +84,9 @@ export interface SpendMonthCategory {
   categoryName: string
   actual: number
   budget: number | null
-  estimated: boolean
   /**
    * Manual spend: what the user entered by hand, not on a card (such as cash), and
-   * withdrawn from the bank. Null when nothing was (seeded, estimated, or card only).
+   * withdrawn from the bank. Null when nothing was (card only).
    */
   typed: number | null
   /**
@@ -121,8 +114,6 @@ export interface SpendMonthSummary {
   percentOfBudget?: number
   /** Absent from older svc-retire. */
   band?: BudgetBand
-  /** Every actual this month was estimated by svc-retire. */
-  estimated: boolean
   /** The first of [debitedAccounts]; null when none. */
   debitedFrom: SpendAccountRef | null
   /** The accounts the spend left, by its withdrawals or its bank statements. Absent from older svc-retire. */

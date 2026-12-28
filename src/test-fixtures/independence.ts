@@ -153,8 +153,6 @@ export function makeSpendSheetRow(
     categoryName: "Housing",
     budget: 2000,
     actual: 2100,
-    estimated: false,
-    seeded: false,
     typed: 2100,
     cardTotal: null,
     ...overrides,
@@ -186,7 +184,6 @@ export function makeSpendMonthSummary(
     budget: 2000,
     variance: -100,
     band: "OVER",
-    estimated: false,
     debitedFrom: null,
     categories: [
       {
@@ -194,7 +191,6 @@ export function makeSpendMonthSummary(
         categoryName: "Housing",
         actual: 2100,
         budget: 2000,
-        estimated: false,
         typed: 2100,
         cardTotal: null,
       },
