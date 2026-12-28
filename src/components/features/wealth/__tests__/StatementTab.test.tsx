@@ -16,7 +16,11 @@ import type {
   StatementProposal,
   StatementRecordRequest,
 } from "types/independence"
-import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
+import {
+  makeSpendSheet,
+  makeSpendSheetRow,
+  makeStatementLineRecord,
+} from "@test-fixtures/independence"
 
 // jsdom has no Web Crypto: every file dropped hashes to this.
 const mockFileHash = "f".repeat(64)
@@ -25,7 +29,7 @@ jest.mock("@lib/fileHash", () => ({
 }))
 
 /** The button that records the review: it saves progress until every line is confirmed. */
-const RECORD = /^(Record statement|Save progress)$/
+const RECORD = /^(Record statement|Record transactions|Save progress)$/
 const FOOD_CHOICE =
   "Non-statement spend for Food: is it the same as the card's?"
 
@@ -224,14 +228,13 @@ const recordedBody = (): StatementRecordRequest => {
 /** A line recorded before in a category. */
 const asRecorded = (
   more: Partial<StatementLineRecord> = {},
-): StatementLineRecord => ({
-  recorded: true,
-  categoryLabelId: "food",
-  categoryName: "Food",
-  ignored: false,
-  confirmed: false,
-  ...more,
-})
+): StatementLineRecord =>
+  makeStatementLineRecord({
+    recorded: true,
+    categoryLabelId: "food",
+    categoryName: "Food",
+    ...more,
+  })
 const housing = { categoryLabelId: "housing", categoryName: "Housing" }
 
 const textOf = (blob: Blob): Promise<string> =>
@@ -486,13 +489,13 @@ describe("StatementTab", () => {
 
   it("counts a recorded statement's spend in the card total once, and follows the review as it changes", async () => {
     foodCard = 40
-    const confirmed = asRecorded({ confirmed: true })
+    const confirmed = asRecorded({ confirmed: true, counted: true })
     lookup = () =>
       ok({
         data: [
           confirmed,
           confirmed,
-          asRecorded({ ...housing, confirmed: true }),
+          asRecorded({ ...housing, confirmed: true, counted: true }),
         ],
       })
     await readStatement()
@@ -1183,6 +1186,79 @@ describe("StatementTab", () => {
 
   const group = (name: string): HTMLElement =>
     screen.getByRole("group", { name })
+  describe("with a card's unbilled transactions", () => {
+    it("offers a CSV for a card only", async () => {
+      render(<StatementTab accounts={[]} />)
+      expect(screen.getByLabelText(/card statement/i)).toHaveAttribute(
+        "accept",
+        expect.stringContaining(".csv"),
+      )
+
+      fireEvent.click(screen.getByRole("radio", { name: /bank/i }))
+
+      const bank = await screen.findByLabelText(/bank statement/i)
+      expect(bank).toHaveAttribute("accept", expect.stringContaining(".pdf"))
+      expect(bank).not.toHaveAttribute(
+        "accept",
+        expect.stringContaining(".csv"),
+      )
+    })
+
+    beforeEach(() => {
+      read = () => ok({ ...proposal, unbilled: true })
+    })
+
+    it("records them as unbilled and says that placed lines count already", async () => {
+      record = () =>
+        ok({
+          recorded: 3,
+          updated: 0,
+          skipped: 0,
+          months: ["2026-11"],
+          unconfirmed: 3,
+          counted: true,
+        })
+      await readStatement()
+
+      expect(await screen.findByText(/unbilled to/)).toBeInTheDocument()
+      expect(
+        screen.getByText(/counts once recorded, confirmed or not/),
+      ).toBeInTheDocument()
+      fireEvent.click(
+        screen.getByRole("button", { name: "Record transactions" }),
+      )
+
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Recorded 3 new lines. 3 lines left to confirm: those in a category count already.",
+      )
+      expect(recordedBody().unbilled).toBe(true)
+    })
+
+    it("leaves out the lines a recorded statement has", async () => {
+      const kept = asRecorded({ recorded: false, categoryName: null })
+      lookup = () => ok({ data: [{ ...kept, billed: true }, kept, kept] })
+      await readStatement()
+      await screen.findByText("November 2026")
+
+      expect(screen.queryByText("October 2026")).toBeNull()
+      fireEvent.click(
+        screen.getByRole("button", { name: "Record transactions" }),
+      )
+      await screen.findByRole("status")
+      expect(recordedBody().lines).toHaveLength(2)
+    })
+
+    it("says so when a recorded statement has every line", async () => {
+      const billed = { ...asRecorded({ recorded: false }), billed: true }
+      lookup = () => ok({ data: [billed, billed, billed] })
+      await readStatement()
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "there is nothing new to add",
+      )
+    })
+  })
+
   describe("when a card does not come to its printed total", () => {
     const withCard = (check: object): StatementProposal => ({
       ...proposal,

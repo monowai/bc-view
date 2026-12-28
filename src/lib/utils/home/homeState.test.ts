@@ -80,6 +80,7 @@ const statement = {
   statementDate: "2026-11-30",
   lines: 48,
   unconfirmed: 12,
+  counted: false,
 }
 
 describe("homeView: the path", () => {
@@ -397,7 +398,15 @@ describe("homeView: the two questions", () => {
 
     it("leaves out a statement whose lines are all confirmed", () => {
       expect(
-        itemsOf({ statements: [{ ...statement, unconfirmed: 0 }] }),
+        itemsOf({
+          statements: [{ ...statement, unconfirmed: 0, counted: true }],
+        }),
+      ).toEqual([])
+    })
+
+    it("leaves out unbilled spend, which counts before it is confirmed", () => {
+      expect(
+        itemsOf({ statements: [{ ...statement, counted: true }] }),
       ).toEqual([])
     })
 
@@ -405,7 +414,7 @@ describe("homeView: the two questions", () => {
       const items = itemsOf({
         statements: [
           statement,
-          { ...statement, id: "st-2", unconfirmed: 0 },
+          { ...statement, id: "st-2", unconfirmed: 0, counted: true },
           { ...statement, id: "st-3", statementDate: "2026-10-31" },
         ],
       })

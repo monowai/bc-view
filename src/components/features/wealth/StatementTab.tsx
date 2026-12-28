@@ -82,6 +82,7 @@ import {
   recordedReview,
   statementRecord,
   toggleIgnored,
+  withoutBilled,
   type UnbalancedCard,
   unbalancedCards,
 } from "@lib/independence/statementSpend"
@@ -97,11 +98,14 @@ import BankAccountPicker from "./BankAccountPicker"
 import StatementKindIcon, { kindName } from "./StatementKindIcon"
 import ImageConsent from "./ImageConsent"
 
-/** react-dropzone's form of what the reader takes: a PDF, or an image of a page. */
+/** react-dropzone's form of what the reader takes: a PDF or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
   "application/pdf": [".pdf"],
   ...Object.fromEntries(IMAGE_TYPES.split(",").map((type) => [type, []])),
 }
+
+/** Of a card, also its transactions as CSV. */
+const ACCEPTED_FOR_CARD = { ...ACCEPTED, "text/csv": [".csv"] }
 
 const NOT_PLACED = ""
 
@@ -112,6 +116,9 @@ const NO_ACCOUNT: StatementAccount = {
 }
 
 const NO_LINES = "Beancounter found no transactions on that statement."
+
+const NOTHING_NEW =
+  "Every transaction in that file is already on a statement you recorded: there is nothing new to add."
 
 const NO_REVIEW: StatementReview = {
   choices: {},
@@ -127,6 +134,8 @@ const NO_REVIEW: StatementReview = {
  * (by month, then category), and the recorded statement it already is, if it is one.
  */
 interface ReviewStart {
+  /** The read, less any unbilled line a recorded statement already has. */
+  proposal: StatementProposal
   review: StatementReview
   counted: Record<string, Record<string, number>>
   recordedAs: string | null
@@ -135,7 +144,7 @@ interface ReviewStart {
 }
 
 /** A read none of whose lines were recorded before. */
-const UNRECORDED: ReviewStart = {
+const UNRECORDED: Omit<ReviewStart, "proposal"> = {
   review: NO_REVIEW,
   counted: {},
   recordedAs: null,
@@ -155,7 +164,10 @@ const proposalRecorded = (
     titleOf({
       ...proposal,
       kind,
-      lastFour: kind === "BANK" ? proposal.cards[0].lastFour : null,
+      lastFour:
+        kind === "BANK" || proposal.unbilled
+          ? proposal.cards[0].lastFour
+          : null,
     }),
   )
 
@@ -178,7 +190,8 @@ function days(month: StatementMonth): string {
  * by category for the user to check: a
  * merchant can be moved to another category, and a line ignored (a fraudulent charge
  * counts nowhere). Each line is confirmed, alone or with its category (a card payment starts so), and the statement's
- * spend counts only once every line is; until then recording saves progress. Nothing is
+ * spend counts only once every line is; until then recording saves progress. A card's unbilled
+ * transactions count as soon as they are placed. Nothing is
  * recorded while a card does not come to its printed total, unless the user ignores that
  * check. Then each month the lines fall in shows, per category, the manual spend, the card
  * total with this statement in it, and what of the budget is left. Recording adds each
@@ -247,21 +260,19 @@ export default function StatementTab({
   const [counted, setCounted] = useState<ReviewStart["counted"]>({})
   const [recording, setRecording] = useState(false)
   /** What recording this read did, or why it could not. */
-  const [recorded, setRecorded] = useState<
-    (StatementRecordResponse & { unrecordable: number }) | null
-  >(null)
+  const [recorded, setRecorded] = useState<Recorded | null>(null)
   const [recordError, setRecordError] = useState<string | null>(null)
   /** The user records this read although a card does not come to its printed total. */
   const [totalsIgnored, setTotalsIgnored] = useState(false)
   const { mutate } = useSWRConfig()
   /** A new read, or a statement continued, starts the review again, from what was recorded before. */
   const startReview = (
-    next: StatementProposal | null,
-    from: ReviewStart = UNRECORDED,
+    start: ReviewStart | null,
     of: StatementAccount = NO_ACCOUNT,
   ): void => {
-    setProposal(next)
-    setCurrencyUnread(next !== null && !next.currency)
+    const from = start ?? UNRECORDED
+    setProposal(start?.proposal ?? null)
+    setCurrencyUnread(start !== null && !start.proposal.currency)
     setAccount(of)
     setPicks({})
     setAdjustment(null)
@@ -303,7 +314,7 @@ export default function StatementTab({
   // The recorded statements must be known too: the hash check before a read needs them.
   const readReady = categoriesReady && recordedStatements !== undefined
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    accept: ACCEPTED,
+    accept: readKind === "BANK" ? ACCEPTED : ACCEPTED_FOR_CARD,
     multiple: false,
     disabled: reading,
     // A file of another type is passed on too: the reader says why it refuses it.
@@ -385,7 +396,11 @@ export default function StatementTab({
         setError(proposalRecorded(account.proposal, readKind))
         return
       }
-      reviewRead(account, start)
+      if (start.proposal.cards.every((card) => card.lines.length === 0)) {
+        setError(NOTHING_NEW)
+        return
+      }
+      reviewRead(account.closingBalance, start)
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be read. Try again.")
@@ -396,12 +411,12 @@ export default function StatementTab({
 
   /** Review a read, or one account of it, from [start]. */
   const reviewRead = (
-    { proposal: next, closingBalance }: BankRead,
+    closingBalance: BankRead["closingBalance"],
     start: ReviewStart,
   ): void => {
     setContinuing(null)
     setKind(readKind)
-    startReview(next, start, { ...NO_ACCOUNT, closingBalance })
+    startReview(start, { ...NO_ACCOUNT, closingBalance })
   }
 
   /** Drops the request in flight: its answer will not come, so nothing is opening. */
@@ -442,7 +457,7 @@ export default function StatementTab({
     try {
       const start = await reviewStartOf(reads[index].proposal, null, "BANK")
       setReviewing(index)
-      reviewRead(reads[index], start)
+      reviewRead(reads[index].closingBalance, start)
     } finally {
       setOpening(false)
     }
@@ -478,7 +493,7 @@ export default function StatementTab({
       setReadBefore(false)
       setContinuing(id)
       setKind(statementKind)
-      startReview(next, start, lines.account ?? NO_ACCOUNT)
+      startReview(start, lines.account ?? NO_ACCOUNT)
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be opened. Try again.")
@@ -513,7 +528,11 @@ export default function StatementTab({
     statementId: string | null,
     of: StatementKind,
   ): Promise<ReviewStart> => {
-    const unrecorded = { ...UNRECORDED, review: recordedReview(next, [], []) }
+    const unrecorded = {
+      ...UNRECORDED,
+      proposal: next,
+      review: recordedReview(next, [], []),
+    }
     if (!next.currency || !form) return unrecorded
     const { request } = statementRecord(
       { ...next, currency: next.currency },
@@ -532,15 +551,17 @@ export default function StatementTab({
         statementId: recordedAs,
         paidBy,
       } = (await res.json()) as StatementLineRecords
+      const { proposal: left, records } = withoutBilled(next, data)
       return {
+        proposal: left,
         recordedAs: recordedAs ?? null,
         paidBy: paidBy ?? [],
         review: recordedReview(
-          next,
-          data,
+          left,
+          records,
           form.rows.map((r) => r.categoryName),
         ),
-        counted: countedCard(next, data),
+        counted: countedCard(left, records),
       }
     } catch {
       // A read with nothing recorded or remembered starts from the reader's suggestions.
@@ -679,7 +700,10 @@ export default function StatementTab({
       const done = (await res.json()) as StatementRecordResponse
       // Back to the accounts still to record, else to the first screen, the file kept as recorded.
       startReview(null)
-      setRecorded({ ...done, unrecordable })
+      setRecorded({
+        ...done,
+        unrecordable,
+      })
       const left = reads.map((r, i) =>
         i === reviewing ? { ...r, recorded: true } : r,
       )
@@ -712,10 +736,12 @@ export default function StatementTab({
     toConfirm === 0 &&
     moved.length > 0 &&
     (!match || sheetsLoading || confirmedLines(moved, match, picks) === null)
+  const unbilled = Boolean(proposal?.unbilled)
+  const statementLabel = toConfirm > 0 ? "Save progress" : "Record statement"
   const recordButton = (
     <Dialog.SubmitButton
       onClick={() => void record()}
-      label={toConfirm > 0 ? "Save progress" : "Record statement"}
+      label={unbilled ? "Record transactions" : statementLabel}
       loadingLabel="Recording…"
       isSubmitting={recording}
       disabled={!recordable || totalsHold || accountHold}
@@ -798,6 +824,8 @@ export default function StatementTab({
             )}
             <span className="text-gray-600">
               A PDF of up to 12 pages, or an image of a page, up to 8 MB.
+              {readKind === "CARD" &&
+                " Or a DBS card's transactions so far, as the CSV you download before its statement is made."}
             </span>
           </div>
           <div className="flex items-center gap-3">
@@ -871,7 +899,9 @@ export default function StatementTab({
                 {[
                   proposal.issuer,
                   proposal.statementDate &&
-                    `statement of ${proposal.statementDate}`,
+                    (unbilled
+                      ? `unbilled to ${proposal.statementDate}`
+                      : `statement of ${proposal.statementDate}`),
                   bank
                     ? proposal.cards[0]?.lastFour &&
                       `account ending ${proposal.cards[0].lastFour}`
@@ -882,6 +912,8 @@ export default function StatementTab({
               </span>
               <span className="text-xs text-gray-600">
                 A line counts once, in the month it is dated.
+                {unbilled &&
+                  " The card's statement takes the place of these once you record it, with the categories you choose here."}
               </span>
             </div>
             <button
@@ -985,9 +1017,10 @@ export default function StatementTab({
               )}
               {toConfirm > 0 && (
                 <p className="text-sm text-amber-700">
-                  {countOf(toConfirm, "line")} left to confirm. This
-                  statement&apos;s spend counts once every line is confirmed and
-                  recorded.
+                  {countOf(toConfirm, "line")} left to confirm.{" "}
+                  {unbilled
+                    ? "Each line in a category counts once recorded, confirmed or not."
+                    : "This statement's spend counts once every line is confirmed and recorded."}
                 </p>
               )}
               {actionSlot
@@ -1125,6 +1158,11 @@ function TotalCheck({
   )
 }
 
+/** What recording did, and the lines left out for want of a date or amount. */
+type Recorded = StatementRecordResponse & {
+  unrecordable: number
+}
+
 /**
  * `Recorded 3 new lines, 1 line changed category; 1 line without a date or amount left out.`
  * Lines recorded before and unchanged go unsaid. Then, while any is, the lines left to confirm.
@@ -1135,14 +1173,15 @@ function recordedSummary({
   months,
   unconfirmed,
   unrecordable,
-}: StatementRecordResponse & { unrecordable: number }): string {
+  counted,
+}: Recorded): string {
   const said = [
     recorded > 0 && `Recorded ${countOf(recorded, "new line")}`,
     updated > 0 && `${countOf(updated, "line")} changed category`,
   ].filter(Boolean)
   const headline = (): string => {
     if (said.length > 0) return said.join(", ")
-    if (unconfirmed > 0) return "Progress saved"
+    if (unconfirmed > 0 && !counted) return "Progress saved"
     if (months.length > 0) return "Every line confirmed: its spend now counts"
     return "Up to date: every line is recorded as shown"
   }
@@ -1152,7 +1191,7 @@ function recordedSummary({
       `; ${countOf(unrecordable, "line")} without a date or amount left out`,
     ".",
     unconfirmed > 0 &&
-      ` ${countOf(unconfirmed, "line")} left to confirm: its spend is not counted yet.`,
+      ` ${countOf(unconfirmed, "line")} left to confirm: ${counted ? "those in a category count already" : "its spend is not counted yet"}.`,
   ]
     .filter(Boolean)
     .join("")

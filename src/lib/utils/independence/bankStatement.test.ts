@@ -28,7 +28,11 @@ import {
   type StatementReview,
   toggleIgnored,
 } from "./statementSpend"
-import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
+import {
+  makeSpendSheet,
+  makeSpendSheetRow,
+  makeStatementLineRecord,
+} from "@test-fixtures/independence"
 
 const NEW: StatementReview = {
   choices: {},
@@ -122,16 +126,8 @@ describe("a bank statement's review", () => {
   })
 
   it("starts from each line's recorded purpose, and a payment of a recorded card as a transfer", () => {
-    const record = (
-      more: Partial<StatementLineRecord>,
-    ): StatementLineRecord => ({
-      recorded: true,
-      categoryLabelId: null,
-      categoryName: null,
-      ignored: false,
-      confirmed: false,
-      ...more,
-    })
+    const record = (more: Partial<StatementLineRecord>): StatementLineRecord =>
+      makeStatementLineRecord({ recorded: true, ...more })
     const review = recordedReview(
       proposal,
       [
@@ -155,13 +151,7 @@ describe("a bank statement's review", () => {
   })
 
   describe("with a card payment", () => {
-    const unknown: StatementLineRecord = {
-      recorded: false,
-      categoryLabelId: null,
-      categoryName: null,
-      ignored: false,
-      confirmed: false,
-    }
+    const unknown: StatementLineRecord = makeStatementLineRecord()
     const named = { ...line("CARD BILL", 120, "TRANSFER"), paysCard: true }
     const started = (
       read: BankStatementLine,

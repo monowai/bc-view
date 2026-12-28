@@ -25,7 +25,13 @@ import {
 /** A recorded statement, as far as the home page reads it. */
 export type HomeStatement = Pick<
   RecordedStatement,
-  "id" | "kind" | "issuer" | "statementDate" | "lines" | "unconfirmed"
+  | "id"
+  | "kind"
+  | "issuer"
+  | "statementDate"
+  | "lines"
+  | "unconfirmed"
+  | "counted"
 >
 
 /** A payslip waiting for its owner, as far as the home page reads it. */
@@ -457,7 +463,7 @@ function payslipDue(facts: HomeFacts): string | null {
 /** What each panel needs from the user, in the order it is shown. */
 function panelItems(facts: HomeFacts): Record<HomeArea, PanelItem[]> {
   const independence: PanelItem[] = facts.statements
-    .filter((s) => s.unconfirmed > 0)
+    .filter((s) => !s.counted)
     .map((s) => ({
       id: `statement:${s.id}`,
       title: `Finish confirming your ${statementName(s)}`,

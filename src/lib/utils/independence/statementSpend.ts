@@ -549,20 +549,17 @@ export function comparisonTotal(
 
 /**
  * Per month (`YYYY-MM`) and category, the spend of a statement's lines that svc-retire
- * already counts in its card totals, from how they were recorded ([records], one per
- * recordable line in order). A statement counts once every line it kept is confirmed;
- * until then nothing of it is counted.
+ * already counts in its card totals, as it says in how they were recorded ([records], one per
+ * recordable line in order).
  */
 export function countedCard(
   proposal: StatementProposal,
   records: StatementLineRecord[],
 ): Record<string, Record<string, number>> {
   const counted: Record<string, Record<string, number>> = {}
-  if (records.some((r) => r.recorded && !r.ignored && !r.confirmed))
-    return counted
   const kept = recordable(proposal).flatMap((entry, i) => {
     const record = records[i]
-    return record?.recorded && !record.ignored && record.categoryName
+    return record?.counted && record.categoryName
       ? [{ ...entry, category: record.categoryName }]
       : []
   })
@@ -571,6 +568,32 @@ export function countedCard(
     month[category] = (cents(month[category] ?? 0) + spend) / 100
   }
   return counted
+}
+
+/**
+ * An unbilled read without the lines a recorded statement already has, as its [records] say (one per
+ * recordable line in order), and the records of the lines left.
+ */
+export function withoutBilled(
+  proposal: StatementProposal,
+  records: StatementLineRecord[],
+): { proposal: StatementProposal; records: StatementLineRecord[] } {
+  const billed = new Set(
+    recordable(proposal)
+      .filter((_, i) => records[i]?.billed)
+      .map(({ id }) => id),
+  )
+  if (billed.size === 0) return { proposal, records }
+  return {
+    proposal: {
+      ...proposal,
+      cards: proposal.cards.map((card, c) => ({
+        ...card,
+        lines: card.lines.filter((_, l) => !billed.has(lineId(c, l))),
+      })),
+    },
+    records: records.filter((r) => !r.billed),
+  }
 }
 
 /** The read's lines that can be recorded (dated, with an amount), each with its spend in cents. */
@@ -729,6 +752,7 @@ export function statementRecord(
       issuer: proposal.issuer,
       statementDate: proposal.statementDate,
       currency: proposal.currency,
+      unbilled: proposal.unbilled,
       lines,
       manual: Object.entries(review.manual).flatMap(([key, choice]) => {
         const [month, category] = key.split(MANUAL_KEY_SEPARATOR)
@@ -776,5 +800,6 @@ export function proposalOf(
     paymentDueDate: null,
     currency: recorded.currency,
     cards: [...cards.values()],
+    unbilled: recorded.unbilled,
   }
 }

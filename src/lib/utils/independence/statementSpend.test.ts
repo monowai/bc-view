@@ -4,7 +4,11 @@ import type {
   StatementLineRecord,
   StatementProposal,
 } from "types/independence"
-import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
+import {
+  makeSpendSheet,
+  makeSpendSheetRow,
+  makeStatementLineRecord,
+} from "@test-fixtures/independence"
 import {
   compareMonth,
   comparisonTotal,
@@ -24,6 +28,7 @@ import {
   statementMonths,
   toggleIgnored,
   unbalancedCards,
+  withoutBilled,
 } from "./statementSpend"
 
 const review = (
@@ -613,6 +618,7 @@ describe("countedCard", () => {
     categoryName,
     ignored: false,
     confirmed: true,
+    counted: true,
     ...more,
   })
 
@@ -631,24 +637,67 @@ describe("countedCard", () => {
     })
   })
 
-  it("counts nothing ignored, unplaced or never recorded", () => {
+  it("counts only the lines svc-retire says it counts, confirmed or not", () => {
     expect(
       countedCard(proposal, [
-        recordedAs("Food", { ignored: true }),
-        recordedAs(null),
-        recordedAs("Food", { recorded: false }),
-        recordedAs("Food"),
+        recordedAs("Food", { ignored: true, counted: false }),
+        recordedAs("Transport", { counted: false }),
+        recordedAs("Food", { recorded: false, counted: false }),
+        recordedAs("Food", { confirmed: false }),
       ]),
     ).toEqual({ "2026-11": { Food: -5 } })
   })
+})
 
-  it("counts nothing of a statement with a kept line left to confirm", () => {
+describe("withoutBilled", () => {
+  const record = (billed: boolean): StatementLineRecord =>
+    makeStatementLineRecord({ billed })
+  const read: StatementProposal = {
+    issuer: "Example Bank",
+    statementDate: "2026-11-10",
+    paymentDueDate: null,
+    currency: "SGD",
+    unbilled: true,
+    cards: [
+      {
+        lastFour: "1111",
+        subTotal: null,
+        lines: [
+          line(null, "UNDATED", 9, "Food"),
+          line("2026-11-02", "CAFE", 40, "Food"),
+          line("2026-11-03", "RIDE", 15, "Transport"),
+        ],
+      },
+    ],
+  }
+
+  it("takes out the lines a recorded statement has, keeping each other line with its record", () => {
+    const left = withoutBilled(read, [record(true), record(false)])
+
+    expect(left.proposal.cards[0].lines.map((l) => l.merchantKey)).toEqual([
+      "UNDATED",
+      "RIDE",
+    ])
+    expect(left.records).toEqual([record(false)])
+  })
+
+  it("is recorded, and continued, as unbilled", () => {
+    const { request } = statementRecord(
+      { ...read, currency: "SGD" },
+      review(),
+      [],
+    )
+
+    expect(request.unbilled).toBe(true)
     expect(
-      countedCard(proposal, [
-        recordedAs("Food"),
-        recordedAs("Transport", { confirmed: false }),
-      ]),
-    ).toEqual({})
+      proposalOf({
+        issuer: null,
+        statementDate: null,
+        currency: "SGD",
+        lines: [],
+        unbilled: true,
+      }).unbilled,
+    ).toBe(true)
   })
 })
 
@@ -682,6 +731,7 @@ describe("recordedReview", () => {
           categoryName: "Housing",
           ignored: false,
           confirmed: true,
+          counted: false,
         },
         {
           recorded: true,
@@ -689,14 +739,9 @@ describe("recordedReview", () => {
           categoryName: "Transport",
           ignored: true,
           confirmed: true,
+          counted: false,
         },
-        {
-          recorded: false,
-          categoryLabelId: null,
-          categoryName: null,
-          ignored: false,
-          confirmed: false,
-        },
+        makeStatementLineRecord(),
       ],
       ["Housing", "Transport"],
     )
@@ -710,14 +755,8 @@ describe("recordedReview", () => {
     const remembering = (
       categoryName: string | null,
       purpose: LinePurpose = "SPEND",
-    ): StatementLineRecord => ({
-      recorded: false,
-      categoryLabelId: null,
-      categoryName: null,
-      ignored: false,
-      confirmed: false,
-      remembered: { categoryName, purpose },
-    })
+    ): StatementLineRecord =>
+      makeStatementLineRecord({ remembered: { categoryName, purpose } })
     const reviewOf = (
       records: StatementLineRecord[],
       ...keys: string[]
@@ -822,6 +861,7 @@ describe("recordedReview", () => {
       categoryName: name,
       ignored: false,
       confirmed: true,
+      counted: false,
     })
 
     const start = recordedReview(
@@ -853,6 +893,7 @@ describe("recordedReview", () => {
           categoryName: "Old name",
           ignored: false,
           confirmed: true,
+          counted: false,
         },
       ],
       ["Food"],
