@@ -9,6 +9,7 @@ import {
   changeStatementAccount,
   isSpendKey,
 } from "@utils/api/client/independence"
+import { isAccountStatementKey } from "@utils/api/client/accountStatement"
 import { ApiError } from "@utils/api/client/request"
 import { countOf } from "@utils/formatters"
 import Spinner from "@components/ui/Spinner"
@@ -47,6 +48,8 @@ export default function AccountRecording({
     try {
       setChanged(await changeStatementAccount(cashAssetId, toEveryLine))
       setAsking(false)
+      // A statement under review was matched with the account as it was before.
+      void mutate(isAccountStatementKey, undefined)
       void mutate(isSpendKey)
       void mutate(isHoldingsKey)
       void mutate(isNetWorthKey)

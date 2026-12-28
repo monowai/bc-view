@@ -135,6 +135,8 @@ const rentRemembered = {
 }
 
 let preview: () => AccountStatementPreview
+/** What svc-data's answer on the account waits on. */
+let previewHeld: Promise<void>
 let recordAnswer: () => Promise<unknown>
 let lookup: { data: unknown[]; paidBy?: unknown[]; statementId?: string }
 /** What the lookup of lines recorded before waits on. */
@@ -156,6 +158,7 @@ beforeEach(() => {
   ]
   lookup = { data: [] }
   lookupHeld = Promise.resolve()
+  previewHeld = Promise.resolve()
   preview = () => ({
     lines: [isNew("0:0"), settles, isNew("0:2")],
     balance: balanced,
@@ -189,7 +192,8 @@ beforeEach(() => {
       return ok({ statements: 2, removed: 31, withoutBalance: 1 })
     if (url === "/api/independence/spend/statements/recorded")
       return lookupHeld.then(() => ok(lookup))
-    if (url === "/api/cash/statements/preview") return ok({ data: preview() })
+    if (url === "/api/cash/statements/preview")
+      return previewHeld.then(() => ok({ data: preview() }))
     if (url === "/api/cash/statements/commit")
       return ok({ data: { posted: [], settled: [] } })
     const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
@@ -947,6 +951,56 @@ describe("StatementTab, of a bank account", () => {
         ),
       )
     })
+  })
+
+  it("works out the closing balance again once the account's posted lines are replaced, and holds the save until then", async () => {
+    const [account] = statement.accounts
+    statementRead = {
+      ...statement,
+      accounts: [{ ...account, closingBalance: null, read: null }],
+    }
+    listed = [
+      {
+        id: "s0",
+        kind: "BANK",
+        fileHash: "earlier",
+        statementDate: "2026-10-31",
+        account: { portfolioId: "p1", cashAssetId: "bank1", closingBalance: 5 },
+        months: [],
+        lines: 3,
+        total: 40,
+      },
+    ]
+    const setting = (everyLine: boolean): unknown[] => [
+      { cashAssetId: "bank1", everyLine, statements: 1, withoutBalance: 0 },
+    ]
+    const comesTo = (after: number) => (): AccountStatementPreview => ({
+      lines: [isNew("0:0"), settles, isNew("0:2")],
+      balance: { recorded: 940, after, closing: null, gap: null },
+    })
+    settings = setting(true)
+    preview = comesTo(1500)
+    await review()
+    await chooseAccount()
+    await waitFor(() => expect(button("Save progress")).toBeEnabled())
+
+    // svc-retire takes the lines the earlier statement posted out of the account.
+    settings = setting(false)
+    preview = comesTo(1200)
+    let answer = (): void => undefined
+    previewHeld = new Promise((resolve) => {
+      answer = resolve
+    })
+    fireEvent.click(button("Keep closing balance only"))
+    fireEvent.click(button("Replace the lines"))
+
+    const closing = await screen.findByLabelText(/^Closing balance/)
+    expect(closing).toHaveValue(null)
+    expect(button("Save progress")).toBeDisabled()
+
+    answer()
+    await waitFor(() => expect(closing).toHaveValue(1200))
+    expect(button("Save progress")).toBeEnabled()
   })
 
   it("asks before it puts balances in place of the lines posted, and says what it did", async () => {
