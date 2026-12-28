@@ -33,7 +33,6 @@ interface UsePrivateAssetConfigsResult {
   isComposite: (config: PrivateAssetConfig) => boolean
   getCompositeConfigs: () => PrivateAssetConfig[]
   getCompositeTotal: (config: PrivateAssetConfig) => number
-  getCompositeLiquidTotal: (config: PrivateAssetConfig) => number
 }
 
 const API_URL = assetConfigsKey
@@ -214,16 +213,6 @@ export function usePrivateAssetConfigs(): UsePrivateAssetConfigsResult {
     return config.subAccounts.reduce((sum, sa) => sum + (sa.balance || 0), 0)
   }
 
-  /**
-   * Get liquid balance (sub-accounts where liquid=true) of a composite config.
-   */
-  const getCompositeLiquidTotal = (config: PrivateAssetConfig): number => {
-    if (!config.subAccounts) return 0
-    return config.subAccounts
-      .filter((sa) => sa.liquid)
-      .reduce((sum, sa) => sum + (sa.balance || 0), 0)
-  }
-
   return {
     configs: data?.data || [],
     assetNames: data?.assetNames || {},
@@ -238,6 +227,5 @@ export function usePrivateAssetConfigs(): UsePrivateAssetConfigsResult {
     isComposite,
     getCompositeConfigs,
     getCompositeTotal,
-    getCompositeLiquidTotal,
   }
 }

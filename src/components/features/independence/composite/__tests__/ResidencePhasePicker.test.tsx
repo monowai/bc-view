@@ -125,7 +125,6 @@ describe("ResidencePhasePicker", () => {
       isComposite: jest.fn(() => false),
       getCompositeConfigs: jest.fn(() => []),
       getCompositeTotal: jest.fn(() => 0),
-      getCompositeLiquidTotal: jest.fn(() => 0),
     })
   })
 

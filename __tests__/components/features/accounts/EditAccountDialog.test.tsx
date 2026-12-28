@@ -49,6 +49,7 @@ jest.mock("@components/features/assets/CompositeAssetEditor", () => ({
   __esModule: true,
   default: (p: Record<string, (...a: unknown[]) => void>) => (
     <div>
+      <pre data-testid="editor-accounts">{JSON.stringify(p.subAccounts)}</pre>
       <button
         onClick={() => {
           p.onPolicyTypeChange("CPF")
@@ -830,6 +831,35 @@ describe("EditAccountDialog", () => {
       await user.click(screen.getByRole("tab", { name: "Projections" }))
       return user
     }
+
+    it("loads a CPF Retirement Account as not spendable, whatever flag it was saved with", async () => {
+      mockGetAssetConfig.mockResolvedValue(
+        ok({
+          data: {
+            ...policyConfig,
+            policyType: "CPF",
+            subAccounts: [
+              { code: "OA", balance: 100000, liquid: true },
+              { code: "MA", balance: 50000, liquid: false },
+              { code: "RA", balance: 200000, liquid: true },
+            ],
+          },
+        }),
+      )
+      const { user } = renderDialog(policyAsset)
+      await user.click(screen.getByRole("tab", { name: "Planning" }))
+      await waitFor(() =>
+        expect(
+          JSON.parse(
+            screen.getByTestId("editor-accounts").textContent ?? "",
+          ).map((a: { code: string; liquid: boolean }) => [a.code, a.liquid]),
+        ).toEqual([
+          ["OA", true],
+          ["MA", false],
+          ["RA", false],
+        ]),
+      )
+    })
 
     it("projects the lump sum from the backend using the user's age", async () => {
       await openProjections()

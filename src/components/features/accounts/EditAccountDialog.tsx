@@ -9,6 +9,7 @@ import CompositeAssetEditor from "@components/features/assets/CompositeAssetEdit
 import { CategoryOption, SectorOption } from "./accountTypes"
 import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
 import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
+import { isSpendable } from "@lib/assets/subAccounts"
 import { isActive, isUserValued, userValuedEdits } from "@lib/assets/userValued"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
@@ -387,7 +388,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                   balance: sa.balance || 0,
                   expectedReturnRate: sa.expectedReturnRate,
                   feeRate: sa.feeRate,
-                  liquid: sa.liquid,
+                  liquid: isSpendable(data.data.policyType, sa),
                 }),
               ),
               // CPF LIFE settings

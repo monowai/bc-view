@@ -33,7 +33,7 @@ const CPF_TEMPLATE: SubAccountRequest[] = [
     displayName: "Retirement Account",
     balance: 0,
     expectedReturnRate: 0.04,
-    liquid: true,
+    liquid: false,
   },
 ]
 
