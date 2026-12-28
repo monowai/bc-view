@@ -18,7 +18,7 @@ export interface TrnWithBalance extends Transaction {
  * type; an FX purchase into the asset credits the quantity bought.
  */
 function signedCash(trn: Transaction, cashAssetId: string): number {
-  const bought = trn.trnType === "FX_BUY" && trn.asset?.id === cashAssetId
+  const bought = trn.trnType === "FX_BUY" && trn.asset.id === cashAssetId
   if (bought) return Math.abs(trn.quantity)
   const amount = Math.abs(
     trn.trnType === "INCOME"
@@ -44,16 +44,12 @@ export function withRunningBalances(
   return [...trns]
     .reverse()
     .map((trn) => {
-      const before = balance
-      const set = trn.trnType === "BALANCE" && trn.asset?.id === cashAssetId
-      balance = set ? trn.tradeAmount : before + signedCash(trn, cashAssetId)
-      return {
-        ...trn,
-        runningBalance: balance,
-        signedCashAmount: set
-          ? roundMoney(balance - before)
-          : signedCash(trn, cashAssetId),
-      }
+      const set = trn.trnType === "BALANCE" && trn.asset.id === cashAssetId
+      const cash = set
+        ? roundMoney(trn.tradeAmount - balance)
+        : signedCash(trn, cashAssetId)
+      balance = set ? trn.tradeAmount : balance + cash
+      return { ...trn, runningBalance: balance, signedCashAmount: cash }
     })
     .reverse()
 }
