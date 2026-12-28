@@ -130,7 +130,7 @@ function addedTitle(item: WatchlistItem, decimals: number): string {
   const added = `Added ${formatDate(item.addedOn)}`
   const { changeSinceAdded: amount, changeSinceAddedPercent: percent } = item
   if (amount == null) return added
-  const pct = percent == null ? DASH : formatSignedPercent(percent)
+  const pct = formatSignedPercent(percent)
   return `${added} · ${formatSignedNumber(amount, decimals)} (${pct})`
 }
 

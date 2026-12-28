@@ -3,7 +3,12 @@ import WealthSection from "@components/features/wealth/WealthSection"
 import Alert from "@components/ui/Alert"
 import { Portfolio, Currency } from "types/beancounter"
 import { TIME_RANGES, formatFull } from "@lib/chart/performanceConstants"
-import { formatCompactSymbol } from "@lib/formatters"
+import {
+  formatCompactSymbol,
+  formatSignedPercent,
+  NO_FIGURE,
+  signClass,
+} from "@lib/formatters"
 import { useAggregatedPerformance } from "@hooks/useAggregatedPerformance"
 import { isLiquidPortfolio } from "@lib/wealth/liquidityGroups"
 import dynamic from "next/dynamic"
@@ -51,7 +56,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
     if (series.length === 0) return null
     const last = series[series.length - 1]
     return {
-      twrPct: last.cumulativeReturn * 100,
+      twr: last.cumulativeReturn,
       growthOf1000: last.growthOf1000,
       marketValue: last.marketValue,
       contributed: last.netContributions, // period-only
@@ -60,13 +65,10 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
     }
   }, [series])
 
-  // XIRR is the headline. >=12M windows are annualised by the solver;
-  // shorter windows return simple ROI (cumulative) per IrrCalculator's
-  // minHoldingDays fallback. Label accordingly so the user can interpret.
-  const xirrPct = xirr != null ? xirr * 100 : null
+  // XIRR is the headline. svc-position gives a yearly rate for a year or more
+  // and the return of the window below that. Label accordingly.
   const isAnnualised = months >= 12
-  const headlinePct = xirrPct ?? stats?.twrPct ?? 0
-  const isPositive = headlinePct >= 0
+  const headline = xirr ?? stats?.twr ?? null
   const fmtCompact = (v: number): string => formatCompactSymbol(v, sym, 1)
   const fmtFull = (v: number): string => formatFull(v, sym)
 
@@ -148,7 +150,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
               <div
                 className="px-4 py-3 sm:py-0"
                 title={
-                  xirrPct != null
+                  xirr !== null
                     ? "XIRR = money-weighted return on your actual cash flows. " +
                       "TWR (below) = strategy/market return, ignores when you contributed."
                     : "TWR cumulative return. XIRR unavailable for this window."
@@ -158,32 +160,22 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
                   Investment Return
                 </div>
                 <div
-                  className={`text-2xl font-bold tracking-tight tabular-nums ${isPositive ? "text-gain" : "text-loss"}`}
+                  className={`text-2xl font-bold tracking-tight tabular-nums ${signClass(headline ?? 0)}`}
                 >
-                  {isPositive ? "+" : ""}
-                  {headlinePct.toFixed(2)}%
-                  <span className="text-xs font-normal text-gray-500 ml-1">
-                    {xirrPct != null
-                      ? isAnnualised
-                        ? "/ yr"
-                        : "cumulative"
-                      : isAnnualised
-                        ? "TWR / yr"
-                        : "TWR"}
-                  </span>
+                  {formatSignedPercent(headline)}
+                  {headline !== null && (
+                    <span className="text-xs font-normal text-gray-500 ml-1">
+                      {xirr === null
+                        ? "TWR"
+                        : isAnnualised
+                          ? "/ yr"
+                          : "cumulative"}
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs tabular-nums text-gray-500 mt-0.5">
-                  {xirrPct != null
-                    ? `TWR ${stats.twrPct >= 0 ? "+" : ""}${stats.twrPct.toFixed(2)}% · ${sym}1,000 → ${sym}${stats.growthOf1000.toLocaleString(
-                        undefined,
-                        { maximumFractionDigits: 0 },
-                      )}`
-                    : `${sym}1,000 → ${sym}${stats.growthOf1000.toLocaleString(
-                        undefined,
-                        {
-                          maximumFractionDigits: 0,
-                        },
-                      )}`}
+                  {xirr !== null && `TWR ${formatSignedPercent(stats.twr)} · `}
+                  {`${sym}1,000 → ${stats.growthOf1000 === null ? NO_FIGURE : `${sym}${stats.growthOf1000.toLocaleString(undefined, { maximumFractionDigits: 0 })}`}`}
                 </div>
               </div>
 

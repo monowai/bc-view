@@ -92,114 +92,61 @@ describe("Weighted IRR calculation", () => {
   const groupBy = GroupBy.ASSET_CLASS
   const hideEmpty = false
 
-  it("should weigh the view total IRR across every group's priced positions", () => {
-    const holdings = calculateHoldings(
-      mockContract,
-      hideEmpty,
-      valueIn,
-      groupBy,
-    )
-    const priced = Object.values(holdings.holdingGroups)
-      .flatMap((group) => group.positions)
-      .filter(
-        (p) => !p.asset.cashLike && p.moneyValues[valueIn].marketValue > 0,
+  describe("group returns", () => {
+    // Worked out by svc-position. The holdings' own IRRs average to 29%.
+    const contract: HoldingContract = {
+      ...mockContract,
+      groupReturns: {
+        ASSET_CLASS: {
+          Equity: { PORTFOLIO: 0.41, BASE: 0.42, TRADE: null },
+          ETF: { PORTFOLIO: -0.05, BASE: -0.06, TRADE: -0.05 },
+        },
+        MARKET: { NYSE: { PORTFOLIO: 0.5, BASE: 0.5, TRADE: 0.5 } },
+      },
+    }
+
+    it("should show each group the return svc-position gives it", () => {
+      const { holdingGroups } = calculateHoldings(
+        contract,
+        hideEmpty,
+        valueIn,
+        groupBy,
       )
-    const value = priced.reduce(
-      (sum, p) => sum + p.moneyValues[valueIn].marketValue,
-      0,
-    )
-    const expected =
-      priced.reduce(
-        (sum, p) =>
-          sum + p.moneyValues[valueIn].irr * p.moneyValues[valueIn].marketValue,
-        0,
-      ) / value
+      const irrs = (group: string): (number | null)[] =>
+        [ValueIn.PORTFOLIO, ValueIn.BASE, ValueIn.TRADE].map(
+          (view) => holdingGroups[group].subTotals[view].irr,
+        )
 
-    expect(holdings.viewTotals.weightedIrr).not.toEqual(0)
-    expect(holdings.viewTotals.weightedIrr).toBeCloseTo(expected, 10)
-  })
+      expect(irrs("Equity")).toEqual([0.41, 0.42, null])
+      expect(irrs("ETF")).toEqual([-0.05, -0.06, -0.05])
+      expect(irrs("Cash")).toEqual([null, null, null])
+    })
 
-  it("should calculate weighted IRR for Equity group based on market value", () => {
-    const holdings = calculateHoldings(
-      mockContract,
-      hideEmpty,
-      valueIn,
-      groupBy,
-    )
-    const equities = holdings.holdingGroups["Equity"]
+    it("should give the whole view the portfolio's own return", () => {
+      const totals = {
+        ...contract.totals,
+        [valueIn]: { ...contract.totals[valueIn], irr: 0.17 },
+      }
+      const holdings = calculateHoldings(
+        { ...contract, totals },
+        hideEmpty,
+        valueIn,
+        groupBy,
+      )
 
-    // Equity group has BKNG (irr=0.35, mv=3780.03) and MCD (irr=0.08, mv=1071.8)
-    // Weighted IRR = (0.35 * 3780.03 + 0.08 * 1071.8) / (3780.03 + 1071.8)
-    //              = (1323.0105 + 85.744) / 4851.83
-    //              = 0.2903757...
-    const expectedWeightedIrr =
-      (0.35 * 3780.03 + 0.08 * 1071.8) / (3780.03 + 1071.8)
+      expect(holdings.viewTotals.irr).toEqual(0.17)
+    })
 
-    expect(equities.subTotals[ValueIn.PORTFOLIO].weightedIrr).toBeCloseTo(
-      expectedWeightedIrr,
-      5,
-    )
-    expect(equities.subTotals[ValueIn.BASE].weightedIrr).toBeCloseTo(
-      expectedWeightedIrr,
-      5,
-    )
-    expect(equities.subTotals[ValueIn.TRADE].weightedIrr).toBeCloseTo(
-      expectedWeightedIrr,
-      5,
-    )
-  })
+    it("should have no group return when svc-position sends none", () => {
+      const holdings = calculateHoldings(
+        mockContract,
+        hideEmpty,
+        valueIn,
+        groupBy,
+      )
 
-  it("should exclude positions with zero market value from weighted IRR", () => {
-    const holdings = calculateHoldings(
-      mockContract,
-      hideEmpty,
-      valueIn,
-      groupBy,
-    )
-    // ETF group has QQQ (irr=0.25, mv=441.02) and SMH (irr=-0.35, mv=0)
-    // SMH should be excluded because marketValue is 0
-    // Weighted IRR = 0.25 (only QQQ contributes)
-    const etfs = holdings.holdingGroups["ETF"]
-
-    expect(etfs.subTotals[ValueIn.PORTFOLIO].weightedIrr).toBeCloseTo(0.25, 5)
-  })
-
-  it("should exclude cash positions from weighted IRR calculation", () => {
-    const holdings = calculateHoldings(
-      mockContract,
-      hideEmpty,
-      valueIn,
-      groupBy,
-    )
-    // Cash group has only USD cash position - should be excluded
-    // Weighted IRR should be 0 (no qualifying positions)
-    const cash = holdings.holdingGroups["Cash"]
-
-    expect(cash.subTotals[ValueIn.PORTFOLIO].weightedIrr).toBe(0)
-  })
-
-  it("should give larger positions more weight in weighted IRR", () => {
-    const holdings = calculateHoldings(
-      mockContract,
-      hideEmpty,
-      valueIn,
-      groupBy,
-    )
-    const equities = holdings.holdingGroups["Equity"]
-
-    // BKNG has ~78% of the group's market value (3780.03 / 4851.83)
-    // MCD has ~22% of the group's market value (1071.8 / 4851.83)
-    // So weighted IRR should be closer to BKNG's 35% than MCD's 8%
-    const weightedIrr = equities.subTotals[ValueIn.PORTFOLIO].weightedIrr
-
-    // Weighted IRR should be closer to 0.35 (BKNG) than to 0.08 (MCD)
-    expect(weightedIrr).toBeGreaterThan(0.2) // Much closer to 0.35 than 0.08
-    expect(weightedIrr).toBeLessThan(0.35) // But not higher than BKNG's IRR
-
-    // Simple average would be (0.35 + 0.08) / 2 = 0.215
-    // Weighted average should be higher because BKNG (higher IRR) has more weight
-    const simpleAverage = (0.35 + 0.08) / 2
-    expect(weightedIrr).toBeGreaterThan(simpleAverage)
+      expect(holdings.holdingGroups["Equity"].subTotals[valueIn].irr).toBeNull()
+    })
   })
 })
 

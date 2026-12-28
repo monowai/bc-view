@@ -54,7 +54,7 @@ import {
   SectorWeightingsData,
 } from "./ActionsMenus"
 import { deriveTradeToPortfolioFxRate } from "@lib/trns/tradeFormHelpers"
-import { formatSignedPercent } from "@lib/formatters"
+import { formatPercent, formatSignedPercent, NO_FIGURE } from "@lib/formatters"
 import { COPYABLE_HOLDING_COLUMNS } from "./constants"
 
 export type { CorporateActionsData, SectorWeightingsData }
@@ -121,6 +121,13 @@ function IrrTooltipLines({
     </span>
   )
 }
+
+const irrTone = (irr: number | null): string =>
+  irr === null || irr === 0
+    ? "text-slate-600"
+    : irr < 0
+      ? "text-red-600"
+      : "text-emerald-700"
 
 // Helper function to truncate text with ellipsis
 const truncateText = (text: string, maxLength: number): string => {
@@ -548,20 +555,11 @@ export default function Rows({
             <td className={getCellClasses(6)}>
               {!asset.cashLike && (
                 <span
-                  className={`relative group tabular-nums ${
-                    moneyValues[valueIn].irr < 0
-                      ? "text-red-600"
-                      : moneyValues[valueIn].irr > 0
-                        ? "text-emerald-700"
-                        : "text-slate-600"
-                  }`}
+                  className={`relative group tabular-nums ${irrTone(moneyValues[valueIn].irr)}`}
                 >
-                  <FormatValue
-                    value={Math.abs(moneyValues[valueIn].irr)}
-                    multiplier={100}
-                    isPublic
-                  />
-                  {"%"}
+                  {moneyValues[valueIn].irr === null
+                    ? NO_FIGURE
+                    : formatPercent(Math.abs(moneyValues[valueIn].irr))}
                   <span
                     data-testid="irr-tooltip"
                     className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg"

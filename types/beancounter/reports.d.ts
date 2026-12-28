@@ -46,10 +46,11 @@ export interface MonthlyIncomeResponse {
 // Performance / TWR types
 export interface PerformanceDataPoint {
   date: string
-  growthOf1000: number
+  /** Null from the first day the portfolio is worth less than nothing. */
+  growthOf1000: number | null
   marketValue: number
   netContributions: number
-  cumulativeReturn: number
+  cumulativeReturn: number | null
   cumulativeDividends: number
 }
 
@@ -79,7 +80,7 @@ export interface NetWorthPortfolio {
   name: string
   value: number
   percentage: number
-  irr: number
+  irr: number | null
 }
 
 export interface NetWorth {

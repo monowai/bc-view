@@ -567,6 +567,7 @@ function AggregatedHoldingsPage(): React.ReactElement {
             />
             <PerformanceHeatmap
               holdingGroups={holdings.holdingGroups}
+              groupReturns={holdingResults.groupReturns}
               valueIn={holdingState.valueIn.value}
               portfolio={holdingResults.portfolio}
               viewByGroup={false}

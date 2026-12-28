@@ -5,7 +5,7 @@ import { Currency } from "types/beancounter"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { WealthSummary } from "@lib/wealth/liquidityGroups"
 import { getSortIcon, SortConfig } from "@lib/sortIcon"
-import { gainLossClass } from "@lib/formatters"
+import { formatSignedPercent, gainLossClass } from "@lib/formatters"
 import WealthSection from "@components/features/wealth/WealthSection"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
@@ -135,10 +135,9 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                   </td>
                   <td className="px-5 py-2.5 text-right text-sm">
                     <span
-                      className={`font-medium tabular-nums ${gainLossClass(portfolio.irr)}`}
+                      className={`font-medium tabular-nums ${portfolio.irr === null ? "text-gray-500" : gainLossClass(portfolio.irr)}`}
                     >
-                      {portfolio.irr > 0 ? "+" : ""}
-                      {(portfolio.irr * 100).toFixed(2)}%
+                      {formatSignedPercent(portfolio.irr)}
                     </span>
                   </td>
                 </tr>

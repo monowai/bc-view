@@ -225,7 +225,7 @@ describe("PerformanceChart", () => {
     ).toBeInTheDocument()
     expect(screen.getByText("Contributions & Dividends")).toBeInTheDocument()
     expect(guide.textContent).toContain("eliminates the effect of cash flow")
-    expect(guide.textContent).toContain("annualised return")
+    expect(guide.textContent).toContain("return a year")
   })
 
   it("displays TWR percentage in stats header", () => {
@@ -689,5 +689,28 @@ describe("PerformanceChart", () => {
       expect(screen.getByTestId("line-portfolio")).toBeInTheDocument()
       expect(screen.getByTestId("line-benchmark")).toBeInTheDocument()
     })
+  })
+
+  it("shows no growth, rather than 0%, once the portfolio is worth less than nothing", () => {
+    const { data } = mockPerformanceData
+    mockUseSwr.mockReturnValue({
+      data: {
+        ...mockPerformanceData,
+        data: {
+          ...data,
+          series: data.series.map((point, i) =>
+            i === data.series.length - 1
+              ? { ...point, growthOf1000: null, cumulativeReturn: null }
+              : point,
+          ),
+        },
+      },
+      isLoading: false,
+      error: undefined,
+    } as ReturnType<typeof useSwr>)
+
+    render(<PerformanceChart portfolioCode="TEST" />)
+
+    expect(screen.getByText("TWR Return").nextSibling).toHaveTextContent(/^–$/)
   })
 })

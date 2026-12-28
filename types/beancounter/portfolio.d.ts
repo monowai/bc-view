@@ -11,7 +11,7 @@ export interface Portfolio {
   base: Currency
   owner?: SystemUser
   marketValue: number
-  irr: number
+  irr: number | null
   gainOnDay?: number
   assetClassification?: Record<string, number>
   valuedAt?: string // ISO date string (YYYY-MM-DD) - market data date

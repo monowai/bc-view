@@ -1,18 +1,19 @@
 import { HoldingContract, Holdings, Position } from "types/beancounter"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
-import { getGroupKey } from "../holdings/calculateHoldings"
+import { getGroupKey, groupIrr } from "../holdings/calculateHoldings"
 
 export type GroupingMode = "category" | "asset" | "market" | "sector"
 
 export interface AllocationSlice {
-  [key: string]: string | number // Index signature for Recharts compatibility
+  [key: string]: string | number | null // Index signature for Recharts compatibility
   key: string
   label: string
   value: number
   percentage: number
   color: string
   gainOnDay: number
-  irr: number
+  /** Null when there is none, or an older svc-position sends none. */
+  irr: number | null
 }
 
 // Color palette for report categories
@@ -63,12 +64,25 @@ function allocationGroup(
   return { key, label: key }
 }
 
+/** The IRR of a slice: its group's, or the holding's own when it is one holding. */
+function sliceIrr(
+  { groupReturns, positions }: HoldingContract,
+  groupBy: GroupingMode,
+  key: string,
+  valueIn: ValueIn,
+): number | null {
+  const tableGroupBy = TABLE_GROUP_BY[groupBy]
+  if (tableGroupBy) return groupIrr(groupReturns, tableGroupBy, key, valueIn)
+  const holdings = Object.values(positions).filter((p) => p.asset.code === key)
+  return holdings.length === 1
+    ? (holdings[0].moneyValues[valueIn]?.irr ?? null)
+    : null
+}
+
 interface AggregatedData {
   label: string
   value: number
   gainOnDay: number
-  // For weighted IRR calculation: sum of (marketValue * irr)
-  weightedIrrSum: number
 }
 
 /**
@@ -84,7 +98,7 @@ export function transformToAllocationSlices(
     return []
   }
 
-  // Aggregate market values, gainOnDay, and IRR by group
+  // Aggregate market values and gainOnDay by group
   const aggregated = new Map<string, AggregatedData>()
 
   for (const positionKey of Object.keys(holdingContract.positions)) {
@@ -96,19 +110,16 @@ export function transformToAllocationSlices(
     const { key, label } = allocationGroup(position, groupBy)
     const marketValue = moneyValues.marketValue || 0
     const gainOnDay = moneyValues.gainOnDay || 0
-    const irr = moneyValues.irr || 0
 
     const existing = aggregated.get(key)
     if (existing) {
       existing.value += marketValue
       existing.gainOnDay += gainOnDay
-      existing.weightedIrrSum += marketValue * irr
     } else {
       aggregated.set(key, {
         label,
         value: marketValue,
         gainOnDay,
-        weightedIrrSum: marketValue * irr,
       })
     }
   }
@@ -121,7 +132,6 @@ export function transformToAllocationSlices(
     return []
   }
 
-  // Create slices with percentages, colors, and weighted IRR
   const slices: AllocationSlice[] = entries.map(([key, data], index) => ({
     key,
     label: data.label,
@@ -129,7 +139,7 @@ export function transformToAllocationSlices(
     percentage: (data.value / total) * 100,
     color: getColor(key, index),
     gainOnDay: data.gainOnDay,
-    irr: data.value > 0 ? data.weightedIrrSum / data.value : 0,
+    irr: sliceIrr(holdingContract, groupBy, key, valueIn),
   }))
 
   // Sort by value descending
@@ -170,19 +180,16 @@ export function transformFxAllocationSlices(
     const { key, label } = allocationGroup(position, groupBy)
     const marketValue = (moneyValues.marketValue || 0) * rate
     const gainOnDay = (moneyValues.gainOnDay || 0) * rate
-    const irr = moneyValues.irr || 0
 
     const existing = aggregated.get(key)
     if (existing) {
       existing.value += marketValue
       existing.gainOnDay += gainOnDay
-      existing.weightedIrrSum += marketValue * irr
     } else {
       aggregated.set(key, {
         label,
         value: marketValue,
         gainOnDay,
-        weightedIrrSum: marketValue * irr,
       })
     }
   }
@@ -204,7 +211,7 @@ export function transformFxAllocationSlices(
       percentage: (data.value / total) * 100,
       color: getColor(key, index),
       gainOnDay: data.gainOnDay,
-      irr: data.value > 0 ? data.weightedIrrSum / data.value : 0,
+      irr: sliceIrr(holdingContract, groupBy, key, ValueIn.BASE),
     }))
 
   slices.sort((a, b) => b.value - a.value)
@@ -233,7 +240,7 @@ export function serverBreakdownToAllocationSlices(
       percentage: (value / total) * 100,
       color: getColor(b.category, index),
       gainOnDay: 0,
-      irr: 0,
+      irr: null,
     }
   })
   slices.sort((a, b) => b.value - a.value)
@@ -242,7 +249,7 @@ export function serverBreakdownToAllocationSlices(
 
 /**
  * Transform Holdings (with pre-calculated holdingGroups) into chart slices.
- * Uses the already-calculated weightedIrr from subTotals for consistency with SubTotal display.
+ * The IRR is the one the subtotal shows.
  */
 export function transformHoldingsToAllocationSlices(
   holdings: Holdings,
@@ -262,7 +269,6 @@ export function transformHoldingsToAllocationSlices(
     return []
   }
 
-  // Create slices using the pre-calculated subTotals (which have correct weightedIrr)
   const slices: AllocationSlice[] = entries.map(([groupKey, group], index) => {
     const subTotals = group.subTotals[valueIn]
     return {
@@ -272,7 +278,7 @@ export function transformHoldingsToAllocationSlices(
       percentage: (subTotals.marketValue / total) * 100,
       color: getColor(groupKey, index),
       gainOnDay: subTotals.gainOnDay,
-      irr: subTotals.weightedIrr, // Weighted IRR computed by calculateHoldings
+      irr: subTotals.irr,
     }
   })
 

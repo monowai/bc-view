@@ -69,7 +69,7 @@ export interface WealthSummary {
     name: string
     value: number
     percentage: number
-    irr: number
+    irr: number | null
   }[]
 }
 

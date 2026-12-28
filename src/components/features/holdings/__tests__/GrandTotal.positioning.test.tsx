@@ -22,7 +22,7 @@ describe("GrandTotal Column Positioning Tests", () => {
       expect(dataCells[2]).toHaveTextContent("") // empty quantity column
       expect(dataCells[3].textContent).toMatch(/8,?150\.65/) // HEADER_INDICES.COST - costValue
       expect(dataCells[4].textContent).toMatch(/12,?643\.74/) // HEADER_INDICES.MARKET_VALUE - marketValue
-      expect(dataCells[5]).toHaveTextContent("-") // HEADER_INDICES.IRR - hidden in grand total, shows dash with tooltip
+      expect(dataCells[5]).toHaveTextContent("+5.00%") // HEADER_INDICES.IRR - the return of the whole
       expect(dataCells[6].textContent).toMatch(/299\.02/) // HEADER_INDICES.DIVIDENDS - dividends
       expect(dataCells[7].textContent).toMatch(/3,?503\.85/) // HEADER_INDICES.UNREALISED_GAIN - unrealisedGain
       expect(dataCells[8].textContent).toMatch(/481\.44/) // HEADER_INDICES.REALISED_GAIN - realisedGain
@@ -38,9 +38,9 @@ describe("GrandTotal Column Positioning Tests", () => {
       const cells = dataRow?.querySelectorAll("td")
       const dataCells = Array.from(cells!).slice(2)
 
-      // IRR is hidden in grand total (shows "-" with tooltip) and NOT totalGain value
+      // IRR is the return of the whole and NOT totalGain value
       // IRR is at position 5
-      expect(dataCells[5]).toHaveTextContent("-") // HEADER_INDICES.IRR - hidden
+      expect(dataCells[5]).toHaveTextContent("+5.00%") // HEADER_INDICES.IRR
       expect(dataCells[5].textContent).not.toMatch(/4,?284\.31/)
 
       // totalGain should contain totalGain value in correct position
@@ -127,8 +127,7 @@ describe("GrandTotal Column Positioning Tests", () => {
       const cells = dataRow?.querySelectorAll("td")
       const dataCells = Array.from(cells!).slice(2)
 
-      // IRR is hidden in grand total - shows "-" with tooltip
-      expect(dataCells[5]).toHaveTextContent("-") // HEADER_INDICES.IRR - hidden in grand total
+      expect(dataCells[5]).toHaveTextContent("+5.00%") // HEADER_INDICES.IRR
 
       // Weight should be multiplied by 100 and show % - now at position 9 (swapped with irr)
       expect(dataCells[9]).toHaveTextContent("100.00%") // HEADER_INDICES.WEIGHT
@@ -136,6 +135,15 @@ describe("GrandTotal Column Positioning Tests", () => {
   })
 
   describe("Error Handling", () => {
+    it("shows no figure when there is no return", () => {
+      const { container } = renderGrandTotal({
+        holdings: grandTotalHoldings({ viewTotals: { irr: null } }),
+      })
+
+      const cells = container.querySelectorAll("tfoot tr:last-child td")
+      expect(cells[7]).toHaveTextContent("–")
+    })
+
     it("handles missing viewTotals gracefully", () => {
       const holdingsWithoutTotals = grandTotalHoldings({ viewTotals: null })
 

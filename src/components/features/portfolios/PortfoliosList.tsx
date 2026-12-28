@@ -659,7 +659,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     <div className="text-sm">
                       <SignedPercent
                         value={
-                          portfolio.irr === undefined
+                          portfolio.irr == null
                             ? undefined
                             : portfolio.irr * 100
                         }
@@ -802,7 +802,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     <td className="px-4 py-2.5 text-right text-sm">
                       <SignedPercent
                         value={
-                          portfolio.irr === undefined
+                          portfolio.irr == null
                             ? undefined
                             : portfolio.irr * 100
                         }

@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
-import { Currency, HoldingGroup, Portfolio, Position } from "types/beancounter"
+import {
+  Currency,
+  GroupReturns,
+  HoldingGroup,
+  Portfolio,
+  Position,
+} from "types/beancounter"
 import { GROUP_BY_OPTIONS, type ValueInOption } from "types/constants"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { isCash, isNonTradeable } from "@lib/assets/assetUtils"
@@ -7,10 +13,14 @@ import { getGroupComparator } from "@lib/categoryMapping"
 import { ProgressBar } from "@components/ui/ProgressBar"
 import Dialog from "@components/ui/Dialog"
 import { PositionCard } from "@components/features/holdings/CardView"
+import { groupIrr } from "@lib/holdings/calculateHoldings"
+import { formatSignedPercent, gainLossClass, NO_FIGURE } from "@lib/formatters"
 import { squarify, TreemapRect } from "@lib/holdings/treemapLayout"
 
 interface PerformanceHeatmapProps {
   holdingGroups: Record<string, HoldingGroup>
+  /** svc-position's IRR of each sector, for Groups mode. */
+  groupReturns?: GroupReturns
   valueIn: ValueInOption
   portfolio: Portfolio
   viewByGroup?: boolean // When true, show groups as cells instead of positions
@@ -29,7 +39,7 @@ interface HeatmapCell {
   totalGainPercent: number
   weight: number
   unrealisedGain: number
-  irr: number
+  irr: number | null
   changePercent?: number
   gainOnDay: number
   costValue: number
@@ -126,7 +136,7 @@ function getMetricValue(
 }
 
 function formatMetricValue(value: number | null): string {
-  if (value === null) return "--"
+  if (value === null) return NO_FIGURE
   return `${value >= 0 ? "+" : ""}${(value * 100).toFixed(2)}%`
 }
 
@@ -149,7 +159,7 @@ function getMetricTooltip(metric: MetricType): string {
     case "totalReturn":
       return "Simple return: (Current Value - Cost) / Cost. Does not account for timing of purchases."
     case "irr":
-      return "Internal Rate of Return: Annualized return accounting for when you bought and sold. Better for comparing investments held for different periods."
+      return "Internal Rate of Return: A yearly return that accounts for when you bought and sold (not yearly under a year). Better for comparing investments held for different periods."
     default:
       return ""
   }
@@ -249,6 +259,7 @@ export function HeatTile({
 
 export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
   holdingGroups,
+  groupReturns,
   valueIn,
   portfolio,
   viewByGroup = false,
@@ -388,13 +399,12 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
         (sum, cell) => sum + cell.unrealisedGain,
         0,
       )
-      const irr =
-        marketValue > 0
-          ? g.cells.reduce(
-              (sum, cell) => sum + cell.irr * cell.marketValue,
-              0,
-            ) / marketValue
-          : 0
+      const irr = groupIrr(
+        groupReturns,
+        GROUP_BY_OPTIONS.SECTOR,
+        g.groupKey,
+        valueIn,
+      )
 
       return {
         code: g.groupKey,
@@ -409,7 +419,7 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
         costValue,
       }
     })
-  }, [classificationGroups, weightDenominator])
+  }, [classificationGroups, weightDenominator, groupReturns, valueIn])
 
   const activeCells = viewMode === "groups" ? groupCells : assetCells
 
@@ -614,12 +624,13 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
               {classificationGroups
                 .find((g) => g.groupKey === selectedGroup)
                 ?.cells.map((cell) => {
+                  const irr = cell.irr ?? 0
                   const irrColor =
-                    cell.irr >= 0.15
+                    irr >= 0.15
                       ? "green"
-                      : cell.irr >= 0.08
+                      : irr >= 0.08
                         ? "blue"
-                        : cell.irr >= 0.03
+                        : irr >= 0.03
                           ? "purple"
                           : "gray"
                   return (
@@ -637,15 +648,16 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
                       </td>
                       <td
                         className={`py-3 text-right font-medium ${
-                          cell.irr >= 0 ? "text-green-700" : "text-red-600"
+                          cell.irr === null
+                            ? "text-gray-500"
+                            : gainLossClass(cell.irr)
                         }`}
                       >
-                        {cell.irr >= 0 ? "+" : ""}
-                        {(cell.irr * 100).toFixed(1)}%
+                        {formatSignedPercent(cell.irr, 1)}
                       </td>
                       <td className="py-3 hidden sm:table-cell">
                         <ProgressBar
-                          value={Math.abs(cell.irr)}
+                          value={Math.abs(irr)}
                           maxValue={0.3}
                           showLabel={false}
                           size="sm"

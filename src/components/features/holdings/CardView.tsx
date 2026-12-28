@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react"
+import { formatSignedPercent, gainLossClass } from "@lib/formatters"
 import {
   corporateActionsFrom,
   dividendsFrom,
@@ -265,7 +266,7 @@ interface PositionPnLProps {
   asset: Position["asset"]
   totalGain: number
   isPositive: boolean
-  irr: number
+  irr: number | null
   currencySymbol: string
 }
 
@@ -292,10 +293,9 @@ const PositionPnL: React.FC<PositionPnLProps> = ({
     {!asset.cashLike && (
       <div className="text-right">
         <div
-          className={`text-lg font-semibold ${irr >= 0 ? "text-green-700" : "text-red-600"}`}
+          className={`text-lg font-semibold ${irr === null ? "text-gray-500" : gainLossClass(irr)}`}
         >
-          {irr >= 0 ? "+" : ""}
-          {(irr * 100).toFixed(1)}%
+          {formatSignedPercent(irr, 1)}
         </div>
         <div className="text-sm text-gray-500">Growth</div>
       </div>
@@ -779,7 +779,6 @@ const CardView: React.FC<CardViewProps> = ({
   const isPositive = totals.totalGain >= 0
   const isDayPositive = totals.gainOnDay >= 0
   const overallIrr = holdings.totals.irr
-  const isIrrPositive = overallIrr >= 0
 
   return (
     <div className="space-y-4">
@@ -814,12 +813,11 @@ const CardView: React.FC<CardViewProps> = ({
             </span>
             <span
               className={`text-sm font-semibold whitespace-nowrap ${
-                isIrrPositive ? "text-green-200" : "text-red-200"
+                (overallIrr ?? 0) >= 0 ? "text-green-200" : "text-red-200"
               }`}
               title="Growth"
             >
-              {isIrrPositive ? "+" : ""}
-              {(overallIrr * 100).toFixed(1)}%
+              {formatSignedPercent(overallIrr, 1)}
             </span>
             <span
               className={`text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap ${
