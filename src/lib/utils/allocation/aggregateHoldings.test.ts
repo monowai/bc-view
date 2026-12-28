@@ -315,6 +315,26 @@ describe("transformToAllocationSlices", () => {
       fx.forEach((slice) => expect(slice.value).not.toBe(0))
     })
 
+    it("keeps the values, without shares, when they add up to zero or less", () => {
+      const contract: HoldingContract = JSON.parse(
+        JSON.stringify(holdingContract),
+      )
+      // Equity 4,851.83 and ETF 441.02 against cash owed.
+      const cash = Object.values(contract.positions).find(
+        (p) => p.asset.code === "USD",
+      )
+      if (!cash) throw new Error("the fixture holds no cash")
+      for (const owed of [-5292.85, -6000]) {
+        cash.moneyValues.BASE.marketValue = owed
+        const slices = transformFxAllocationSlices(contract, "category", {
+          USD: 1,
+        })
+        expect(slices.map((s) => s.key)).toEqual(["Equity", "ETF", "Cash"])
+        expect(slices[2].value).toBe(owed)
+        expect(slices.map((s) => s.percentage)).toEqual([null, null, null])
+      }
+    })
+
     it("returns [] for holdings with no positions", () => {
       const empty: HoldingContract = { ...holdingContract, positions: {} }
       expect(

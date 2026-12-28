@@ -446,7 +446,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
   )
 
   const shareOf = (value: number | null): number | null =>
-    totalMarketValue ? percentOf(value, totalMarketValue) : null
+    percentOf(value, totalMarketValue)
 
   const allSelected =
     portfolios.length > 0 && effectiveSelected.size === portfolios.length

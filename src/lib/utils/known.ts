@@ -23,15 +23,15 @@ export const lessKnown = (
 ): number | null => (whole === null || part === null ? null : whole - part)
 
 /**
- * `part` as a fraction of `whole`: not known when either is not, and 0 of a
- * whole that is not above zero.
+ * `part` as a fraction of `whole`: null when either is not known, and when the
+ * whole is zero or less, as nothing is a share of that.
  */
 export const partOf = (
   part: number | null,
   whole: number | null,
 ): number | null => {
   if (part === null || whole === null) return null
-  return whole > 0 ? part / whole : 0
+  return whole > 0 ? part / whole : null
 }
 
 /** `figure` times `factor`: not known when either is not. */

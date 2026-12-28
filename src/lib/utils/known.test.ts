@@ -37,9 +37,15 @@ describe("partOf", () => {
     expect(partOf(10, null)).toBeNull()
   })
 
-  it("is a fraction of a positive whole, and 0 of none", () => {
+  it("is a fraction of a positive whole, below zero for a part owed", () => {
     expect(partOf(25, 100)).toBe(0.25)
-    expect(partOf(25, 0)).toBe(0)
+    expect(partOf(-25, 100)).toBe(-0.25)
+  })
+
+  it("is none of a whole of zero or less: nothing is a share of that", () => {
+    expect(partOf(25, 0)).toBeNull()
+    expect(partOf(25, -100)).toBeNull()
+    expect(percentOf(0, 0)).toBeNull()
   })
 
   it("reads the same in percent", () => {

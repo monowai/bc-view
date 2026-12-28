@@ -163,7 +163,7 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
           <AllocationLegend
             data={data.map((slice) => {
               // Recalculate percentage for included items based on filtered total
-              if (!excludedCategories.has(slice.key) && filteredTotal !== 0) {
+              if (!excludedCategories.has(slice.key)) {
                 return {
                   ...slice,
                   percentage: percentOf(slice.value, filteredTotal),

@@ -41,13 +41,13 @@ const CreateModelFromHoldingsDialog: React.FC<
     (p) => p.moneyValues.PORTFOLIO.marketValue === null,
   )
 
-  // Calculate initial weights from holdings: none when a value is not known,
-  // as every weight is a share of a total that is then not known either.
+  // Calculate initial weights from holdings: none when a value is not known, or
+  // when the values add up to zero or less, as nothing is a share of that.
   const initialWeights = useMemo((): AssetWeightWithDetails[] => {
     const total = sumKnown(
       modelled.map((p) => p.moneyValues.PORTFOLIO.marketValue),
     )
-    if (!total) return []
+    if (total === null || total <= 0) return []
 
     return modelled.map((p, index) => {
       const currentValue = p.moneyValues.PORTFOLIO.marketValue ?? undefined

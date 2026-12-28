@@ -55,6 +55,29 @@ describe("CreateModelFromHoldingsDialog — typed weight-percent input", () => {
     expect(weightInput).toHaveValue(0)
   })
 
+  it("offers no weights when what is held adds up to less than zero", () => {
+    render(
+      <CreateModelFromHoldingsDialog
+        modalOpen={true}
+        onClose={jest.fn()}
+        holdings={makeHoldings({
+          holdingGroups: {
+            Equity: makeHoldingGroup({
+              positions: [
+                makePosition({
+                  asset: makeAsset({ id: "s1", code: "SHORT" }),
+                  moneyValues: { marketValue: -100 },
+                }),
+              ],
+            }),
+          },
+        })}
+        portfolioCode="TEST"
+      />,
+    )
+    expect(screen.queryByRole("spinbutton")).toBeNull()
+  })
+
   it("offers no weights while a value is not known, and names the holding", () => {
     const position = (
       code: string,

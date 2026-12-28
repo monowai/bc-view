@@ -351,6 +351,6 @@ describe("wealthSplit with a share that is not known", () => {
     ])
     expect(split?.segments).toEqual([])
     expect(split?.legend.map((item) => item.figure)).toEqual(["–", "40%"])
-    expect(split?.label).toContain(`${first.classification} not known`)
+    expect(split?.label).toContain(`${first.classification} without a share`)
   })
 })

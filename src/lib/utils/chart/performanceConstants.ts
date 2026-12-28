@@ -104,12 +104,11 @@ export function formatFull(value: number, sym: string): string {
   return `${sym}${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
-/** A gain as a percent of what was put in, "–" when either is not known. */
+/** A gain as a percent of what was put in, "–" when there is no such share. */
 export const percentOfCost = (
   gain: number | null,
   cost: number | null,
-): string =>
-  formatPercentValue(percentOf(gain, cost === null ? null : Math.abs(cost)))
+): string => formatPercentValue(percentOf(gain, cost))
 
 export function formatAxisDate(date: string): string {
   const d = new Date(date)

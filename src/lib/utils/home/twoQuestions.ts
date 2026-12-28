@@ -87,8 +87,8 @@ const MIN_SEGMENT = 1
 
 /**
  * How the total splits by liquidity group, percentages as the backend sent
- * them. One not known is said so, and no bar is drawn: it would show parts of
- * a total that is not known either.
+ * them. Without a share for each there is no bar: it would show parts of a
+ * total that is not known, or that is zero or less.
  */
 export function wealthSplit(
   breakdown: NetWorthClassification[],
@@ -102,7 +102,7 @@ export function wealthSplit(
     label: breakdown
       .map(({ classification, percentage }) =>
         percentage === null
-          ? `${classification} not known`
+          ? `${classification} without a share`
           : `${classification} ${percentage.toFixed(0)} percent`,
       )
       .join(", "),

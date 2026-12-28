@@ -17,7 +17,7 @@ export interface AllocationSlice {
   label: string
   /** Null when not known: a holding in it has no price, or no rate. */
   value: number | null
-  /** Null for every slice when one value is not known, as the total is not. */
+  /** Null for every slice when the total is not known, or is zero or less. */
   percentage: number | null
   color: string
   gainOnDay: number | null
@@ -94,13 +94,13 @@ interface GroupFigures {
   gainOnDay: number | null
 }
 
-/** The slices of `groups`, largest first; none when they add up to nothing. */
+/** The slices of `groups`, largest first; none when every one is worth nothing. */
 function toSlices(
   groups: [string, GroupFigures][],
   irrOf: (key: string) => number | null,
 ): AllocationSlice[] {
+  if (groups.every(([, { value }]) => value === 0)) return []
   const total = sumKnown(groups.map(([, group]) => group.value))
-  if (total === 0) return []
   return groups
     .map(([key, { label, value, gainOnDay }], index) => ({
       key,
@@ -195,22 +195,13 @@ export function transformFxAllocationSlices(
 export function serverBreakdownToAllocationSlices(
   breakdown: Array<{ category: string; value: number }>,
 ): AllocationSlice[] {
-  if (!breakdown || breakdown.length === 0) return []
-  const total = breakdown.reduce((sum, b) => sum + Number(b.value || 0), 0)
-  if (total <= 0) return []
-  const slices: AllocationSlice[] = breakdown.map((b, index) => {
-    const value = Number(b.value || 0)
-    return {
-      key: b.category,
-      label: b.category,
-      value,
-      percentage: (value / total) * 100,
-      color: getColor(b.category, index),
-      gainOnDay: 0,
-      irr: null,
-    }
-  })
-  return slices.sort((a, b) => compareKnown(a.value, b.value, "desc"))
+  return toSlices(
+    breakdown.map(({ category, value }) => [
+      category,
+      { label: category, value, gainOnDay: 0 },
+    ]),
+    () => null,
+  )
 }
 
 /**

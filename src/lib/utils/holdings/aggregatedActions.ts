@@ -138,8 +138,9 @@ interface WeightedPosition {
  * Each portfolio's share of an aggregated view, heaviest first. A position's
  * value is split by the quantity each portfolio holds. Uses the PORTFOLIO
  * bucket, the only one in a single currency across every position.
- * `selected` portfolios that hold nothing are listed at zero. No weight is
- * known when a holding's value is not: every one is a share of the same total.
+ * `selected` portfolios that hold nothing are listed at zero. There are no
+ * weights when a holding's value is not known, or when the view is worth zero
+ * or less: every one is a share of the same total.
  */
 export function portfolioWeights(
   positions: Record<string, WeightedPosition>,
@@ -176,11 +177,10 @@ export function portfolioWeights(
 
   const rows = [...values.values()]
   const total = sumKnown(rows.map((row) => row.weight))
-  const viewTotal = total === null ? null : Math.abs(total)
   return rows
     .map((row) => ({
       ...row,
-      weight: percentOf(row.weight, viewTotal),
+      weight: percentOf(row.weight, total),
     }))
     .sort(
       (a, b) =>
