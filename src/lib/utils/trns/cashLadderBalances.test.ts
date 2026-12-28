@@ -72,6 +72,20 @@ describe("withRunningBalances", () => {
     ])
   })
 
+  it("ignores a balance set on another asset that names the account as its cash", () => {
+    expect(
+      ladder(
+        entry("DEPOSIT", 10),
+        entry("BALANCE", 9000, { asset: makeAsset({ id: "pension" }) }),
+        entry("DEPOSIT", 1000),
+      ),
+    ).toEqual([
+      [10, 1010],
+      [0, 1000],
+      [1000, 1000],
+    ])
+  })
+
   it.each([0, -120.5])("restarts from an account set to %s", (set) => {
     expect(
       ladder(

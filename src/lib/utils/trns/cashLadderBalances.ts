@@ -27,13 +27,14 @@ function signedCash(trn: Transaction, cashAssetId: string): number {
         ? trn.quantity
         : trn.cashAmount,
   )
-  return CREDIT_TYPES.includes(trn.trnType) ? amount : -amount
+  return CREDIT_TYPES.includes(trn.trnType) ? amount : 0 - amount
 }
 
 /**
  * Each of [trns] with the balance right after it. They come newest first, as svc-data orders
- * the ladder, a day's BALANCE above the rest of its day. A BALANCE sets the account whatever
- * went before, so its cash is the change that made.
+ * the ladder, a day's BALANCE above the rest of its day. A BALANCE of the account sets it
+ * whatever went before, so its cash is the change that made. One of another asset that names the
+ * account as its cash moves nothing.
  */
 export function withRunningBalances(
   trns: Transaction[],
@@ -44,7 +45,7 @@ export function withRunningBalances(
     .reverse()
     .map((trn) => {
       const before = balance
-      const set = trn.trnType === "BALANCE"
+      const set = trn.trnType === "BALANCE" && trn.asset?.id === cashAssetId
       balance = set ? trn.tradeAmount : before + signedCash(trn, cashAssetId)
       return {
         ...trn,
