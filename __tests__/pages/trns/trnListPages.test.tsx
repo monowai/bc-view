@@ -281,6 +281,25 @@ describe("transaction list scales", () => {
     expect(screen.getAllByTitle("Delete")).toHaveLength(1)
   })
 
+  it("restarts the cash ladder's balance from one set on the account", () => {
+    const move = (overrides: Record<string, unknown>): object =>
+      makeTrn({ asset: cashAsset, price: 1, cashAmount: 0, ...overrides })
+    ladderView([
+      move({ id: "after", trnType: "WITHDRAWAL", quantity: 40 }),
+      move({ id: "set", trnType: "BALANCE", quantity: 500, tradeAmount: 500 }),
+      move({ id: "before", trnType: "DEPOSIT", quantity: 900 }),
+    ])
+    const { container } = render(<CashLadder />)
+
+    const cells = (id: string): (string | null)[] =>
+      Array.from(
+        container.querySelectorAll(`tr[data-trn-id="${id}"] td.text-right`),
+      ).map((cell) => cell.textContent)
+    expect(cells("after")).toEqual(["-40.00", "460.00"])
+    expect(cells("set")).toEqual(["-400.00", "500.00"])
+    expect(cells("before")).toEqual(["+900.00", "900.00"])
+  })
+
   it("signs cash ladder credits", () => {
     ladderView(ladder.slice(0, 1))
     render(<CashLadder />)
