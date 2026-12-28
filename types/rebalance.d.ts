@@ -180,6 +180,10 @@ export interface ExecutionDto {
   filterByModel?: boolean
   items: ExecutionItemDto[]
   cashSummary: CashSummaryDto
+  /** Assets held or wanted that have no price. Their value is in no total or weight here */
+  unpricedAssets?: string[]
+  /** True until every unpriced asset is priced or excluded. The server refuses to book it while true */
+  incomplete?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -201,6 +205,8 @@ export interface ExecutionSummaryDto {
   updatedAt: string
 }
 
+export type PriceSource = "MARKET" | "PLAN" | "USER"
+
 export interface ExecutionItemDto {
   id: string
   assetId: string
@@ -215,6 +221,10 @@ export interface ExecutionItemDto {
   nativePrice?: number | null
   /** The currency the asset trades in: that of `nativePrice` and of no other field */
   priceCurrency?: string
+  /** Where the price came from. PLAN: no market price was found, so it may be old */
+  priceSource?: PriceSource | null
+  /** The day the price is for; for PLAN, the day the plan was approved */
+  priceDate?: string | null
   planTargetWeight: number
   /** Plan weight moved by the asset's return. A share of the money in assets: these sum to 1 before any cash. */
   returnAdjustedTarget?: number | null
@@ -240,6 +250,8 @@ export interface ExecutionItemDto {
    * it means "unknown, use the fallback."
    */
   isPrivate?: boolean
+  /** Held or wanted, but with no price: its value and weight are not known, and are not zero */
+  unpriced?: boolean
 }
 
 export interface CashSummaryDto {

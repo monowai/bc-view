@@ -12,6 +12,10 @@ import { useRouter } from "next/router"
 import Link from "next/link"
 import { TableSkeletonLoader } from "@components/ui/SkeletonLoader"
 import CashSummaryPanel from "@components/features/rebalance/execution/CashSummaryPanel"
+import {
+  PlanPriceNote,
+  UnpricedAlert,
+} from "@components/features/rebalance/execution/PriceNotes"
 import BrokerSelect, {
   confirmBrokerSelection,
 } from "@components/features/rebalance/common/BrokerSelect"
@@ -125,6 +129,13 @@ function formatItemPrice(
   return "—"
 }
 
+/** A held asset with no price has a weight, but nobody knows it. It is not zero. */
+function formatCurrentWeight(item: DisplayItem): string {
+  return item.unpriced && item.snapshotQuantity !== 0
+    ? "unknown"
+    : formatPercent(item.snapshotWeight)
+}
+
 /** Builds a minimal Asset for PriceChartPopup from a rebalance display row.
  * The execution DTO only carries id/code/name/price — market and category
  * are never resolved server-side for this flow, so a placeholder satisfies
@@ -178,7 +189,7 @@ Analyse this single asset within the draft rebalance (150-250 words):
 
 Portfolio: ${portfolioLabel} (portfolio id: ${execution.portfolioIds.join(", ") || "unknown"})
 Asset: ${assetLabel}${item.assetName ? ` — ${item.assetName}` : ""}
-Current weight: ${formatPercent(item.snapshotWeight)}
+Current weight: ${formatCurrentWeight(item)}
 Target weight: ${formatPercent(item.effectiveTarget)}
 After % (projected weight once this draft is applied): ${afterWeightText}
 Delta quantity: ${item.deltaQuantity}
@@ -198,7 +209,7 @@ Style: Clear, direct, evidence-based. No filler.`
       portfolioIds: execution.portfolioIds,
       assetCode: assetLabel,
       assetName: item.assetName,
-      currentWeight: formatPercent(item.snapshotWeight),
+      currentWeight: formatCurrentWeight(item),
       targetWeight: formatPercent(item.effectiveTarget),
       afterWeight: afterWeightText,
       deltaQuantity: item.deltaQuantity,
@@ -258,7 +269,7 @@ export function buildDraftContext(
       const code = item.assetCode || item.assetId
       if (item.isExcluded) {
         lines.push(
-          `- ${code}: excluded from execution — held at current ${formatPercent(item.snapshotWeight)}`,
+          `- ${code}: excluded from execution — held at current ${formatCurrentWeight(item)}`,
         )
         continue
       }
@@ -267,7 +278,7 @@ export function buildDraftContext(
           ? formatPercent(item.projectedWeight)
           : "n/a"
       lines.push(
-        `- ${code}: ${formatPercent(item.snapshotWeight)} -> ${formatPercent(item.effectiveTarget)} target (after ${afterText}), ` +
+        `- ${code}: ${formatCurrentWeight(item)} -> ${formatPercent(item.effectiveTarget)} target (after ${afterText}), ` +
           `qty ${item.deltaQuantity > 0 ? "+" : ""}${item.deltaQuantity}, value ${formatSignedNumber(item.deltaValue)} ${execution.currency}`,
       )
     }
@@ -331,6 +342,8 @@ function ExecuteRebalancePage(): React.ReactElement {
     displayItems,
     activeItems,
     cashSummary,
+    unpricedItems,
+    incomplete,
     brokers,
     selectedBrokerId,
     setSelectedBrokerId,
@@ -689,6 +702,14 @@ function ExecuteRebalancePage(): React.ReactElement {
         </div>
       </div>
 
+      <UnpricedAlert
+        names={unpricedItems.map((item) => item.assetCode || item.assetId)}
+      >
+        {incomplete
+          ? "The weights here leave that out, so nothing can be executed. Refresh once there is a price, or exclude it to go ahead."
+          : "That is excluded, and the weights here leave it out."}
+      </UnpricedAlert>
+
       {step === "configure" ? (
         <>
           {/* Configuration Table */}
@@ -1000,6 +1021,7 @@ function ExecuteRebalancePage(): React.ReactElement {
                         </td>
                         <td className="px-3 py-2 text-right text-gray-700 tabular-nums">
                           {formatItemPrice(item, execution.currency)}
+                          <PlanPriceNote item={item} />
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">
                           <button
@@ -1016,7 +1038,7 @@ function ExecuteRebalancePage(): React.ReactElement {
                               isCash ? "text-blue-900" : "text-gray-900"
                             }`}
                           >
-                            {formatPercent(item.snapshotWeight)}
+                            {formatCurrentWeight(item)}
                           </button>
                           <div
                             className={`text-xs ${isCash ? "text-blue-600" : "text-gray-500"}`}
@@ -1355,6 +1377,7 @@ function ExecuteRebalancePage(): React.ReactElement {
                         </td>
                         <td className="px-4 py-3 text-right text-gray-500">
                           {formatItemPrice(item, execution.currency)}
+                          <PlanPriceNote item={item} />
                         </td>
                         <td
                           className={`px-4 py-3 text-right font-medium ${valueClass}`}
@@ -1455,9 +1478,11 @@ function ExecuteRebalancePage(): React.ReactElement {
             </button>
             <button
               onClick={handleExecuteClick}
-              disabled={states.committing || activeItems.length === 0}
+              disabled={
+                states.committing || incomplete || activeItems.length === 0
+              }
               className={`px-4 py-2 rounded text-white transition-colors ${
-                states.committing || activeItems.length === 0
+                states.committing || incomplete || activeItems.length === 0
                   ? "bg-gray-400 cursor-not-allowed"
                   : "bg-invest-500 hover:bg-invest-600"
               }`}

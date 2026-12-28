@@ -10,6 +10,10 @@ import { resolveBrokerCashAssetId } from "@utils/trns/tradeFormHelpers"
 import BrokerSelect, {
   confirmBrokerSelection,
 } from "@components/features/rebalance/common/BrokerSelect"
+import {
+  PlanPriceNote,
+  UnpricedAlert,
+} from "@components/features/rebalance/execution/PriceNotes"
 import ModelCard from "@components/features/rebalance/common/ModelCard"
 import { useApprovedModels } from "@components/features/rebalance/hooks/useApprovedModels"
 import {
@@ -87,6 +91,8 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
   const [selectedBrokerId, setSelectedBrokerId] = useState<string | undefined>(
     undefined,
   )
+  // The user agrees to invest without the assets that have no price
+  const [skipUnpriced, setSkipUnpriced] = useState(false)
   const [loading, setLoading] = useState(false)
   const [committing, setCommitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -150,6 +156,8 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
       (item) => !item.isCash && item.deltaQuantity > 0,
     )
   }, [execution])
+
+  const unpricedItems = execution?.items.filter((item) => item.unpriced) ?? []
 
   // Get effective qty/price for an item (user edit or original)
   const getItemValues = useCallback(
@@ -232,6 +240,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
       const data = await response.json()
       setExecution(data.data)
       setItemEdits({}) // Clear any previous edits
+      setSkipUnpriced(false)
       setStep("preview")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create preview")
@@ -260,16 +269,20 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
     const transactionStatus: "PROPOSED" | "SETTLED" = "PROPOSED"
 
     try {
-      // Only send updates if user made edits
-      if (Object.keys(itemEdits).length > 0) {
-        const itemUpdates: ExecutionItemUpdate[] = buyItems
+      const itemUpdates: ExecutionItemUpdate[] = [
+        ...buyItems
           .filter((item) => itemEdits[item.assetId])
           .map((item) => ({
             assetId: item.assetId,
             quantity: draftToNumber(itemEdits[item.assetId]?.quantity),
             price: draftToNumber(itemEdits[item.assetId]?.price),
-          }))
-
+          })),
+        ...unpricedItems.map((item) => ({
+          assetId: item.assetId,
+          excluded: true,
+        })),
+      ]
+      if (itemUpdates.length > 0) {
         const updateResponse = await updateExecution(execution.id, {
           itemUpdates,
         })
@@ -368,7 +381,9 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
           label={`${"Create Proposed"} (${formatCurrency(totalSpending)})`}
           loadingLabel={"Creating..."}
           isSubmitting={committing}
-          disabled={buyItems.length === 0}
+          disabled={
+            buyItems.length === 0 || (unpricedItems.length > 0 && !skipUnpriced)
+          }
           variant="green"
         />
       </>
@@ -524,6 +539,22 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
+            <UnpricedAlert
+              names={unpricedItems.map(
+                (item) => formatAssetCode(item.assetCode) || item.assetId,
+              )}
+            >
+              {"Its share of the money cannot be invested."}
+              <label className="mt-2 flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={skipUnpriced}
+                  onChange={(e) => setSkipUnpriced(e.target.checked)}
+                />
+                {"Leave that share in cash and buy the rest"}
+              </label>
+            </UnpricedAlert>
+
             {/* Mobile: card per buy item */}
             <div className="sm:hidden space-y-2">
               {buyItems.map((item) => {
@@ -585,6 +616,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                           }
                           className="w-full px-3 py-2 text-base text-right border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500"
                         />
+                        <PlanPriceNote item={item} />
                       </label>
                     </div>
                   </div>
@@ -658,6 +690,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                             }
                             className="w-full px-2 py-1 text-right text-sm border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500"
                           />
+                          <PlanPriceNote item={item} />
                         </td>
                         <td className="px-3 py-2 text-right text-green-700 font-medium text-sm">
                           {formatCurrency(value)}

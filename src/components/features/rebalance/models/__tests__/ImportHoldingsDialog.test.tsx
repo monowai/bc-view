@@ -9,10 +9,13 @@ jest.mock("swr", () => ({ __esModule: true, default: jest.fn() }))
 
 const portfolio = makePortfolio({ id: "p1", code: "GROWTH" })
 
-function mockWeights(weights: Record<string, unknown>[]): void {
+function mockWeights(
+  weights: Record<string, unknown>[],
+  unpricedAssets: string[] = [],
+): void {
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,
-    json: () => Promise.resolve({ data: weights }),
+    json: () => Promise.resolve({ data: weights, unpricedAssets }),
   }) as unknown as typeof fetch
 }
 
@@ -80,6 +83,13 @@ describe("ImportHoldingsDialog", () => {
     expect(screen.getByText("60.0%")).toBeInTheDocument()
     expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(60)
     expect(screen.getByText("2 assets")).toBeInTheDocument()
+  })
+
+  it("names the holdings it left out because they have no price", async () => {
+    mockWeights([weight("AAA", 1)], ["ZZZ"])
+    await selectPortfolio()
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/ZZZ/)
   })
 
   it("says so when the portfolio has no eligible assets", async () => {

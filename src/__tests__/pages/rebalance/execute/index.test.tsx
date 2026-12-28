@@ -193,6 +193,8 @@ function mockHookResult(
       netImpact: 0,
       projectedCash: 1000,
     },
+    unpricedItems: [],
+    incomplete: false,
     brokers: [],
     selectedBrokerId: undefined,
     setSelectedBrokerId: jest.fn(),
@@ -379,6 +381,58 @@ describe("ExecuteRebalancePage", () => {
     expect(query).toContain("XYZ")
     expect(query).toContain("42.00%")
     expect(query).toMatch(/DRAFT/)
+  })
+
+  describe("a holding with no price", () => {
+    const unpriced = makeItem({
+      assetCode: "NOPRICE",
+      unpriced: true,
+      snapshotPrice: null,
+      snapshotWeight: 0,
+    })
+    const trade = makeItem({ assetId: "a2", assetCode: "XYZ" })
+
+    it("is named, has no current weight, and stops the rebalance from being executed", () => {
+      mockHookResult([unpriced, trade], {
+        unpricedItems: [unpriced],
+        incomplete: true,
+      })
+      render(<ExecuteRebalancePage />)
+
+      expect(screen.getByRole("alert")).toHaveTextContent(/NOPRICE/)
+      const row = screen
+        .getByText("NOPRICE", { selector: "td *" })
+        .closest("tr")
+      expect(within(row!).queryByText("0.00%")).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByText(/Review Transactions/))
+      expect(
+        screen.getByRole("button", { name: /Execute Transactions/ }),
+      ).toBeDisabled()
+    })
+
+    it("no longer stops it once the user excludes it, but is still named", () => {
+      const excluded = { ...unpriced, isExcluded: true }
+      mockHookResult([excluded, trade], { unpricedItems: [excluded] })
+      render(<ExecuteRebalancePage />)
+
+      expect(screen.getByRole("alert")).toHaveTextContent(/NOPRICE/)
+      fireEvent.click(screen.getByText(/Review Transactions/))
+      expect(
+        screen.getByRole("button", { name: /Execute Transactions/ }),
+      ).toBeEnabled()
+    })
+  })
+
+  it("says when a price is the plan's own, and how old it is", () => {
+    mockHookResult([
+      makeItem({ priceSource: "PLAN", priceDate: "2025-06-30" }),
+      makeItem({ assetId: "a2", priceSource: "MARKET" }),
+    ])
+    render(<ExecuteRebalancePage />)
+
+    expect(screen.getAllByText(/Plan price/)).toHaveLength(1)
+    expect(screen.getByText(/Plan price/)).toHaveTextContent("2025-06-30")
   })
 
   it("labels the price in the AI prompt with the currency it is in", () => {
@@ -758,6 +812,8 @@ describe("ExecuteRebalancePage", () => {
             execution: stableExecution,
             displayItems: items,
             activeItems: [],
+            unpricedItems: [],
+            incomplete: false,
             cashSummary: {
               currentMarketValue: 10000,
               currentCash: 1000,

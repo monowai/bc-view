@@ -88,6 +88,10 @@ export interface UseRebalanceExecutionResult {
   displayItems: DisplayItem[]
   activeItems: DisplayItem[]
   cashSummary: CashSummary
+  /** Rows held or wanted that have no price, so they are in no total or weight */
+  unpricedItems: DisplayItem[]
+  /** True until each of them is priced or excluded. The server refuses to book it while true */
+  incomplete: boolean
   brokers: BrokerWithAccounts[]
   selectedBrokerId: string | undefined
   setSelectedBrokerId: (id: string | undefined) => void
@@ -138,12 +142,21 @@ export interface UseRebalanceExecutionResult {
 // The server books its own figures. These only keep the screen live while a
 // target is being edited, so they must land on the same numbers.
 
-/** Rounds halves away from zero, as the server does. */
+/**
+ * Rounds halves away from zero, as the server's decimals do. Works on the
+ * decimal digits, because 1.005 * 100 is 100.49999999999999.
+ */
 function roundTo(value: number, decimals: number): number {
-  const factor = 10 ** decimals
+  // 15 digits is what a double holds exactly; the rest is noise from the sums.
+  const digits = String(Number(Math.abs(value).toPrecision(15)))
+  const [mantissa, exponent = "0"] = digits.split("e")
+  const shifted = Number(`${mantissa}e${Number(exponent) + decimals}`)
+  const rounded = Math.round(shifted)
   // `|| 0` turns -0 into 0
-  return (Math.sign(value) * Math.round(Math.abs(value) * factor)) / factor || 0
+  return Math.sign(value) * Number(`${rounded}e-${decimals}`) || 0
 }
+
+const roundMoney = (amount: number): number => roundTo(amount, 2)
 
 /** The precision the server stores a weight with. */
 const roundWeight = (weight: number): number => roundTo(weight, 6)
@@ -154,6 +167,15 @@ function unitPrice(item: ExecutionItemDto): number {
   return item.snapshotQuantity > 0
     ? item.snapshotValue / item.snapshotQuantity
     : 0
+}
+
+/** Mirrors the server's ExecutionItem.isUnpriced for the target on screen. */
+function isUnpriced(item: ExecutionItemDto, target: number): boolean {
+  return (
+    !item.isCash &&
+    unitPrice(item) <= 0 &&
+    (item.snapshotQuantity !== 0 || target > 0)
+  )
 }
 
 type Trade = Pick<ExecutionItemDto, "deltaQuantity" | "deltaValue">
@@ -169,10 +191,15 @@ function tradeToTarget(
   target: number,
   totalPortfolioValue: number,
 ): Trade {
-  if (item.isPrivate === true || target === item.snapshotWeight) return NO_TRADE
+  if (
+    item.isPrivate === true ||
+    isUnpriced(item, target) ||
+    target === item.snapshotWeight
+  )
+    return NO_TRADE
   const wanted = totalPortfolioValue * target - item.snapshotValue
   if (item.isCash) {
-    const cash = roundTo(wanted, 2)
+    const cash = roundMoney(wanted)
     return { deltaQuantity: cash, deltaValue: cash }
   }
   const price = unitPrice(item)
@@ -180,7 +207,7 @@ function tradeToTarget(
   const held = Math.max(item.snapshotQuantity, 0)
   const sellAll = held > 0 && (target === 0 || -wholeUnits > held)
   const deltaQuantity = sellAll ? -held : wholeUnits
-  return { deltaQuantity, deltaValue: roundTo(deltaQuantity * price, 2) }
+  return { deltaQuantity, deltaValue: roundMoney(deltaQuantity * price) }
 }
 
 /**
@@ -798,6 +825,7 @@ export function useRebalanceExecution(
 
       return {
         ...item,
+        unpriced: isUnpriced(item, effectiveTarget),
         effectiveTarget,
         deltaValue,
         deltaQuantity,
@@ -819,7 +847,7 @@ export function useRebalanceExecution(
     // reach the market, so they're skipped here.
     const currentCash = execution.snapshotCashValue
     const cashDisplay = base.find((item) => item.isCash)
-    const targetCash = currentCash + (cashDisplay?.deltaValue ?? 0)
+    const targetCash = roundMoney(currentCash + (cashDisplay?.deltaValue ?? 0))
 
     let cashFromSales = 0
     let cashForPurchases = 0
@@ -831,9 +859,12 @@ export function useRebalanceExecution(
         cashForPurchases += item.deltaValue
       }
     }
-    const cashPositionChange = currentCash - targetCash
-    const netImpact = cashFromSales - cashForPurchases + cashPositionChange
-    const projectedCash = currentCash + cashFromSales - cashForPurchases
+    cashFromSales = roundMoney(cashFromSales)
+    cashForPurchases = roundMoney(cashForPurchases)
+    const projectedCash = roundMoney(
+      currentCash + cashFromSales - cashForPurchases,
+    )
+    const netImpact = roundMoney(projectedCash - targetCash)
     // Negative projected cash means the rebalance needs a deposit — it's not
     // a negative asset, so the After-% denominator clamps it to zero (the
     // deposit itself is exactly what dilutes the other rows' weights).
@@ -891,6 +922,10 @@ export function useRebalanceExecution(
     [displayItems],
   )
 
+  const unpricedItems = displayItems.filter(
+    (item) => item.unpriced && item.isPrivate !== true,
+  )
+
   const cashSummary: CashSummary = useMemo(
     () => ({
       currentMarketValue: execution?.totalPortfolioValue ?? 0,
@@ -909,6 +944,8 @@ export function useRebalanceExecution(
     displayItems,
     activeItems,
     cashSummary,
+    unpricedItems,
+    incomplete: unpricedItems.some((item) => !item.isExcluded),
     brokers,
     selectedBrokerId,
     setSelectedBrokerId,
