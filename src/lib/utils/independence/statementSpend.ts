@@ -289,6 +289,10 @@ const LABELS: Record<string, string> = {
   [IGNORED]: "Ignored",
 }
 
+/** Whether a line has a place, so can be confirmed: a category, or a purpose other than spend. */
+const isPlaced = (category: string | null, purpose: LinePurpose): boolean =>
+  category !== null || purpose !== "SPEND"
+
 /**
  * The lines grouped to be checked: unplaced first, then each category in
  * [order] (the user's), then any other, then lines that are not spend, then the ignored. A group keeps its
@@ -334,9 +338,7 @@ export function statementGroups(
     const spend = spendCents(line)
     const open = !ignored && datedSpend(line) !== null
     const confirmed =
-      open && (category !== null || purpose !== "SPEND")
-        ? review.confirmed.has(id)
-        : null
+      open && isPlaced(category, purpose) ? review.confirmed.has(id) : null
     if (open && !confirmed) group.toConfirm += 1
     group.lines.push({
       id,
@@ -431,7 +433,7 @@ export function placeMerchant(
     ...confirmLines(
       review,
       moved.filter((id) => !review.ignored.has(id)),
-      category !== null || purpose !== "SPEND",
+      isPlaced(category, purpose),
     ),
     choices: { ...review.choices, [merchantKey]: category },
     purposes: { ...review.purposes, [merchantKey]: purpose },
@@ -766,8 +768,7 @@ export function statementRecord(
         categoryName: categoryLabelId === null ? null : name,
         ignored: review.ignored.has(id),
         confirmed:
-          (categoryLabelId !== null || purpose !== "SPEND") &&
-          review.confirmed.has(id),
+          isPlaced(categoryLabelId, purpose) && review.confirmed.has(id),
         purpose,
         ...(ownEntries.has(id) && { ownEntry: true }),
       }

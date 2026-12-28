@@ -334,9 +334,7 @@ describe("confirming", () => {
     )
 
     expect(moved.choices).toEqual({ CAFE: "Travel" })
-    expect(moved.confirmed.has(all[0])).toBe(false)
-    expect(moved.confirmed.size).toBeGreaterThan(0)
-    expect(moved.confirmed.has(lineId(0, 1))).toBe(false)
+    expect([...moved.confirmed]).toEqual([lineId(0, 2), lineId(1, 0)])
   })
 
   it("asks again for a merchant's lines taken out of their category", () => {
