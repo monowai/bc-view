@@ -1208,6 +1208,74 @@ describe("StatementTab", () => {
       read = () => ok({ ...proposal, unbilled: true })
     })
 
+    it("names no bank, as any bank's file is read", () => {
+      render(<StatementTab accounts={[]} />)
+
+      expect(
+        screen.getByText(/a CSV you download from your bank/),
+      ).toBeVisible()
+      expect(screen.queryByText(/DBS/)).toBeNull()
+    })
+
+    it("asks for the card and currency the file does not say before the review", async () => {
+      read = () =>
+        ok({
+          ...proposal,
+          unbilled: true,
+          currency: null,
+          cards: [{ ...proposal.cards[0], lastFour: null }],
+        })
+      await readStatement()
+
+      const digits = await screen.findByLabelText("Last four digits")
+      const go = screen.getByRole("button", { name: "Continue" })
+      expect(screen.getByLabelText("Currency")).toHaveValue("SGD")
+      expect(screen.queryByText("November 2026")).toBeNull()
+      fireEvent.change(digits, { target: { value: "12a" } })
+      expect(go).toBeDisabled()
+      fireEvent.change(digits, { target: { value: "1234" } })
+      fireEvent.click(go)
+
+      expect(await screen.findByText("November 2026")).toBeInTheDocument()
+      expect(screen.queryByLabelText("Last four digits")).toBeNull()
+      const [, asked] = (global.fetch as jest.Mock).mock.calls.find(
+        ([url]) => url === "/api/independence/spend/statements/recorded",
+      )
+      expect(JSON.parse(asked.body).lines[0].lastFour).toBe("1234")
+      fireEvent.click(
+        screen.getByRole("button", { name: "Record transactions" }),
+      )
+      await screen.findByRole("status")
+      expect(recordedBody().currency).toBe("SGD")
+      expect(recordedBody().lines.map((l) => l.lastFour)).toEqual([
+        "1234",
+        "1234",
+        "1234",
+      ])
+    })
+
+    it("asks only for what is missing, and keeps the cards the file names", async () => {
+      read = () =>
+        ok({
+          ...proposal,
+          unbilled: true,
+          cards: [proposal.cards[0], { ...proposal.cards[0], lastFour: null }],
+        })
+      await readStatement()
+
+      const digits = await screen.findByLabelText("Last four digits")
+      expect(screen.queryByLabelText("Currency")).toBeNull()
+      fireEvent.change(digits, { target: { value: "1234" } })
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Record transactions" }),
+      )
+      await screen.findByRole("status")
+      expect(new Set(recordedBody().lines.map((l) => l.lastFour))).toEqual(
+        new Set(["1111", "1234"]),
+      )
+    })
+
     it("records them as unbilled and says that placed lines count already", async () => {
       record = () =>
         ok({

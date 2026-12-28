@@ -571,6 +571,27 @@ export function countedCard(
 }
 
 /**
+ * An unbilled read whose file does not say its currency, or the card of every line. Its statement
+ * knows a line by its card, so without one the same spend would count twice.
+ */
+export const lacksCard = (proposal: StatementProposal): boolean =>
+  Boolean(proposal.unbilled) &&
+  (!proposal.currency || proposal.cards.some((card) => !card.lastFour))
+
+/** [proposal] with what its file does not say, as the user gave it. */
+export const withCard = (
+  proposal: StatementProposal,
+  { lastFour, currency }: { lastFour: string; currency: string },
+): StatementProposal => ({
+  ...proposal,
+  currency: proposal.currency || currency,
+  cards: proposal.cards.map((card) => ({
+    ...card,
+    lastFour: card.lastFour || lastFour,
+  })),
+})
+
+/**
  * An unbilled read without the lines a recorded statement already has, as its [records] say (one per
  * recordable line in order), and the records of the lines left.
  */

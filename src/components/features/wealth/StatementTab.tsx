@@ -60,6 +60,7 @@ import { statementRefusal } from "@lib/agent/statementRefusal"
 import { readErrorMessage } from "@utils/api/readErrorMessage"
 import { monthLabel, monthOf } from "@lib/independence/spendSummary"
 import {
+  lacksCard,
   compareMonth,
   comparisonTotal,
   confirmLines,
@@ -82,6 +83,7 @@ import {
   recordedReview,
   statementRecord,
   toggleIgnored,
+  withCard,
   withoutBilled,
   type UnbalancedCard,
   unbalancedCards,
@@ -97,6 +99,7 @@ import type { SpendAccount } from "./useSpendLog"
 import BankAccountPicker from "./BankAccountPicker"
 import StatementKindIcon, { kindName } from "./StatementKindIcon"
 import ImageConsent from "./ImageConsent"
+import UnknownCard from "./UnknownCard"
 
 /** react-dropzone's form of what the reader takes: a PDF or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
@@ -249,6 +252,8 @@ export default function StatementTab({
   const [proposal, setProposal] = useState<StatementProposal | null>(null)
   /** The accounts a bank statement read covers, when it covers several: reviewed one at a time. */
   const [reads, setReads] = useState<AccountRead[]>([])
+  /** An unbilled read that waits on the user for the card or currency its file does not say. */
+  const [unknownCard, setUnknownCard] = useState<StatementProposal | null>(null)
   /** Which of [reads] is under review. */
   const [reviewing, setReviewing] = useState(0)
   /** The file was recorded before, for one account at least: the user may read it for another. */
@@ -272,6 +277,7 @@ export default function StatementTab({
   ): void => {
     const from = start ?? UNRECORDED
     setProposal(start?.proposal ?? null)
+    setUnknownCard(null)
     setCurrencyUnread(start !== null && !start.proposal.currency)
     setAccount(of)
     setPicks({})
@@ -324,6 +330,7 @@ export default function StatementTab({
       setFileRecorded(false)
       setReadBefore(false)
       setReadAgain(false)
+      setUnknownCard(null)
       setRecorded(null)
       setError(null)
       // An image is known to need consent: ask before it is uploaded at all. A
@@ -341,6 +348,7 @@ export default function StatementTab({
     setError(null)
     setNeedsConsent(false)
     setReadBefore(false)
+    setUnknownCard(null)
     try {
       // A file recorded before is known by its hash, before a paid read. Without Web
       // Crypto (a page not served over HTTPS) the read goes ahead, and svc-retire tells after.
@@ -371,42 +379,77 @@ export default function StatementTab({
         readKind === "BANK"
           ? bankReadsOf(body as BankStatementProposal)
           : [{ proposal: body as StatementProposal, closingBalance: null }]
-      const found = await Promise.all(
-        accounts.map(async (account) => ({
-          ...account,
-          start: await reviewStartOf(account.proposal, null, readKind),
-        })),
-      )
-      if (controller.signal.aborted) return
-      if (found.length === 0) {
-        setError(NO_LINES)
+      if (accounts.some((account) => lacksCard(account.proposal))) {
+        if (!controller.signal.aborted) setUnknownCard(accounts[0].proposal)
         return
       }
-      if (found.length > 1) {
-        setReads(
-          found.map(({ start, ...account }) => ({
-            ...account,
-            recorded: start.recordedAs !== null,
-          })),
-        )
-        return
-      }
-      const [{ start, ...account }] = found
-      if (start.recordedAs) {
-        setError(proposalRecorded(account.proposal, readKind))
-        return
-      }
-      if (start.proposal.cards.every((card) => card.lines.length === 0)) {
-        setError(NOTHING_NEW)
-        return
-      }
-      reviewRead(account.closingBalance, start)
+      await reviewReads(accounts, controller.signal)
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be read. Try again.")
     } finally {
       setReading(false)
     }
+  }
+
+  /** Go on with the unbilled read, now that the user has said what its file does not. */
+  const takeCard = async (card: {
+    lastFour: string
+    currency: string
+  }): Promise<void> => {
+    if (!unknownCard) return
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    setReading(true)
+    setError(null)
+    try {
+      const proposal = withCard(unknownCard, card)
+      await reviewReads([{ proposal, closingBalance: null }], controller.signal)
+      if (!controller.signal.aborted) setUnknownCard(null)
+    } catch {
+      if (!controller.signal.aborted)
+        setError("The transactions could not be opened. Try again.")
+    } finally {
+      setReading(false)
+    }
+  }
+
+  /** Review what was read: at once when it is one account, else from a list of them. */
+  const reviewReads = async (
+    accounts: BankRead[],
+    signal: AbortSignal,
+  ): Promise<void> => {
+    const found = await Promise.all(
+      accounts.map(async (account) => ({
+        ...account,
+        start: await reviewStartOf(account.proposal, null, readKind),
+      })),
+    )
+    if (signal.aborted) return
+    if (found.length === 0) {
+      setError(NO_LINES)
+      return
+    }
+    if (found.length > 1) {
+      setReads(
+        found.map(({ start, ...account }) => ({
+          ...account,
+          recorded: start.recordedAs !== null,
+        })),
+      )
+      return
+    }
+    const [{ start, ...account }] = found
+    if (start.recordedAs) {
+      setError(proposalRecorded(account.proposal, readKind))
+      return
+    }
+    if (start.proposal.cards.every((card) => card.lines.length === 0)) {
+      setError(NOTHING_NEW)
+      return
+    }
+    reviewRead(account.closingBalance, start)
   }
 
   /** Review a read, or one account of it, from [start]. */
@@ -794,7 +837,10 @@ export default function StatementTab({
           <KindChoice
             kind={readKind}
             disabled={reading}
-            onChange={setReadKind}
+            onChange={(next) => {
+              setReadKind(next)
+              setUnknownCard(null)
+            }}
           />
           <div
             {...getRootProps()}
@@ -825,7 +871,7 @@ export default function StatementTab({
             <span className="text-gray-600">
               A PDF of up to 12 pages, or an image of a page, up to 8 MB.
               {readKind === "CARD" &&
-                " Or a DBS card's transactions so far, as the CSV you download before its statement is made."}
+                " Or a card's transactions so far, as a CSV you download from your bank before the statement is made."}
             </span>
           </div>
           <div className="flex items-center gap-3">
@@ -865,6 +911,14 @@ export default function StatementTab({
         <p role="alert" className="text-sm text-loss">
           {error}
         </p>
+      )}
+      {unknownCard && proposal === null && (
+        <UnknownCard
+          proposal={unknownCard}
+          defaultCurrency={form?.currency ?? ""}
+          disabled={reading}
+          onSubmit={(card) => void takeCard(card)}
+        />
       )}
       {readBefore && (
         <div className="flex flex-wrap items-center gap-3 text-sm text-amber-700">
