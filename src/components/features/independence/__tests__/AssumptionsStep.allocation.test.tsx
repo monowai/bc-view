@@ -161,4 +161,38 @@ describe("AssumptionsStep — allocation from holdings", () => {
     ).toBeInTheDocument()
     expect(setValue).not.toHaveBeenCalled()
   })
+
+  it("copies no split, and calls nothing unknown, when the total is zero or less", async () => {
+    const fetchMock = mockAllocation({
+      data: {
+        totalValue: -500,
+        cashAllocation: null,
+        equityAllocation: null,
+        housingAllocation: null,
+      },
+    })
+    render(<Harness portfolioIds={["p1"]} defaults={noAllocation} />)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+
+    expect(screen.queryByText(/Your actual split is not known/)).toBeNull()
+    expect(setValue).not.toHaveBeenCalled()
+  })
+
+  it("copies an overdraft as no cash, not as a share below zero", async () => {
+    mockAllocation({
+      data: {
+        totalValue: 1000,
+        cashAllocation: -25,
+        equityAllocation: 100,
+        housingAllocation: 25,
+      },
+    })
+    render(<Harness portfolioIds={["p1"]} defaults={noAllocation} />)
+
+    await waitFor(() => expect(setValue).toHaveBeenCalledTimes(3))
+    expect(setValue).toHaveBeenCalledWith("cashAllocation", 0)
+    expect(setValue).toHaveBeenCalledWith("equityAllocation", 80)
+    expect(setValue).toHaveBeenCalledWith("housingAllocation", 20)
+  })
 })

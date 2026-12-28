@@ -133,16 +133,23 @@ export default function AssumptionsStep({
         .then((res) => res.json())
         .then((response: AllocationResponse) => {
           if (response.data) {
-            const { cashAllocation, equityAllocation, housingAllocation } =
-              response.data
-            // Without a value for everything held there is no split to copy.
-            const known =
+            const {
+              totalValue,
+              cashAllocation,
+              equityAllocation,
+              housingAllocation,
+            } = response.data
+            // Without a value for everything held there is no split to copy,
+            // nor of a total that is zero or less.
+            const hasSplit =
               cashAllocation !== null &&
               equityAllocation !== null &&
               housingAllocation !== null
-            setAllocationKnown(known)
+            setAllocationKnown(
+              hasSplit || (totalValue !== null && totalValue <= 0),
+            )
             if (
-              known &&
+              hasSplit &&
               cashAllocation + equityAllocation + housingAllocation > 0
             ) {
               const norm = normalizeAllocation(

@@ -223,17 +223,19 @@ export function parseManualAssets(
  * Normalizes equity/cash/housing percentages to sum to exactly 100.
  * CPF (retirement fund) sits in the svc-position denominator but is not
  * mapped to any of the three plan buckets, so the raw values may sum < 100.
- * Housing is derived last to absorb rounding drift.
+ * Housing is derived last to absorb rounding drift. A share below zero, as of
+ * an overdraft, is no part of a plan's split.
  */
 export function normalizeAllocation(
   equity: number,
   cash: number,
   housing: number,
 ): { equity: number; cash: number; housing: number } {
-  const sum = equity + cash + housing
-  if (sum <= 0) return { equity: 0, cash: 0, housing: 0 }
-  const e = Math.round((equity / sum) * 100)
-  const c = Math.round((cash / sum) * 100)
+  const held = [equity, cash, housing].map((share) => Math.max(share, 0))
+  const sum = held[0] + held[1] + held[2]
+  if (sum === 0) return { equity: 0, cash: 0, housing: 0 }
+  const e = Math.round((held[0] / sum) * 100)
+  const c = Math.round((held[1] / sum) * 100)
   const h = 100 - e - c
   return { equity: e, cash: c, housing: h }
 }
