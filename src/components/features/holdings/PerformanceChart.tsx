@@ -35,6 +35,7 @@ import {
 import { lessKnown, percentOf, timesKnown } from "@lib/known"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import Alert from "@components/ui/Alert"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { marketAssetsKey } from "@utils/api/client/assets"
 import {
@@ -412,6 +413,11 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
             {dataCoverageInfo.months} months). Showing available history.
           </div>
         )}
+
+        <LeftOutNote
+          leftOut={data?.data?.leftOut}
+          className="block px-6 pt-2 text-sm text-gray-500"
+        />
 
         {/* Key metrics row */}
         {growthStats && gainStats && (

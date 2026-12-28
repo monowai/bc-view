@@ -76,11 +76,12 @@ const defaultProps = {
 }
 
 function setHookReturn(
-  value: Omit<AggregatedPerformance, "xirr"> & { xirr?: number | null },
+  value: Omit<AggregatedPerformance, "xirr" | "leftOut"> &
+    Partial<AggregatedPerformance>,
 ): void {
   mockUseAggregatedPerformance.useAggregatedPerformance = jest
     .fn()
-    .mockReturnValue({ xirr: null, ...value })
+    .mockReturnValue({ xirr: null, leftOut: [], ...value })
 }
 
 describe("WealthPerformanceChart", () => {
@@ -105,6 +106,21 @@ describe("WealthPerformanceChart", () => {
 
     fireEvent.click(screen.getByText("Wealth Performance"))
     expect(defaultProps.onToggle).toHaveBeenCalled()
+  })
+
+  it("names the holdings its figures leave out", () => {
+    setHookReturn({
+      series: mockSeries,
+      leftOut: [
+        { assetId: "p", code: "P", name: "Pension", reason: "NO_COST" },
+      ],
+      isLoading: false,
+      error: undefined,
+    })
+
+    render(<WealthPerformanceChart {...defaultProps} />)
+
+    expect(screen.getByText("without Pension")).toBeInTheDocument()
   })
 
   it("renders loading skeleton when loading", () => {

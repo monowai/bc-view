@@ -161,6 +161,25 @@ describe("PerformanceChart", () => {
     ).toBeInTheDocument()
   })
 
+  it("names the holdings its figures leave out", () => {
+    mockUseSwr.mockReturnValue({
+      data: {
+        data: {
+          ...mockPerformanceData.data,
+          leftOut: [
+            { assetId: "p", code: "P", name: "Pension", reason: "NO_COST" },
+          ],
+        },
+      },
+      isLoading: false,
+      error: undefined,
+    } as ReturnType<typeof useSwr>)
+
+    render(<PerformanceChart portfolioCode="TEST" />)
+
+    expect(screen.getByText("without Pension")).toBeInTheDocument()
+  })
+
   it("shows gain chart by default", () => {
     mockUseSwr.mockReturnValue({
       data: mockPerformanceData,

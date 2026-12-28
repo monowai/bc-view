@@ -59,6 +59,8 @@ export interface PerformanceData {
   currency: Currency
   series: PerformanceDataPoint[]
   firstTradeDate?: string // ISO date, null on cache hits
+  /** Holdings that are in none of the figures. Absent from an older svc-position. */
+  leftOut?: LeftOut[]
 }
 
 export interface PerformanceResponse {

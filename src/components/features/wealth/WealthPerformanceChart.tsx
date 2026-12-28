@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from "react"
 import WealthSection from "@components/features/wealth/WealthSection"
 import Alert from "@components/ui/Alert"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { Portfolio, Currency } from "types/beancounter"
 import {
   TIME_RANGES,
@@ -50,7 +51,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
   )
   const excludedCount = portfolios.length - liquidPortfolios.length
 
-  const { series, xirr, isLoading, error } = useAggregatedPerformance(
+  const { series, xirr, leftOut, isLoading, error } = useAggregatedPerformance(
     liquidPortfolios,
     months,
     displayCurrency?.code ?? null,
@@ -150,6 +151,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
 
         {!isLoading && !error && series.length > 0 && stats && (
           <>
+            <LeftOutNote leftOut={leftOut} />
             {/* Key metrics row — stacks on mobile, 3 columns from sm up.
                   divide-y on stacked, divide-x once side-by-side. */}
             <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-gray-100 mb-4 py-3 border-y border-gray-100">

@@ -1,5 +1,5 @@
 import useSwr from "swr"
-import { Portfolio } from "types/beancounter"
+import { LeftOut, Portfolio } from "types/beancounter"
 import { aggregatePerformance } from "@utils/api/client/holdings"
 
 /**
@@ -33,6 +33,8 @@ export interface AggregatedPerformance {
    * sub-year values as "cumulative", not "p.a."
    */
   xirr: number | null
+  /** Holdings that are in none of the figures. */
+  leftOut: LeftOut[]
   isLoading: boolean
   error: Error | undefined
 }
@@ -41,6 +43,7 @@ interface AggregateApiResponse {
   data: {
     series: AggregatedDataPoint[]
     xirr?: number | null
+    leftOut?: LeftOut[]
   }
 }
 
@@ -67,6 +70,7 @@ export function useAggregatedPerformance(
   const { data, isLoading, error } = useSwr<{
     series: AggregatedDataPoint[]
     xirr: number | null
+    leftOut: LeftOut[]
   }>(
     key,
     async () => {
@@ -82,6 +86,7 @@ export function useAggregatedPerformance(
       return {
         series: json.data?.series ?? [],
         xirr: json.data?.xirr ?? null,
+        leftOut: json.data?.leftOut ?? [],
       }
     },
     {
@@ -94,6 +99,7 @@ export function useAggregatedPerformance(
   return {
     series: data?.series ?? [],
     xirr: data?.xirr ?? null,
+    leftOut: data?.leftOut ?? [],
     isLoading,
     error,
   }
