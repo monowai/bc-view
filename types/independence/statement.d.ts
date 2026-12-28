@@ -104,9 +104,28 @@ export interface StatementRecordLine {
   /** The user checked the line; svc-retire refuses it for unplaced spend. */
   confirmed: boolean
   purpose: LinePurpose
+  /** The cash account has an entry of its own for the line: the statement's expenses entry leaves it out. */
+  ownEntry?: boolean
 }
 
-/** The cash account a bank statement's lines are posted to, and the balance it closes at when printed. */
+/** How one account's statements are recorded in it (svc-retire GET /spend/statements/accounts). */
+export interface StatementAccountSetting {
+  cashAssetId: string
+  /** Each line is posted; else a statement's closing balance and one expenses entry. */
+  everyLine: boolean
+  /** Its recorded statements, and those of them with no closing balance. */
+  statements: number
+  withoutBalance: number
+}
+
+/** What a change of that did: closing balances put in place of entries removed, and statements left alone. */
+export interface StatementAccountChanged {
+  statements: number
+  removed: number
+  withoutBalance: number
+}
+
+/** The cash account a bank statement is of, and the balance it closes at: as printed, or as the user gave it. */
 export interface StatementAccount {
   portfolioId: string
   cashAssetId: string
@@ -212,6 +231,8 @@ export interface RecordedStatement {
   lastFour?: string | null
   /** A card's transactions before its statement: those placed in a category count already. */
   unbilled?: boolean
+  /** The account a bank statement is of. */
+  account?: StatementAccount | null
 }
 
 /** A recorded statement's lines, to continue its review (svc-retire GET /spend/statements/{id}). */

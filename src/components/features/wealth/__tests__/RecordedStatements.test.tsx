@@ -254,7 +254,9 @@ describe("RecordedStatements", () => {
       }),
     )
 
-    expect(screen.getByText(/posted to the cash account stay/)).toBeVisible()
+    expect(
+      screen.getByText(/Transactions it settled or posted stay/),
+    ).toBeVisible()
     expect(
       screen.getByRole("checkbox", { name: /Give back/ }),
     ).not.toBeChecked()

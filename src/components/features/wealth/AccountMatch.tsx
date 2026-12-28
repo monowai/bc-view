@@ -28,7 +28,8 @@ const entryLabel = (entry: LineCandidate, currency: string): string =>
  * What recording a bank statement does to its cash account: the lines that settle something
  * waiting there, those it already holds, those the user has to decide on, and how many are
  * new. Then whether the account comes to the statement's closing balance; an adjustment is
- * posted only when the user asks for it.
+ * posted only when the user asks for it. An account that keeps only the closing balance shows just the
+ * lines matched, and nothing when there are none.
  */
 export default function AccountMatch({
   lines,
@@ -41,6 +42,7 @@ export default function AccountMatch({
   adjustment,
   onAdjust,
   onPayslipChanged,
+  everyLine,
 }: {
   lines: MovedLine[]
   preview: AccountStatementPreview | undefined
@@ -55,7 +57,9 @@ export default function AccountMatch({
   onAdjust: (adjustment: number | null) => void
   /** A payslip was opened to be corrected: the lines are matched again. */
   onPayslipChanged: () => void
-}): React.ReactElement {
+  /** Each line is posted; else only what settles an entry is, and the closing balance holds the rest. */
+  everyLine: boolean
+}): React.ReactElement | null {
   const [editing, setEditing] = useState<{
     payslip: PayslipRef
     line: MovedLine
@@ -69,6 +73,7 @@ export default function AccountMatch({
   if (!preview) return <Spinner label="Checking the account…" />
   const byId = new Map(lines.map((l) => [l.id, l]))
   const matched = preview.lines.filter((l) => l.match !== "NEW")
+  if (!everyLine && matched.length === 0) return null
   const { recorded, closing } = preview.balance
   const { after, gap } = balanceAfter(preview, replaced ?? 0)
   return (
@@ -80,8 +85,9 @@ export default function AccountMatch({
         Cash account
       </h3>
       <p className="text-gray-600">
-        {countOf(preview.lines.length - matched.length, "new line")} to post.
-        Nothing is posted until every line is confirmed.
+        {everyLine
+          ? `${countOf(preview.lines.length - matched.length, "new line")} to post. Nothing is posted until every line is confirmed.`
+          : "These lines have a transaction of their own in the account. One waiting there is settled once every line is confirmed."}
       </p>
       {matched.length > 0 && (
         <ul className="flex flex-col divide-y divide-gray-100">
@@ -112,6 +118,7 @@ export default function AccountMatch({
                     pick={picks[match.id]}
                     onPick={(pick) => onPick(match.id, pick)}
                     onEdit={(payslip) => setEditing({ payslip, line })}
+                    everyLine={everyLine}
                   />
                 </li>
               )
@@ -119,57 +126,61 @@ export default function AccountMatch({
           })}
         </ul>
       )}
-      <dl className="grid grid-cols-[auto_auto] justify-start gap-x-4 font-mono tabular-nums">
-        <dt className="font-sans text-gray-600">Recorded now</dt>
-        <dd className="text-right">{money(recorded, currency)}</dd>
-        {!!replaced && (
-          <>
-            <dt className="font-sans text-gray-600">
-              Entered by hand, replaced
-            </dt>
-            <dd className="text-right">{money(replaced, currency)}</dd>
-          </>
-        )}
-        <dt className="font-sans text-gray-600">With this statement</dt>
-        <dd className="text-right">{money(after, currency)}</dd>
-        {closing !== null && (
-          <>
-            <dt className="font-sans text-gray-600">Statement closes at</dt>
-            <dd className="text-right">{money(closing, currency)}</dd>
-          </>
-        )}
-      </dl>
-      {closing === null && (
-        <p className="text-amber-700">
-          No closing balance was read, so a missing line would not show here.
-          Check the lines against your statement.
-        </p>
-      )}
-      {closing !== null && replaced === null && (
-        <p className="text-amber-700">
-          This replaces spend you entered by hand, so check the account&apos;s
-          balance once the statement is recorded.
-        </p>
-      )}
-      {replaced !== null && gap === 0 && (
-        <p className="text-gain">The account comes to the statement.</p>
-      )}
-      {replaced !== null && gap !== null && gap !== 0 && (
-        <div className="flex flex-col gap-1 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900">
-          <p>
-            The account would be {money(Math.abs(gap), currency)}{" "}
-            {gap > 0 ? "short of" : "over"} the statement. Something before this
-            statement may be missing or recorded twice.
-          </p>
-          <label className="flex items-center gap-2 font-medium">
-            <input
-              type="checkbox"
-              checked={adjustment === gap}
-              onChange={(e) => onAdjust(e.target.checked ? gap : null)}
-            />
-            Post an adjustment of {money(gap, currency)}
-          </label>
-        </div>
+      {everyLine && (
+        <>
+          <dl className="grid grid-cols-[auto_auto] justify-start gap-x-4 font-mono tabular-nums">
+            <dt className="font-sans text-gray-600">Recorded now</dt>
+            <dd className="text-right">{money(recorded, currency)}</dd>
+            {!!replaced && (
+              <>
+                <dt className="font-sans text-gray-600">
+                  Entered by hand, replaced
+                </dt>
+                <dd className="text-right">{money(replaced, currency)}</dd>
+              </>
+            )}
+            <dt className="font-sans text-gray-600">With this statement</dt>
+            <dd className="text-right">{money(after, currency)}</dd>
+            {closing !== null && (
+              <>
+                <dt className="font-sans text-gray-600">Statement closes at</dt>
+                <dd className="text-right">{money(closing, currency)}</dd>
+              </>
+            )}
+          </dl>
+          {closing === null && (
+            <p className="text-amber-700">
+              No closing balance was read, so a missing line would not show
+              here. Check the lines against your statement.
+            </p>
+          )}
+          {closing !== null && replaced === null && (
+            <p className="text-amber-700">
+              This replaces spend you entered by hand, so check the
+              account&apos;s balance once the statement is recorded.
+            </p>
+          )}
+          {replaced !== null && gap === 0 && (
+            <p className="text-gain">The account comes to the statement.</p>
+          )}
+          {replaced !== null && gap !== null && gap !== 0 && (
+            <div className="flex flex-col gap-1 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900">
+              <p>
+                The account would be {money(Math.abs(gap), currency)}{" "}
+                {gap > 0 ? "short of" : "over"} the statement. Something before
+                this statement may be missing or recorded twice.
+              </p>
+              <label className="flex items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={adjustment === gap}
+                  onChange={(e) => onAdjust(e.target.checked ? gap : null)}
+                />
+                Post an adjustment of {money(gap, currency)}
+              </label>
+            </div>
+          )}
+        </>
       )}
       {editing && (
         <PayslipEditor
@@ -197,6 +208,7 @@ function MatchedAs({
   pick,
   onPick,
   onEdit,
+  everyLine,
 }: {
   line: MovedLine
   match: LinePreview
@@ -204,6 +216,7 @@ function MatchedAs({
   pick: string | undefined
   onPick: (pick: string) => void
   onEdit: (payslip: PayslipRef) => void
+  everyLine: boolean
 }): React.ReactElement {
   const [entry] = candidates
   if (match === "RECORDED")
@@ -228,7 +241,9 @@ function MatchedAs({
             {entryLabel(c, currency)}
           </option>
         ))}
-        <option value={POST_AS_NEW}>None of these: post it</option>
+        <option value={POST_AS_NEW}>
+          None of these{everyLine && ": post it"}
+        </option>
       </select>
     )
   return (
@@ -247,7 +262,7 @@ function MatchedAs({
           checked={pick === POST_AS_NEW}
           onChange={(e) => onPick(e.target.checked ? POST_AS_NEW : "")}
         />
-        Not this payslip: post it
+        Not this payslip{everyLine && ": post it"}
       </label>
     </span>
   )

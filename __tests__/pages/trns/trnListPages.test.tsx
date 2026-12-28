@@ -388,23 +388,28 @@ describe("transaction list row actions", () => {
     ["cash ladder", ladderView, ladder, CashLadder],
   ]
 
-  it.each(lists)(
-    "offers no delete on a %s row that is a payslip leg",
-    (_n, view, rows, Page) => {
+  // svc-data refuses a payslip leg's delete: the payslip is deleted whole. A bank statement's
+  // balance and expenses go with the statement.
+  it.each(
+    ["PAYSLIP", "STATEMENT"].flatMap((provider) =>
+      lists.map((list) => [provider, ...list] as const),
+    ),
+  )(
+    "offers no delete on a %s entry in the %s list",
+    (provider, _n, view, rows, Page) => {
       view(rows)
       const { unmount } = render(<Page />)
       const deletable = screen.getAllByTitle("Delete").length
       unmount()
 
-      // svc-data refuses a payslip leg's delete: the payslip is deleted whole.
-      const payslipLeg = {
+      const owned = {
         callerRef: {
-          provider: "PAYSLIP",
+          provider,
           batch: "ps-1",
           callerId: "2026-02-03-1",
         },
       }
-      view(rows.map((r, i) => (i === 0 ? { ...r, ...payslipLeg } : r)))
+      view(rows.map((r, i) => (i === 0 ? { ...r, ...owned } : r)))
       render(<Page />)
       expect(screen.queryAllByTitle("Delete")).toHaveLength(deletable - 1)
     },

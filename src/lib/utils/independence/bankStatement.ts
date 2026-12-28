@@ -10,6 +10,7 @@ import type {
   BankLineKind,
   BankStatementProposal,
   LinePurpose,
+  RecordedStatement,
   SpendSheetResponse,
   StatementAccount,
   StatementProposal,
@@ -69,7 +70,7 @@ export const bankReadsOf = (bank: BankStatementProposal): BankRead[] =>
 /** svc-data records one read of a statement once per account: [statement] is its file's hash, or its date. */
 export const uploadIdOf = (
   statement: string | null,
-  { cashAssetId }: StatementAccount,
+  { cashAssetId }: Pick<StatementAccount, "cashAssetId">,
 ): string => `${statement}-${cashAssetId}`
 
 /** The statement's lines to be matched against its cash account. */
@@ -214,6 +215,71 @@ export function confirmedLines(
   return confirmed
 }
 
+/** Whether a confirmed line settles an entry waiting in the account; else it would be posted. */
+const settlesEntry = (line: ConfirmedStatementLine): boolean =>
+  Boolean(line.payslip ?? line.trnId)
+
+/** The lines the account has, or will have, an entry of their own for: all but those that would be posted. */
+export const ownEntries = (
+  moved: MovedLine[],
+  confirmed: ConfirmedStatementLine[],
+): Set<string> => {
+  const posted = new Set(
+    confirmed.filter((l) => !settlesEntry(l)).map((l) => l.id),
+  )
+  return new Set(moved.map((l) => l.id).filter((id) => !posted.has(id)))
+}
+
+/**
+ * What of the confirmed lines goes to the account: all of them when it has [everyLine] posted, else only what
+ * settles an entry waiting there. Null when that is nothing.
+ */
+export function entriesToPost(
+  request: AccountStatementCommitRequest,
+  everyLine: boolean,
+): AccountStatementCommitRequest | null {
+  const posted = everyLine
+    ? request
+    : {
+        ...request,
+        lines: request.lines.filter(settlesEntry),
+        adjustment: undefined,
+      }
+  return posted.lines.length > 0 || posted.adjustment ? posted : null
+}
+
+/**
+ * What the lines are matched against. The balance of an account that has not [everyLine] posted replaces any
+ * lines [recorded], the statement being continued, posted before, so they are matched as if gone, and
+ * none are to come to the closing balance.
+ */
+export function matchedAgainst(
+  request: AccountStatementPreviewRequest,
+  everyLine: boolean,
+  recorded: RecordedStatement | undefined,
+): AccountStatementPreviewRequest {
+  if (everyLine) return request
+  const uploads = [recorded?.fileHash, recorded?.statementDate].filter(
+    (id) => id != null,
+  )
+  return {
+    ...request,
+    closingBalance: undefined,
+    replacedUploadIds: uploads.map((id) => uploadIdOf(id, request)),
+  }
+}
+
+/** The balance the account is set to: as the user [typed] it, else as printed, else as [calculated]. */
+export function closingOf(
+  account: StatementAccount,
+  typed: string | null,
+  calculated: number | null,
+): number | null {
+  if (typed === null) return account.closingBalance ?? calculated
+  const amount = typed.trim() === "" ? NaN : Number(typed)
+  return Number.isFinite(amount) ? amount : null
+}
+
 /**
  * What to record in the account, from its state just now ([fresh]). An adjustment is posted only
  * as the user agreed to it: none when the account already comes to the statement. Null while the
@@ -253,4 +319,30 @@ export function commitRequest(
     ...(adjustment !== 0 && { adjustment }),
     closingDate,
   }
+}
+
+/**
+ * What a statement comes to when its closing balance was not read: its opening balance with its lines,
+ * else svc-data's balance of the account with them ([match]). That one can be relied on only when an
+ * earlier statement of the account, of those in [recorded], gave a closing balance. Null when neither says.
+ */
+export function calculatedClosing(
+  proposal: StatementProposal | null,
+  cashAssetId: string,
+  match: AccountStatementPreview | undefined,
+  recorded: RecordedStatement[],
+): number | null {
+  if (!proposal) return null
+  const read = proposal.cards[0]?.read ?? null
+  if (read !== null) return read
+  const date = proposal.statementDate
+  const follows = recorded.some(
+    ({ account, statementDate }) =>
+      account?.cashAssetId === cashAssetId &&
+      account.closingBalance !== null &&
+      date !== null &&
+      statementDate !== null &&
+      statementDate < date,
+  )
+  return follows && match ? match.balance.after : null
 }
