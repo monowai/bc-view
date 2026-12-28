@@ -1187,6 +1187,23 @@ describe("StatementTab", () => {
   const group = (name: string): HTMLElement =>
     screen.getByRole("group", { name })
   describe("with a card's unbilled transactions", () => {
+    it("offers a CSV for a card only", async () => {
+      render(<StatementTab accounts={[]} />)
+      expect(screen.getByLabelText(/card statement/i)).toHaveAttribute(
+        "accept",
+        expect.stringContaining(".csv"),
+      )
+
+      fireEvent.click(screen.getByRole("radio", { name: /bank/i }))
+
+      const bank = await screen.findByLabelText(/bank statement/i)
+      expect(bank).toHaveAttribute("accept", expect.stringContaining(".pdf"))
+      expect(bank).not.toHaveAttribute(
+        "accept",
+        expect.stringContaining(".csv"),
+      )
+    })
+
     beforeEach(() => {
       read = () => ok({ ...proposal, unbilled: true })
     })

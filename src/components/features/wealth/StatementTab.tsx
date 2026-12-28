@@ -98,12 +98,14 @@ import BankAccountPicker from "./BankAccountPicker"
 import StatementKindIcon, { kindName } from "./StatementKindIcon"
 import ImageConsent from "./ImageConsent"
 
-/** react-dropzone's form of what the reader takes: a PDF, an image of a page, or a card's transactions as CSV. */
+/** react-dropzone's form of what the reader takes: a PDF or an image of a page. */
 const ACCEPTED: Record<string, string[]> = {
-  "text/csv": [".csv"],
   "application/pdf": [".pdf"],
   ...Object.fromEntries(IMAGE_TYPES.split(",").map((type) => [type, []])),
 }
+
+/** Of a card, also its transactions as CSV. */
+const ACCEPTED_FOR_CARD = { ...ACCEPTED, "text/csv": [".csv"] }
 
 const NOT_PLACED = ""
 
@@ -312,7 +314,7 @@ export default function StatementTab({
   // The recorded statements must be known too: the hash check before a read needs them.
   const readReady = categoriesReady && recordedStatements !== undefined
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    accept: ACCEPTED,
+    accept: readKind === "BANK" ? ACCEPTED : ACCEPTED_FOR_CARD,
     multiple: false,
     disabled: reading,
     // A file of another type is passed on too: the reader says why it refuses it.
@@ -735,15 +737,11 @@ export default function StatementTab({
     moved.length > 0 &&
     (!match || sheetsLoading || confirmedLines(moved, match, picks) === null)
   const unbilled = Boolean(proposal?.unbilled)
-  const recordLabel = unbilled
-    ? "Record transactions"
-    : toConfirm > 0
-      ? "Save progress"
-      : "Record statement"
+  const statementLabel = toConfirm > 0 ? "Save progress" : "Record statement"
   const recordButton = (
     <Dialog.SubmitButton
       onClick={() => void record()}
-      label={recordLabel}
+      label={unbilled ? "Record transactions" : statementLabel}
       loadingLabel="Recording…"
       isSubmitting={recording}
       disabled={!recordable || totalsHold || accountHold}
