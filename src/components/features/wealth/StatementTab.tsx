@@ -962,7 +962,7 @@ export default function StatementTab({
           {error}
         </p>
       )}
-      {unknownCard && proposal === null && (
+      {unknownCard && (
         <UnknownCard
           proposal={unknownCard}
           defaultCurrency={form?.currency ?? ""}
