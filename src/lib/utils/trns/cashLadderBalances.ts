@@ -13,21 +13,20 @@ export interface TrnWithBalance extends Transaction {
   signedCashAmount: number
 }
 
+/** The field that holds what [trn] moved. */
+function cashField(trn: Transaction, bought: boolean): number {
+  if (bought || QUANTITY_TYPES.includes(trn.trnType)) return trn.quantity
+  return trn.trnType === "INCOME" ? trn.tradeAmount : trn.cashAmount
+}
+
 /**
  * What [trn] adds to the cash asset, as svc-position accumulates it. The sign comes from the
  * type; an FX purchase into the asset credits the quantity bought.
  */
 function signedCash(trn: Transaction, cashAssetId: string): number {
   const bought = trn.trnType === "FX_BUY" && trn.asset.id === cashAssetId
-  if (bought) return Math.abs(trn.quantity)
-  const amount = Math.abs(
-    trn.trnType === "INCOME"
-      ? trn.tradeAmount
-      : QUANTITY_TYPES.includes(trn.trnType)
-        ? trn.quantity
-        : trn.cashAmount,
-  )
-  return CREDIT_TYPES.includes(trn.trnType) ? amount : 0 - amount
+  const amount = Math.abs(cashField(trn, bought))
+  return bought || CREDIT_TYPES.includes(trn.trnType) ? amount : 0 - amount
 }
 
 /**
