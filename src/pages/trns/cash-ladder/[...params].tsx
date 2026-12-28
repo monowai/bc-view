@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react"
-import { payslipRef } from "@lib/independence/payslipRef"
+import { deletedAtSource } from "@lib/independence/spendWithdrawal"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import { useRouter } from "next/router"
 import {
@@ -680,11 +680,11 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
                               // A cash move on a balance or bank account, not a trade.
                               // Deleting a spend withdrawal removes only the
                               // transaction; the month's spend stays, and its next
-                              // save posts a new one. A payslip leg is deleted
-                              // with its payslip.
+                              // save posts a new one. A payslip or bank
+                              // statement entry goes with it.
                               (isCash(row.trn.asset) ||
                                 isAccount(row.trn.asset)) &&
-                              !payslipRef(row.trn)
+                              !deletedAtSource(row.trn)
                                 ? () => requestDelete(row.trn)
                                 : undefined
                             }

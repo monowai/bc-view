@@ -716,13 +716,14 @@ export function recordedReview(
  * [rows] (unplaced when the category is not there), ignored lines marked so
  * they are skipped next time. A line without a date or an amount cannot be
  * placed in a month: it is counted in [unrecordable]. Only a read whose
- * currency is known can be recorded.
+ * currency is known can be recorded. The cash account has an entry of its own for the lines in [ownEntries].
  */
 export function statementRecord(
   proposal: StatementProposal & { currency: string },
   review: StatementReview,
   rows: SpendSheetRow[],
   kind: StatementKind = "CARD",
+  ownEntries: ReadonlySet<string> = new Set(),
 ): { request: StatementRecordRequest; unrecordable: number } {
   const ids = new Map(rows.map((r) => [r.categoryName, r.categoryLabelId]))
   const lines = recordable(proposal).map(
@@ -743,6 +744,7 @@ export function statementRecord(
           (categoryLabelId !== null || purpose !== "SPEND") &&
           review.confirmed.has(id),
         purpose,
+        ...(ownEntries.has(id) && { ownEntry: true }),
       }
     },
   )

@@ -7,11 +7,12 @@
  * the URL, method, headers and body and return the raw `Response`, so each
  * caller keeps its own error wording.
  */
-import { jsonInit } from "@utils/api/client/request"
+import { jsonInit, throwIfFailed } from "@utils/api/client/request"
 import type {
   PayslipTemplateRequest,
   PlanExpense,
   PlanExpenseRequest,
+  StatementAccountChanged,
   StatementCategory,
   StatementRecordRequest,
 } from "types/independence"
@@ -328,6 +329,22 @@ export function recordedStatement(
   signal?: AbortSignal,
 ): Promise<Response> {
   return fetch(recordedStatementKey(id), { signal })
+}
+
+/** How the statements of each of the user's accounts are recorded; one not listed keeps the closing balance only. */
+export const statementAccountsKey = `${spendStatementsKey}/accounts`
+
+/** Have an account's statements post every line, or keep only the closing balance; what that replaced. */
+export async function changeStatementAccount(
+  cashAssetId: string,
+  everyLine: boolean,
+): Promise<StatementAccountChanged> {
+  const res = await fetch(
+    `${statementAccountsKey}/${encodeURIComponent(cashAssetId)}`,
+    jsonInit("PUT", { everyLine }),
+  )
+  await throwIfFailed(res, "The account could not be changed.")
+  return (await res.json()) as StatementAccountChanged
 }
 
 /** How a statement's lines were recorded before, one per line in order; changes nothing. */

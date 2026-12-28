@@ -23,9 +23,22 @@ jest.mock("@auth0/nextjs-auth0/client", () => ({
 }))
 jest.mock("@components/features/wealth/SpendLogDialog", () => ({
   __esModule: true,
-  default: ({ initialMonth }: { initialMonth?: string }) => (
-    <div>spend log {initialMonth}</div>
-  ),
+  default: ({
+    initialMonth,
+    initialTab,
+    initialStatement,
+  }: {
+    initialMonth?: string
+    initialTab?: string
+    initialStatement?: { id: string; kind: string }
+  }) =>
+    initialStatement ? (
+      <div>
+        {initialTab} {initialStatement.kind} {initialStatement.id}
+      </div>
+    ) : (
+      <div>spend log {initialMonth}</div>
+    ),
 }))
 jest.mock("@components/features/transactions/TradeInputForm", () => ({
   __esModule: true,
@@ -64,6 +77,13 @@ describe("editing a spend withdrawal", () => {
     serve(trn("SPEND"))
     render(<Trades />)
     expect(screen.getByText("spend log 2026-11")).toBeInTheDocument()
+    expect(screen.queryByText("trade form")).not.toBeInTheDocument()
+  })
+
+  it("opens the bank statement a closing balance or expenses entry is of", () => {
+    serve(trn("STATEMENT"))
+    render(<Trades />)
+    expect(screen.getByText("statement BANK 2026-11")).toBeInTheDocument()
     expect(screen.queryByText("trade form")).not.toBeInTheDocument()
   })
 

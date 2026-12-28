@@ -22,6 +22,8 @@ export interface AccountStatementPreviewRequest {
   lines: ShownStatementLine[]
   closingBalance?: number
   closingDate?: string
+  /** The uploads whose posted lines the statement's balance is to replace: matched as if they were gone. */
+  replacedUploadIds?: string[]
 }
 
 /**
