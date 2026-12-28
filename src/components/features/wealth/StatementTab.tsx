@@ -710,8 +710,8 @@ export default function StatementTab({
   const calculated = calculatedClosing(
     proposal,
     account.cashAssetId,
-    // An earlier answer is kept on screen meanwhile, but its balance is not to be recorded.
-    matching ? undefined : match,
+    // An earlier answer is kept until a new one comes, but its balance is not to be recorded.
+    matching || matchError ? undefined : match,
     recordedStatements?.data.filter((s) => s.id !== continuing) ?? [],
   )
   const closingBalance = everyLine
