@@ -195,15 +195,23 @@ describe("spend statements route", () => {
 
     const body = { everyLine: false }
     await accountHandler(
-      Object.assign(makeReq("PUT", body), { query: { id: "a/1" } }),
+      Object.assign(makeReq("PUT", body), { query: { id: "a1" } }),
       makeRes(),
     )
     expect(mockFetch.mock.calls[1][0]).toBe(
-      "http://retire/spend/statements/accounts/a%2F1",
+      "http://retire/spend/statements/accounts/a1",
     )
     expect(mockFetch.mock.calls[1][1]).toMatchObject({
       method: "PUT",
       body: JSON.stringify(body),
     })
+
+    const refused = makeRes()
+    await accountHandler(
+      Object.assign(makeReq("PUT", body), { query: { id: ".." } }),
+      refused,
+    )
+    expect(refused.status).toHaveBeenCalledWith(400)
+    expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 })

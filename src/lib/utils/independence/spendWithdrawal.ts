@@ -1,3 +1,4 @@
+import { payslipRef } from "@lib/independence/payslipRef"
 import type { CallerRef } from "types/beancounter"
 
 /** svc-retire's caller-ref provider on a month's spend withdrawal (batch = `YYYY-MM`). */
@@ -16,6 +17,11 @@ export function statementEntryId(trn: {
   const ref = trn.callerRef
   return ref?.provider === STATEMENT_PROVIDER ? ref.batch : null
 }
+
+/** Whether a transaction goes only with the payslip or bank statement it is an entry of. */
+export const deletedAtSource = (
+  trn: Parameters<typeof payslipRef>[0],
+): boolean => Boolean(payslipRef(trn) ?? statementEntryId(trn))
 
 const MONTH = /^\d{4}-\d{2}$/
 

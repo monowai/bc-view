@@ -792,6 +792,10 @@ describe("StatementTab, of a bank account", () => {
       expect(closing()).toHaveValue(1500)
       expect(screen.queryByText(/Calculated/)).toBeNull()
 
+      fireEvent.change(closing(), { target: { value: "" } })
+      expect(screen.getByText(/Enter the one on your statement/)).toBeVisible()
+      expect(button("Save progress")).toBeDisabled()
+
       fireEvent.change(closing(), { target: { value: "-12.5" } })
       await waitFor(() => expect(button("Save progress")).toBeEnabled())
       fireEvent.click(button("Save progress"))

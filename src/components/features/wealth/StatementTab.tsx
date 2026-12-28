@@ -1024,7 +1024,7 @@ export default function StatementTab({
                     <ClosingBalance
                       typed={typedClosing}
                       printed={account.closingBalance}
-                      calculated={calculated}
+                      closing={closingBalance}
                       onChange={setTypedClosing}
                     />
                   )}

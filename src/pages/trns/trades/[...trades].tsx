@@ -44,6 +44,7 @@ import {
 import { useTrnListDelete } from "@components/features/transactions/useTrnListDelete"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
 import {
+  deletedAtSource,
   spendWithdrawalMonth,
   statementEntryId,
 } from "@lib/independence/spendWithdrawal"
@@ -794,8 +795,8 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
                               onEdit={() => editTrn(trn)}
                               onCopy={(e) => copyRowToClipboard(trn, e)}
                               onDelete={
-                                // A payslip leg is deleted with its payslip.
-                                payslipRef(trn)
+                                // A payslip or bank statement entry goes with it.
+                                deletedAtSource(trn)
                                   ? undefined
                                   : () => requestDelete(trn)
                               }
