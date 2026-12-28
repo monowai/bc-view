@@ -272,11 +272,7 @@ describe("a bank statement's review", () => {
 
   it("is recorded in svc-data once per account", () => {
     const to = (cashAssetId: string): string =>
-      uploadIdOf("hash", {
-        portfolioId: "p",
-        cashAssetId,
-        closingBalance: null,
-      })
+      uploadIdOf("hash", { cashAssetId })
 
     expect(to("bank1")).toBe(to("bank1"))
     expect(to("bank1")).not.toBe(to("bank2"))

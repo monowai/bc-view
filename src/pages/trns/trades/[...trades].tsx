@@ -43,7 +43,10 @@ import {
 } from "@components/features/transactions/TrnListParts"
 import { useTrnListDelete } from "@components/features/transactions/useTrnListDelete"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
-import { spendWithdrawalMonth } from "@lib/independence/spendWithdrawal"
+import {
+  spendWithdrawalMonth,
+  statementEntryId,
+} from "@lib/independence/spendWithdrawal"
 import PayslipEditor from "@components/features/independence/PayslipEditor"
 import {
   anyNonZero,
@@ -449,6 +452,18 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
     const spendMonth = spendWithdrawalMonth(transaction)
     if (spendMonth) {
       return <SpendLogDialog initialMonth={spendMonth} onClose={handleClose} />
+    }
+
+    // A bank statement's balance and expenses are rewritten each time it is recorded.
+    const statementId = statementEntryId(transaction)
+    if (statementId) {
+      return (
+        <SpendLogDialog
+          initialTab="statement"
+          initialStatement={{ id: statementId, kind: "BANK" }}
+          onClose={handleClose}
+        />
+      )
     }
 
     // svc-data owns a payslip's legs and refuses edits to one alone, so a leg

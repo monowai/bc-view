@@ -207,7 +207,9 @@ export default function RecordedStatements({
                   </p>
                   {s.kind === "BANK" && s.counted && (
                     <p>
-                      Transactions it posted to the cash account stay there.
+                      Its closing balance and expenses entry come out of the
+                      cash account. Transactions it settled or posted stay
+                      there.
                       {s.manualTaken > 0 &&
                         " Manual spend you give back is withdrawn again, beside them."}
                     </p>

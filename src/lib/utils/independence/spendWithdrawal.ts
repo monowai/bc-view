@@ -3,6 +3,20 @@ import type { CallerRef } from "types/beancounter"
 /** svc-retire's caller-ref provider on a month's spend withdrawal (batch = `YYYY-MM`). */
 export const SPEND_PROVIDER = "SPEND"
 
+/** svc-data's caller-ref provider on what a bank statement keeps in its account (batch = svc-retire's statement id). */
+const STATEMENT_PROVIDER = "STATEMENT"
+
+/**
+ * The bank statement a transaction is the closing balance or the expenses of, else null. Editing one
+ * opens that statement, since recording it rewrites both.
+ */
+export function statementEntryId(trn: {
+  callerRef: CallerRef | null
+}): string | null {
+  const ref = trn.callerRef
+  return ref?.provider === STATEMENT_PROVIDER ? ref.batch : null
+}
+
 const MONTH = /^\d{4}-\d{2}$/
 
 /**

@@ -45,12 +45,18 @@ import {
 } from "@utils/api/client/accountStatement"
 import { ApiError } from "@utils/api/client/request"
 import { isProposedTrnsKey } from "@utils/api/client/trns"
+import { isHoldingsKey, isNetWorthKey } from "@utils/api/client/holdings"
 import {
   type BankRead,
   bankReadsOf,
   commitRequest,
   confirmedLines,
+  calculatedClosing,
+  closingOf,
+  entriesToPost,
+  matchedAgainst,
   type LinePicks,
+  ownEntries,
   previewRequest,
   replacedCash,
   uploadIdOf,
@@ -90,6 +96,9 @@ import type { StatementRef } from "@lib/home/homeState"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
 import AccountMatch from "./AccountMatch"
+import AccountRecording, { StatementAccountList } from "./AccountRecording"
+import { useStatementAccounts } from "./useStatementAccounts"
+import ClosingBalance from "./ClosingBalance"
 import StatementAccounts, { type AccountRead } from "./StatementAccounts"
 import RecordedStatements, { titleOf } from "./RecordedStatements"
 import { money, shortDate } from "./statementFormat"
@@ -199,7 +208,8 @@ function days(month: StatementMonth): string {
  * changed category or ignore. Once every account read is recorded, the first screen comes back, saying what
  * was recorded and showing the file recorded struck through. The statements recorded
  * are listed beneath, each to be continued or deleted. A bank statement's lines are
- * also posted to its cash account, once every one is confirmed. One that covers several
+ * also posted to its cash account, once every one is confirmed, when the user has that account post every
+ * line; else only the closing balance and one expenses entry are kept there. One that covers several
  * accounts is read once, and each account reviewed and recorded on its own.
  */
 export default function StatementTab({
@@ -231,6 +241,8 @@ export default function StatementTab({
   const [account, setAccount] = useState<StatementAccount>(NO_ACCOUNT)
   /** No currency was read: the statement takes that of the account chosen. */
   const [currencyUnread, setCurrencyUnread] = useState(false)
+  /** The closing balance as the user typed it; null until they do. */
+  const [typedClosing, setTypedClosing] = useState<string | null>(null)
   const [picks, setPicks] = useState<LinePicks>({})
   /** The adjustment the user agreed to post, as they saw it. */
   const [adjustment, setAdjustment] = useState<number | null>(null)
@@ -274,6 +286,7 @@ export default function StatementTab({
     setProposal(start?.proposal ?? null)
     setCurrencyUnread(start !== null && !start.proposal.currency)
     setAccount(of)
+    setTypedClosing(null)
     setPicks({})
     setAdjustment(null)
     setPaidBy(from.paidBy)
@@ -304,6 +317,13 @@ export default function StatementTab({
     spendStatementsKey,
     simpleFetcher(spendStatementsKey),
   )
+  const {
+    settings: accountSettings,
+    settingOf,
+    unavailable: settingsUnavailable,
+  } = useStatementAccounts()
+  const nameOfAccount = (id: string): string | undefined =>
+    accounts.find((a) => a.id === id)?.name
   const categoryData =
     form && labelData ? statementCategories(form, labelData.data) : undefined
   const categoryError = labelError ?? formError
@@ -597,14 +617,20 @@ export default function StatementTab({
   const accountChosen =
     !bank ||
     Boolean(account.portfolioId && account.cashAssetId && currency && !opening)
+  const { everyLine } = settingOf(account.cashAssetId)
+  const continued = recordedStatements?.data.find((s) => s.id === continuing)
   // Matched as the review stands: a line's purpose and whether it is ignored change its match.
   const toMatch =
     accountChosen && moved.length > 0
-      ? previewRequest(
-          moved,
-          account,
-          currency,
-          proposal?.statementDate ?? null,
+      ? matchedAgainst(
+          previewRequest(
+            moved,
+            account,
+            currency,
+            proposal?.statementDate ?? null,
+          ),
+          everyLine,
+          continued,
         )
       : null
   const {
@@ -636,41 +662,51 @@ export default function StatementTab({
       ? replacedCash(months, sheets, review, counted, toMatch)
       : null
 
+  const calculated = calculatedClosing(
+    proposal,
+    account.cashAssetId,
+    match,
+    recordedStatements?.data.filter((s) => s.id !== continuing) ?? [],
+  )
+  const closingBalance = everyLine
+    ? account.closingBalance
+    : closingOf(account, typedClosing, calculated)
+
   /**
-   * Posts the confirmed lines to the cash account, matched against it afresh, so lines it
-   * came to hold meanwhile (this statement's, when recording failed after posting) are not
-   * posted again. False when the user has first to say what a line is; throws when refused.
+   * Posts to the cash account what of the confirmed lines goes there, matched against it afresh, so
+   * lines it came to hold meanwhile (this statement's, when recording failed after posting) are not
+   * posted again. The lines with an entry of their own there; null when the user has first to say what
+   * a line is. Throws when refused.
    */
-  const postToAccount = async (uploadId: string): Promise<boolean> => {
-    if (!toMatch) return true
+  const postToAccount = async (
+    uploadId: string,
+  ): Promise<ReadonlySet<string> | null> => {
+    if (!toMatch) return new Set()
     const fresh = await previewAccountStatement(toMatch)
-    const request = commitRequest(toMatch, uploadId, moved, fresh, {
+    const every = commitRequest(toMatch, uploadId, moved, fresh, {
       picks,
       adjustment,
       replaced,
     })
-    if (!request) {
+    if (!every) {
       void matchAgain(fresh, { revalidate: false })
       setRecordError(
         "The cash account has changed. Check its lines and balance again.",
       )
-      return false
+      return null
     }
-    if (request.lines.length === 0 && !request.adjustment) return true
-    await commitAccountStatement(request)
-    void mutate(isProposedTrnsKey)
-    return true
+    const own = ownEntries(moved, every.lines)
+    const request = entriesToPost(every, everyLine)
+    if (request) {
+      await commitAccountStatement(request)
+      void mutate(isProposedTrnsKey)
+    }
+    return own
   }
 
   const record = async (): Promise<void> => {
     if (!recordable) return
     const { proposal, form } = recordable
-    const { request, unrecordable } = statementRecord(
-      proposal,
-      review,
-      form.rows,
-      kind,
-    )
     setRecording(true)
     setRecordError(null)
     try {
@@ -678,18 +714,25 @@ export default function StatementTab({
       const hash = file
         ? await fileHash(file).catch(() => undefined)
         : undefined
+      let own: ReadonlySet<string> = new Set()
       if (bank && toConfirm === 0) {
-        const statement =
-          hash ??
-          recordedStatements?.data.find((s) => s.id === continuing)?.fileHash ??
-          proposal.statementDate
-        if (!(await postToAccount(uploadIdOf(statement, account)))) return
+        const statement = hash ?? continued?.fileHash ?? proposal.statementDate
+        const posted = await postToAccount(uploadIdOf(statement, account))
+        if (!posted) return
+        own = posted
       }
+      const { request, unrecordable } = statementRecord(
+        proposal,
+        review,
+        form.rows,
+        kind,
+        own,
+      )
       const res = await recordStatement({
         ...request,
         statementId: continuing ?? undefined,
         fileHash: hash,
-        ...(bank && { account }),
+        ...(bank && { account: { ...account, closingBalance } }),
       })
       if (!res.ok) {
         setRecordError(
@@ -712,6 +755,10 @@ export default function StatementTab({
       setFileRecorded(file !== null && !more)
       // Each month the statement touched now holds its card spend.
       void mutate(isSpendKey)
+      if (bank) {
+        void mutate(isHoldingsKey)
+        void mutate(isNetWorthKey)
+      }
     } catch (e) {
       setRecordError(
         e instanceof ApiError
@@ -736,6 +783,9 @@ export default function StatementTab({
     toConfirm === 0 &&
     moved.length > 0 &&
     (!match || sheetsLoading || confirmedLines(moved, match, picks) === null)
+  // How the account is recorded must be known, and the balance it is then set to.
+  const balanceHold =
+    bank && (!accountSettings || (!everyLine && closingBalance === null))
   const unbilled = Boolean(proposal?.unbilled)
   const statementLabel = toConfirm > 0 ? "Save progress" : "Record statement"
   const recordButton = (
@@ -744,7 +794,7 @@ export default function StatementTab({
       label={unbilled ? "Record transactions" : statementLabel}
       loadingLabel="Recording…"
       isSubmitting={recording}
-      disabled={!recordable || totalsHold || accountHold}
+      disabled={!recordable || totalsHold || accountHold || balanceHold}
     />
   )
   /** A change to the review is not yet recorded. */
@@ -957,8 +1007,29 @@ export default function StatementTab({
               />
             </>
           )}
+          {bank && settingsUnavailable && (
+            <p role="alert" className="text-sm text-loss">
+              Could not load how this account is recorded. Try again later.
+            </p>
+          )}
           {accountChosen && (
             <>
+              {bank && accountSettings && (
+                <>
+                  <AccountRecording
+                    name={nameOfAccount(account.cashAssetId) ?? "This account"}
+                    setting={settingOf(account.cashAssetId)}
+                  />
+                  {!everyLine && (
+                    <ClosingBalance
+                      typed={typedClosing}
+                      printed={account.closingBalance}
+                      calculated={calculated}
+                      onChange={setTypedClosing}
+                    />
+                  )}
+                </>
+              )}
               <section
                 aria-label="Transactions"
                 className="flex flex-col gap-2"
@@ -997,8 +1068,9 @@ export default function StatementTab({
                   onManual={sayManual}
                 />
               ))}
-              {toMatch && (
+              {toMatch && accountSettings && (
                 <AccountMatch
+                  everyLine={everyLine}
                   lines={moved}
                   preview={sheetsLoading ? undefined : match}
                   replaced={replaced}
@@ -1040,6 +1112,12 @@ export default function StatementTab({
           onContinue={(id, statementKind) =>
             void continueStatement(id, statementKind)
           }
+        />
+      )}
+      {!proposal && reads.length === 0 && !openingInitial && (
+        <StatementAccountList
+          settings={accountSettings ?? []}
+          nameOf={nameOfAccount}
         />
       )}
     </div>

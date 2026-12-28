@@ -142,6 +142,8 @@ let lookupHeld: Promise<void>
 let statementRead: BankStatementProposal
 let listed: unknown[]
 let foodTyped: number | null
+/** The accounts whose statements post every line; svc-retire lists those with a statement or a choice. */
+let settings: unknown[]
 let calls: Array<{ url: string; body: any }>
 
 beforeEach(() => {
@@ -149,6 +151,9 @@ beforeEach(() => {
   statementRead = statement
   listed = []
   foodTyped = null
+  settings = [
+    { cashAssetId: "bank1", everyLine: true, statements: 0, withoutBalance: 0 },
+  ]
   lookup = { data: [] }
   lookupHeld = Promise.resolve()
   preview = () => ({
@@ -164,7 +169,7 @@ beforeEach(() => {
       unconfirmed: 0,
     })
   global.fetch = jest.fn((url: string, init?: RequestInit) => {
-    if (init?.method === "POST")
+    if (init?.method === "POST" || init?.method === "PUT")
       calls.push({
         url,
         body: typeof init.body === "string" ? JSON.parse(init.body) : init.body,
@@ -178,6 +183,10 @@ beforeEach(() => {
     if (url === "/api/agent/reads/r1") return ok(statementRead)
     if (url === "/api/independence/spend/statements")
       return init?.method === "POST" ? recordAnswer() : ok({ data: listed })
+    if (url === "/api/independence/spend/statements/accounts")
+      return ok({ data: settings })
+    if (url === "/api/independence/spend/statements/accounts/bank1")
+      return ok({ statements: 2, removed: 31, withoutBalance: 1 })
     if (url === "/api/independence/spend/statements/recorded")
       return lookupHeld.then(() => ok(lookup))
     if (url === "/api/cash/statements/preview") return ok({ data: preview() })
@@ -768,5 +777,244 @@ describe("StatementTab, of a bank account", () => {
       fast.getByRole("option", { name: "Transfer or card payment" }),
     ).toBeInTheDocument()
     expect(fast.queryByRole("option", { name: "Salary" })).toBeNull()
+  })
+
+  describe("into an account that keeps only the closing balance", () => {
+    const [account] = statement.accounts
+    const closing = (): HTMLElement => screen.getByLabelText("Closing balance")
+    beforeEach(() => {
+      settings = []
+    })
+
+    it("asks for the closing balance, starting from the printed one, and records what the user leaves", async () => {
+      await review()
+      await chooseAccount()
+      expect(closing()).toHaveValue(1500)
+      expect(screen.queryByText(/Calculated/)).toBeNull()
+
+      fireEvent.change(closing(), { target: { value: "-12.5" } })
+      await waitFor(() => expect(button("Save progress")).toBeEnabled())
+      fireEvent.click(button("Save progress"))
+
+      await screen.findByRole("status")
+      expect(to("/api/independence/spend/statements")).toMatchObject([
+        { account: { cashAssetId: "bank1", closingBalance: -12.5 } },
+      ])
+    })
+
+    it("posts only what settles an entry waiting in the account, and says which lines have one", async () => {
+      await review()
+      await chooseAccount()
+      confirmAll()
+      await waitFor(() => expect(button("Record statement")).toBeEnabled())
+      expect(screen.queryByText(/new lines? to post/)).toBeNull()
+      expect(screen.queryByText(/adjustment/)).toBeNull()
+
+      fireEvent.click(button("Record statement"))
+
+      await screen.findByRole("status")
+      const [commit] = to("/api/cash/statements/commit")
+      expect(commit.lines).toMatchObject([
+        { id: "0:1", payslip: { batch: "b" } },
+      ])
+      expect(commit.adjustment).toBeUndefined()
+      const [request] = to("/api/independence/spend/statements")
+      expect(
+        request.lines.map((l: { ownEntry?: boolean }) => l.ownEntry ?? false),
+      ).toEqual([false, true, false])
+    })
+
+    it("posts nothing when no line settles an entry", async () => {
+      preview = () => ({
+        lines: ["0:0", "0:1", "0:2"].map(isNew),
+        balance: balanced,
+      })
+      await review()
+      await chooseAccount()
+      confirmAll()
+      await waitFor(() => expect(button("Record statement")).toBeEnabled())
+
+      fireEvent.click(button("Record statement"))
+
+      await screen.findByRole("status")
+      expect(to("/api/cash/statements/commit")).toEqual([])
+      expect(to("/api/independence/spend/statements")).toHaveLength(1)
+    })
+
+    it("starts from what the lines come to when no closing balance was read", async () => {
+      statementRead = {
+        ...statement,
+        accounts: [{ ...account, closingBalance: null, read: 1480 }],
+      }
+      await review()
+      await chooseAccount()
+
+      expect(closing()).toHaveValue(1480)
+      expect(screen.getByText(/Calculated balance/)).toBeVisible()
+    })
+
+    it("starts from the account's previous statement when no opening balance was read either", async () => {
+      statementRead = {
+        ...statement,
+        accounts: [{ ...account, closingBalance: null, read: null }],
+      }
+      preview = () => ({
+        lines: [isNew("0:0"), settles, isNew("0:2")],
+        balance: { recorded: 900, after: 1460, closing: null, gap: null },
+      })
+      listed = [
+        {
+          id: "s0",
+          kind: "BANK",
+          issuer: "Example Bank",
+          statementDate: "2026-10-31",
+          currency: "SGD",
+          createdAt: "2026-11-01T00:00:00Z",
+          lines: 1,
+          total: 1,
+          months: ["2026-10"],
+          unconfirmed: 0,
+          counted: true,
+          manualTaken: 0,
+          account: {
+            portfolioId: "p1",
+            cashAssetId: "bank1",
+            closingBalance: 900,
+          },
+        },
+      ]
+      await review()
+      await chooseAccount()
+
+      await waitFor(() => expect(closing()).toHaveValue(1460))
+    })
+
+    it("waits for the user to type a closing balance when nothing says what it is", async () => {
+      statementRead = {
+        ...statement,
+        accounts: [{ ...account, closingBalance: null, read: null }],
+      }
+      await review()
+      await chooseAccount()
+      expect(closing()).toHaveValue(null)
+      expect(button("Save progress")).toBeDisabled()
+
+      fireEvent.change(closing(), { target: { value: "0" } })
+
+      await waitFor(() => expect(button("Save progress")).toBeEnabled())
+    })
+
+    it("matches a recorded statement's lines as if those it posted were gone, since its balance replaces them", async () => {
+      listed = [
+        {
+          id: "s1",
+          kind: "BANK",
+          fileHash: mockHash,
+          statementDate: "2026-11-30",
+          months: [],
+          lines: 3,
+          total: 40,
+        },
+      ]
+      render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <StatementTab
+            accounts={bankAccounts}
+            initialStatement={{ id: "s1", kind: "BANK" }}
+          />
+        </SWRConfig>,
+      )
+
+      await waitFor(() =>
+        expect(
+          to("/api/cash/statements/preview").at(-1)?.replacedUploadIds,
+        ).toEqual([`${mockHash}-bank1`, "2026-11-30-bank1"]),
+      )
+    })
+
+    it("lets the user have every line posted instead", async () => {
+      await review()
+      await chooseAccount()
+
+      fireEvent.click(button("Post every line instead"))
+
+      await waitFor(() =>
+        expect(to("/api/independence/spend/statements/accounts/bank1")).toEqual(
+          [{ everyLine: true }],
+        ),
+      )
+    })
+  })
+
+  it("asks before it puts balances in place of the lines posted, and says what it did", async () => {
+    settings = [
+      {
+        cashAssetId: "bank1",
+        everyLine: true,
+        statements: 3,
+        withoutBalance: 1,
+      },
+    ]
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab accounts={bankAccounts} />
+      </SWRConfig>,
+    )
+    const put = (): any[] =>
+      to("/api/independence/spend/statements/accounts/bank1")
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Keep closing balance only" }),
+    )
+    expect(screen.getByText(/2 recorded statements/)).toBeVisible()
+    expect(screen.getByText(/1 statement has no closing balance/)).toBeVisible()
+    fireEvent.click(button("Cancel"))
+    expect(put()).toEqual([])
+
+    fireEvent.click(button("Keep closing balance only"))
+    fireEvent.click(button("Replace the lines"))
+
+    expect(await screen.findByText(/31 posted lines/)).toBeVisible()
+    expect(put()).toEqual([{ everyLine: false }])
+  })
+
+  it("asks when every statement would keep its lines, and says so for as long as they do", async () => {
+    settings = [
+      {
+        cashAssetId: "bank1",
+        everyLine: true,
+        statements: 1,
+        withoutBalance: 1,
+      },
+    ]
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatementTab accounts={bankAccounts} />
+      </SWRConfig>,
+    )
+    const kept = /1 statement has no closing balance/
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Keep closing balance only" }),
+    )
+    expect(screen.getByText(kept)).toBeVisible()
+    expect(screen.queryByText(/are removed from the account/)).toBeNull()
+
+    settings = [
+      {
+        cashAssetId: "bank1",
+        everyLine: false,
+        statements: 1,
+        withoutBalance: 1,
+      },
+    ]
+    fireEvent.click(button("Change the account"))
+
+    expect(
+      await screen.findByText(
+        /closing balance and one expenses entry are kept/,
+      ),
+    ).toBeVisible()
+    expect(screen.getByText(kept)).toBeVisible()
   })
 })

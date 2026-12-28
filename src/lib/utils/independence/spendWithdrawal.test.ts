@@ -1,4 +1,15 @@
-import { spendWithdrawalMonth } from "./spendWithdrawal"
+import { spendWithdrawalMonth, statementEntryId } from "./spendWithdrawal"
+
+describe("statementEntryId", () => {
+  it("names the statement a balance or expenses entry is of, and no other transaction's", () => {
+    const of = (provider: string): string | null =>
+      statementEntryId({ callerRef: { provider, batch: "s1", callerId: "x" } })
+
+    expect(of("STATEMENT")).toBe("s1")
+    expect(of("BANK")).toBeNull()
+    expect(statementEntryId({ callerRef: null })).toBeNull()
+  })
+})
 
 describe("spendWithdrawalMonth", () => {
   it("names the month of a spend withdrawal", () => {

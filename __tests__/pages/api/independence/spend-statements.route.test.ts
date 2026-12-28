@@ -3,6 +3,8 @@ import statementsHandler from "@pages/api/independence/spend/statements"
 import recordedHandler from "@pages/api/independence/spend/statements/recorded"
 import statementHandler from "@pages/api/independence/spend/statements/[id]"
 import linesHandler from "@pages/api/independence/spend/statements/lines"
+import accountsHandler from "@pages/api/independence/spend/statements/accounts"
+import accountHandler from "@pages/api/independence/spend/statements/accounts/[id]"
 
 jest.mock("@lib/auth0", () => ({
   auth0: {
@@ -184,4 +186,24 @@ describe("spend statements route", () => {
       expect(mockFetch).not.toHaveBeenCalled()
     },
   )
+
+  it("should list how each account is recorded, and change one", async () => {
+    await accountsHandler(makeReq("GET"), makeRes())
+    expect(mockFetch.mock.calls[0][0]).toBe(
+      "http://retire/spend/statements/accounts",
+    )
+
+    const body = { everyLine: false }
+    await accountHandler(
+      Object.assign(makeReq("PUT", body), { query: { id: "a/1" } }),
+      makeRes(),
+    )
+    expect(mockFetch.mock.calls[1][0]).toBe(
+      "http://retire/spend/statements/accounts/a%2F1",
+    )
+    expect(mockFetch.mock.calls[1][1]).toMatchObject({
+      method: "PUT",
+      body: JSON.stringify(body),
+    })
+  })
 })
