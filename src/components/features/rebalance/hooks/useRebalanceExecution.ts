@@ -17,6 +17,7 @@ import {
   createExecution,
   getExecution,
   refreshExecution,
+  rereadExecution,
   updateExecution,
 } from "@utils/api/client/rebalance"
 
@@ -108,7 +109,8 @@ export interface UseRebalanceExecutionResult {
     initialize: () => Promise<void>
     save: () => Promise<boolean>
     refresh: () => Promise<void>
-    commit: () => Promise<
+    /** Books the trades. Those of the assets in leaveOut only once others are booked */
+    commit: (leaveOut?: string[]) => Promise<
       | {
           portfolioId: string
           transactionStatus: TrnStatus
@@ -649,47 +651,64 @@ export function useRebalanceExecution(
 
   // Commit execution - create transactions. How each one settles is its
   // portfolio's own rule, so only the broker is sent.
-  const handleCommit = useCallback(async (): Promise<
-    | { portfolioId: string; transactionStatus: TrnStatus; warnings: string[] }
-    | undefined
-  > => {
-    if (!execution || execution.portfolioIds.length === 0) return undefined
-
-    setCommitting(true)
-    setError(null)
-
-    try {
-      const portfolioId = execution.portfolioIds[0]
-      const transactionStatus: TrnStatus = TRN_STATUS.PROPOSED
-      const commitRequest: CommitExecutionRequest = {
-        portfolioId,
-        transactionStatus,
-        brokerId: selectedBrokerId,
+  const handleCommit = useCallback(
+    async (
+      leaveOut: string[] = [],
+    ): Promise<
+      | {
+          portfolioId: string
+          transactionStatus: TrnStatus
+          warnings: string[]
+        }
+      | undefined
+    > => {
+      if (!execution || execution.portfolioIds.length === 0) return undefined
+      const showHowFarItGot = async (): Promise<void> => {
+        const reread = await rereadExecution(execution.id)
+        if (reread?.status === "IN_PROGRESS") setExecution(reread)
       }
 
-      const response = await commitExecution(execution.id, commitRequest)
+      setCommitting(true)
+      setError(null)
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
-        setError(
-          errorData.message || `Failed to commit execution: ${response.status}`,
-        )
+      try {
+        const portfolioId = execution.portfolioIds[0]
+        const transactionStatus: TrnStatus = TRN_STATUS.PROPOSED
+        const commitRequest: CommitExecutionRequest = {
+          portfolioId,
+          transactionStatus,
+          brokerId: selectedBrokerId,
+          ...(leaveOut.length > 0 && { leaveOut }),
+        }
+
+        const response = await commitExecution(execution.id, commitRequest)
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}))
+          setError(
+            errorData.message ||
+              `Failed to commit execution: ${response.status}`,
+          )
+          await showHowFarItGot()
+          return undefined
+        }
+
+        return {
+          portfolioId,
+          transactionStatus,
+          warnings: await parseWarnings(response),
+        }
+      } catch (err) {
+        console.error("Failed to commit execution:", err)
+        setError(toErrorMessage(err, "Failed to commit"))
+        await showHowFarItGot()
         return undefined
+      } finally {
+        setCommitting(false)
       }
-
-      return {
-        portfolioId,
-        transactionStatus,
-        warnings: await parseWarnings(response),
-      }
-    } catch (err) {
-      console.error("Failed to commit execution:", err)
-      setError(toErrorMessage(err, "Failed to commit"))
-      return undefined
-    } finally {
-      setCommitting(false)
-    }
-  }, [execution, selectedBrokerId])
+    },
+    [execution, selectedBrokerId],
+  )
 
   // --- Computed values ---
 

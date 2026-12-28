@@ -15,6 +15,11 @@ import {
   PlanPriceNote,
   UnpricedAlert,
 } from "@components/features/rebalance/execution/PriceNotes"
+import {
+  BookedOrLeaveOut,
+  PartlyBookedAlert,
+} from "@components/features/rebalance/execution/PartlyBooked"
+import { useLeftOut } from "@components/features/rebalance/hooks/useLeftOut"
 import ModelCard from "@components/features/rebalance/common/ModelCard"
 import { useApprovedModels } from "@components/features/rebalance/hooks/useApprovedModels"
 import {
@@ -33,6 +38,7 @@ import {
   commitExecution,
   createExecution,
   modelPlanKey,
+  rereadExecution,
   updateExecution,
 } from "@utils/api/client/rebalance"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
@@ -93,6 +99,9 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
   // The edits the server has. They are not sent again when a commit is repeated,
   // because it refuses edits once anything is booked.
   const [savedUpdates, setSavedUpdates] = useState("")
+  const { leftOut, toggleLeftOut, resetLeftOut } = useLeftOut()
+  // A commit that could not finish leaves nothing to edit, only trades to book.
+  const partlyBooked = execution?.status === "IN_PROGRESS"
   const { brokers, brokerId, setBrokerId, resetBroker, withoutBroker } =
     usePortfolioBroker(portfolioId, modalOpen)
   // The user agrees to invest without the assets that have no price
@@ -219,6 +228,16 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
     }
   }
 
+  /** Shows why, and once anything may be booked, the trades as the server has them. */
+  const showRefusal = async (reason: string): Promise<void> => {
+    setError(reason)
+    const reread = execution && (await rereadExecution(execution.id))
+    if (reread?.status === "IN_PROGRESS") {
+      setExecution(reread)
+      setItemEdits({})
+    }
+  }
+
   // Commit execution with any user edits
   const handleCommit = async (): Promise<void> => {
     if (!execution) return
@@ -258,14 +277,18 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
         })),
       ]
       const updatesToSave = JSON.stringify([execution.id, itemUpdates])
-      if (itemUpdates.length > 0 && updatesToSave !== savedUpdates) {
+      if (
+        !partlyBooked &&
+        itemUpdates.length > 0 &&
+        updatesToSave !== savedUpdates
+      ) {
         const updateResponse = await updateExecution(execution.id, {
           itemUpdates,
         })
 
         if (!updateResponse.ok) {
           const errorData = await updateResponse.json().catch(() => ({}))
-          setError(errorData.message || `Failed to update execution`)
+          await showRefusal(errorData.message || `Failed to update execution`)
           return
         }
         setSavedUpdates(updatesToSave)
@@ -276,12 +299,13 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
         portfolioId,
         transactionStatus,
         brokerId,
+        ...(leftOut.length > 0 && { leaveOut: leftOut }),
       }
       const response = await commitExecution(execution.id, commitRequest)
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}))
-        setError(errorData.message || `Failed to commit transactions`)
+        await showRefusal(errorData.message || `Failed to commit transactions`)
         return
       }
 
@@ -301,7 +325,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
         onSuccess()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to commit")
+      await showRefusal(err instanceof Error ? err.message : "Failed to commit")
     } finally {
       setCommitting(false)
     }
@@ -315,6 +339,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
     setExecution(null)
     setItemEdits({})
     resetBroker()
+    resetLeftOut()
     setCommitWarnings([])
     setError(null)
     onClose()
@@ -362,14 +387,22 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
       </>
     ) : (
       <>
-        <Dialog.CancelButton onClick={handleBack} label={"Back"} />
+        <Dialog.CancelButton
+          onClick={partlyBooked ? handleClose : handleBack}
+          label={partlyBooked ? "Close" : "Back"}
+        />
         <Dialog.SubmitButton
           onClick={handleCommit}
-          label={`${"Create Proposed"} (${formatCurrency(totalSpending)})`}
+          label={
+            partlyBooked
+              ? "Book the rest"
+              : `${"Create Proposed"} (${formatCurrency(totalSpending)})`
+          }
           loadingLabel={"Creating..."}
           isSubmitting={committing}
           disabled={
-            buyItems.length === 0 || (unpricedItems.length > 0 && !skipUnpriced)
+            buyItems.length === 0 ||
+            (unpricedItems.length > 0 && !skipUnpriced && !partlyBooked)
           }
           variant="green"
         />
@@ -526,6 +559,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
+            {partlyBooked && <PartlyBookedAlert />}
             <UnpricedAlert
               names={unpricedItems.map(
                 (item) => formatAssetCode(item.assetCode) || item.assetId,
@@ -535,7 +569,8 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
               <label className="mt-2 flex items-center gap-2">
                 <input
                   type="checkbox"
-                  checked={skipUnpriced}
+                  checked={skipUnpriced || partlyBooked}
+                  disabled={partlyBooked}
                   onChange={(e) => setSkipUnpriced(e.target.checked)}
                 />
                 {"Leave that share in cash and buy the rest"}
@@ -568,6 +603,13 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                             {item.assetName}
                           </div>
                         )}
+                        {partlyBooked && (
+                          <BookedOrLeaveOut
+                            item={item}
+                            leftOut={leftOut}
+                            onToggle={toggleLeftOut}
+                          />
+                        )}
                       </div>
                       <div className="text-green-700 font-semibold text-sm whitespace-nowrap">
                         {formatCurrency(value)}
@@ -582,6 +624,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                           type="text"
                           inputMode="decimal"
                           autoComplete="off"
+                          disabled={partlyBooked}
                           value={qtyText}
                           onChange={(e) =>
                             handleQuantityChange(item.assetId, e.target.value)
@@ -597,6 +640,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                           type="text"
                           inputMode="decimal"
                           autoComplete="off"
+                          disabled={partlyBooked}
                           value={priceText}
                           onChange={(e) =>
                             handlePriceChange(item.assetId, e.target.value)
@@ -651,6 +695,13 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                               {item.assetName}
                             </div>
                           )}
+                          {partlyBooked && (
+                            <BookedOrLeaveOut
+                              item={item}
+                              leftOut={leftOut}
+                              onToggle={toggleLeftOut}
+                            />
+                          )}
                         </td>
                         <td className="px-3 py-2">
                           <input
@@ -658,6 +709,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                             inputMode="decimal"
                             autoComplete="off"
                             aria-label="Qty"
+                            disabled={partlyBooked}
                             value={qtyText}
                             onChange={(e) =>
                               handleQuantityChange(item.assetId, e.target.value)
@@ -671,6 +723,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                             inputMode="decimal"
                             autoComplete="off"
                             aria-label="Price"
+                            disabled={partlyBooked}
                             value={priceText}
                             onChange={(e) =>
                               handlePriceChange(item.assetId, e.target.value)

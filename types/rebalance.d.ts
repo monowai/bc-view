@@ -292,6 +292,8 @@ export interface CommitExecutionRequest {
   transactionStatus?: "PROPOSED" | "SETTLED"
   /** Broker for this portfolio's trades. Other portfolios use their own default. */
   brokerId?: string
+  /** Assets not to be booked after all, once other trades are booked */
+  leaveOut?: string[]
 }
 
 export interface CommitExecutionResponse {

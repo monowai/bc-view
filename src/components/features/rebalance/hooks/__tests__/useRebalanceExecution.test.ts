@@ -785,6 +785,33 @@ describe("useRebalanceExecution", () => {
     expect(result.current.states.error).toBe("Server error")
   })
 
+  it("shows how far a refused commit got, and can leave a trade out", async () => {
+    const { result } = await renderWithExecution(makeExecution())
+    const fetchMock = jest.fn((_url: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "POST"
+          ? { ok: false, json: () => Promise.resolve({ message: "Refused" }) }
+          : {
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  data: makeExecution({ status: "IN_PROGRESS" }),
+                }),
+            },
+      ),
+    )
+    global.fetch = fetchMock as unknown as typeof fetch
+
+    await act(async () => {
+      await result.current.handlers.commit(["a2"])
+    })
+
+    const sent = fetchMock.mock.calls[0][1]?.body as string
+    expect(JSON.parse(sent).leaveOut).toEqual(["a2"])
+    expect(result.current.execution?.status).toBe("IN_PROGRESS")
+    expect(result.current.states.error).toBe("Refused")
+  })
+
   // --- Cash summary ---
 
   it("computes cash summary from display items", async () => {

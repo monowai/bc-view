@@ -138,10 +138,10 @@ describe("InvestCashDialog", () => {
     ])
     fireEvent.click(screen.getByRole("checkbox"))
     const sent = (): string[] =>
-      fetchMock.mock.calls.slice(1).map(([, init]) => init.method)
-    fetchMock.mockImplementation((_url: string, init: RequestInit) =>
+      fetchMock.mock.calls.slice(1).flatMap(([, init]) => init?.method ?? [])
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
       Promise.resolve({
-        ok: init.method === "PUT",
+        ok: init?.method === "PUT",
         json: () => Promise.resolve({ message: "Not known yet" }),
       }),
     )
@@ -153,6 +153,40 @@ describe("InvestCashDialog", () => {
 
     // The server refuses edits once anything is booked.
     await waitFor(() => expect(sent()).toEqual(["PUT", "POST", "POST"]))
+  })
+
+  it("says why a partly booked investment takes no more edits, and finishes it", async () => {
+    const items = [item({}), item({ assetId: "a2", assetCode: "BBB" })]
+    const fetchMock = await preview(items)
+    const partlyBooked = {
+      ...execution([{ ...items[0], locked: true }, items[1]]),
+      status: "IN_PROGRESS",
+    }
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "POST"
+          ? { ok: false, json: () => Promise.resolve({ message: "Refused" }) }
+          : { ok: true, json: () => Promise.resolve({ data: partlyBooked }) },
+      ),
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Create Proposed/ }))
+    await screen.findByText(/already booked/)
+
+    expect(screen.getByText("Refused")).toBeInTheDocument()
+    screen
+      .getAllByRole("textbox")
+      .forEach((input) => expect(input).toBeDisabled())
+    expect(screen.queryByText("Back")).not.toBeInTheDocument()
+    fireEvent.click(
+      screen.getAllByRole("checkbox", { name: "Leave out BBB" })[0],
+    )
+    fetchMock.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: /Book the rest/ }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/commit$/)
+    expect(JSON.parse(init.body).leaveOut).toEqual(["a2"])
   })
 
   it("invests without an unpriced asset only once the user agrees", async () => {

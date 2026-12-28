@@ -1109,8 +1109,10 @@ describe("ExecuteRebalancePage", () => {
     expect(screen.getAllByText("Booked")).toHaveLength(1)
     expect(screen.queryByText("Refresh")).not.toBeInTheDocument()
     expect(screen.queryByText("Back")).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Leave out AAPL")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText("Leave out MSFT"))
     fireEvent.click(screen.getByRole("button", { name: /Book the rest/ }))
-    await waitFor(() => expect(commit).toHaveBeenCalled())
+    await waitFor(() => expect(commit).toHaveBeenCalledWith(["a2"]))
   })
 
   describe("commit confirmation", () => {

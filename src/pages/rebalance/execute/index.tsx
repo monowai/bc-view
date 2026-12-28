@@ -17,6 +17,11 @@ import {
   PlanPriceNote,
   UnpricedAlert,
 } from "@components/features/rebalance/execution/PriceNotes"
+import {
+  BookedOrLeaveOut,
+  PartlyBookedAlert,
+} from "@components/features/rebalance/execution/PartlyBooked"
+import { useLeftOut } from "@components/features/rebalance/hooks/useLeftOut"
 import BrokerSelect, {
   confirmBrokerSelection,
 } from "@components/features/rebalance/common/BrokerSelect"
@@ -321,6 +326,7 @@ function ExecuteRebalancePage(): React.ReactElement {
 
   // Page-only UI state
   const [step, setStep] = useState<"configure" | "preview">("configure")
+  const { leftOut, toggleLeftOut } = useLeftOut()
 
   // Slider precision toggle for target-weight editing — pure UI state, not
   // persisted. Drives both the range input's `step` and the numeric input's
@@ -589,7 +595,7 @@ function ExecuteRebalancePage(): React.ReactElement {
     projectedFullValue > 0 ? (excludedValue / projectedFullValue) * 100 : 0
 
   const runCommit = async (): Promise<void> => {
-    const result = await handlers.commit()
+    const result = await handlers.commit(leftOut)
     if (!result) return
     if (result.warnings.length > 0) {
       setCommitWarnings(result.warnings)
@@ -730,13 +736,7 @@ function ExecuteRebalancePage(): React.ReactElement {
           : "That is excluded, and the weights here leave it out."}
       </UnpricedAlert>
 
-      {partlyBooked && (
-        <Alert variant="warning" className="mb-6">
-          {
-            "Some of these trades are already booked, so this rebalance can no longer be changed. Book the rest to finish it."
-          }
-        </Alert>
-      )}
+      {partlyBooked && <PartlyBookedAlert />}
 
       {step === "configure" && !partlyBooked ? (
         <>
@@ -1390,12 +1390,14 @@ function ExecuteRebalancePage(): React.ReactElement {
                                 title={item.rationale}
                               ></i>
                             )}
-                            {item.locked && (
-                              <span className="ml-2 text-xs font-normal text-gray-500">
-                                {"Booked"}
-                              </span>
-                            )}
                           </div>
+                          {partlyBooked && (
+                            <BookedOrLeaveOut
+                              item={item}
+                              leftOut={leftOut}
+                              onToggle={toggleLeftOut}
+                            />
+                          )}
                           {item.assetName && (
                             <div className="text-xs text-gray-500">
                               {item.assetName}
