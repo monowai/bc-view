@@ -9,6 +9,7 @@ import useSwr from "swr"
 import { simpleFetcher, portfoliosKey } from "@utils/api/fetchHelper"
 import { errorOut } from "@components/errors/ErrorOut"
 import { useHoldingState } from "@lib/holdings/holdingState"
+import { completeValue } from "@lib/leftOut"
 import { useHoldingsView } from "@lib/holdings/useHoldingsView"
 import {
   buildAggregateWeightByAssetId,
@@ -317,7 +318,7 @@ function AggregatedHoldingsPage(): React.ReactElement {
             currentWeight: data.assetId
               ? (aggregateWeightByAssetId.get(data.assetId) ?? null)
               : null,
-            marketValue: holdings?.viewTotals.marketValue ?? null,
+            marketValue: holdings && completeValue(holdings.viewTotals),
           })
         },
       )

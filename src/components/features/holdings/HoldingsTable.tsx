@@ -7,6 +7,7 @@ import ColumnHeader from "@components/features/holdings/Header"
 import GroupBar from "@components/features/holdings/GroupBar"
 import GrandTotal from "@components/features/holdings/GrandTotal"
 import { getGroupComparator } from "@lib/categoryMapping"
+import { completeValue } from "@lib/leftOut"
 import { SortConfig } from "@lib/holdings/sortHoldings"
 import { useStickyHeaderOffset } from "@lib/holdings/useStickyHeaderOffset"
 import {
@@ -121,6 +122,13 @@ export default function HoldingsTable({
                   <>
                     <Rows
                       {...rowActions}
+                      onWeightClick={
+                        // A target share of a value that leaves a holding out
+                        // would trade the wrong amount.
+                        completeValue(holdings.viewTotals) === null
+                          ? undefined
+                          : rowActions.onWeightClick
+                      }
                       portfolio={portfolio}
                       groupBy={groupKey}
                       holdingGroup={holdingGroup}

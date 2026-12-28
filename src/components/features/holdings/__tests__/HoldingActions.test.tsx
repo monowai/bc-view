@@ -2,7 +2,7 @@ import React from "react"
 import { render, screen, fireEvent } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import HoldingActions from "../HoldingActions"
-import { HoldingContract } from "types/beancounter"
+import type { HoldingContract, LeftOut, QuickSellData } from "types/beancounter"
 
 // Local router mock (overrides jest.setup.js's default) so we can assert on
 // the exact push() call the "Rebalance Weights" menu item makes.
@@ -56,8 +56,14 @@ function setupMatchMedia(width: number, height: number): void {
 // match and left the real components rendering, producing async state
 // updates outside act()).
 jest.mock("@components/features/transactions/TradeInputForm", () => {
-  return function TradeInputForm() {
-    return <div data-testid="trade-modal" />
+  return function TradeInputForm({
+    weightBasisMarketValue,
+  }: {
+    weightBasisMarketValue?: number | null
+  }) {
+    return (
+      <div data-testid="trade-modal">{`Weighed on ${weightBasisMarketValue}`}</div>
+    )
   }
 })
 
@@ -369,5 +375,37 @@ describe("HoldingActions Mobile Portrait Tests (TDD)", () => {
         "/rebalance/execute?adhoc=1&portfolios=test-portfolio&currency=USD",
       )
     })
+  })
+})
+
+describe("HoldingActions with a total that leaves a holding out", () => {
+  const tradeWith = (reason: LeftOut["reason"]): void => {
+    const { PORTFOLIO, ...others } = mockHoldingResults.totals
+    const leftOut = [{ assetId: "a", code: "ACME", name: "Acme", reason }]
+    render(
+      <HoldingActions
+        holdingResults={{
+          ...mockHoldingResults,
+          totals: { ...others, PORTFOLIO: { ...PORTFOLIO, leftOut } },
+        }}
+        columns={mockColumns}
+        valueIn={mockValueIn}
+        quickSellData={{ asset: "VOO" } as QuickSellData}
+      />,
+    )
+  }
+
+  it("sizes no trade as a share of a value that is not complete", () => {
+    tradeWith("NO_PRICE")
+    expect(screen.getByTestId("trade-modal")).toHaveTextContent(
+      "Weighed on null",
+    )
+  })
+
+  it("does when only a cost is not known, as the value is complete", () => {
+    tradeWith("NO_COST")
+    expect(screen.getByTestId("trade-modal")).toHaveTextContent(
+      "Weighed on 10000",
+    )
   })
 })
