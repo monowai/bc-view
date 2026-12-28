@@ -42,7 +42,7 @@ export interface ScenarioBarProps {
    * (when `scenario.liquidAssets` is null) and as the upper anchor for the
    * slider's range.
    */
-  derivedLiquidAssets: number
+  derivedLiquidAssets: number | null
   /** Plan's own inflation rate, used to compute real return on Cash→Invest display. */
   planInflation: number
   /** Plan's cash return rate (e.g. 0.015 for 1.5%). */
@@ -105,7 +105,7 @@ export default function ScenarioBar({
   const offTrack = pathToHorizon != null
 
   const effectiveLiquidAssets = scenario.liquidAssets ?? derivedLiquidAssets
-  const liquidMax = Math.max(derivedLiquidAssets * 2, 100_000)
+  const liquidMax = Math.max((derivedLiquidAssets ?? 0) * 2, 100_000)
 
   // Compute the expected blended return for the Cash→Invest shift display.
   const cashShift =
@@ -238,20 +238,23 @@ export default function ScenarioBar({
               unit="y"
               formatValue={(v) => `${v}y`}
             />
-            <WhatIfSlider
-              label="Liquid Assets"
-              value={effectiveLiquidAssets}
-              onChange={(v) =>
-                onScenarioChange({
-                  liquidAssets: v === derivedLiquidAssets ? null : v,
-                })
-              }
-              min={0}
-              max={liquidMax}
-              step={Math.max(1000, Math.round(liquidMax / 100))}
-              unit=""
-              formatValue={(v) => `${currency}${N0(v)}`}
-            />
+            {/* Not known when something held has no value: nothing to slide from. */}
+            {effectiveLiquidAssets !== null && (
+              <WhatIfSlider
+                label="Liquid Assets"
+                value={effectiveLiquidAssets}
+                onChange={(v) =>
+                  onScenarioChange({
+                    liquidAssets: v === derivedLiquidAssets ? null : v,
+                  })
+                }
+                min={0}
+                max={liquidMax}
+                step={Math.max(1000, Math.round(liquidMax / 100))}
+                unit=""
+                formatValue={(v) => `${currency}${N0(v)}`}
+              />
+            )}
             <WhatIfSlider
               label="Monthly Expenses"
               value={scenario.monthlyExpenses}

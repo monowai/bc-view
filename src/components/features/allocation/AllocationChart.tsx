@@ -2,10 +2,12 @@ import React from "react"
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts"
 import { AllocationSlice } from "@lib/allocation/aggregateHoldings"
 import { FormatValue } from "@components/ui/MoneyUtils"
+import { formatPercentValue } from "@lib/formatters"
+import { namesOfUnknown, notKnownNote, percentOf, sumKnown } from "@lib/known"
 
 interface AllocationChartProps {
   data: AllocationSlice[]
-  totalValue: number
+  totalValue: number | null
   currencySymbol?: string
   excludedCategories?: Set<string>
   onToggleCategory?: (category: string) => void
@@ -27,7 +29,8 @@ const CustomTooltip: React.FC<CustomTooltipProps> = ({ active, payload }) => {
       <div className="bg-white border border-gray-200 rounded-lg shadow-lg p-3">
         <p className="font-semibold text-gray-900">{slice.label}</p>
         <p className="text-gray-600">
-          <FormatValue value={slice.value} /> ({slice.percentage.toFixed(1)}%)
+          <FormatValue value={slice.value} /> (
+          {formatPercentValue(slice.percentage)})
         </p>
       </div>
     )
@@ -38,8 +41,8 @@ const CustomTooltip: React.FC<CustomTooltipProps> = ({ active, payload }) => {
 interface AllocationLegendProps {
   data: AllocationSlice[]
   currencySymbol: string
-  filteredTotal: number
-  totalValue: number
+  filteredTotal: number | null
+  totalValue: number | null
   excludedCategories?: Set<string>
   onToggleCategory?: (category: string) => void
 }
@@ -91,7 +94,7 @@ const AllocationLegend: React.FC<AllocationLegendProps> = ({
                   <FormatValue value={slice.value} />
                 </span>
                 <span className="text-sm w-14 text-right tabular-nums text-gray-500">
-                  {isExcluded ? "-" : `${slice.percentage.toFixed(1)}%`}
+                  {isExcluded ? "-" : formatPercentValue(slice.percentage)}
                 </span>
               </div>
             </div>
@@ -144,13 +147,11 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
   )
 
   // Recalculate percentages based on filtered total
-  const filteredTotal = filteredData.reduce(
-    (sum, slice) => sum + slice.value,
-    0,
-  )
+  const filteredTotal = sumKnown(filteredData.map((slice) => slice.value))
+  const notDrawn = notKnownNote(namesOfUnknown(filteredData))
   const chartData = filteredData.map((slice) => ({
     ...slice,
-    percentage: filteredTotal > 0 ? (slice.value / filteredTotal) * 100 : 0,
+    percentage: percentOf(slice.value, filteredTotal),
   }))
 
   return (
@@ -162,10 +163,10 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
           <AllocationLegend
             data={data.map((slice) => {
               // Recalculate percentage for included items based on filtered total
-              if (!excludedCategories.has(slice.key) && filteredTotal > 0) {
+              if (!excludedCategories.has(slice.key) && filteredTotal !== 0) {
                 return {
                   ...slice,
-                  percentage: (slice.value / filteredTotal) * 100,
+                  percentage: percentOf(slice.value, filteredTotal),
                 }
               }
               return slice
@@ -201,6 +202,7 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
               </PieChart>
             </ResponsiveContainer>
           </div>
+          {notDrawn && <p className="text-xs text-gray-500">{notDrawn}</p>}
         </div>
       </div>
     </div>

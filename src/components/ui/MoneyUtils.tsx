@@ -2,6 +2,7 @@ import React, { ReactElement } from "react"
 import { FormatNumber } from "types/app"
 import { NumericFormat } from "react-number-format"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
+import { NO_FIGURE } from "@lib/formatters"
 
 const HIDDEN_VALUE = "****"
 
@@ -10,6 +11,7 @@ export function FormatValue({
   scale,
   multiplier,
   defaultValue = " ",
+  suffix,
   isPublic = false,
 }: FormatNumber): ReactElement {
   const { hideValues } = usePrivacyMode()
@@ -26,10 +28,11 @@ export function FormatValue({
         decimalScale={scale ?? 2}
         fixedDecimalScale={true}
         thousandSeparator={true}
+        suffix={suffix}
       />
     )
   }
-  return <span>{defaultValue}</span>
+  return <span>{value === null ? NO_FIGURE : defaultValue}</span>
 }
 
 /**
@@ -42,6 +45,7 @@ export function ResponsiveFormatValue({
   scale,
   multiplier,
   defaultValue = " ",
+  suffix,
   isPublic = false,
 }: FormatNumber): ReactElement {
   const { hideValues } = usePrivacyMode()
@@ -51,7 +55,7 @@ export function ResponsiveFormatValue({
   }
 
   if (typeof value !== "number") {
-    return <span>{defaultValue}</span>
+    return <span>{value === null ? NO_FIGURE : defaultValue}</span>
   }
 
   const computedValue = value * (multiplier ? multiplier : 1)
@@ -67,6 +71,7 @@ export function ResponsiveFormatValue({
           decimalScale={0}
           fixedDecimalScale={false}
           thousandSeparator={true}
+          suffix={suffix}
         />
       </span>
       {/* Mobile landscape and above: Full precision */}
@@ -77,6 +82,7 @@ export function ResponsiveFormatValue({
           decimalScale={computedScale}
           fixedDecimalScale={true}
           thousandSeparator={true}
+          suffix={suffix}
         />
       </span>
     </>

@@ -63,6 +63,13 @@ describe("ScenarioBar", () => {
     expect(screen.queryByText("Pension / CPF")).not.toBeInTheDocument()
   })
 
+  it("offers no liquid assets slider when they are not known", () => {
+    render(<ScenarioBar {...baseProps} derivedLiquidAssets={null} />)
+    fireEvent.click(screen.getByRole("button", { name: /Show sliders/ }))
+    expect(screen.queryByText("Liquid Assets")).not.toBeInTheDocument()
+    expect(screen.getByText("Monthly Expenses")).toBeInTheDocument()
+  })
+
   it("shows the Assumptions toggle label", () => {
     render(<ScenarioBar {...baseProps} />)
     expect(screen.getByText("Assumptions")).toBeInTheDocument()

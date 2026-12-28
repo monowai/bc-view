@@ -2,12 +2,18 @@ import React, { useState, useMemo } from "react"
 import WealthSection from "@components/features/wealth/WealthSection"
 import Alert from "@components/ui/Alert"
 import { Portfolio, Currency } from "types/beancounter"
-import { TIME_RANGES, formatFull } from "@lib/chart/performanceConstants"
+import {
+  TIME_RANGES,
+  formatFull,
+  percentOfCost,
+} from "@lib/chart/performanceConstants"
 import {
   formatCompactSymbol,
   formatSignedPercent,
   NO_FIGURE,
   signClass,
+  formatKnown,
+  gainLossClass,
 } from "@lib/formatters"
 import { useAggregatedPerformance } from "@hooks/useAggregatedPerformance"
 import { isLiquidPortfolio } from "@lib/wealth/liquidityGroups"
@@ -70,6 +76,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
   const isAnnualised = months >= 12
   const headline = xirr ?? stats?.twr ?? null
   const fmtCompact = (v: number): string => formatCompactSymbol(v, sym, 1)
+  const knownCompact = (v: number | null): string => formatKnown(v, fmtCompact)
   const fmtFull = (v: number): string => formatFull(v, sym)
 
   return (
@@ -160,7 +167,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
                   Investment Return
                 </div>
                 <div
-                  className={`text-2xl font-bold tracking-tight tabular-nums ${signClass(headline ?? 0)}`}
+                  className={`text-2xl font-bold tracking-tight tabular-nums ${signClass(headline)}`}
                 >
                   {formatSignedPercent(headline)}
                   {headline !== null && (
@@ -185,13 +192,13 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
                   Total Value
                 </div>
                 <div className="text-2xl font-bold tracking-tight tabular-nums text-gray-900">
-                  {fmtCompact(stats.marketValue)}
+                  {knownCompact(stats.marketValue)}
                 </div>
                 <div
                   className="text-xs tabular-nums text-gray-500 mt-0.5"
-                  title={`Lifetime contributed: ${fmtFull(stats.lifetimeContributed)}`}
+                  title={`Lifetime contributed: ${formatKnown(stats.lifetimeContributed, fmtFull)}`}
                 >
-                  {fmtCompact(stats.contributed)} contributed (period)
+                  {knownCompact(stats.contributed)} contributed (period)
                 </div>
               </div>
 
@@ -201,14 +208,14 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
                   Investment Gain
                 </div>
                 <div
-                  className={`text-2xl font-bold tracking-tight tabular-nums ${stats.gain >= 0 ? "text-gain" : "text-loss"}`}
+                  className={`text-2xl font-bold tracking-tight tabular-nums ${gainLossClass(stats.gain)}`}
                 >
-                  {stats.gain >= 0 ? "+" : ""}
-                  {fmtCompact(stats.gain)}
+                  {stats.gain !== null && stats.gain >= 0 ? "+" : ""}
+                  {knownCompact(stats.gain)}
                 </div>
                 <div className="text-xs tabular-nums text-gray-500 mt-0.5">
                   {stats.lifetimeContributed !== 0
-                    ? `${((stats.gain / Math.abs(stats.lifetimeContributed)) * 100).toFixed(1)}% on cost`
+                    ? `${percentOfCost(stats.gain, stats.lifetimeContributed)} on cost`
                     : "\u00A0"}
                 </div>
               </div>

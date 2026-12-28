@@ -1,7 +1,7 @@
 import { HoldingsInCurrency } from "types/beancounter"
 import React, { ReactElement } from "react"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
-import { formatSignedPercent, NO_FIGURE } from "@lib/formatters"
+import { formatSignedPercent } from "@lib/formatters"
 import { headers, HEADER_INDICES } from "./Header"
 import { GRANDTOTAL_LAYOUT } from "./constants"
 
@@ -13,15 +13,16 @@ export default function GrandTotal({
   if (!holdings.viewTotals) return <tbody />
 
   // GrandTotal data: skips first column (Price), maps to headers[1-12]
-  const gainOnDay = holdings.viewTotals.gainOnDay || 0
+  const gainOnDay = holdings.viewTotals.gainOnDay
   const data: {
-    value: number | null
+    /** Null when not known; undefined where a column has no total. */
+    value: number | null | undefined
     colSpan: number
     multiplier?: number
   }[] = [
     { value: gainOnDay, colSpan: 1 }, // Maps to CHANGE% (headers[1]) - shows gainOnDay sum on mobile
     { value: gainOnDay, colSpan: 1 }, // Maps to GAIN_ON_DAY (headers[2]) - hidden
-    { value: null, colSpan: 1 }, // Maps to QUANTITY (headers[3]) - no total for quantity
+    { value: undefined, colSpan: 1 }, // Maps to QUANTITY (headers[3]) - no total for quantity
     { value: holdings.viewTotals.costValue, colSpan: 1 }, // Maps to COST (headers[4])
     { value: holdings.viewTotals.marketValue, colSpan: 1 }, // Maps to MARKET_VALUE (headers[5])
     { value: holdings.viewTotals.irr, colSpan: 1 }, // Maps to IRR (headers[6])
@@ -29,7 +30,7 @@ export default function GrandTotal({
     { value: holdings.viewTotals.unrealisedGain, colSpan: 1 }, // Maps to UNREALISED_GAIN (headers[8])
     { value: holdings.viewTotals.realisedGain, colSpan: 1 }, // Maps to REALISED_GAIN (headers[9])
     { value: holdings.viewTotals.weight, colSpan: 1, multiplier: 100 }, // Maps to WEIGHT (headers[10]) - swapped with irr
-    { value: null, colSpan: 1 }, // Maps to ALPHA (headers[11])
+    { value: undefined, colSpan: 1 }, // Maps to ALPHA (headers[11])
     { value: holdings.viewTotals.totalGain, colSpan: 1 }, // Maps to TOTAL_GAIN (headers[12])
   ]
 
@@ -90,7 +91,7 @@ export default function GrandTotal({
               break // weight (swapped with irr)
             case 10:
               headerIndex = HEADER_INDICES.ALPHA
-              break // alpha (null)
+              break // alpha (no total)
             case 11:
               headerIndex = HEADER_INDICES.TOTAL_GAIN
               break // totalGain
@@ -153,33 +154,27 @@ export default function GrandTotal({
             >
               {headerIndex === HEADER_INDICES.IRR ? (
                 formatSignedPercent(item.value)
-              ) : headerIndex === HEADER_INDICES.TOTAL_GAIN &&
-                item.value === null ? (
-                NO_FIGURE
-              ) : item.value !== null ? (
+              ) : item.value !== undefined ? (
                 <>
                   {/* Use ResponsiveFormatValue for monetary amounts, FormatValue for percentages */}
                   {headerIndex === HEADER_INDICES.WEIGHT ? (
                     <FormatValue
                       value={item.value}
-                      defaultValue=""
                       multiplier={100}
+                      suffix="%"
                       isPublic
                     />
                   ) : (
                     <ResponsiveFormatValue
                       value={
-                        headerIndex === HEADER_INDICES.CHANGE
+                        headerIndex === HEADER_INDICES.CHANGE &&
+                        item.value !== null
                           ? Math.abs(item.value)
                           : item.value
                       }
-                      defaultValue=""
                     />
                   )}
-                  {headerIndex === HEADER_INDICES.WEIGHT && "%"}
                 </>
-              ) : headerIndex === HEADER_INDICES.GAIN_ON_DAY ? (
-                "0"
               ) : (
                 ""
               )}

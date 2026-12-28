@@ -176,4 +176,27 @@ describe("EMPTY_WEALTH_SUMMARY", () => {
       true,
     )
   })
+
+  it("keeps what is not known unknown, and sorts it last either way", () => {
+    const [first, second] = makeNetWorth().portfolios
+    const netWorth = makeNetWorth({
+      totalValue: null,
+      gainOnDay: null,
+      flowsOnDay: null,
+      portfolios: [
+        { ...first, code: "UNKNOWN", value: null, percentage: null },
+        { ...second, code: "KNOWN", value: -5 },
+      ],
+    })
+    const summary = toWealthSummary(netWorth, NO_SORT)
+    expect(summary.totalValue).toBeNull()
+    expect(summary.totalGainOnDay).toBeNull()
+    expect(summary.flowsOnDay).toBeNull()
+    for (const direction of ["asc", "desc"] as const) {
+      expect(codes({ key: "value", direction }, netWorth)).toEqual([
+        "KNOWN",
+        "UNKNOWN",
+      ])
+    }
+  })
 })

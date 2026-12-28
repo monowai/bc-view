@@ -32,6 +32,20 @@ describe("MoneyUtils", () => {
         expect(screen.getByText("1,234.56")).toBeInTheDocument()
       })
 
+      it("shows a dash for a figure that is not known, whatever the default", () => {
+        render(<FormatValue value={null} defaultValue="0" />)
+        expect(screen.getByText("–")).toBeInTheDocument()
+      })
+
+      it("carries its suffix only with a figure", () => {
+        const { container, rerender } = render(
+          <FormatValue value={0.5} multiplier={100} suffix="%" />,
+        )
+        expect(container).toHaveTextContent(/^50.00%$/)
+        rerender(<FormatValue value={null} suffix="%" />)
+        expect(container).toHaveTextContent(/^–$/)
+      })
+
       it("renders value with custom scale", () => {
         render(<FormatValue value={1234.5678} scale={3} />)
         expect(screen.getByText("1,234.568")).toBeInTheDocument()

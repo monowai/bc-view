@@ -1,5 +1,13 @@
 import { useMemo } from "react"
 import { HoldingContract, ValueInOption } from "types/beancounter"
+import { addKnown } from "@lib/known"
+
+/** Whether anything is held; an amount that is not known is something held. */
+export const holdsAssets = (
+  liquid: number | null,
+  nonSpendable: number | null,
+): boolean =>
+  [liquid, nonSpendable].some((amount) => amount === null || amount > 0)
 
 /** Default non-spendable categories (property typically can't be easily liquidated) */
 export const DEFAULT_NON_SPENDABLE_CATEGORIES = ["Property", "Real Estate"]
@@ -15,13 +23,14 @@ export const DEFAULT_NON_SPENDABLE_CATEGORIES = ["Property", "Real Estate"]
  */
 export const INCOME_STREAM_CATEGORIES = ["Policies", "Pension"]
 
+/** Each amount is null when not known: something held in it has no value. */
 export interface AssetBreakdown {
   /** Liquid/spendable assets (everything except property) */
-  liquidAssets: number
+  liquidAssets: number | null
   /** Non-spendable/illiquid assets (property, real estate) */
-  nonSpendableAssets: number
+  nonSpendableAssets: number | null
   /** Total assets (liquid + non-spendable) */
-  totalAssets: number
+  totalAssets: number | null
   /** Whether holdings data is available */
   hasAssets: boolean
   /** Whether holdings data has been received (true even when portfolio is empty) */
@@ -83,25 +92,25 @@ function calculateAssetBreakdown(
     }
   }
 
-  let liquid = 0
-  let nonSpendable = 0
+  let liquid: number | null = 0
+  let nonSpendable: number | null = 0
 
   Object.values(holdingsData.positions).forEach((position) => {
     const category = position.asset?.assetCategory?.name || "Uncategorised"
-    const value = position.moneyValues?.[valueIn]?.marketValue || 0
+    const value = position.moneyValues?.[valueIn]?.marketValue ?? null
 
     if (nonSpendableCategories.includes(category)) {
-      nonSpendable += value
+      nonSpendable = addKnown(nonSpendable, value)
     } else {
-      liquid += value
+      liquid = addKnown(liquid, value)
     }
   })
 
   return {
     liquidAssets: liquid,
     nonSpendableAssets: nonSpendable,
-    totalAssets: liquid + nonSpendable,
-    hasAssets: liquid > 0 || nonSpendable > 0,
+    totalAssets: addKnown(liquid, nonSpendable),
+    hasAssets: holdsAssets(liquid, nonSpendable),
     isLoaded: true,
   }
 }

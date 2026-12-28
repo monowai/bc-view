@@ -713,4 +713,32 @@ describe("PerformanceChart", () => {
 
     expect(screen.getByText("TWR Return").nextSibling).toHaveTextContent(/^–$/)
   })
+
+  it("shows a dash for a gain that is not known, never 0", () => {
+    const [first, , last] = mockPerformanceData.data.series
+    mockUseSwr.mockReturnValue({
+      data: {
+        data: {
+          ...mockPerformanceData.data,
+          series: [
+            first,
+            {
+              ...last,
+              marketValue: null,
+              growthOf1000: null,
+              cumulativeReturn: null,
+            },
+          ],
+        },
+      },
+      isLoading: false,
+      error: undefined,
+    } as ReturnType<typeof useSwr>)
+
+    const { container } = render(<PerformanceChart portfolioCode="TEST" />)
+
+    expect(screen.getAllByText("–").length).toBeGreaterThan(0)
+    expect(container).not.toHaveTextContent("NaN")
+    expect(container).not.toHaveTextContent("-$55")
+  })
 })

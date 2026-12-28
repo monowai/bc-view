@@ -134,8 +134,15 @@ export default async function holdingsWeights(
 
         // Use marketValue in portfolio currency
         const value =
-          position.moneyValues?.[VALUE_IN_OPTIONS.PORTFOLIO]?.marketValue || 0
-        if (value <= 0) continue
+          position.moneyValues?.[VALUE_IN_OPTIONS.PORTFOLIO]?.marketValue
+        // A weight is a share of the total, which is not known without this.
+        if (value === null) {
+          res.status(422).json({
+            error: `The value of ${asset.code} is not known, so weights cannot be worked out`,
+          })
+          return
+        }
+        if (!(value > 0)) continue
 
         const assetId = asset.id
 

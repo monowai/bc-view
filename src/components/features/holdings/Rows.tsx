@@ -17,6 +17,7 @@ import {
   MoneyValues,
   MovePositionData,
   PortfolioBreakdown,
+  Position,
   PortfolioBreakdownData,
   PriceChartData,
 } from "types/beancounter"
@@ -54,7 +55,14 @@ import {
   SectorWeightingsData,
 } from "./ActionsMenus"
 import { deriveTradeToPortfolioFxRate } from "@lib/trns/tradeFormHelpers"
-import { formatPercent, formatSignedPercent, NO_FIGURE } from "@lib/formatters"
+import {
+  formatCurrency,
+  formatKnown,
+  formatPercent,
+  formatSignedPercent,
+  NO_FIGURE,
+} from "@lib/formatters"
+import { addKnown, timesKnown } from "@lib/known"
 import { COPYABLE_HOLDING_COLUMNS } from "./constants"
 
 export type { CorporateActionsData, SectorWeightingsData }
@@ -122,12 +130,29 @@ function IrrTooltipLines({
   )
 }
 
-const irrTone = (irr: number | null): string =>
-  irr === null || irr === 0
+const signTone = (value: number | null): string =>
+  value === null || value === 0
     ? "text-slate-600"
-    : irr < 0
+    : value < 0
       ? "text-red-600"
       : "text-emerald-700"
+
+/** A holding's weight; with [onRebalance], a click sets a target for it. */
+const Weight: React.FC<{
+  weight: number | null
+  onRebalance: ((e: React.MouseEvent) => void) | undefined
+}> = ({ weight, onRebalance }) => (
+  <span
+    className={`tabular-nums ${signTone(weight)} ${onRebalance ? "cursor-pointer hover:underline decoration-dotted underline-offset-2" : ""}`}
+    onClick={onRebalance}
+    title={onRebalance ? "Rebalance" : undefined}
+  >
+    <FormatValue value={weight} multiplier={100} suffix="%" isPublic />
+  </span>
+)
+
+const twoPlaces = (value: number | null): string =>
+  formatKnown(value, (known) => known.toFixed(2))
 
 // Helper function to truncate text with ellipsis
 const truncateText = (text: string, maxLength: number): string => {
@@ -178,6 +203,34 @@ export default function Rows({
       return undefined
     const code = holdingAnalysisPortfolioCode(portfolio.code, breakdown)
     return code ? () => showAnalysis(asset, code) : undefined
+  }
+
+  // Undefined for cash, and for a holding with no known weight to start from.
+  const rebalanceHandler = ({
+    asset,
+    moneyValues,
+    quantityValues,
+  }: Pick<Position, "asset" | "moneyValues" | "quantityValues">):
+    ((e: React.MouseEvent) => void) | undefined => {
+    const currentWeight = timesKnown(moneyValues[valueIn].weight, 100)
+    if (!onWeightClick || asset.cashLike || currentWeight === null)
+      return undefined
+    return (e) => {
+      e.stopPropagation()
+      onWeightClick({
+        asset,
+        currentWeight,
+        currentQuantity: quantityValues.total,
+        // A trade is denominated in the asset's own currency, so the dialog
+        // gets the trade-currency price — not the row's display-converted one
+        // (mirrors the ActionsMenu price prop below; #1156).
+        currentPrice:
+          moneyValues["TRADE"]?.priceData?.close ||
+          moneyValues[valueIn].priceData?.close ||
+          0,
+        fxRate: deriveTradeToPortfolioFxRate(moneyValues),
+      })
+    }
   }
 
   // Source currency based on valueIn selection
@@ -301,14 +354,17 @@ export default function Rows({
                         moneyValues[valueIn].priceData?.close ||
                         0
                       }
-                      costBasis={moneyValues["TRADE"]?.costBasis || 0}
+                      costBasis={moneyValues["TRADE"]?.costBasis ?? null}
                       tradeCurrency={
                         moneyValues["TRADE"]?.currency || portfolio.currency
                       }
                       valueIn={valueIn}
                       held={held}
                       fxRate={deriveTradeToPortfolioFxRate(moneyValues)}
-                      currentWeight={moneyValues[valueIn].weight * 100}
+                      currentWeight={
+                        timesKnown(moneyValues[valueIn].weight, 100) ??
+                        undefined
+                      }
                       onTrade={asset.cashLike ? undefined : onTrade}
                       onQuickSell={asset.cashLike ? undefined : onQuickSell}
                       onCorporateActions={
@@ -345,7 +401,11 @@ export default function Rows({
                       <CashActionsMenu
                         asset={asset}
                         portfolio={portfolio}
-                        marketValue={moneyValues["TRADE"].marketValue}
+                        // Cash is worth its own balance in its own currency.
+                        marketValue={
+                          moneyValues["TRADE"].marketValue ??
+                          quantityValues.total
+                        }
                         tradeCurrency={
                           moneyValues["TRADE"]?.currency || portfolio.currency
                         }
@@ -362,8 +422,9 @@ export default function Rows({
               </div>
             </td>
             <td className={getCellClasses(0)}>
-              {hideValue(moneyValues[valueIn].priceData) ||
-              !moneyValues[valueIn].priceData?.close ? (
+              {moneyValues[valueIn].priceData?.close === null ? (
+                NO_FIGURE
+              ) : !moneyValues[valueIn].priceData?.close ? (
                 " "
               ) : (
                 <>
@@ -418,7 +479,10 @@ export default function Rows({
               )}
             </td>
             <td className={getCellClasses(1)}>
-              {!moneyValues[valueIn].priceData?.changePercent ? (
+              {!asset.cashLike &&
+              moneyValues[valueIn].priceData?.changePercent === null ? (
+                NO_FIGURE
+              ) : !moneyValues[valueIn].priceData?.changePercent ? (
                 " "
               ) : (
                 <span
@@ -440,13 +504,10 @@ export default function Rows({
                   {"%"}
                   <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
                     Change: {effectiveCurrencySymbol}
-                    {convert(moneyValues[valueIn].gainOnDay)?.toLocaleString(
-                      undefined,
-                      {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      },
-                    ) || "0.00"}
+                    {formatKnown(
+                      convert(moneyValues[valueIn].gainOnDay),
+                      formatCurrency,
+                    )}
                   </span>
                 </span>
               )}
@@ -522,7 +583,10 @@ export default function Rows({
                 />
                 <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
                   Average:{" "}
-                  {convert(moneyValues[valueIn].averageCost).toLocaleString()}
+                  {formatKnown(
+                    convert(moneyValues[valueIn].averageCost),
+                    (cost) => cost.toLocaleString(),
+                  )}
                 </span>
               </span>
             </td>
@@ -531,31 +595,31 @@ export default function Rows({
                 <span className="relative group cursor-help">
                   <ResponsiveFormatValue
                     value={convert(moneyValues[valueIn].marketValue)}
-                    defaultValue="0"
                   />
                   <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
                     Current {effectiveCurrencySymbol}
-                    {convert(moneyValues[valueIn].marketValue).toFixed(2)} +
+                    {twoPlaces(convert(moneyValues[valueIn].marketValue))} +
                     Earmarked {effectiveCurrencySymbol}
-                    {convert(moneyValues[valueIn].earmarked).toFixed(2)} =
+                    {twoPlaces(convert(moneyValues[valueIn].earmarked))} =
                     Nominal {effectiveCurrencySymbol}
-                    {(
-                      convert(moneyValues[valueIn].marketValue) +
-                      convert(moneyValues[valueIn].earmarked)
-                    ).toFixed(2)}
+                    {twoPlaces(
+                      addKnown(
+                        convert(moneyValues[valueIn].marketValue),
+                        convert(moneyValues[valueIn].earmarked),
+                      ),
+                    )}
                   </span>
                 </span>
               ) : (
                 <ResponsiveFormatValue
                   value={convert(moneyValues[valueIn].marketValue)}
-                  defaultValue="0"
                 />
               )}
             </td>
             <td className={getCellClasses(6)}>
               {!asset.cashLike && (
                 <span
-                  className={`relative group tabular-nums ${irrTone(moneyValues[valueIn].irr)}`}
+                  className={`relative group tabular-nums ${signTone(moneyValues[valueIn].irr)}`}
                 >
                   {moneyValues[valueIn].irr === null
                     ? NO_FIGURE
@@ -597,46 +661,14 @@ export default function Rows({
               />
             </td>
             <td className={getCellClasses(10)}>
-              <span
-                className={`tabular-nums ${
-                  moneyValues[valueIn].weight < 0
-                    ? "text-red-600"
-                    : moneyValues[valueIn].weight > 0
-                      ? "text-emerald-700"
-                      : "text-slate-600"
-                } ${onWeightClick && !asset.cashLike ? "cursor-pointer hover:underline decoration-dotted underline-offset-2" : ""}`}
-                onClick={
-                  onWeightClick && !asset.cashLike
-                    ? (e) => {
-                        e.stopPropagation()
-                        onWeightClick({
-                          asset,
-                          currentWeight: moneyValues[valueIn].weight * 100,
-                          currentQuantity: quantityValues.total,
-                          // A trade is denominated in the asset's own
-                          // currency, so the dialog gets the trade-currency
-                          // price — not the row's display-converted one
-                          // (mirrors the ActionsMenu price prop above; #1156).
-                          currentPrice:
-                            moneyValues["TRADE"]?.priceData?.close ||
-                            moneyValues[valueIn].priceData?.close ||
-                            0,
-                          fxRate: deriveTradeToPortfolioFxRate(moneyValues),
-                        })
-                      }
-                    : undefined
-                }
-                title={
-                  onWeightClick && !asset.cashLike ? "Rebalance" : undefined
-                }
-              >
-                <FormatValue
-                  value={moneyValues[valueIn].weight}
-                  multiplier={100}
-                  isPublic
-                />
-                %
-              </span>
+              <Weight
+                weight={moneyValues[valueIn].weight}
+                onRebalance={rebalanceHandler({
+                  asset,
+                  moneyValues,
+                  quantityValues,
+                })}
+              />
             </td>
             <td className={`${getCellClasses(11)} relative overflow-visible`}>
               <AlphaProgress
@@ -648,7 +680,6 @@ export default function Rows({
             <td className={getCellClasses(12)}>
               <ResponsiveFormatValue
                 value={convert(moneyValues[valueIn].totalGain)}
-                defaultValue={NO_FIGURE}
               />
             </td>
           </tr>

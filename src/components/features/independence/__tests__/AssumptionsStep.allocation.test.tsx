@@ -145,4 +145,20 @@ describe("AssumptionsStep — allocation from holdings", () => {
     expect(error).toHaveBeenCalled()
     error.mockRestore()
   })
+
+  it("copies no split, and says why, when something held has no known value", async () => {
+    mockAllocation({
+      data: {
+        cashAllocation: 20,
+        equityAllocation: null,
+        housingAllocation: null,
+      },
+    })
+    render(<Harness portfolioIds={["p1"]} defaults={noAllocation} />)
+
+    expect(
+      await screen.findByText(/Your actual split is not known/),
+    ).toBeInTheDocument()
+    expect(setValue).not.toHaveBeenCalled()
+  })
 })

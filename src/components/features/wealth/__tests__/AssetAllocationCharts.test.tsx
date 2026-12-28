@@ -114,4 +114,13 @@ describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
     expect(screen.queryByText("Asset 0")).toBeNull()
     expect(screen.queryByRole("button", { name: /Next/i })).toBeNull()
   })
+
+  it("names a holding without a value instead of drawing it, and dashes its row", () => {
+    const holdings = makeHoldings(3)
+    const { moneyValues } = holdings.positions.AST01
+    moneyValues.BASE.marketValue = null
+    const { container } = renderCharts(holdings)
+    expect(container).not.toHaveTextContent("NaN")
+    expect(screen.getAllByText("–").length).toBeGreaterThan(0)
+  })
 })

@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import useSwr from "swr"
 import Allocation from "@pages/allocation"
@@ -136,15 +136,23 @@ describe("Allocation page", () => {
     })
   })
 
-  it("keeps the unconverted values when the FX lookup fails", async () => {
-    mockPostFx.mockRejectedValue(new Error("fx down"))
-    const user = userEvent.setup()
-    render(<Page />)
-    await user.selectOptions(screen.getByTitle("Display Currency"), "SGD")
-    await waitFor(() => expect(mockPostFx).toHaveBeenCalled())
-    expect(
-      screen.getByText("chart:S$:150:Equity=100,Cash=50"),
-    ).toBeInTheDocument()
+  it("never shows unconverted values under another currency when no rate is found", async () => {
+    for (const answer of [
+      () => mockPostFx.mockRejectedValue(new Error("fx down")),
+      () =>
+        mockPostFx.mockResolvedValue({
+          json: () => Promise.resolve({ data: { rates: {} } }),
+        }),
+    ]) {
+      answer()
+      const user = userEvent.setup()
+      const { unmount } = render(<Page />)
+      await user.selectOptions(screen.getByTitle("Display Currency"), "SGD")
+      expect(
+        await screen.findByText("chart:S$:null:Equity=null,Cash=null"),
+      ).toBeInTheDocument()
+      unmount()
+    }
   })
 
   it("shows an empty chart before holdings carry a currency", () => {

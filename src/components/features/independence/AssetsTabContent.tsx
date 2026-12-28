@@ -14,7 +14,8 @@ interface EffectivePlanValues {
 interface AssetsTabContentProps {
   projection: RetirementProjection | null
   effectivePlanValues: EffectivePlanValues | null
-  blendedReturnRate: number
+  /** Null when not known: something held has no value. */
+  blendedReturnRate: number | null
   currentAge: number | undefined
   retirementAge: number
   effectiveCurrency: string
@@ -40,7 +41,7 @@ export default function AssetsTabContent({
 }: AssetsTabContentProps): React.ReactElement {
   return (
     <div className="space-y-6">
-      {fireDataReady && projection?.fiMetrics && (
+      {fireDataReady && projection?.fiMetrics && blendedReturnRate !== null && (
         <FiMetrics
           monthlyExpenses={projection.fiMetrics.netMonthlyExpenses}
           liquidAssets={projection.liquidAssets}

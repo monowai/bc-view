@@ -21,6 +21,8 @@ import { buildLifestyleSummary } from "@lib/independence/lifestyleSummary"
 import { applyRealReturn } from "@components/features/independence/scenario/scenarioToPayload"
 import { isStreamInflationIndexed } from "@lib/independence/valueBasis"
 import type { ScenarioState } from "@components/features/independence/scenario/types"
+import { formatKnown, formatPercent } from "@lib/formatters"
+import { addKnown, timesKnown } from "@lib/known"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useIndependencePlans } from "@hooks/useIndependencePlans"
 import {
@@ -38,8 +40,9 @@ interface DetailsTabContentProps {
   planCurrency: string
   onEditDetails: () => void
   // Headline outcome figures (Spendable at Independence) shown on Summary.
-  liquidAssets: number
-  blendedReturnRate: number
+  /** Null when not known: something held has no value. */
+  liquidAssets: number | null
+  blendedReturnRate: number | null
   currentAge: number | undefined
   retirementAge: number
   effectiveFxRate: number
@@ -132,7 +135,10 @@ export default function DetailsTabContent({
     ?.liquidAssetsAtRetirement
     ? projection.preRetirementAccumulation.liquidAssetsAtRetirement -
       excludedPensionFV * effectiveFxRate
-    : (liquidAssets + includedPensionFvDifferential) * effectiveFxRate
+    : timesKnown(
+        addKnown(liquidAssets, includedPensionFvDifferential),
+        effectiveFxRate,
+      )
 
   const yearsUntilRetirement =
     currentAge != null ? retirementAge - currentAge : 0
@@ -206,7 +212,11 @@ export default function DetailsTabContent({
               value={
                 hideValues
                   ? HIDDEN_VALUE
-                  : `${effectiveCurrency}${Math.round(fundsTileValue).toLocaleString()}`
+                  : formatKnown(
+                      fundsTileValue,
+                      (funds) =>
+                        `${effectiveCurrency}${Math.round(funds).toLocaleString()}`,
+                    )
               }
               sub={fundsSub}
               tone="default"
@@ -369,7 +379,9 @@ export default function DetailsTabContent({
                 <span className="text-gray-500">Blended Return Rate</span>
               </InfoTooltip>
               <span className="font-medium text-blue-600">
-                {(blendedReturnRate * 100).toFixed(1)}%
+                {formatKnown(blendedReturnRate, (rate) =>
+                  formatPercent(rate, 1),
+                )}
               </span>
             </div>
             {effectiveTarget && effectiveTarget > 0 && (

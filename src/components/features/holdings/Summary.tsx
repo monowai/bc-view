@@ -134,7 +134,8 @@ function AsAtDateForm({
 }
 
 /** Gain-or-loss colour for a signed value. */
-function signColorClass(value: number): string {
+function signColorClass(value: number | null | undefined): string {
+  if (value == null) return "text-slate-700"
   if (value > 0) return "text-emerald-700"
   if (value < 0) return "text-red-600"
   return "text-slate-700"
@@ -367,7 +368,7 @@ export default function SummaryHeader({
     {
       content:
         currencyTotals && totals ? (
-          <FormatValue value={totals.gain} defaultValue={NO_FIGURE} />
+          <FormatValue value={totals.gain} />
         ) : (
           <div>-</div>
         ),
@@ -376,8 +377,8 @@ export default function SummaryHeader({
     }, // summary.gain
   ]
 
-  const irrColorClass = signColorClass(totals?.irr || 0)
-  const gainColorClass = signColorClass(totals?.gain || 0)
+  const irrColorClass = signColorClass(totals?.irr)
+  const gainColorClass = signColorClass(totals?.gain)
 
   return (
     <thead className="hidden xl:table-header-group">
@@ -445,8 +446,8 @@ export function SummaryRowMobile({
       ? displayCurrencyOption.customCode
       : currency?.code
 
-  const irrColorClass = signColorClass(totals?.irr || 0)
-  const gainColorClass = signColorClass(totals?.gain || 0)
+  const irrColorClass = signColorClass(totals?.irr)
+  const gainColorClass = signColorClass(totals?.gain)
 
   return (
     <div className="xl:hidden [@media(max-height:500px)_and_(orientation:landscape)]:hidden mx-2 my-3 relative">
@@ -498,11 +499,7 @@ export function SummaryRowMobile({
               <div
                 className={`font-semibold text-lg md:text-2xl tabular-nums ${gainColorClass}`}
               >
-                {currencyTotals ? (
-                  <FormatValue value={totals.gain} defaultValue={NO_FIGURE} />
-                ) : (
-                  "-"
-                )}
+                {currencyTotals ? <FormatValue value={totals.gain} /> : "-"}
               </div>
             </div>
 

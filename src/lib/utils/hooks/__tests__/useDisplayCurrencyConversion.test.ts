@@ -119,6 +119,23 @@ describe("useDisplayCurrencyConversion", () => {
     expect(result.current.currencySymbol).toBe("$")
   })
 
+  it("converts to not known when the pair has no rate, never at 1", async () => {
+    withDisplay("PORTFOLIO")
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ data: { rates: {} } }),
+    })
+
+    const { result } = renderHook(() =>
+      useDisplayCurrencyConversion({
+        sourceCurrency: { code: "XXX", name: "No rate", symbol: "X" },
+        portfolio,
+      }),
+    )
+
+    await waitFor(() => expect(result.current.convert(100)).toBeNull())
+  })
+
   it("fetches FX rate when source and target currencies differ", async () => {
     withDisplay("PORTFOLIO") // target = portfolio.currency = USD; source = NZD
     mockFetch.mockResolvedValueOnce({

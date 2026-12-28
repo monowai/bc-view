@@ -386,15 +386,18 @@ function IndependenceDebug(): React.ReactElement {
       const seedRetirementAge = isSharedPlan
         ? projection?.planInputs?.retirementAge
         : undefined
-      setSliders(
-        planToSliders(
-          selectedPlan,
-          seedLiquid,
-          seedYearOfBirth,
-          seedLifeExpectancy,
-          seedRetirementAge,
-        ),
-      )
+      // Nothing to slide from when something held has no known value.
+      if (seedLiquid !== null) {
+        setSliders(
+          planToSliders(
+            selectedPlan,
+            seedLiquid,
+            seedYearOfBirth,
+            seedLifeExpectancy,
+            seedRetirementAge,
+          ),
+        )
+      }
     }
   }
 

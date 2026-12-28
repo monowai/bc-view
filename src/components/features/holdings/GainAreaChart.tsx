@@ -19,14 +19,17 @@ import {
 } from "@lib/chart/performanceConstants"
 
 interface GainAreaChartProps {
-  data: Array<{ date: string; investmentGain: number }>
+  data: Array<{ date: string; investmentGain: number | null }>
   /** SVG gradient id; unique per chart, both can share a page. */
   gradientId: string
   formatTick: (value: number) => string
   formatTooltipValue: (value: number) => string
 }
 
-/** Investment gain over time, drawn from each row's `investmentGain`. */
+/**
+ * Investment gain over time, drawn from each row's `investmentGain`. A day it
+ * is not known on is a gap in the line.
+ */
 const GainAreaChart: React.FC<GainAreaChartProps> = ({
   data,
   gradientId,

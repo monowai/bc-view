@@ -256,7 +256,7 @@ function AggregatedHoldingsPage(): React.ReactElement {
   )
   // Aggregate weight basis for the trade form (current weight + slider denominator)
   const [tradeWeight, setTradeWeight] = useState<
-    { currentWeight: number | null; marketValue: number } | undefined
+    { currentWeight: number | null; marketValue: number | null } | undefined
   >(undefined)
   // Set-balance dialog bound to the resolved portfolio
   const [cashPortfolio, setCashPortfolio] = useState<Portfolio | undefined>(
@@ -317,7 +317,7 @@ function AggregatedHoldingsPage(): React.ReactElement {
             currentWeight: data.assetId
               ? (aggregateWeightByAssetId.get(data.assetId) ?? null)
               : null,
-            marketValue: holdings?.viewTotals.marketValue ?? 0,
+            marketValue: holdings?.viewTotals.marketValue ?? null,
           })
         },
       )

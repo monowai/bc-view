@@ -1,15 +1,15 @@
 // Asset Allocation types
 export interface CategoryAllocation {
   category: string
-  marketValue: number
-  percentage: number
+  marketValue: number | null
+  percentage: number | null
 }
 
 export interface AllocationData {
-  cashAllocation: number
-  equityAllocation: number
-  housingAllocation: number
-  totalValue: number
+  cashAllocation: number | null
+  equityAllocation: number | null
+  housingAllocation: number | null
+  totalValue: number | null
   currency: string
   categoryBreakdown: Record<string, CategoryAllocation>
 }

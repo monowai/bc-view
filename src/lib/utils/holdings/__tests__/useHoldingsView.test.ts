@@ -1,3 +1,4 @@
+import { sumKnown } from "@lib/known"
 import { act, renderHook, type RenderHookResult } from "@testing-library/react"
 import { useHoldingsView } from "../useHoldingsView"
 import { useHoldingState } from "../holdingState"
@@ -159,7 +160,7 @@ describe("useHoldingsView", () => {
     const { allocationData, allocationTotalValue } = result.current.view
     expect(allocationData.length).toBeGreaterThan(0)
     expect(allocationTotalValue).toBe(
-      allocationData.reduce((sum, s) => sum + s.value, 0),
+      sumKnown(allocationData.map((s) => s.value)),
     )
     expect(allocationTotalValue).toBeGreaterThan(0)
   })

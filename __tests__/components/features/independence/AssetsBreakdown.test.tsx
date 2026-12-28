@@ -16,7 +16,7 @@ import AssetsBreakdown from "@components/features/independence/AssetsBreakdown"
 import type { AllocationSlice } from "@lib/allocation/aggregateHoldings"
 import type { CpfSubAccountRow } from "@lib/independence/cpfSubAccountTags"
 
-const slice = (key: string, value: number): AllocationSlice => ({
+const slice = (key: string, value: number | null): AllocationSlice => ({
   key,
   label: `${key} label`,
   value,
@@ -224,5 +224,16 @@ describe("AssetsBreakdown", () => {
   it("shows a calculating indicator", () => {
     renderIt({ isCalculating: true })
     expect(screen.getByText("Calculating projection...")).toBeInTheDocument()
+  })
+
+  it("shows a dash for a category and the totals it is part of when its value is not known", () => {
+    renderIt({
+      categorySlices: [slice("Cash", 1000), slice("Equity", null)],
+      totalAssets: null,
+      liquidAssets: null,
+    })
+    // the category, the total, the liquid and the non-spendable part
+    expect(screen.getAllByText("–")).toHaveLength(4)
+    expect(screen.getByText("S$2,000")).toBeInTheDocument()
   })
 })

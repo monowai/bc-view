@@ -49,7 +49,7 @@ function makeRes(): {
 const position = (
   id: string,
   code: string,
-  marketValue: number,
+  marketValue: number | null,
   extra: Record<string, unknown> = {},
 ): Record<string, unknown> => ({
   asset: {
@@ -216,5 +216,23 @@ describe("GET /api/holdings/weights", () => {
     const { res } = makeRes()
     await handler(makeReq(), res)
     expect(mockFetchError).toHaveBeenCalled()
+  })
+
+  it("refuses weights, naming the holding, while a value is not known", async () => {
+    ;(global.fetch as jest.Mock).mockResolvedValueOnce(
+      okJson({
+        data: {
+          positions: {
+            a: position("1", "AAA", 300),
+            b: position("2", "BBB", null),
+          },
+        },
+      }),
+    )
+    const { res, status, json } = makeRes()
+    await handler(makeReq(), res)
+    expect(status).toHaveBeenCalledWith(422)
+    expect(json).toHaveBeenCalledTimes(1)
+    expect(json.mock.calls[0][0].error).toContain("BBB")
   })
 })

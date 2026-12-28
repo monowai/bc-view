@@ -6,6 +6,7 @@ import {
   transformHoldingsToAllocationSlices,
   GroupingMode,
 } from "@lib/allocation/aggregateHoldings"
+import { sumKnown } from "@lib/known"
 import { ViewMode } from "@components/features/holdings/ViewToggle"
 import { useHoldingState } from "@lib/holdings/holdingState"
 import {
@@ -32,7 +33,8 @@ interface UseHoldingsViewResult {
   // Computed data
   holdings: Holdings | null
   allocationData: ReturnType<typeof transformHoldingsToAllocationSlices>
-  allocationTotalValue: number
+  /** Null when something held has no known value. */
+  allocationTotalValue: number | null
 }
 
 /**
@@ -174,7 +176,7 @@ export function useHoldingsView(
   }, [holdings, holdingState.valueIn.value])
 
   const allocationTotalValue = useMemo(() => {
-    return allocationData.reduce((sum, slice) => sum + slice.value, 0)
+    return sumKnown(allocationData.map((slice) => slice.value))
   }, [allocationData])
 
   return {

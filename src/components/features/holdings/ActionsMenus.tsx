@@ -197,7 +197,8 @@ export interface ActionsMenuProps {
   closedDate?: string
   quantity: number
   price: number
-  costBasis: number
+  /** Null when not known; there is then nothing to adjust from. */
+  costBasis: number | null
   tradeCurrency: { code: string; symbol: string; name: string }
   valueIn: string
   held?: Record<string, number>
@@ -351,7 +352,7 @@ export const ActionsMenu: React.FC<ActionsMenuProps> = ({
           onClick={handle(() => onSectorWeightings({ asset }))}
         />
       )}
-      {onCostAdjust && (
+      {onCostAdjust && costBasis !== null && (
         <MenuItem
           iconClass="fas fa-scale-balanced"
           label="Adjust Cost"

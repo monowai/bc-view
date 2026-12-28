@@ -21,9 +21,9 @@ export interface ScenarioPayloadCtx {
   definedContribution?: number
   rentalIncome?: RentalIncomeData
   /** Liquid assets derived from live holdings (fallback when `scenario.liquidAssets` is null). */
-  derivedLiquidAssets: number
+  derivedLiquidAssets: number | null
   /** Non-spendable assets derived from live holdings. */
-  derivedNonSpendableAssets: number
+  derivedNonSpendableAssets: number | null
   /**
    * Set when the viewer doesn't own the plan. Omits `liquidAssets` /
    * `nonSpendableAssets` from the projection request so svc-retire's
@@ -105,8 +105,11 @@ export function scenarioToPayload(
   // for shared plans they belong to the viewer, NOT the plan owner — let
   // svc-retire resolve them server-side via the M2M + ?systemUserId path.
   if (!ctx.isSharedPlan) {
-    payload.liquidAssets = scenario.liquidAssets ?? ctx.derivedLiquidAssets
-    payload.nonSpendableAssets = ctx.derivedNonSpendableAssets
+    // An amount that is not known is left out, never sent as less than is
+    // held: svc-retire then reads the holdings and says what is missing.
+    payload.liquidAssets =
+      scenario.liquidAssets ?? ctx.derivedLiquidAssets ?? undefined
+    payload.nonSpendableAssets = ctx.derivedNonSpendableAssets ?? undefined
   } else if (scenario.liquidAssets != null) {
     // Slider explicitly overrode liquid for what-if even on a shared plan.
     payload.liquidAssets = scenario.liquidAssets

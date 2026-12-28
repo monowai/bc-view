@@ -4,6 +4,7 @@ import {
   transformToAllocationSlices,
   transformFxAllocationSlices,
 } from "./aggregateHoldings"
+import { sumKnown } from "@lib/known"
 import testHoldings from "../holdings/__fixtures__/test-holdings.json"
 
 describe("transformToAllocationSlices", () => {
@@ -54,11 +55,11 @@ describe("transformToAllocationSlices", () => {
       )
 
       // Total: 11033.85
-      const total = result.reduce((sum, s) => sum + s.value, 0)
+      const total = sumKnown(result.map((s) => s.value))
       expect(total).toBeCloseTo(11033.85, 2)
 
       // Percentages should sum to 100
-      const percentSum = result.reduce((sum, s) => sum + s.percentage, 0)
+      const percentSum = sumKnown(result.map((s) => s.percentage))
       expect(percentSum).toBeCloseTo(100, 1)
 
       // Cash: 5741 / 11033.85 = 52.03%
@@ -248,7 +249,7 @@ describe("transformToAllocationSlices", () => {
 
       expect(fx.map((s) => s.key)).toEqual(base.map((s) => s.key))
       fx.forEach((slice, i) => {
-        expect(slice.value).toBeCloseTo(base[i].value, 2)
+        expect(slice.value).toBeCloseTo(base[i].value ?? NaN, 2)
       })
     })
 
@@ -262,11 +263,11 @@ describe("transformToAllocationSlices", () => {
       expect(cash?.value).toBeCloseTo(5741.0 * 2, 2)
 
       // Percentages are rate-invariant.
-      const percentSum = fx.reduce((sum, s) => sum + s.percentage, 0)
+      const percentSum = sumKnown(fx.map((s) => s.percentage))
       expect(percentSum).toBeCloseTo(100, 1)
     })
 
-    it("leaves out a position whose currency has no rate, never valuing it at 1", () => {
+    it("a position whose currency has no rate is not known, and no share is", () => {
       // Re-denominate one holding in NZD; only USD has a rate.
       const contract: HoldingContract = JSON.parse(
         JSON.stringify(holdingContract),
@@ -276,15 +277,32 @@ describe("transformToAllocationSlices", () => {
 
       const fx = transformFxAllocationSlices(contract, "asset", { USD: 1 })
 
-      expect(fx.map((s) => s.key)).not.toContain("BKNG")
-      const percentSum = fx.reduce((sum, s) => sum + s.percentage, 0)
-      expect(percentSum).toBeCloseTo(100, 1)
+      // What is not known comes last.
+      const last = fx[fx.length - 1]
+      expect(last.key).toBe("BKNG")
+      expect(last.value).toBeNull()
+      expect(last.gainOnDay).toBeNull()
+      expect(fx.map((s) => s.percentage)).toEqual(fx.map(() => null))
+      expect(fx.find((s) => s.key === "USD")?.value).toBeCloseTo(5741.0, 2)
     })
 
-    it("returns [] when no position's currency has a rate", () => {
-      expect(transformFxAllocationSlices(holdingContract, "asset", {})).toEqual(
-        [],
+    it("a position without a value is not known, never 0 and left out", () => {
+      const contract: HoldingContract = JSON.parse(
+        JSON.stringify(holdingContract),
       )
+      contract.positions["BKNG:US"].moneyValues.BASE.marketValue = null
+
+      const fx = transformFxAllocationSlices(contract, "category", { USD: 1 })
+      const base = transformToAllocationSlices(
+        contract,
+        "category",
+        ValueIn.BASE,
+      )
+
+      for (const slices of [fx, base]) {
+        expect(slices.find((s) => s.key === "Equity")?.value).toBeNull()
+        expect(slices.map((s) => s.percentage)).toEqual(slices.map(() => null))
+      }
     })
 
     it("suppresses zero-value holdings", () => {

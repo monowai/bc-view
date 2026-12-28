@@ -21,14 +21,18 @@ import {
   VALUE_AXIS_PROPS,
   formatFull as formatFullShared,
   formatTooltipDate,
+  percentOfCost,
   referenceLineProps,
 } from "@lib/chart/performanceConstants"
 import {
   formatCompactSymbol,
+  formatKnown,
   formatSignedPercent,
+  gainLossClass,
   NO_FIGURE,
   signClass,
 } from "@lib/formatters"
+import { lessKnown, percentOf, timesKnown } from "@lib/known"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import Alert from "@components/ui/Alert"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
@@ -244,8 +248,8 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
     const baseDividends = series[0].cumulativeDividends
     return series.map((point) => ({
       ...point,
-      investmentGain: point.marketValue - point.netContributions,
-      windowDividends: point.cumulativeDividends - baseDividends,
+      investmentGain: lessKnown(point.marketValue, point.netContributions),
+      windowDividends: lessKnown(point.cumulativeDividends, baseDividends),
     }))
   }, [series])
 
@@ -262,8 +266,11 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
     if (series.length === 0) return null
     const first = series[0]
     const last = series[series.length - 1]
-    const gain = last.marketValue - last.netContributions
-    const windowDividends = last.cumulativeDividends - first.cumulativeDividends
+    const gain = lessKnown(last.marketValue, last.netContributions)
+    const windowDividends = lessKnown(
+      last.cumulativeDividends,
+      first.cumulativeDividends,
+    )
     return {
       gain,
       marketValue: last.marketValue,
@@ -276,9 +283,10 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
 
   // Annualized dividend yield: (windowDividends / marketValue) * (12 / months)
   const dividendYield = useMemo(() => {
-    if (!hasDividends || !gainStats || gainStats.marketValue === 0) return null
-    return (
-      (gainStats.windowDividends / gainStats.marketValue) * (12 / months) * 100
+    if (!hasDividends || !gainStats) return null
+    return timesKnown(
+      percentOf(gainStats.windowDividends, gainStats.marketValue),
+      12 / months,
     )
   }, [hasDividends, gainStats, months])
 
@@ -288,8 +296,8 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
 
   const formatFull = (value: number): string => formatFullShared(value, sym)
 
-  const privateCompact = (value: number): string =>
-    hideValues ? HIDDEN : formatCompact(value)
+  const privateCompact = (value: number | null): string =>
+    hideValues ? HIDDEN : formatKnown(value, formatCompact)
 
   if (error) {
     return (
@@ -414,7 +422,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
                 TWR Return
               </div>
               <div
-                className={`text-2xl font-mono font-bold tracking-tight ${signClass(growthStats.returnRate ?? 0)}`}
+                className={`text-2xl font-mono font-bold tracking-tight ${signClass(growthStats.returnRate)}`}
               >
                 {formatSignedPercent(growthStats.returnRate)}
               </div>
@@ -437,8 +445,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
                 {privateCompact(gainStats.marketValue)}
               </div>
               <div className="text-xs text-gray-500 font-mono mt-0.5">
-                {hideValues ? HIDDEN : formatCompact(gainStats.contributed)}{" "}
-                contributed
+                {privateCompact(gainStats.contributed)} contributed
               </div>
             </div>
 
@@ -448,16 +455,16 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
                 Investment Gain
               </div>
               <div
-                className={`text-2xl font-mono font-bold tracking-tight ${gainStats.gain >= 0 ? "text-gain" : "text-loss"}`}
+                className={`text-2xl font-mono font-bold tracking-tight ${gainLossClass(gainStats.gain)}`}
               >
-                {gainStats.gain >= 0 ? "+" : ""}
+                {gainStats.gain !== null && gainStats.gain >= 0 ? "+" : ""}
                 {privateCompact(gainStats.gain)}
               </div>
               <div className="text-xs text-gray-500 font-mono mt-0.5">
-                {gainStats.windowDividends > 0 && dividendYield
-                  ? `incl. ${hideValues ? HIDDEN : formatCompact(gainStats.windowDividends)} dividends (${dividendYield.toFixed(2)}% yield)`
+                {hasDividends && dividendYield
+                  ? `incl. ${privateCompact(gainStats.windowDividends)} dividends (${dividendYield.toFixed(2)}% yield)`
                   : gainStats.contributed !== 0
-                    ? `${((gainStats.gain / Math.abs(gainStats.contributed)) * 100).toFixed(1)}% on cost`
+                    ? `${percentOfCost(gainStats.gain, gainStats.contributed)} on cost`
                     : "\u00A0"}
               </div>
             </div>

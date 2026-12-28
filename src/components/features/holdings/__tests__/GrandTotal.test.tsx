@@ -363,9 +363,9 @@ describe("GrandTotal Component", () => {
       expect(tbody?.children.length).toBe(0)
     })
 
-    it("handles null gainOnDay value", () => {
+    it("shows a gain on the day that is not known as a dash", () => {
       const holdingsWithNullGain = grandTotalHoldings({
-        viewTotals: { gainOnDay: null as unknown as number },
+        viewTotals: { gainOnDay: null },
       })
 
       renderGrandTotal({ holdings: holdingsWithNullGain })
@@ -378,7 +378,7 @@ describe("GrandTotal Component", () => {
       )
       const gainOnDayCell = dataCells[GRANDTOTAL_LAYOUT.GAIN_ON_DAY_POSITION] // gainOnDay cell
 
-      expect(gainOnDayCell).toHaveTextContent("0.00") // null gainOnDay becomes 0 via ||0, FormatValue now correctly shows 0 values
+      expect(gainOnDayCell).toHaveTextContent(/^–$/) // not known is never 0
     })
   })
 })

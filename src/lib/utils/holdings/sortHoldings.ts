@@ -1,5 +1,6 @@
 import { HoldingGroup, Position } from "types/beancounter"
 import { isNonTradeable } from "@lib/assets/assetUtils"
+import { compareKnown } from "../known"
 
 export type SortConfig = {
   key: string | null
@@ -10,34 +11,34 @@ function getValueForSorting(
   position: any,
   sortKey: string,
   valueIn: string,
-): number | string {
+): number | string | null {
   switch (sortKey) {
     case "assetName":
       return position.asset.code.toLowerCase()
     case "price":
-      return position.moneyValues[valueIn].priceData?.close || 0
+      return position.moneyValues[valueIn].priceData?.close ?? null
     case "changePercent":
-      return position.moneyValues[valueIn].priceData?.changePercent || 0
+      return position.moneyValues[valueIn].priceData?.changePercent ?? null
     case "gainOnDay":
-      return position.moneyValues[valueIn].gainOnDay || 0
+      return position.moneyValues[valueIn].gainOnDay ?? null
     case "quantity":
       return position.quantityValues.total || 0
     case "costValue":
-      return position.moneyValues[valueIn].costValue || 0
+      return position.moneyValues[valueIn].costValue ?? null
     case "marketValue":
-      return position.moneyValues[valueIn].marketValue || 0
+      return position.moneyValues[valueIn].marketValue ?? null
     case "dividends":
-      return position.moneyValues[valueIn].dividends || 0
+      return position.moneyValues[valueIn].dividends ?? null
     case "unrealisedGain":
-      return position.moneyValues[valueIn].unrealisedGain || 0
+      return position.moneyValues[valueIn].unrealisedGain ?? null
     case "realisedGain":
-      return position.moneyValues[valueIn].realisedGain || 0
+      return position.moneyValues[valueIn].realisedGain ?? null
     case "irr":
-      return position.moneyValues[valueIn].irr || 0
+      return position.moneyValues[valueIn].irr ?? null
     case "weight":
-      return position.moneyValues[valueIn].weight || 0
+      return position.moneyValues[valueIn].weight ?? null
     case "totalGain":
-      return position.moneyValues[valueIn].totalGain || 0
+      return position.moneyValues[valueIn].totalGain ?? null
     default:
       return position.asset.code.toLowerCase()
   }
@@ -72,14 +73,15 @@ export function sortPositions(
     const aValue = getValueForSorting(a, sortConfig.key!, valueIn)
     const bValue = getValueForSorting(b, sortConfig.key!, valueIn)
 
-    let result: number
     if (typeof aValue === "string" && typeof bValue === "string") {
-      result = aValue.localeCompare(bValue)
-    } else {
-      result = (aValue as number) - (bValue as number)
+      const result = aValue.localeCompare(bValue)
+      return sortConfig.direction === "asc" ? result : -result
     }
-
-    return sortConfig.direction === "asc" ? result : -result
+    return compareKnown(
+      aValue as number | null,
+      bValue as number | null,
+      sortConfig.direction,
+    )
   })
 
   return {

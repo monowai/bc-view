@@ -204,7 +204,7 @@ export function useUnifiedProjection({
   )
 
   const projectionChecksum = useMemo(() => {
-    const assetChecksum = Math.round(assets.liquidAssets)
+    const assetChecksum = Math.round(assets.liquidAssets ?? 0)
     const currencyChecksum = displayCurrency ? hashString(displayCurrency) : 0
     return (
       ((planChecksum << 16) | (planChecksum >>> 16)) ^

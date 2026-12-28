@@ -13,8 +13,21 @@ import { getGroupComparator } from "@lib/categoryMapping"
 import { ProgressBar } from "@components/ui/ProgressBar"
 import Dialog from "@components/ui/Dialog"
 import { PositionCard } from "@components/features/holdings/CardView"
-import { addKnown, groupIrr } from "@lib/holdings/calculateHoldings"
-import { formatSignedPercent, gainLossClass, NO_FIGURE } from "@lib/formatters"
+import { groupIrr } from "@lib/holdings/calculateHoldings"
+import {
+  formatKnown,
+  formatPercent,
+  formatSignedPercent,
+  gainLossClass,
+  NO_FIGURE,
+} from "@lib/formatters"
+import {
+  compareKnown,
+  namesOfUnknown,
+  notKnownNote,
+  partOf,
+  sumKnown,
+} from "@lib/known"
 import { squarify, TreemapRect } from "@lib/holdings/treemapLayout"
 
 interface PerformanceHeatmapProps {
@@ -24,7 +37,8 @@ interface PerformanceHeatmapProps {
   valueIn: ValueInOption
   portfolio: Portfolio
   viewByGroup?: boolean // When true, show groups as cells instead of positions
-  portfolioTotalValue?: number // Total portfolio value for weight calculation (includes cash)
+  /** The total weights are a share of (includes cash); null when not known. */
+  portfolioTotalValue?: number | null
   className?: string
 }
 
@@ -34,15 +48,15 @@ type ViewMode = "groups" | "assets"
 interface HeatmapCell {
   code: string
   name: string
-  marketValue: number
+  marketValue: number | null
   totalGain: number | null
   totalGainPercent: number | null
-  weight: number
-  unrealisedGain: number
+  weight: number | null
+  unrealisedGain: number | null
   irr: number | null
-  changePercent?: number
-  gainOnDay: number
-  costValue: number
+  changePercent?: number | null
+  gainOnDay: number | null
+  costValue: number | null
   // Only present on asset cells (Assets mode) — used to open the
   // holding-detail dialog. Group/classification cells omit it.
   position?: Position
@@ -51,10 +65,13 @@ interface HeatmapCell {
 interface GroupedCells {
   groupKey: string
   cells: HeatmapCell[]
-  groupMarketValue: number
+  groupMarketValue: number | null
 }
 
 const UNCLASSIFIED_SECTOR = "Unclassified"
+
+const largestFirst = (cells: HeatmapCell[]): HeatmapCell[] =>
+  [...cells].sort((a, b) => compareKnown(a.marketValue, b.marketValue, "desc"))
 
 // Mirrors CardView's per-view sourceCurrency derivation (see CardView.tsx),
 // specialised for a single position since the heatmap dialog shows one
@@ -114,12 +131,6 @@ export function getHeatColor(
   return STRONG_RED
 }
 
-/** [gain] as a part of [cost]; none when the gain is not known. */
-const percentOf = (gain: number | null, cost: number): number | null => {
-  if (gain === null) return null
-  return cost > 0 ? gain / cost : 0
-}
-
 function getMetricValue(
   cell: HeatmapCell,
   metric: MetricType,
@@ -133,11 +144,9 @@ function getMetricValue(
     case "dailyGain":
     default:
       if (mode === "assets") {
-        return cell.changePercent === undefined || cell.changePercent === null
-          ? null
-          : cell.changePercent
+        return cell.changePercent ?? null
       }
-      return cell.marketValue > 0 ? cell.gainOnDay / cell.marketValue : 0
+      return partOf(cell.gainOnDay, cell.marketValue)
   }
 }
 
@@ -208,7 +217,7 @@ export function HeatTile({
 
   const title =
     mode === "assets"
-      ? `${cell.name}\n${getMetricLabel(metric)}: ${formatMetricValue(value)}\nMarket Value: ${cell.marketValue.toLocaleString()}\nWeight: ${(cell.weight * 100).toFixed(2)}%`
+      ? `${cell.name}\n${getMetricLabel(metric)}: ${formatMetricValue(value)}\nMarket Value: ${formatKnown(cell.marketValue, (v) => v.toLocaleString())}\nWeight: ${formatKnown(cell.weight, formatPercent)}`
       : `Click to see assets in ${cell.name}`
 
   return (
@@ -327,7 +336,7 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
         if (isCash(position.asset) || isNonTradeable(position.asset)) return
 
         const moneyValues = position.moneyValues[valueIn]
-        const totalGainPercent = percentOf(
+        const totalGainPercent = partOf(
           moneyValues.totalGain,
           moneyValues.costValue,
         )
@@ -352,13 +361,11 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
     return cells
   }, [holdingGroups, valueIn])
 
-  const totalMarketValue = assetCells.reduce(
-    (sum, cell) => sum + cell.marketValue,
-    0,
-  )
+  const totalMarketValue = sumKnown(assetCells.map((cell) => cell.marketValue))
 
   // Use portfolioTotalValue (includes cash) for weight calculation if provided
-  const weightDenominator = portfolioTotalValue ?? totalMarketValue
+  const weightDenominator =
+    portfolioTotalValue === undefined ? totalMarketValue : portfolioTotalValue
 
   // Groups mode: regroup the flat asset cells by sector/industry
   // classification (asset.sector), ignoring the page's groupBy entirely.
@@ -380,13 +387,8 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
     return Array.from(byClassification.entries())
       .sort(([a], [b]) => sorter(a, b))
       .map(([groupKey, groupMembers]) => {
-        const cells = [...groupMembers].sort(
-          (a, b) => b.marketValue - a.marketValue,
-        )
-        const groupMarketValue = cells.reduce(
-          (sum, cell) => sum + cell.marketValue,
-          0,
-        )
+        const cells = largestFirst(groupMembers)
+        const groupMarketValue = sumKnown(cells.map((cell) => cell.marketValue))
         return { groupKey, cells, groupMarketValue }
       })
   }, [assetCells])
@@ -397,16 +399,12 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
   const groupCells: HeatmapCell[] = useMemo(() => {
     return classificationGroups.map((g) => {
       const marketValue = g.groupMarketValue
-      const totalGain = g.cells.reduce<number | null>(
-        (sum, cell) => addKnown(sum, cell.totalGain),
-        0,
-      )
-      const gainOnDay = g.cells.reduce((sum, cell) => sum + cell.gainOnDay, 0)
-      const costValue = g.cells.reduce((sum, cell) => sum + cell.costValue, 0)
-      const totalGainPercent = percentOf(totalGain, costValue)
-      const unrealisedGain = g.cells.reduce(
-        (sum, cell) => sum + cell.unrealisedGain,
-        0,
+      const totalGain = sumKnown(g.cells.map((cell) => cell.totalGain))
+      const gainOnDay = sumKnown(g.cells.map((cell) => cell.gainOnDay))
+      const costValue = sumKnown(g.cells.map((cell) => cell.costValue))
+      const totalGainPercent = partOf(totalGain, costValue)
+      const unrealisedGain = sumKnown(
+        g.cells.map((cell) => cell.unrealisedGain),
       )
       const irr = groupIrr(
         groupReturns,
@@ -421,7 +419,7 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
         marketValue,
         totalGain,
         totalGainPercent,
-        weight: weightDenominator > 0 ? marketValue / weightDenominator : 0,
+        weight: partOf(marketValue, weightDenominator),
         unrealisedGain,
         irr,
         gainOnDay,
@@ -432,19 +430,29 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
 
   const activeCells = viewMode === "groups" ? groupCells : assetCells
 
-  const sortedCells = useMemo(
-    () => [...activeCells].sort((a, b) => b.marketValue - a.marketValue),
-    [activeCells],
+  // A tile's size is its value, so a cell without one cannot be drawn: it is
+  // named below the map instead.
+  const notDrawn = notKnownNote(
+    namesOfUnknown(
+      activeCells.map(({ code, marketValue }) => ({
+        label: code,
+        value: marketValue,
+      })),
+    ),
   )
 
   const rects = useMemo(
     () =>
       squarify(
-        sortedCells.map((cell) => ({ value: cell.marketValue, data: cell })),
+        largestFirst(activeCells).flatMap((cell) =>
+          cell.marketValue === null
+            ? []
+            : [{ value: cell.marketValue, data: cell }],
+        ),
         canvasSize.width,
         canvasSize.height,
       ),
-    [sortedCells, canvasSize],
+    [activeCells, canvasSize],
   )
 
   const isIrrMetric = selectedMetric === "irr"
@@ -573,6 +581,10 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
           </div>
         </div>
 
+        {notDrawn && (
+          <p className="text-sm text-gray-600 dark:text-gray-400">{notDrawn}</p>
+        )}
+
         <div className="text-xs text-gray-500 dark:text-gray-500">
           {viewMode === "groups"
             ? "Click a group to see individual assets"
@@ -604,7 +616,7 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
                   value={
                     classificationGroups.find(
                       (g) => g.groupKey === selectedGroup,
-                    )?.groupMarketValue || 0
+                    )?.groupMarketValue
                   }
                 />
               </span>
@@ -672,7 +684,7 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
                         />
                       </td>
                       <td className="py-3 text-right text-gray-600">
-                        {(cell.weight * 100).toFixed(1)}%
+                        {formatKnown(cell.weight, (w) => formatPercent(w, 1))}
                       </td>
                     </tr>
                   )

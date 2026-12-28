@@ -157,9 +157,9 @@ describe("GrandTotal Column Positioning Tests", () => {
       expect(tbody?.children.length).toBe(0)
     })
 
-    it("handles null gainOnDay with fallback to 0", () => {
+    it("shows a gain on the day that is not known as a dash", () => {
       const holdingsWithNullGain = grandTotalHoldings({
-        viewTotals: { gainOnDay: null as unknown as number },
+        viewTotals: { gainOnDay: null },
       })
 
       const { container } = renderGrandTotal({ holdings: holdingsWithNullGain })
@@ -168,7 +168,7 @@ describe("GrandTotal Column Positioning Tests", () => {
       const cells = dataRow?.querySelectorAll("td")
       const gainOnDayCell = cells?.[2] // First data cell
 
-      expect(gainOnDayCell).toHaveTextContent("0.00") // null becomes 0, FormatValue correctly shows 0 values
+      expect(gainOnDayCell).toHaveTextContent(/^–$/) // not known is never 0
     })
   })
 })

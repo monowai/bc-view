@@ -78,7 +78,7 @@ async function loadBalanceRows(
         ({ portfolio, position, balance }) => {
           if (!portfolio) return []
           const trade = position?.moneyValues?.TRADE
-          const value = trade && {
+          const value = trade?.marketValue != null && {
             amount: trade.marketValue,
             currency: trade.currency.code,
           }

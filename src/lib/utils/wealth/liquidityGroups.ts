@@ -44,31 +44,32 @@ export type TodayChange = Pick<
 >
 
 export interface WealthSummary {
-  totalValue: number
-  totalGainOnDay: number
+  // Null wherever it is not known: something held has no value.
+  totalValue: number | null
+  totalGainOnDay: number | null
   // Today's external cash flows (deposits, income, withdrawals, spending).
   // They move totalValue but not totalGainOnDay, which is market movement only.
-  flowsOnDay: number
-  flowsInOnDay: number
-  flowsOutOnDay: number
+  flowsOnDay: number | null
+  flowsInOnDay: number | null
+  flowsOutOnDay: number | null
   portfolioCount: number
   // Healthcare Reserve (e.g. CPF Medisave Account) — statutory, not
   // spendable wealth. Reported separately so the UI can surface it as a
   // sibling tile rather than rolling it into Net Worth. Already excluded
   // from `totalValue`.
-  healthcareReserve: number
+  healthcareReserve: number | null
   // Classification keys come from svc-position: Investment | Cash |
   // Property | Retirement | Other (see LIQUIDITY_COLORS).
   classificationBreakdown: {
     classification: string
-    value: number
-    percentage: number
+    value: number | null
+    percentage: number | null
   }[]
   portfolioBreakdown: {
     code: string
     name: string
-    value: number
-    percentage: number
+    value: number | null
+    percentage: number | null
     irr: number | null
   }[]
 }
@@ -96,3 +97,16 @@ export const LIQUIDITY_COLORS: Record<string, string> = {
 /** A liquidity group's colour; gray for one the palette does not name. */
 export const liquidityColor = (classification: string): string =>
   LIQUIDITY_COLORS[classification] ?? LIQUIDITY_COLORS.Other
+
+/**
+ * The groups of a breakdown with their shares, for a bar of proportions: none
+ * when one share is not known, as the others then have no whole to be part of.
+ */
+export function knownShares(
+  breakdown: WealthSummary["classificationBreakdown"],
+): { classification: string; percentage: number }[] {
+  const known = breakdown.flatMap(({ classification, percentage }) =>
+    percentage === null ? [] : [{ classification, percentage }],
+  )
+  return known.length === breakdown.length ? known : []
+}

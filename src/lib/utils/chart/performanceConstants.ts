@@ -1,3 +1,5 @@
+import { formatPercentValue } from "@lib/formatters"
+import { percentOf } from "@lib/known"
 import { GRAY, INVEST, WEALTH } from "@lib/chartPalette"
 /**
  * Shared constants and formatters for performance charts.
@@ -101,6 +103,13 @@ export function referenceLineProps(
 export function formatFull(value: number, sym: string): string {
   return `${sym}${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
+
+/** A gain as a percent of what was put in, "–" when either is not known. */
+export const percentOfCost = (
+  gain: number | null,
+  cost: number | null,
+): string =>
+  formatPercentValue(percentOf(gain, cost === null ? null : Math.abs(cost)))
 
 export function formatAxisDate(date: string): string {
   const d = new Date(date)

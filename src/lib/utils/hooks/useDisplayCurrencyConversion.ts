@@ -3,6 +3,7 @@ import useSWR from "swr"
 import { Currency, Portfolio, FxResponse } from "types/beancounter"
 import { ccyKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { useHoldingState } from "@lib/holdings/holdingState"
+import { convertAt } from "@lib/currency"
 import { postFxRates } from "@utils/api/client/fx"
 
 const SWR_CURRENCIES_CONFIG = {
@@ -15,7 +16,8 @@ const SWR_CURRENCIES_CONFIG = {
 const fxRateCache = new Map<string, { rate: number; timestamp: number }>()
 const FX_CACHE_TTL = 5 * 60 * 1000 // 5 minutes
 
-async function fetchFxRate(from: string, to: string): Promise<number> {
+/** The rate, or null when there is none: a missing rate is never 1. */
+async function fetchFxRate(from: string, to: string): Promise<number | null> {
   if (from === to) return 1
 
   const cacheKey = `${from}:${to}`
@@ -32,20 +34,23 @@ async function fetchFxRate(from: string, to: string): Promise<number> {
     })
 
     const fxResponse: FxResponse = await response.json()
-    const rate = fxResponse.data?.rates?.[cacheKey]?.rate || 1
+    const rate = fxResponse.data?.rates?.[cacheKey]?.rate ?? null
+    if (rate === null) return null
 
     fxRateCache.set(cacheKey, { rate, timestamp: Date.now() })
     return rate
   } catch (err) {
     console.error("Failed to fetch FX rate:", err)
-    return 1
+    return null
   }
 }
 
 export interface DisplayCurrencyConversion {
-  /** Convert a value using the current FX rate */
-  /** A figure that is not known (null) stays so. */
-  convert: <T extends number | null>(value: T) => T
+  /**
+   * Convert a value using the current FX rate. Not known (null) when the value
+   * or the rate is not.
+   */
+  convert: (value: number | null) => number | null
   /**The effective currency symbol for display */
   currencySymbol: string
   /** The effective currency code for display */
@@ -66,7 +71,7 @@ interface UseDisplayCurrencyConversionProps {
 interface AsyncFx {
   fromCode: string
   toCode: string
-  rate: number
+  rate: number | null
 }
 
 /**
@@ -160,7 +165,7 @@ export function useDisplayCurrencyConversion({
   // async result iff it matches the currently-requested pair, else 1 while
   // the fetch is in flight (preserves existing "no flicker to wrong rate"
   // semantics).
-  let fxRate: number
+  let fxRate: number | null
   if (syncFxRate !== null) {
     fxRate = syncFxRate
   } else if (
@@ -194,8 +199,8 @@ export function useDisplayCurrencyConversion({
     )
   const isLoading = customFetchPending || fxFetchPending
 
-  const convert = <T extends number | null>(value: T): T =>
-    (value === null ? null : value * fxRate) as T
+  const convert = (value: number | null): number | null =>
+    convertAt(value, fxRate)
 
   const currencySymbol = targetCurrency?.symbol || sourceCurrency?.symbol || "$"
   const currencyCode = targetCurrency?.code || sourceCurrency?.code || ""

@@ -13,6 +13,8 @@ import {
 } from "@lib/allocation/aggregateHoldings"
 import AllocationChart from "@components/features/allocation/AllocationChart"
 import AllocationControls from "@components/features/allocation/AllocationControls"
+import { convertAt } from "@lib/currency"
+import { sumKnown } from "@lib/known"
 import { postFxRates } from "@utils/api/client/fx"
 import { aggregatedHoldingsCodesKey } from "@utils/api/client/holdings"
 
@@ -32,7 +34,7 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
   // Currency display state (same pattern as portfolios)
   const [displayCurrency, setDisplayCurrency] = useState<Currency | null>(null)
   const [baseCurrency, setBaseCurrency] = useState<Currency | null>(null)
-  const [fxRate, setFxRate] = useState<number>(1)
+  const [fxRate, setFxRate] = useState<number | null>(1)
 
   const { data, error, isLoading } = useSwr<{ data: HoldingContract }>(
     aggregatedHoldingsKey,
@@ -72,12 +74,14 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
       .then((res) => res.json())
       .then((fxResponse: FxResponse) => {
         const pairKey = `${baseCurrency.code}:${displayCurrency.code}`
-        const rate = fxResponse.data?.rates?.[pairKey]?.rate
-        if (rate) {
-          setFxRate(rate)
-        }
+        // A pair without a rate leaves the values not known, never at the
+        // rate of the currency shown before.
+        setFxRate(fxResponse.data?.rates?.[pairKey]?.rate ?? null)
       })
-      .catch(console.error)
+      .catch((err) => {
+        console.error(err)
+        setFxRate(null)
+      })
   }, [baseCurrency, displayCurrency])
 
   const allocationData = useMemo(() => {
@@ -86,12 +90,12 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
     // Apply FX rate to values
     return slices.map((slice) => ({
       ...slice,
-      value: slice.value * fxRate,
+      value: convertAt(slice.value, fxRate),
     }))
   }, [data, groupBy, valueIn, fxRate])
 
   const totalValue = useMemo(() => {
-    return allocationData.reduce((sum, slice) => sum + slice.value, 0)
+    return sumKnown(allocationData.map((slice) => slice.value))
   }, [allocationData])
 
   const currencySymbol = useMemo(() => {

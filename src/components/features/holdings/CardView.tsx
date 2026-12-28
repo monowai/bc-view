@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from "react"
 import { formatSignedPercent, gainLossClass, NO_FIGURE } from "@lib/formatters"
-import { addKnown } from "@lib/holdings/calculateHoldings"
+import { addKnown, compareKnown, sumKnown } from "@lib/known"
 import {
   corporateActionsFrom,
   dividendsFrom,
@@ -119,11 +119,12 @@ const PositionMetric: React.FC<PositionMetricProps> = ({
 interface PositionFooterProps {
   quantity: number
   precision: number
-  price: number | undefined
+  /** Null when not known. */
+  price: number | null | undefined
   /** Decimal places for the price; 4 for a currency, see priceDecimals. */
   priceScale?: number
   priceDate?: string
-  weight: number
+  weight: number | null
   currencySymbol: string
   onPriceClick?: (e: React.MouseEvent) => void
   priceAriaLabel?: string
@@ -150,7 +151,7 @@ const PositionFooter: React.FC<PositionFooterProps> = ({
   const priceText = (
     <>
       {currencySymbol}
-      {price?.toFixed(priceScale) || "-"}
+      {price === null ? NO_FIGURE : price?.toFixed(priceScale) || "-"}
     </>
   )
   const priceButton = onPriceClick ? (
@@ -209,7 +210,7 @@ const PositionFooter: React.FC<PositionFooterProps> = ({
         align="right"
         value={
           <>
-            <FormatValue value={weight} multiplier={100} isPublic />%
+            <FormatValue value={weight} multiplier={100} suffix="%" isPublic />
           </>
         }
       />
@@ -222,7 +223,7 @@ interface PositionHeaderProps {
   displayName: string
   hasDistinctName: boolean
   truncatedName: string
-  changePercent: number | undefined
+  changePercent: number | null | undefined
   onShowReview: () => void
   actionsMenu?: React.ReactNode
 }
@@ -248,7 +249,7 @@ const PositionHeader: React.FC<PositionHeaderProps> = ({
       )}
     </div>
     <div className="flex items-center gap-2 shrink-0">
-      {changePercent !== undefined && (
+      {changePercent != null && (
         <span
           className={`text-sm font-medium tabular-nums ${
             changePercent >= 0 ? "text-emerald-700" : "text-red-600"
@@ -440,7 +441,7 @@ export const PositionCard: React.FC<PositionCardProps> = ({
             quantity={quantityValues.total}
             held={held}
             price={values.priceData?.close || 0}
-            costBasis={tradeMoney?.costBasis || 0}
+            costBasis={tradeMoney?.costBasis ?? null}
             tradeCurrency={tradeCurrency}
             valueIn={valueIn}
             onTrade={asset.cashLike ? undefined : onTrade}
@@ -466,7 +467,8 @@ export const PositionCard: React.FC<PositionCardProps> = ({
           <CashActionsMenu
             asset={asset}
             portfolio={portfolio}
-            marketValue={tradeMoney?.marketValue || 0}
+            // Cash is worth its own balance in its own currency.
+            marketValue={tradeMoney?.marketValue ?? quantityValues.total}
             tradeCurrency={tradeCurrency}
             onRecordIncome={onRecordIncome}
             onRecordExpense={onRecordExpense}
@@ -529,7 +531,9 @@ export const PositionCard: React.FC<PositionCardProps> = ({
               <span className="text-xs">Nominal</span>
               <span>
                 {currencySymbol}
-                <FormatValue value={marketValue + convert(values.earmarked)} />
+                <FormatValue
+                  value={addKnown(marketValue, convert(values.earmarked))}
+                />
               </span>
             </div>
           </div>
@@ -630,9 +634,11 @@ const sortPositionsWithinGroup = (
     if (!aIsCash && bIsCash) return -1
 
     // Otherwise sort by market value descending
-    const aValue = a.moneyValues[valueIn]?.marketValue || 0
-    const bValue = b.moneyValues[valueIn]?.marketValue || 0
-    return bValue - aValue
+    return compareKnown(
+      a.moneyValues[valueIn].marketValue,
+      b.moneyValues[valueIn].marketValue,
+      "desc",
+    )
   })
 }
 
@@ -773,27 +779,18 @@ const CardView: React.FC<CardViewProps> = ({
     const bucket = useBase ? "BASE" : valueIn
 
     // Sum from group subTotals to get the correct bucket values
-    let marketValue = 0
-    let totalGain: number | null = 0
-    let gainOnDay = 0
-    Object.values(holdings.holdingGroups).forEach((group) => {
-      const subTotal = group.subTotals?.[bucket]
-      if (subTotal) {
-        marketValue += subTotal.marketValue || 0
-        totalGain = addKnown(totalGain, subTotal.totalGain)
-        gainOnDay += subTotal.gainOnDay || 0
-      }
-    })
-
+    const subTotals = Object.values(holdings.holdingGroups).flatMap(
+      (group) => group.subTotals?.[bucket] ?? [],
+    )
     return {
-      marketValue: convert(marketValue),
-      totalGain: convert(totalGain),
-      gainOnDay: convert(gainOnDay),
+      marketValue: convert(sumKnown(subTotals.map((s) => s.marketValue))),
+      totalGain: convert(sumKnown(subTotals.map((s) => s.totalGain))),
+      gainOnDay: convert(sumKnown(subTotals.map((s) => s.gainOnDay))),
     }
   }, [holdings, convert, valueIn, isMixedCurrencies])
 
   const isPositive = (totals.totalGain ?? 0) >= 0
-  const isDayPositive = totals.gainOnDay >= 0
+  const isDayPositive = (totals.gainOnDay ?? 0) >= 0
   const overallIrr = holdings.totals.irr
 
   return (
@@ -844,7 +841,7 @@ const CardView: React.FC<CardViewProps> = ({
               }`}
               title="Today's change"
             >
-              {isDayPositive ? "+" : ""}
+              {isDayPositive && totals.gainOnDay !== null ? "+" : ""}
               {currencySymbol}
               <FormatValue value={totals.gainOnDay} />
             </span>
@@ -855,15 +852,11 @@ const CardView: React.FC<CardViewProps> = ({
       {/* Grouped Position Cards */}
       {groupedPositions.map((group) => {
         const isCollapsed = !expandedGroups.has(group.groupKey)
-        const groupSubTotals = holdings.holdingGroups[group.groupKey]?.subTotals
-        const groupMarketValue = groupSubTotals
-          ? convert(groupSubTotals[valueIn]?.marketValue || 0)
-          : 0
-        const groupGainOnDay = groupSubTotals
-          ? convert(groupSubTotals[valueIn]?.gainOnDay || 0)
-          : 0
-        const groupWeight = groupSubTotals?.[valueIn]?.weight
-        const isGroupDayPositive = groupGainOnDay >= 0
+        const groupSubTotals = holdings.holdingGroups[group.groupKey].subTotals
+        const groupMarketValue = convert(groupSubTotals[valueIn].marketValue)
+        const groupGainOnDay = convert(groupSubTotals[valueIn].gainOnDay)
+        const groupWeight = groupSubTotals[valueIn].weight
+        const isGroupDayPositive = (groupGainOnDay ?? 0) >= 0
         return (
           <div key={group.groupKey} className="space-y-3">
             {/* Group Header - clickable to toggle */}
@@ -895,42 +888,34 @@ const CardView: React.FC<CardViewProps> = ({
               {/* Mobile: weight rides beside the name (the right-hand stats
                   block drops it there); desktop shows it on the right. */}
               <span className="sm:hidden shrink-0 text-xs font-medium text-gray-500 tabular-nums">
-                {groupWeight !== undefined && (
-                  <>
-                    <FormatValue
-                      value={groupWeight}
-                      multiplier={100}
-                      isPublic
-                    />
-                    %
-                  </>
-                )}
+                <FormatValue
+                  value={groupWeight}
+                  multiplier={100}
+                  suffix="%"
+                  isPublic
+                />
               </span>
               {/* Fixed-width stats block: trimmed on mobile (no weight, no
                   cents, tighter columns) so the sector name keeps its space. */}
               <span className="ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
                 <span className="hidden sm:inline-block w-14 text-right text-xs font-medium text-gray-500 tabular-nums">
-                  {groupWeight !== undefined && (
-                    <>
-                      <FormatValue
-                        value={groupWeight}
-                        multiplier={100}
-                        isPublic
-                      />
-                      %
-                    </>
-                  )}
+                  <FormatValue
+                    value={groupWeight}
+                    multiplier={100}
+                    suffix="%"
+                    isPublic
+                  />
                 </span>
                 <span className="w-20 sm:w-24 text-right text-sm font-medium text-gray-900 tabular-nums">
                   {currencySymbol}
                   <ResponsiveFormatValue value={groupMarketValue} />
                 </span>
                 <span
-                  className={`w-16 sm:w-24 text-right text-xs font-medium tabular-nums ${
-                    isGroupDayPositive ? "text-green-700" : "text-red-600"
-                  }`}
+                  className={`w-16 sm:w-24 text-right text-xs font-medium tabular-nums ${gainLossClass(
+                    groupGainOnDay,
+                  )}`}
                 >
-                  {isGroupDayPositive ? "+" : ""}
+                  {isGroupDayPositive && groupGainOnDay !== null ? "+" : ""}
                   {currencySymbol}
                   <ResponsiveFormatValue value={groupGainOnDay} />
                 </span>

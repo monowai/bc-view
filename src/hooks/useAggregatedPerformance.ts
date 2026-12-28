@@ -14,11 +14,11 @@ import { aggregatePerformance } from "@utils/api/client/holdings"
  */
 export interface AggregatedDataPoint {
   date: string
-  marketValue: number
-  netContributions: number
-  lifetimeContributions: number
-  cumulativeDividends: number
-  investmentGain: number
+  marketValue: number | null
+  netContributions: number | null
+  lifetimeContributions: number | null
+  cumulativeDividends: number | null
+  investmentGain: number | null
   growthOf1000: number | null
   cumulativeReturn: number | null
 }

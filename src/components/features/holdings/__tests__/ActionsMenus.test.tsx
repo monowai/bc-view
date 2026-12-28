@@ -62,6 +62,17 @@ describe("ActionsMenu", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("offers a cost adjustment only from a cost that is known", () => {
+    const props = { ...baseProps, onTrade: jest.fn(), onCostAdjust: jest.fn() }
+    const { rerender } = render(<ActionsMenu {...props} />)
+    openMenu()
+    expect(screen.getByRole("button", { name: "Adjust Cost" })).toBeVisible()
+    rerender(<ActionsMenu {...props} costBasis={null} />)
+    expect(
+      screen.queryByRole("button", { name: "Adjust Cost" }),
+    ).not.toBeInTheDocument()
+  })
+
   it("includes the asset id in the trade payload so the page can resolve the portfolio", () => {
     const onTrade = jest.fn()
     render(<ActionsMenu {...baseProps} onTrade={onTrade} />)

@@ -249,3 +249,28 @@ describe("WealthHeroSection — Healthcare Reserve", () => {
     expect(screen.queryByText(/Healthcare Reserve/)).not.toBeInTheDocument()
   })
 })
+
+describe("WealthHeroSection — not known", () => {
+  it("shows dashes and draws no bar when something held has no value", () => {
+    const group = (
+      classification: string,
+      percentage: number | null,
+    ): WealthSummary["classificationBreakdown"][number] =>
+      ({
+        classification,
+        value: null,
+        percentage,
+      }) as unknown as WealthSummary["classificationBreakdown"][number]
+    const { container } = renderHero(
+      makeSummary({
+        totalValue: null,
+        healthcareReserve: null,
+        classificationBreakdown: [group("Cash", null), group("Investment", 40)],
+      }),
+    )
+    // total, healthcare reserve, the share of cash
+    expect(screen.getAllByText("–").length).toBeGreaterThanOrEqual(2)
+    expect(container.querySelector('[style*="width"]')).toBeNull()
+    expect(container).not.toHaveTextContent("0%–")
+  })
+})

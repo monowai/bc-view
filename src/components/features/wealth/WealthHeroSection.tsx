@@ -8,7 +8,12 @@ import {
   zenSolePortfolio,
 } from "@lib/user/zenMode"
 import { netWorthHoldingsHref } from "@lib/holdings/aggregatedPath"
-import { WealthSummary, liquidityColor } from "@lib/wealth/liquidityGroups"
+import {
+  WealthSummary,
+  knownShares,
+  liquidityColor,
+} from "@lib/wealth/liquidityGroups"
+import { formatPercentValue } from "@lib/formatters"
 import NetWorthToday from "./NetWorthToday"
 
 interface WealthHeroSectionProps {
@@ -144,7 +149,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
         )}
       </div>
       <NetWorthToday change={summary} symbol={displayCurrency?.symbol ?? ""} />
-      {summary.healthcareReserve > 0 && (
+      {summary.healthcareReserve !== 0 && (
         <p
           className="mt-1 text-sm text-gray-500"
           title="CPF MA / Medisave is a statutory healthcare reserve — counted in Net Worth, but not freely spendable."
@@ -160,7 +165,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
       {summary.classificationBreakdown.length > 0 && (
         <div className="mt-4">
           <div className="mb-2 flex h-2 gap-px overflow-hidden rounded-full bg-gray-100">
-            {summary.classificationBreakdown.map((item) => (
+            {knownShares(summary.classificationBreakdown).map((item) => (
               <div
                 key={item.classification}
                 style={{
@@ -185,7 +190,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
                 />
                 <span className="text-gray-600">{item.classification}</span>
                 <span className="font-semibold tabular-nums text-gray-900">
-                  {item.percentage.toFixed(0)}%
+                  {formatPercentValue(item.percentage, 0)}
                 </span>
               </div>
             ))}

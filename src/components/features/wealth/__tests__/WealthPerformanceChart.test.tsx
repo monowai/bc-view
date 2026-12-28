@@ -271,4 +271,29 @@ describe("WealthPerformanceChart", () => {
     expect(container).toHaveTextContent("$1,000 → –")
     expect(container).not.toHaveTextContent("0.00%")
   })
+
+  it("shows dashes for totals that are not known, never 0", () => {
+    jest
+      .mocked(mockUseAggregatedPerformance.useAggregatedPerformance)
+      .mockReturnValue({
+        series: [
+          mockSeries[0],
+          {
+            ...mockSeries[2],
+            marketValue: null,
+            netContributions: null,
+            lifetimeContributions: null,
+            investmentGain: null,
+            growthOf1000: null,
+            cumulativeReturn: null,
+          },
+        ],
+        xirr: null,
+        isLoading: false,
+        error: undefined,
+      } as unknown as AggregatedPerformance)
+    const { container } = render(<WealthPerformanceChart {...defaultProps} />)
+    expect(screen.getAllByText("–").length).toBeGreaterThanOrEqual(3)
+    expect(container).not.toHaveTextContent("NaN")
+  })
 })

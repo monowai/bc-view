@@ -48,10 +48,10 @@ export interface PerformanceDataPoint {
   date: string
   /** Null from the first day the portfolio is worth less than nothing. */
   growthOf1000: number | null
-  marketValue: number
-  netContributions: number
+  marketValue: number | null
+  netContributions: number | null
   cumulativeReturn: number | null
-  cumulativeDividends: number
+  cumulativeDividends: number | null
 }
 
 export interface PerformanceData {
@@ -70,33 +70,33 @@ export interface PerformanceResponse {
 
 export interface NetWorthClassification {
   classification: string
-  value: number
-  percentage: number
+  value: number | null
+  percentage: number | null
 }
 
 export interface NetWorthPortfolio {
   id: string
   code: string
   name: string
-  value: number
-  percentage: number
+  value: number | null
+  percentage: number | null
   irr: number | null
 }
 
 export interface NetWorth {
   asAt: string
   currency: string
-  totalValue: number
-  holdingsValue: number
-  standaloneCompositeValue: number
-  healthcareReserve: number
-  gainOnDay: number
+  totalValue: number | null
+  holdingsValue: number | null
+  standaloneCompositeValue: number | null
+  healthcareReserve: number | null
+  gainOnDay: number | null
   /** Money into the portfolios today (>= 0): deposits and income. Absent from an older svc-position. */
-  flowsInOnDay?: number
+  flowsInOnDay?: number | null
   /** Money out of the portfolios today (<= 0): withdrawals, deductions and expenses. */
-  flowsOutOnDay?: number
+  flowsOutOnDay?: number | null
   /** flowsInOnDay + flowsOutOnDay. */
-  flowsOnDay?: number
+  flowsOnDay?: number | null
   /**
    * Rolling 30-day move of the current holdings: their value now against
    * their prices 30 days ago, flows excluded. Null when svc-position could

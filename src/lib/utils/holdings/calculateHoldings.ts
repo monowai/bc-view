@@ -12,6 +12,7 @@ import { isNonTradeable, isCash } from "@lib/assets/assetUtils"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { propertyPathToApiValue } from "types/constants"
 import { getReportCategory } from "../categoryMapping"
+import { addKnown } from "../known"
 
 function getPath(path: string, position: Position): string {
   return path
@@ -65,9 +66,34 @@ export function getGroupKey(groupBy: GroupBy, position: Position): string {
   return getPath(groupBy, position)
 }
 
-/** The sum of two figures: not known when either is not. */
-export const addKnown = (a: number | null, b: number | null): number | null =>
-  a === null || b === null ? null : a + b
+type SummedKey = {
+  [K in keyof SubTotalValues]: SubTotalValues[K] extends number | null
+    ? K
+    : never
+}[keyof SubTotalValues]
+
+/** Adds each figure of `values` to `total`; one not known makes its total so. */
+function addFigures(
+  total: SubTotalValues,
+  values: Pick<SubTotalValues, SummedKey>,
+  keys: readonly SummedKey[],
+): void {
+  keys.forEach((key) => {
+    total[key] = addKnown(total[key], values[key])
+  })
+}
+
+const POSITION_KEYS = [
+  "marketValue",
+  "costValue",
+  "dividends",
+  "realisedGain",
+  "unrealisedGain",
+  "totalGain",
+  "weight",
+] as const
+
+const TRADED_KEYS = ["purchases", "sales"] as const
 
 // Helper function to update total
 function updateSubTotal(
@@ -75,32 +101,14 @@ function updateSubTotal(
   position: Position,
   valueIn: ValueIn,
 ): SubTotalValues {
-  const keys = [
-    "marketValue",
-    "costValue",
-    "dividends",
-    "realisedGain",
-    "unrealisedGain",
-  ] as const
-  keys.forEach((key) => {
-    if (typeof position.moneyValues[valueIn][key] === "number") {
-      subTotal[key] += position.moneyValues[valueIn][key]
-    }
-  })
-  subTotal.totalGain = addKnown(
-    subTotal.totalGain,
-    position.moneyValues[valueIn].totalGain,
-  )
-  if (isNonTradeable(position.asset)) {
-    subTotal.weight += position.moneyValues[valueIn].weight
-  } else {
-    subTotal.purchases += position.moneyValues[valueIn].purchases
-    subTotal.sales += position.moneyValues[valueIn].sales
-    subTotal.weight += position.moneyValues[valueIn].weight
-    if (position.moneyValues[valueIn].priceData) {
-      if (position.moneyValues[valueIn].priceData.changePercent) {
-        subTotal.gainOnDay += position.moneyValues[valueIn].gainOnDay
-      }
+  const values = position.moneyValues[valueIn]
+  addFigures(subTotal, values, POSITION_KEYS)
+  if (!isNonTradeable(position.asset)) {
+    addFigures(subTotal, values, TRADED_KEYS)
+    // A price that did not change has no gain on the day; one whose change is
+    // not known has a gain that is not known.
+    if (values.priceData && values.priceData.changePercent !== 0) {
+      addFigures(subTotal, values, ["gainOnDay"])
     }
   }
   return subTotal
@@ -261,20 +269,11 @@ function calculateSummaryTotals(
   // Initialize viewTotals with zero values.
   const viewTotals = zeroSubTotals(holdings.currency!)
   Object.values(holdings.holdingGroups).forEach((group: HoldingGroup) => {
-    // Update viewTotals for each group
-    viewTotals.marketValue += group.subTotals[valueIn].marketValue
-    viewTotals.weight += group.subTotals[valueIn].weight
-    viewTotals.purchases += group.subTotals[valueIn].purchases
-    viewTotals.sales += group.subTotals[valueIn].sales
-    viewTotals.dividends += group.subTotals[valueIn].dividends
-    viewTotals.gainOnDay += group.subTotals[valueIn].gainOnDay
-    viewTotals.realisedGain += group.subTotals[valueIn].realisedGain
-    viewTotals.unrealisedGain += group.subTotals[valueIn].unrealisedGain
-    viewTotals.totalGain = addKnown(
-      viewTotals.totalGain,
-      group.subTotals[valueIn].totalGain,
-    )
-    viewTotals.costValue += group.subTotals[valueIn].costValue
+    addFigures(viewTotals, group.subTotals[valueIn], [
+      ...POSITION_KEYS,
+      ...TRADED_KEYS,
+      "gainOnDay",
+    ])
   })
   viewTotals.irr = holdings.totals.irr
 

@@ -53,6 +53,10 @@ describe("wealthAnswer", () => {
     expect(wealthOf({ totalValue: 1284300.42 }).total).toBe(1284300.42)
   })
 
+  it("keeps a total that is not known unknown", () => {
+    expect(wealthOf({ totalValue: null }).total).toBeNull()
+  })
+
   it("shows a gain with an up arrow and the gain colour", () => {
     expect(wealthOf({ monthChange: 18420 }).change).toEqual({
       arrow: "▲",
@@ -318,5 +322,18 @@ describe("oddsLine", () => {
     [0, "Lasts in 0 of 100 simulated markets", "negative"],
   ])("reads a success rate of %s as %s (%s)", (successRate, text, tone) => {
     expect(oddsLine({ successRate, failed: false })).toEqual({ text, tone })
+  })
+})
+
+describe("wealthSplit with a share that is not known", () => {
+  it("says so and draws no bar", () => {
+    const [first, second] = makeNetWorth().classificationBreakdown
+    const split = wealthSplit([
+      { ...first, percentage: null },
+      { ...second, percentage: 40 },
+    ])
+    expect(split?.segments).toEqual([])
+    expect(split?.legend.map((item) => item.figure)).toEqual(["–", "40%"])
+    expect(split?.label).toContain(`${first.classification} not known`)
   })
 })

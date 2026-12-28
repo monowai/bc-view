@@ -5,7 +5,12 @@ import { Currency } from "types/beancounter"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { WealthSummary } from "@lib/wealth/liquidityGroups"
 import { getSortIcon, SortConfig } from "@lib/sortIcon"
-import { formatSignedPercent, gainLossClass } from "@lib/formatters"
+import {
+  formatPercentValue,
+  formatSignedPercent,
+  gainLossClass,
+  NO_FIGURE,
+} from "@lib/formatters"
 import WealthSection from "@components/features/wealth/WealthSection"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
@@ -131,7 +136,7 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                     <FormatValue value={portfolio.value} />
                   </td>
                   <td className="px-5 py-2.5 text-right text-sm tabular-nums text-gray-600">
-                    {portfolio.percentage.toFixed(1)}%
+                    {formatPercentValue(portfolio.percentage)}
                   </td>
                   <td className="px-5 py-2.5 text-right text-sm">
                     <span
@@ -153,7 +158,7 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                   <FormatValue value={summary.totalValue} />
                 </td>
                 <td className="px-5 py-2.5 text-right text-sm tabular-nums text-gray-600">
-                  100%
+                  {summary.totalValue === null ? NO_FIGURE : "100%"}
                 </td>
                 <td className="px-5 py-2.5"></td>
               </tr>

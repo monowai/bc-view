@@ -288,6 +288,26 @@ describe("Asset Lookup Page — tabbed layout", () => {
     expect(within(closed).queryByText("GROWTH")).not.toBeInTheDocument()
   })
 
+  it("shows a dash for the value and gain of a holder that has no price", () => {
+    positionsData = [
+      {
+        ...positionsFixture[0],
+        position: makePosition({
+          asset: makeAsset({ id: "asset-1", code: "AAPL" }),
+          quantityValues: { total: 100, purchased: 100 },
+          moneyValues: { marketValue: null, costValue: 900 },
+        }),
+      },
+    ]
+    render(<AssetLookupPage />)
+
+    const holders = screen.getByRole("table", { name: "Holders" })
+    const row = within(holders).getByText("GROWTH").closest("tr")!
+    expect(within(row).getAllByText("–")).toHaveLength(2)
+    expect(row).toHaveTextContent("900.00")
+    expect(row).not.toHaveTextContent("%")
+  })
+
   it("shows only Previously held when no portfolio holds the asset now", () => {
     positionsData = [positionsFixture[1]]
     render(<AssetLookupPage />)

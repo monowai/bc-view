@@ -9,6 +9,7 @@ import {
   serverBreakdownToAllocationSlices,
   transformToAllocationSlices,
 } from "@lib/allocation/aggregateHoldings"
+import { addKnown, partOf, sumKnown, timesKnown } from "@lib/known"
 import { getReportCategory } from "@lib/categoryMapping"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
 import {
@@ -28,6 +29,7 @@ import {
   PlanFiOverviewTab,
   ScenarioBar,
 } from "@components/features/independence"
+import { holdsAssets } from "@components/features/independence/useAssetBreakdown"
 import { useScenario } from "@components/features/independence/scenario/useScenario"
 import {
   applyRealReturn,
@@ -362,7 +364,7 @@ function PlanView(): React.ReactElement {
   // Calculate total assets from category slices (for local display only)
   // Note: Backend fetches from svc-position with proper FX conversion for projection
   const totalAssets = useMemo(() => {
-    return categorySlices.reduce((sum, slice) => sum + slice.value, 0)
+    return sumKnown(categorySlices.map((slice) => slice.value))
   }, [categorySlices])
 
   // Determine effective spendable categories for asset calculations
@@ -387,21 +389,25 @@ function PlanView(): React.ReactElement {
   // Calculate liquid (spendable) assets - only selected categories (for local display)
   // Backend fetches from svc-position with proper FX conversion for projection
   const liquidAssets = useMemo(() => {
-    return categorySlices
-      .filter((slice) => effectiveSpendableCategories.includes(slice.key))
-      .reduce((sum, slice) => sum + slice.value, 0)
+    return sumKnown(
+      categorySlices
+        .filter((slice) => effectiveSpendableCategories.includes(slice.key))
+        .map((slice) => slice.value),
+    )
   }, [categorySlices, effectiveSpendableCategories])
 
   // Calculate non-spendable assets (e.g., property) (for local display)
   // Backend fetches from svc-position with proper FX conversion for projection
   const nonSpendableAssets = useMemo(() => {
-    return categorySlices
-      .filter((slice) => !effectiveSpendableCategories.includes(slice.key))
-      .reduce((sum, slice) => sum + slice.value, 0)
+    return sumKnown(
+      categorySlices
+        .filter((slice) => !effectiveSpendableCategories.includes(slice.key))
+        .map((slice) => slice.value),
+    )
   }, [categorySlices, effectiveSpendableCategories])
 
   // Determine if assets are loaded (for enabling asset-dependent tabs)
-  const hasAssets = liquidAssets > 0 || nonSpendableAssets > 0
+  const hasAssets = holdsAssets(liquidAssets, nonSpendableAssets)
   // Stable reference for the report container: an inline literal would
   // change identity every render and re-key its Monte Carlo callback.
   const reportAssets = useMemo(
@@ -459,15 +465,17 @@ function PlanView(): React.ReactElement {
       )
     }
 
-    let totalValue = 0
-    let weightedSum = 0
+    // Not known when a holding's value is not: the default stands for no
+    // holdings, not for ones that could not be weighed.
+    let totalValue: number | null = 0
+    let weightedSum: number | null = 0
 
     for (const positionKey of Object.keys(holdingsData.positions)) {
       const position = holdingsData.positions[positionKey]
       const moneyValues = position.moneyValues[ValueIn.PORTFOLIO]
       if (!moneyValues) continue
 
-      const marketValue = moneyValues.marketValue || 0
+      const marketValue = moneyValues.marketValue
       const reportCategory =
         position.asset.effectiveReportCategory ||
         position.asset.assetCategory?.name ||
@@ -475,11 +483,13 @@ function PlanView(): React.ReactElement {
       if (DEFAULT_NON_SPENDABLE_CATEGORIES.includes(reportCategory)) continue
 
       const rate = position.asset.expectedReturnRate ?? DEFAULT_EXPECTED_RETURN
-      totalValue += marketValue
-      weightedSum += marketValue * rate
+      totalValue = addKnown(totalValue, marketValue)
+      weightedSum = addKnown(weightedSum, timesKnown(marketValue, rate))
     }
 
-    return totalValue > 0 ? weightedSum / totalValue : DEFAULT_EXPECTED_RETURN
+    return totalValue === 0
+      ? DEFAULT_EXPECTED_RETURN
+      : partOf(weightedSum, totalValue)
   }, [holdingsData, plan?.manualAssets, effectivePlanValues, usingManualAssets])
 
   // Derive age values from user-level independence settings

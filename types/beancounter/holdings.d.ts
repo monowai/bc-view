@@ -46,11 +46,11 @@ export interface HoldingGroup {
 }
 
 export interface Total {
-  marketValue: number
-  purchases: number
-  sales: number
-  cash: number
-  income: number
+  marketValue: number | null
+  purchases: number | null
+  sales: number | null
+  cash: number | null
+  income: number | null
   /** Null when a holding's gain is not known */
   gain: number | null
   irr: number | null
@@ -71,17 +71,17 @@ export interface HoldingValues {
  */
 export interface MoneyValues {
   currency: Currency
-  dividends: number
-  expenses: number
-  costValue: number
-  costBasis: number
+  dividends: number | null
+  expenses: number | null
+  costValue: number | null
+  costBasis: number | null
   fees: number
-  purchases: number
-  sales: number
-  marketValue: number
+  purchases: number | null
+  sales: number | null
+  marketValue: number | null
   /** Cash reserved for pending/unsettled settlement; marketValue + earmarked = nominal */
-  earmarked: number
-  weight: number
+  earmarked: number | null
+  weight: number | null
   /**
    * IRR of the current holding, since it opened or was re-bought after a
    * sell-out. Null when no rate fits its cash flows.
@@ -92,12 +92,12 @@ export interface MoneyValues {
   /** Null when no money went in */
   roi: number | null
   priceData: PriceData
-  averageCost: number
-  realisedGain: number
-  unrealisedGain: number
+  averageCost: number | null
+  realisedGain: number | null
+  unrealisedGain: number | null
   /** Null when an amount had no rate to this currency */
   totalGain: number | null
-  gainOnDay: number
+  gainOnDay: number | null
 }
 
 /**
@@ -106,17 +106,17 @@ export interface MoneyValues {
  */
 export interface SubTotalValues {
   currency: Currency
-  costValue: number
-  marketValue: number
-  dividends: number
-  purchases: number
-  sales: number
-  realisedGain: number
-  unrealisedGain: number
+  costValue: number | null
+  marketValue: number | null
+  dividends: number | null
+  purchases: number | null
+  sales: number | null
+  realisedGain: number | null
+  unrealisedGain: number | null
   /** Null when the gain of one of the holdings is not known */
   totalGain: number | null
-  gainOnDay: number
-  weight: number
+  gainOnDay: number | null
+  weight: number | null
   /**
    * IRR of the group's holdings taken together, in the bucket (`valueIn`)
    * this subtotal belongs to, as svc-position works it out from their cash

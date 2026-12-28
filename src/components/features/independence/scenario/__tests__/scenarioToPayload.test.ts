@@ -63,6 +63,20 @@ const ctx: ScenarioPayloadCtx = {
 }
 
 describe("scenarioToPayload", () => {
+  it("leaves out assets that are not known, never sending them as 0", () => {
+    const body = JSON.parse(
+      JSON.stringify(
+        scenarioToPayload(scenario, {
+          ...ctx,
+          derivedLiquidAssets: null,
+          derivedNonSpendableAssets: null,
+        }),
+      ),
+    )
+    expect(body).not.toHaveProperty("liquidAssets")
+    expect(body).not.toHaveProperty("nonSpendableAssets")
+  })
+
   it("seeds derived asset totals when scenario liquidAssets is null", () => {
     const payload = scenarioToPayload(scenario, ctx)
     expect(payload.liquidAssets).toBe(250_000)

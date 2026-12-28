@@ -58,3 +58,21 @@ describe("NetWorthToday", () => {
     expect(today).not.toHaveTextContent(/%/)
   })
 })
+
+describe("NetWorthToday — not known", () => {
+  beforeEach(() => mockHideValues.mockReturnValue(false))
+
+  it("shows a dash for a move that is not known, and no percent", () => {
+    renderToday(change({ totalValue: null, totalGainOnDay: null }))
+    expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
+      /^Today\s*–$/,
+    )
+  })
+
+  it("leaves out the percent when only the total is not known", () => {
+    renderToday(change({ totalValue: null }))
+    expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
+      /^Today\s*\+\$260$/,
+    )
+  })
+})

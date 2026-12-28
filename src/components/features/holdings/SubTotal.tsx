@@ -1,7 +1,7 @@
 import React from "react"
 import { GroupedSubtotals } from "types/beancounter"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
-import { formatSignedPercent, NO_FIGURE, signClass } from "@lib/formatters"
+import { formatSignedPercent, signClass } from "@lib/formatters"
 import { getSubTotalCellClasses as getCellClasses } from "@lib/holdings/cellClasses"
 
 interface SubTotalProps extends GroupedSubtotals {
@@ -28,7 +28,7 @@ export function buildSubTotalCells({
   ) : (
     <span
       key="gainOnDay"
-      className={`tabular-nums ${gainOnDay < 0 ? "text-red-600" : gainOnDay > 0 ? "text-emerald-700" : "text-slate-600"}`}
+      className={`tabular-nums ${signClass(gainOnDay, "text-slate-600")}`}
     >
       <ResponsiveFormatValue value={gainOnDay} />
     </span>
@@ -50,7 +50,7 @@ export function buildSubTotalCells({
     <span
       key="irr"
       data-testid="subtotal-irr"
-      className={`tabular-nums ${signClass(subTotals[valueIn].irr ?? 0, "text-slate-600")}`}
+      className={`tabular-nums ${signClass(subTotals[valueIn].irr, "text-slate-600")}`}
     >
       {formatSignedPercent(subTotals[valueIn].irr)}
     </span>,
@@ -68,26 +68,19 @@ export function buildSubTotalCells({
     />, // gain.realised
     <span
       key="weight"
-      className={`tabular-nums ${
-        subTotals[valueIn].weight < 0
-          ? "text-red-600"
-          : subTotals[valueIn].weight > 0
-            ? "text-emerald-700"
-            : "text-slate-600"
-      }`}
+      className={`tabular-nums ${signClass(subTotals[valueIn].weight, "text-slate-600")}`}
     >
       <FormatValue
         value={subTotals[valueIn].weight}
         multiplier={100}
+        suffix="%"
         isPublic
       />
-      %
     </span>, // weight (swapped with irr)
     "-", // alpha
     <ResponsiveFormatValue
       key="totalGain"
       value={subTotals[valueIn].totalGain}
-      defaultValue={NO_FIGURE}
     />, // gain
   ]
 }

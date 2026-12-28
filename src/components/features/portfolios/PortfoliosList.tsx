@@ -10,7 +10,8 @@ import { getSortIcon, SortConfig } from "@lib/sortIcon"
 import { usePermissions } from "@hooks/usePermissions"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { usePortfolioReview } from "@components/features/portfolios/usePortfolioReview"
-import { convertAt, sumConverted } from "@lib/currency"
+import { convertAt } from "@lib/currency"
+import { percentOf, sumKnown } from "@lib/known"
 import { NO_FIGURE, todayIso } from "@lib/formatters"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
@@ -84,10 +85,10 @@ function formatLastUpdated(lastUpdated: string | undefined): string {
 }
 
 function gainOnDayText(
-  gainOnDay: number | undefined,
+  gainOnDay: number | null,
   displayCurrency: Currency | null,
 ): string {
-  if (gainOnDay === undefined) return NO_FIGURE
+  if (gainOnDay === null) return NO_FIGURE
   const amount = gainOnDay.toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -131,9 +132,9 @@ const SignedPercent: React.FC<{ value: number | undefined }> = ({ value }) =>
 
 /** Move on the day: the percent, with the amount on hover unless values are hidden. */
 const DayMove: React.FC<{
-  gain: number | undefined
-  convertedGain: number | undefined
-  marketValue: number | undefined
+  gain: number | null | undefined
+  convertedGain: number | null
+  marketValue: number | null | undefined
   displayCurrency: Currency | null
 }> = ({ gain, convertedGain, marketValue, displayCurrency }) => {
   const { hideValues } = usePrivacyMode()
@@ -151,10 +152,10 @@ const DayMove: React.FC<{
 
 /** Share of the book: a figure, with a hairline bar for reading concentration. */
 const ShareOfTotal: React.FC<{
-  share: number | undefined
+  share: number | null
   compact?: boolean
 }> = ({ share, compact = false }) => {
-  if (share === undefined) {
+  if (share === null) {
     return <span className="text-gray-500">{NO_FIGURE}</span>
   }
   const figure = `${share.toFixed(1)}%`
@@ -438,16 +439,14 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
     selected: effectiveSelected.has(portfolio.code),
   }))
 
-  const totalMarketValue = sumConverted(rows.map((row) => row.value))
-  const totalGainOnDay = sumConverted(rows.map((row) => row.gain))
-  const selectedValue = sumConverted(
+  const totalMarketValue = sumKnown(rows.map((row) => row.value))
+  const totalGainOnDay = sumKnown(rows.map((row) => row.gain))
+  const selectedValue = sumKnown(
     rows.filter((row) => row.selected).map((row) => row.value),
   )
 
-  const shareOf = (value: number | undefined): number | undefined =>
-    value !== undefined && totalMarketValue
-      ? (value / totalMarketValue) * 100
-      : undefined
+  const shareOf = (value: number | null): number | null =>
+    totalMarketValue ? percentOf(value, totalMarketValue) : null
 
   const allSelected =
     portfolios.length > 0 && effectiveSelected.size === portfolios.length
@@ -532,12 +531,9 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
             >
               <span className="text-3xl font-bold tracking-tight tabular-nums text-gray-900">
                 {mark}
-                <FormatValue
-                  value={totalMarketValue}
-                  defaultValue={NO_FIGURE}
-                />
+                <FormatValue value={totalMarketValue} />
               </span>
-              {totalGainOnDay !== undefined && totalMarketValue ? (
+              {totalGainOnDay !== null && totalMarketValue ? (
                 <span className="flex items-baseline gap-1.5 text-sm">
                   <SignedPercent
                     value={gainOnDayPercent(totalGainOnDay, totalMarketValue)}
@@ -646,7 +642,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                   <div className="text-right shrink-0">
                     <div className="text-base font-semibold tabular-nums text-gray-900">
                       {mark}
-                      <FormatValue value={value} defaultValue={NO_FIGURE} />
+                      <FormatValue value={value} />
                     </div>
                     <div className="text-sm">
                       <DayMove
@@ -786,7 +782,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                       {portfolio.name}
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm font-medium tabular-nums text-gray-900">
-                      <FormatValue value={value} defaultValue={NO_FIGURE} />
+                      <FormatValue value={value} />
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       <ShareOfTotal share={shareOf(value)} />
@@ -841,10 +837,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                   </td>
                   <td className="px-4 py-2.5 text-right text-sm font-semibold tabular-nums text-gray-900">
                     {mark}
-                    <FormatValue
-                      value={totalMarketValue}
-                      defaultValue={NO_FIGURE}
-                    />
+                    <FormatValue value={totalMarketValue} />
                   </td>
                   <td></td>
                   <td className="px-4 py-2.5 text-right text-sm">
@@ -874,7 +867,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
           </span>
           <span className="hidden sm:inline text-sm tabular-nums text-gray-600">
             {mark}
-            <FormatValue value={selectedValue} defaultValue={NO_FIGURE} />
+            <FormatValue value={selectedValue} />
           </span>
           <button
             type="button"

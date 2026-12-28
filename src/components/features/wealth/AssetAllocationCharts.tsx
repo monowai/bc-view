@@ -8,7 +8,13 @@ import {
   Tooltip,
   Legend,
 } from "recharts"
-import { WealthSummary, liquidityColor } from "@lib/wealth/liquidityGroups"
+import {
+  WealthSummary,
+  knownShares,
+  liquidityColor,
+} from "@lib/wealth/liquidityGroups"
+import { formatKnown, formatPercentValue } from "@lib/formatters"
+import { namesOfUnknown, notKnownNote } from "@lib/known"
 import {
   transformFxAllocationSlices,
   GroupingMode,
@@ -20,6 +26,9 @@ import { getLocalValue, setLocalValue } from "@lib/storage/localState"
 
 const GROUP_BY_STORAGE_KEY = "wealth-allocation-groupby"
 const PAGE_SIZE = 10
+
+const wholeNumber = (value: number): string =>
+  value.toLocaleString(undefined, { maximumFractionDigits: 0 })
 
 const GROUP_LABELS: Record<GroupingMode, string> = {
   category: "Category",
@@ -61,6 +70,8 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
       holdings ? transformFxAllocationSlices(holdings, groupBy, fxRates) : [],
     [holdings, groupBy, fxRates],
   )
+
+  const notDrawn = notKnownNote(namesOfUnknown(allocationData))
 
   // Clamp the active page if the underlying data shrinks beneath it.
   const pageCount = Math.max(1, Math.ceil(allocationData.length / PAGE_SIZE))
@@ -106,33 +117,38 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                 No allocation data available
               </div>
             ) : !asList ? (
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={allocationData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={100}
-                      paddingAngle={2}
-                      dataKey="value"
-                      nameKey="label"
-                    >
-                      {allocationData.map((slice) => (
-                        <Cell key={slice.key} fill={slice.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(value) => [
-                        `${displayCurrency?.symbol}${Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
-                        "Value",
-                      ]}
-                    />
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
+              <>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={allocationData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={60}
+                        outerRadius={100}
+                        paddingAngle={2}
+                        dataKey="value"
+                        nameKey="label"
+                      >
+                        {allocationData.map((slice) => (
+                          <Cell key={slice.key} fill={slice.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(value) => [
+                          `${displayCurrency?.symbol}${wholeNumber(Number(value))}`,
+                          "Value",
+                        ]}
+                      />
+                      <Legend />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                {notDrawn && (
+                  <p className="mt-2 text-xs text-gray-500">{notDrawn}</p>
+                )}
+              </>
             ) : (
               <>
                 <div className="flex flex-col gap-2">
@@ -153,12 +169,10 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                       <div className="flex items-baseline gap-2 shrink-0">
                         <span className="text-sm font-semibold text-gray-900 tabular-nums">
                           {displayCurrency?.symbol}
-                          {Number(slice.value).toLocaleString(undefined, {
-                            maximumFractionDigits: 0,
-                          })}
+                          {formatKnown(slice.value, wholeNumber)}
                         </span>
                         <span className="text-xs text-gray-500 tabular-nums w-12 text-right">
-                          {Number(slice.percentage).toFixed(1)}%
+                          {formatPercentValue(slice.percentage)}
                         </span>
                       </div>
                     </div>
@@ -202,7 +216,7 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
             <div className="flex flex-col gap-3">
               {/* Stacked bar overview */}
               <div className="flex h-2 gap-px rounded-full overflow-hidden">
-                {summary.classificationBreakdown.map((item) => (
+                {knownShares(summary.classificationBreakdown).map((item) => (
                   <div
                     key={item.classification}
                     className="transition-all"
@@ -236,12 +250,10 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                     <div className="flex items-baseline gap-2">
                       <span className="text-sm font-semibold text-gray-900 tabular-nums">
                         {displayCurrency?.symbol}
-                        {item.value.toLocaleString(undefined, {
-                          maximumFractionDigits: 0,
-                        })}
+                        {formatKnown(item.value, wholeNumber)}
                       </span>
                       <span className="text-xs text-gray-500 tabular-nums w-12 text-right">
-                        {item.percentage.toFixed(1)}%
+                        {formatPercentValue(item.percentage)}
                       </span>
                     </div>
                   </div>
@@ -250,10 +262,9 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
 
               {/* Market exposure callout */}
               {(() => {
-                const investmentPct =
-                  summary.classificationBreakdown.find(
-                    (c) => c.classification === "Investment",
-                  )?.percentage ?? 0
+                const investment = summary.classificationBreakdown.find(
+                  (c) => c.classification === "Investment",
+                )
                 return (
                   <div className="mt-2 pt-3 border-t border-gray-200">
                     <div className="flex items-center justify-between">
@@ -261,7 +272,9 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                         Market Exposure
                       </span>
                       <span className="text-base font-semibold text-gray-900 tabular-nums">
-                        {investmentPct.toFixed(1)}%
+                        {formatPercentValue(
+                          investment ? investment.percentage : 0,
+                        )}
                       </span>
                     </div>
                   </div>
