@@ -401,6 +401,12 @@ describe("homeView: the two questions", () => {
       ).toEqual([])
     })
 
+    it("leaves out unbilled spend, which counts before it is confirmed", () => {
+      expect(
+        itemsOf({ statements: [{ ...statement, unbilled: true }] }),
+      ).toEqual([])
+    })
+
     it("lists one item per unconfirmed statement", () => {
       const items = itemsOf({
         statements: [

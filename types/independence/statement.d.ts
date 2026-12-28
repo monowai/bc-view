@@ -75,6 +75,8 @@ export interface StatementProposal {
   /** ISO 4217 of the amounts charged. */
   currency: string | null
   cards: StatementCard[]
+  /** A card's transactions so far, before its statement is made: [statementDate] is the day they run to. */
+  unbilled?: boolean
 }
 
 /** A category sent with the read, for the model to place lines in. */
@@ -128,6 +130,8 @@ export interface StatementRecordRequest {
   manual?: ManualSpendChoice[]
   /** The account a bank statement is of; svc-retire refuses one on a card's. */
   account?: StatementAccount
+  /** A card's transactions so far: its statement takes their place once recorded. */
+  unbilled?: boolean
 }
 
 /**
@@ -145,7 +149,7 @@ export interface ManualSpendChoice {
 
 /**
  * Lines recorded, lines skipped as recorded before, and the months whose card spend changed.
- * The statement's spend counts once none is [unconfirmed].
+ * The statement's spend counts once none is [unconfirmed]; an unbilled import's, as it is placed.
  */
 export interface StatementRecordResponse {
   recorded: number
@@ -168,6 +172,10 @@ export interface StatementLineRecord {
   purpose?: LinePurpose
   /** What the user confirmed a line like this new one to be, on a statement recorded before. */
   remembered?: { categoryName: string | null; purpose: LinePurpose } | null
+  /** Its spend is in a month's card total now. */
+  counted: boolean
+  /** An unbilled line that a recorded statement already has: recording leaves it out. */
+  billed?: boolean
 }
 
 /** One record per line asked about, and the recorded statement the one asked about already is. */
@@ -180,7 +188,7 @@ export interface StatementLineRecords {
 
 /**
  * A statement the user recorded: the lines it printed, the total of those counted,
- * and the months they fall in. It is [counted] once no line is [unconfirmed].
+ * and the months they fall in. It is [counted] once no line is [unconfirmed], or while [unbilled].
  */
 export interface RecordedStatement {
   id: string
@@ -199,8 +207,10 @@ export interface RecordedStatement {
   counted: boolean
   /** Manual spend its recording took off, by the user's choice: what deleting it can give back. */
   manualTaken: number
-  /** The last digits of a bank statement's account, when printed: one file can hold several. */
+  /** The last digits of a bank statement's account, or an unbilled card's, when printed. */
   lastFour?: string | null
+  /** A card's transactions before its statement: those placed in a category count already. */
+  unbilled?: boolean
 }
 
 /** A recorded statement's lines, to continue its review (svc-retire GET /spend/statements/{id}). */
@@ -210,6 +220,7 @@ export interface RecordedStatementLines {
   currency: string
   lines: Array<CardSpendLine & { merchantKey: string }>
   account?: StatementAccount | null
+  unbilled?: boolean
 }
 
 /** A statement line as printed. */

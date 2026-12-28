@@ -22,7 +22,7 @@ export async function statementRefusal(
       reader: "statement reader",
       tooLarge: STATEMENT_TOO_LARGE,
       wrongType:
-        "That file is not a statement Beancounter can read. Upload a PDF, or an image of a page.",
+        "That file is not a statement Beancounter can read. Upload a PDF, an image of a page, or a DBS card's transactions as CSV.",
       unreadable: "Beancounter could not read that statement.",
       noAccess:
         "Your account cannot read statements. Ask the administrator to give it access.",

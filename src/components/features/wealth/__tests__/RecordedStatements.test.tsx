@@ -107,6 +107,22 @@ describe("RecordedStatements", () => {
     expect(within(counted).queryByText("Unconfirmed spend")).toBeNull()
   })
 
+  it("shows what is unbilled with its spend so far, and offers none of it to keep", async () => {
+    listed = [statement({ unbilled: true, unconfirmed: 5, lastFour: "1111" })]
+    renderList()
+
+    const row = await screen.findByRole("listitem")
+    expect(row).toHaveTextContent(/card ending 1111 · unbilled to/)
+    expect(row).toHaveTextContent("SGD 1,234.50 so far")
+    expect(within(row).queryByText("Unconfirmed spend")).toBeNull()
+
+    fireEvent.click(within(row).getByRole("button", { name: /^Delete/ }))
+    expect(
+      screen.getByRole("button", { name: "Remove its spend" }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Keep spend in budget/)).toBeNull()
+  })
+
   it("deletes a statement not yet counted, offering no spend to keep", async () => {
     listed = [statement({ total: 0, unconfirmed: 5, counted: false })]
     deleteResponse = () => ok({ lines: 0, months: [] })

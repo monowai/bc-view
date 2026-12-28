@@ -130,6 +130,7 @@ describe("a bank statement's review", () => {
       categoryName: null,
       ignored: false,
       confirmed: false,
+      counted: false,
       ...more,
     })
     const review = recordedReview(
@@ -161,6 +162,7 @@ describe("a bank statement's review", () => {
       categoryName: null,
       ignored: false,
       confirmed: false,
+      counted: false,
     }
     const named = { ...line("CARD BILL", 120, "TRANSFER"), paysCard: true }
     const started = (

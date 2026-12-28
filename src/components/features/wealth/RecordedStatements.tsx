@@ -21,12 +21,18 @@ const months = (list: string[]): string => list.map(monthLabel).join(", ")
 
 /** A statement as the user knows it: its bank, or its kind, the account when known, and its date. */
 export const titleOf = (
-  s: Pick<RecordedStatement, "issuer" | "kind" | "statementDate" | "lastFour">,
+  s: Pick<
+    RecordedStatement,
+    "issuer" | "kind" | "statementDate" | "lastFour" | "unbilled"
+  >,
 ): string =>
   [
     s.issuer ?? kindName(s.kind),
-    s.lastFour && `account ending ${s.lastFour}`,
-    s.statementDate,
+    s.lastFour &&
+      `${s.kind === "BANK" ? "account" : "card"} ending ${s.lastFour}`,
+    s.unbilled && s.statementDate
+      ? `unbilled to ${s.statementDate}`
+      : s.statementDate,
   ]
     .filter(Boolean)
     .join(" · ")
@@ -45,8 +51,9 @@ function deletedSummary(deleted: Deleted): string {
  * add up across statements, each line counted once; deleting one takes out the lines
  * no other recorded statement holds, leaving the manual spend. Continuing one opens its
  * lines for review again through [onContinue]. A statement can instead be deleted with
- * its spend kept in the budget. One with lines left to confirm is marked and not counted:
- * it shows how far it is confirmed in place of a total, and has no spend to keep.
+ * its spend kept in the budget. One with lines left to confirm, unless unbilled, is marked and not counted:
+ * it shows how far it is confirmed in place of a total, and has no spend to keep. Nor has one
+ * unbilled, as its statement will bring the same spend.
  */
 export default function RecordedStatements({
   onContinue,
@@ -155,6 +162,7 @@ export default function RecordedStatements({
                       <>
                         {countOf(s.lines, "line")} · {s.currency}{" "}
                         {formatCurrency(s.total)}
+                        {s.unbilled && " so far"}
                       </>
                     )}
                     {s.months.length > 0 && ` · ${months(s.months)}`}
@@ -226,10 +234,12 @@ export default function RecordedStatements({
                           took off
                         </label>
                       )}
-                      <p>
-                        Keep spend in budget: the statement goes, its card spend
-                        stays counted.
-                      </p>
+                      {!s.unbilled && (
+                        <p>
+                          Keep spend in budget: the statement goes, its card
+                          spend stays counted.
+                        </p>
+                      )}
                     </>
                   )}
                   <div className="flex flex-wrap items-center gap-2">
@@ -243,7 +253,7 @@ export default function RecordedStatements({
                     >
                       {!s.counted ? "Delete" : "Remove its spend"}
                     </button>
-                    {s.counted && (
+                    {s.counted && !s.unbilled && (
                       <button
                         type="button"
                         onClick={() => void remove(s.id, true)}
