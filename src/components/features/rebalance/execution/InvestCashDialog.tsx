@@ -44,13 +44,13 @@ import {
 } from "@utils/api/client/rebalance"
 import { mustBookTheRest } from "@lib/rebalance/executionActions"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
+import { readServerMessage } from "@utils/api/client/request"
 import { parseWarnings } from "@utils/trns/tradeSubmit"
 
 interface InvestCashDialogProps {
   modalOpen: boolean
   portfolioId: string
   onClose: () => void
-  onSuccess: () => void
 }
 
 // Helper to strip market prefix from asset code (e.g., "US:VOO" -> "VOO")
@@ -83,7 +83,6 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
   modalOpen,
   portfolioId,
   onClose,
-  onSuccess,
 }) => {
   // Step state
   const [step, setStep] = useState<"input" | "preview">("input")
@@ -214,8 +213,9 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
       })
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
-        setError(errorData.message || `Failed to create execution`)
+        setError(
+          (await readServerMessage(response)) || "Failed to create execution",
+        )
         return
       }
 
@@ -260,11 +260,6 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
     setCommitting(true)
     setError(null)
 
-    // Single source of truth for the commit's trn status — used both in
-    // the request body and to decide whether to navigate to the
-    // proposed-transactions list afterwards (only relevant for PROPOSED).
-    const transactionStatus: "PROPOSED" | "SETTLED" = "PROPOSED"
-
     try {
       const itemUpdates: ExecutionItemUpdate[] = [
         ...buyItems
@@ -290,8 +285,10 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
         })
 
         if (!updateResponse.ok) {
-          const errorData = await updateResponse.json().catch(() => ({}))
-          await showRefusal(errorData.message || `Failed to update execution`)
+          await showRefusal(
+            (await readServerMessage(updateResponse)) ||
+              "Failed to update execution",
+          )
           return
         }
         setSavedUpdates(updatesToSave)
@@ -300,15 +297,17 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
       // Commit to create transactions
       const commitRequest: CommitExecutionRequest = {
         portfolioId,
-        transactionStatus,
+        transactionStatus: "PROPOSED",
         brokerId,
         ...(leftOut.length > 0 && { leaveOut: leftOut }),
       }
       const response = await commitExecution(execution.id, commitRequest)
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
-        await showRefusal(errorData.message || `Failed to commit transactions`)
+        await showRefusal(
+          (await readServerMessage(response)) ||
+            "Failed to commit transactions",
+        )
         return
       }
 
@@ -318,15 +317,8 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
         return
       }
 
-      // PROPOSED commits navigate away; skip the parent refresh so the
-      // caller's `router.replace(asPath)` doesn't race with our push and
-      // strand the user on the current page.
       handleClose()
-      if (transactionStatus === "PROPOSED") {
-        router.push(PROPOSED_PATH)
-      } else {
-        onSuccess()
-      }
+      router.push(PROPOSED_PATH)
     } catch (err) {
       await showRefusal(err instanceof Error ? err.message : "Failed to commit")
     } finally {
@@ -399,7 +391,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
           label={
             partlyBooked
               ? "Book the rest"
-              : `${"Create Proposed"} (${formatCurrency(totalSpending)})`
+              : `Create Proposed (${formatCurrency(totalSpending)})`
           }
           loadingLabel={"Creating..."}
           isSubmitting={committing}

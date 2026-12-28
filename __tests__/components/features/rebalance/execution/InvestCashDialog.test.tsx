@@ -75,12 +75,7 @@ const goToPreview = async (
   user: ReturnType<typeof userEvent.setup>,
 ): Promise<void> => {
   render(
-    <InvestCashDialog
-      modalOpen={true}
-      portfolioId="p1"
-      onClose={jest.fn()}
-      onSuccess={jest.fn()}
-    />,
+    <InvestCashDialog modalOpen={true} portfolioId="p1" onClose={jest.fn()} />,
   )
   await user.type(screen.getByPlaceholderText("10k"), "5000")
   await user.click(screen.getByText("Growth"))

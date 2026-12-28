@@ -502,10 +502,6 @@ function HoldingsPage(): React.ReactElement {
           modalOpen={investCashModalOpen}
           portfolioId={holdingResults.portfolio.id}
           onClose={() => setInvestCashModalOpen(false)}
-          onSuccess={() => {
-            setInvestCashModalOpen(false)
-            router.replace(router.asPath)
-          }}
         />
       </div>
     )
@@ -808,10 +804,6 @@ function HoldingsPage(): React.ReactElement {
         modalOpen={investCashModalOpen}
         portfolioId={holdingResults.portfolio.id}
         onClose={() => setInvestCashModalOpen(false)}
-        onSuccess={() => {
-          setInvestCashModalOpen(false)
-          router.replace(router.asPath)
-        }}
       />
       {showShareDialog && portfoliosData?.data && (
         <ShareInviteDialog

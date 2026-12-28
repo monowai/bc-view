@@ -32,6 +32,7 @@ import {
   DisplayItem,
   CashSummary,
 } from "@components/features/rebalance/hooks/useRebalanceExecution"
+import { roundTo } from "@utils/money"
 import { mustBookTheRest } from "@lib/rebalance/executionActions"
 import { clampWeightPercent, weightsSumValid } from "@lib/rebalance/weights"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
@@ -92,26 +93,13 @@ function snapEpsilonZero(deltaPct: number): number {
   return Math.abs(deltaPct) < DELTA_EPSILON_PP ? 0 : deltaPct
 }
 
-/** Rounds half-away-from-zero to `fractionDigits`, correcting for cases
- * where native `toFixed` under-rounds a value due to its binary
- * floating-point representation (e.g. (24.15).toFixed(1) === "24.1", not
- * the expected "24.2", because the nearest double to the literal 24.15 is
- * actually ~24.149999999999998579). The small additive epsilon is far
- * larger than that representation error but far smaller than the display
- * precision, so it only ever nudges genuine half-way values. */
-function roundHalfUp(value: number, fractionDigits: number): number {
-  const factor = 10 ** fractionDigits
-  const sign = value < 0 ? -1 : 1
-  return (sign * Math.round(Math.abs(value) * factor + 1e-9)) / factor
-}
-
 /** Formats a percentage-point delta with an explicit "+" for positive values
  * (negative values already carry their sign from `toFixed`; zero gets no
  * sign). `fractionDigits` controls precision — 2 when the 0.01% slider step
  * is active, 1 otherwise for the visible label; 0 for the terser
  * `aria-valuetext`. */
 function formatSignedPp(value: number, fractionDigits: number): string {
-  const rounded = roundHalfUp(value, fractionDigits)
+  const rounded = roundTo(value, fractionDigits)
   const sign = rounded > 0 ? "+" : ""
   return `${sign}${rounded.toFixed(fractionDigits)}`
 }
@@ -595,6 +583,9 @@ function ExecuteRebalancePage(): React.ReactElement {
   const projectedExcludedPercent =
     projectedFullValue > 0 ? (excludedValue / projectedFullValue) * 100 : 0
 
+  const commitDisabled =
+    states.committing || incomplete || activeItems.length === 0
+
   const runCommit = async (): Promise<void> => {
     const result = await handlers.commit(leftOut)
     if (!result) return
@@ -602,13 +593,7 @@ function ExecuteRebalancePage(): React.ReactElement {
       setCommitWarnings(result.warnings)
       return
     }
-    // Only land on /trns/proposed when the orders are actually unsettled.
-    // Settled commits go straight to the portfolio holdings.
-    if (result.transactionStatus === "PROPOSED") {
-      router.push(PROPOSED_PATH)
-    } else {
-      router.push(`/trns?portfolioId=${result.portfolioId}`)
-    }
+    router.push(PROPOSED_PATH)
   }
 
   const handleExecuteClick = async (): Promise<void> => {
@@ -1527,11 +1512,9 @@ function ExecuteRebalancePage(): React.ReactElement {
               )}
               <button
                 onClick={handleExecuteClick}
-                disabled={
-                  states.committing || incomplete || activeItems.length === 0
-                }
+                disabled={commitDisabled}
                 className={`px-4 py-2 rounded text-white transition-colors ${
-                  states.committing || incomplete || activeItems.length === 0
+                  commitDisabled
                     ? "bg-gray-400 cursor-not-allowed"
                     : "bg-invest-500 hover:bg-invest-600"
                 }`}

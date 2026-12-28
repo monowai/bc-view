@@ -5,6 +5,7 @@ import { useRereadWhenChangeable } from "@components/features/rebalance/hooks/us
 import { toErrorMessage } from "@lib/formatters"
 import { canChange } from "@lib/rebalance/executionActions"
 import { readServerMessage } from "@utils/api/client/request"
+import { roundTo } from "@utils/money"
 import { parseWarnings } from "@utils/trns/tradeSubmit"
 import {
   ExecutionDto,
@@ -147,20 +148,6 @@ export interface UseRebalanceExecutionResult {
 //
 // The server books its own figures. These only keep the screen live while a
 // target is being edited, so they must land on the same numbers.
-
-/**
- * Rounds halves away from zero, as the server's decimals do. Works on the
- * decimal digits, because 1.005 * 100 is 100.49999999999999.
- */
-function roundTo(value: number, decimals: number): number {
-  // 15 digits is what a double holds exactly; the rest is noise from the sums.
-  const digits = String(Number(Math.abs(value).toPrecision(15)))
-  const [mantissa, exponent = "0"] = digits.split("e")
-  const shifted = Number(`${mantissa}e${Number(exponent) + decimals}`)
-  const rounded = Math.round(shifted)
-  // `|| 0` turns -0 into 0
-  return Math.sign(value) * Number(`${rounded}e-${decimals}`) || 0
-}
 
 const roundMoney = (amount: number): number => roundTo(amount, 2)
 
@@ -368,9 +355,8 @@ export function useRebalanceExecution(
       try {
         const response = await createExecution(createBody)
         if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}))
           setError(
-            errorData.message ||
+            (await readServerMessage(response)) ||
               `Failed to create execution: ${response.status}`,
           )
           // Allow a retry (e.g. via the error banner's Retry button) to
@@ -687,9 +673,8 @@ export function useRebalanceExecution(
         const response = await commitExecution(execution.id, commitRequest)
 
         if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}))
           setError(
-            errorData.message ||
+            (await readServerMessage(response)) ||
               `Failed to commit execution: ${response.status}`,
           )
           await showHowFarItGot()

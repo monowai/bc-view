@@ -48,14 +48,7 @@ async function preview(
       data: key && answers[key] ? { data: answers[key] } : undefined,
     }),
   )
-  render(
-    <InvestCashDialog
-      modalOpen
-      portfolioId="p1"
-      onClose={jest.fn()}
-      onSuccess={jest.fn()}
-    />,
-  )
+  render(<InvestCashDialog modalOpen portfolioId="p1" onClose={jest.fn()} />)
   fireEvent.change(screen.getByPlaceholderText("10k"), {
     target: { value: "100" },
   })
