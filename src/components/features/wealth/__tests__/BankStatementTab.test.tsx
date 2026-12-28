@@ -140,6 +140,8 @@ let preview: () => AccountStatementPreview
 let previewHeld: Promise<void>
 let previewFails: boolean
 let recordAnswer: () => Promise<unknown>
+/** What posting the lines says to check. */
+let warnings: string[]
 let lookup: { data: unknown[]; paidBy?: unknown[]; statementId?: string }
 /** What the lookup of lines recorded before waits on. */
 let lookupHeld: Promise<void>
@@ -152,6 +154,7 @@ let calls: Array<{ url: string; body: any }>
 
 beforeEach(() => {
   calls = []
+  warnings = []
   statementRead = statement
   listed = []
   foodTyped = null
@@ -200,7 +203,7 @@ beforeEach(() => {
         previewFails ? fail("Ruled out by svc-data") : ok({ data: preview() }),
       )
     if (url === "/api/cash/statements/commit")
-      return ok({ data: { posted: [], settled: [] } })
+      return ok({ data: { posted: [], settled: [], warnings } })
     const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
     if (month)
       return ok(
@@ -462,6 +465,21 @@ describe("StatementTab, of a bank account", () => {
     expect(order.lastIndexOf("/api/independence/spend/statements")).toBe(
       order.length - 1,
     )
+  })
+
+  it("says what settling the lines left in doubt, after the statement is recorded", async () => {
+    warnings = ["Trade t1 may already have cash legs; no cash was changed"]
+    await review()
+    await chooseAccount()
+    confirmAll()
+    await waitFor(() => expect(button("Record statement")).toBeEnabled())
+    fireEvent.click(button("Record statement"))
+
+    expect(await screen.findByText(warnings[0])).toBeVisible()
+    expect(await screen.findByText(/^Recorded 3 new lines/)).toBeVisible()
+
+    fireEvent.click(button("Done"))
+    expect(screen.queryByText(warnings[0])).not.toBeInTheDocument()
   })
 
   it("posts nothing twice when recording is tried again after the lines were posted", async () => {

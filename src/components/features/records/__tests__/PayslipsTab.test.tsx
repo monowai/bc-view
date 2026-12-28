@@ -140,6 +140,31 @@ describe("payslips tab: a payslip waiting for its owner", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
+  it("says what accepting left in doubt, and reads the payslips again once that is read", async () => {
+    const doubt = "Trade s1 may already have cash legs; no cash was changed"
+    const settled = settle
+    settle = async () => {
+      const { status, body } = await settled()
+      return { status, body: { ...(body as object), warnings: [doubt] } }
+    }
+    renderTab()
+    await bodyRows()
+
+    fireEvent.click(acceptButton())
+
+    expect(await screen.findByText(doubt)).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /^Accept/ }),
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Done" }))
+
+    await waitFor(() =>
+      expect(screen.queryByText(MARKER)).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByText(doubt)).not.toBeInTheDocument()
+  })
+
   it("keeps the row waiting and says why when a leg cannot settle yet, then lets them retry", async () => {
     const settled = settle
     settle = () =>

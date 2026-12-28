@@ -312,6 +312,59 @@ describe("transaction list scales", () => {
   })
 })
 
+const doubt = "Trade t1 may already have cash legs; no cash was changed"
+const warned = {
+  ok: true,
+  json: () => Promise.resolve({ data: [], warnings: [doubt] }),
+}
+
+describe("what a delete did to cash", () => {
+  beforeEach(() => (deleteTrn as jest.Mock).mockResolvedValue(warned))
+
+  const confirmDelete = async (): Promise<void> => {
+    fireEvent.click(screen.getByText("Delete"))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+
+  it.each<[string, () => void, React.ComponentType]>([
+    ["trades", (): void => tradesView(trades), Trades],
+    ["events", (): void => eventsView(events), Events],
+    ["cash ladder", (): void => ladderView(ladder), CashLadder],
+  ])("is said on the %s list until dismissed", async (_n, view, Page) => {
+    view()
+    render(<Page />)
+    fireEvent.click(screen.getAllByTitle("Delete")[0])
+    await confirmDelete()
+
+    expect(screen.getByRole("status")).toHaveTextContent(doubt)
+    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    expect(screen.queryByText(doubt)).not.toBeInTheDocument()
+  })
+
+  it("is still said when the last trade is gone", async () => {
+    tradesView(trades)
+    const { rerender } = render(<Trades />)
+    fireEvent.click(screen.getAllByTitle("Delete")[0])
+    await confirmDelete()
+
+    tradesView([])
+    rerender(<Trades />)
+
+    expect(screen.getByText(doubt)).toBeInTheDocument()
+  })
+
+  it("is said on the portfolio's trades", async () => {
+    portfolioTradesView(trades)
+    const { container } = render(<PortfolioTrades />)
+    fireEvent.click(container.querySelector(".fa-trash-can") as Element)
+    await confirmDelete()
+
+    expect(screen.getByText(doubt)).toBeInTheDocument()
+  })
+})
+
 describe("transaction list row actions", () => {
   const pages: [string, () => void, React.ComponentType][] = [
     ["trades", (): void => tradesView(trades), Trades],

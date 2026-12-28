@@ -19,7 +19,9 @@ export type PayslipToSettle = Pick<
  * Accepts a payslip recorded for the owner. While `pending` there is nothing
  * to click; `error` is the server's reason when it refused, and the payslip
  * stays where it is. Once settled, everything the payslip moves is read
- * again: the payslips, the proposed counts and the totals.
+ * again: the payslips, the proposed counts and the totals. When the server
+ * said something about the cash, that waits until `dismissWarnings`, as the
+ * payslip may leave its list with it.
  */
 export function useSettlePayslip({
   batch,
@@ -29,27 +31,39 @@ export function useSettlePayslip({
   accept: () => Promise<void>
   pending: boolean
   error: string | null
+  warnings: string[]
+  dismissWarnings: () => void
 } {
   const { mutate } = useSWRConfig()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const [warnings, setWarnings] = useState<string[]>([])
+
+  const readAgain = async (): Promise<void> => {
+    // Its legs are no longer proposed, whichever count or list held them.
+    void mutate(isProposedTrnsKey)
+    // Waited for, so the button stays busy until the payslip has gone.
+    await refreshPayslipTotals([portfolioCode], mutate)
+  }
+
   const accept = async (): Promise<void> => {
     setPending(true)
     setError(null)
-    const failure = await settlePayslip(batch, payDate).then(
-      () => null,
-      (e: unknown) => toErrorMessage(e, SETTLE_PAYSLIP_FAILED),
-    )
-    if (failure === null) {
-      // Its legs are no longer proposed, whichever count or list held them.
-      void mutate(isProposedTrnsKey)
-      // Waited for, so the button stays busy until the payslip has gone.
-      await refreshPayslipTotals([portfolioCode], mutate)
+    try {
+      const said = (await settlePayslip(batch, payDate)).warnings ?? []
+      setWarnings(said)
+      if (said.length === 0) await readAgain()
+    } catch (e) {
+      setError(toErrorMessage(e, SETTLE_PAYSLIP_FAILED))
     }
-    setError(failure)
     setPending(false)
   }
 
-  return { accept, pending, error }
+  const dismissWarnings = (): void => {
+    setWarnings([])
+    void readAgain()
+  }
+
+  return { accept, pending, error, warnings, dismissWarnings }
 }

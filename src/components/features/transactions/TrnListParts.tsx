@@ -3,6 +3,8 @@ import { NumericFormat } from "react-number-format"
 import { useRouter } from "next/router"
 import useSwr from "swr"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
+import Dialog from "@components/ui/Dialog"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import TabBar, { TabItem } from "@components/ui/TabBar"
 import { eventKey, simpleFetcher, tradeKey } from "@utils/api/fetchHelper"
 import { Transaction } from "types/beancounter"
@@ -380,6 +382,26 @@ export function TrnDetailTabs({
         />
       </div>
     </div>
+  )
+}
+
+/** What bc-data said a write did to the trade's cash. Nothing without {@link warnings}. */
+export function TrnWarningsDialog({
+  warnings,
+  onDismiss,
+}: {
+  warnings: string[]
+  onDismiss: () => void
+}): React.ReactElement | null {
+  if (warnings.length === 0) return null
+  return (
+    <Dialog title="Check your cash" onClose={onDismiss}>
+      <SavedWithWarnings
+        warnings={warnings}
+        dismissLabel="Close"
+        onDismiss={onDismiss}
+      />
+    </Dialog>
   )
 }
 

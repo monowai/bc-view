@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback } from "react"
+import React, { useMemo, useCallback, useState } from "react"
 import { useForm } from "react-hook-form"
 import { yupResolver } from "@hookform/resolvers/yup"
 import * as yup from "yup"
@@ -13,6 +13,7 @@ import {
   TrnTextField,
 } from "@components/features/transactions/TrnFormFields"
 import Dialog from "@components/ui/Dialog"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import TrnFormDialog, {
   HeaderIconButton,
 } from "@components/features/transactions/TrnFormDialog"
@@ -24,6 +25,7 @@ import { inputClass, labelClass } from "@lib/trns/trnFormStyles"
 import { refreshHoldingsSoon } from "@lib/trns/refreshHoldings"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { deleteTrn, isProposedTrnsKey } from "@utils/api/client/trns"
+import { parseWarnings } from "@utils/trns/tradeSubmit"
 import { useFxBuyAmount } from "./useFxBuyAmount"
 import { useFxRate } from "./useFxRate"
 
@@ -211,6 +213,8 @@ export default function FxEditModal({
     status: { value: trn.status, label: trn.status },
   })
 
+  const [warnings, setWarnings] = useState<string[]>([])
+
   const onSubmit = async (data: FxEditFormData): Promise<void> => {
     await dialogHandleSubmit(async () => {
       // FX transactions: Delete old + Add new via CSV import
@@ -224,7 +228,9 @@ export default function FxEditModal({
       await mutate(trnKey(trn.id))
       mutate(isProposedTrnsKey)
       refreshHoldingsSoon(mutate)
-      onClose()
+      const said = await parseWarnings(deleteResponse)
+      if (said.length > 0) setWarnings(said)
+      else onClose()
     })
   }
 
@@ -267,7 +273,7 @@ export default function FxEditModal({
       submitLabel="Save"
       submittingLabel="Saving..."
       isSubmitting={isSubmitting}
-      submitDisabled={!isDirty}
+      submitDisabled={!isDirty || warnings.length > 0}
       summary={
         <FxSummary
           sellAmount={sellAmount}
@@ -342,6 +348,11 @@ export default function FxEditModal({
         />
       </form>
 
+      <SavedWithWarnings
+        warnings={warnings}
+        dismissLabel="Done"
+        onDismiss={onClose}
+      />
       <Dialog.ErrorAlert message={submitError} />
     </TrnFormDialog>
   )

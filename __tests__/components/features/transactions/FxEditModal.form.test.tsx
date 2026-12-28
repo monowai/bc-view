@@ -103,6 +103,28 @@ describe("FxEditModal form", () => {
     )
   })
 
+  it("stays open to say what replacing the exchange left in doubt", async () => {
+    const doubt = "Trade t1 may already have cash legs; no cash was changed"
+    ;(deleteTrn as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ warnings: [doubt] }),
+    })
+    const onClose = jest.fn()
+    render(<FxEditModal trn={trn} onClose={onClose} onDelete={jest.fn()} />)
+    await act(() => Promise.resolve())
+    fireEvent.change(fieldInput("Comments"), { target: { value: "swap 2" } })
+    fireEvent.click(screen.getByText("Save"))
+
+    expect(await screen.findByText(doubt)).toBeInTheDocument()
+    expect(postData).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
+    // Saved: a second save would delete and enter it again.
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Done" }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it("shows the validation error under an empty amount", async () => {
     await renderModal()
     fireEvent.change(fieldInput("Sell amount"), { target: { value: "0" } })

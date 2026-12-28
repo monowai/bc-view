@@ -21,6 +21,7 @@ import {
   TrnTableHead,
   TrnTypeBadge,
   useTrnTabSignals,
+  TrnWarningsDialog,
 } from "@components/features/transactions/TrnListParts"
 import { useTrnListDelete } from "@components/features/transactions/useTrnListDelete"
 import {
@@ -77,8 +78,14 @@ export default withPageAuthRequired(function Events(): React.ReactElement {
       : null,
   )
 
-  const { deletePending, requestDelete, cancelDelete, confirmDelete } =
-    useTrnListDelete(events.mutate)
+  const {
+    deletePending,
+    requestDelete,
+    cancelDelete,
+    confirmDelete,
+    warnings,
+    dismissWarnings,
+  } = useTrnListDelete(events.mutate)
   const signals = useTrnTabSignals(portfolioId, assetId)
 
   const trnResults = useMemo(
@@ -366,6 +373,7 @@ export default withPageAuthRequired(function Events(): React.ReactElement {
           </>
         )}
       </div>
+      <TrnWarningsDialog warnings={warnings} onDismiss={dismissWarnings} />
       {deletePending && (
         <TrnDeleteConfirm onConfirm={confirmDelete} onCancel={cancelDelete} />
       )}
