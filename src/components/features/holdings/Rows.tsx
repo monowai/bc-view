@@ -648,6 +648,7 @@ export default function Rows({
             <td className={getCellClasses(12)}>
               <ResponsiveFormatValue
                 value={convert(moneyValues[valueIn].totalGain)}
+                defaultValue={NO_FIGURE}
               />
             </td>
           </tr>

@@ -1,7 +1,7 @@
 import React from "react"
 import { GroupedSubtotals } from "types/beancounter"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
-import { formatSignedPercent, signClass } from "@lib/formatters"
+import { formatSignedPercent, NO_FIGURE, signClass } from "@lib/formatters"
 import { getSubTotalCellClasses as getCellClasses } from "@lib/holdings/cellClasses"
 
 interface SubTotalProps extends GroupedSubtotals {
@@ -87,6 +87,7 @@ export function buildSubTotalCells({
     <ResponsiveFormatValue
       key="totalGain"
       value={subTotals[valueIn].totalGain}
+      defaultValue={NO_FIGURE}
     />, // gain
   ]
 }

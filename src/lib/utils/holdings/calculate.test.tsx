@@ -86,6 +86,28 @@ describe("calculate function", () => {
   })
 })
 
+describe("a holding whose gain is not known", () => {
+  it("leaves the gain of its group and of the view unknown, and no other", () => {
+    const contract: HoldingContract = JSON.parse(data).data
+    const etf = Object.values(contract.positions as object).find(
+      (p: Position) => p.asset.assetCategory.name === "Exchange Traded Fund",
+    ) as Position
+    etf.moneyValues[ValueIn.PORTFOLIO].totalGain = null
+
+    const { holdingGroups, viewTotals } = calculateHoldings(
+      contract,
+      false,
+      ValueIn.PORTFOLIO,
+      GroupBy.ASSET_CLASS,
+    )
+
+    expect(holdingGroups["ETF"].subTotals.PORTFOLIO.totalGain).toBeNull()
+    expect(holdingGroups["ETF"].subTotals.BASE.totalGain).not.toBeNull()
+    expect(holdingGroups["Equity"].subTotals.PORTFOLIO.totalGain).not.toBeNull()
+    expect(viewTotals.totalGain).toBeNull()
+  })
+})
+
 describe("Weighted IRR calculation", () => {
   const mockContract: HoldingContract = JSON.parse(data).data
   const valueIn = ValueIn.PORTFOLIO

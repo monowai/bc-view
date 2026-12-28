@@ -65,6 +65,10 @@ export function getGroupKey(groupBy: GroupBy, position: Position): string {
   return getPath(groupBy, position)
 }
 
+/** The sum of two figures: not known when either is not. */
+export const addKnown = (a: number | null, b: number | null): number | null =>
+  a === null || b === null ? null : a + b
+
 // Helper function to update total
 function updateSubTotal(
   subTotal: SubTotalValues,
@@ -77,13 +81,16 @@ function updateSubTotal(
     "dividends",
     "realisedGain",
     "unrealisedGain",
-    "totalGain",
   ] as const
   keys.forEach((key) => {
     if (typeof position.moneyValues[valueIn][key] === "number") {
       subTotal[key] += position.moneyValues[valueIn][key]
     }
   })
+  subTotal.totalGain = addKnown(
+    subTotal.totalGain,
+    position.moneyValues[valueIn].totalGain,
+  )
   if (isNonTradeable(position.asset)) {
     subTotal.weight += position.moneyValues[valueIn].weight
   } else {
@@ -263,7 +270,10 @@ function calculateSummaryTotals(
     viewTotals.gainOnDay += group.subTotals[valueIn].gainOnDay
     viewTotals.realisedGain += group.subTotals[valueIn].realisedGain
     viewTotals.unrealisedGain += group.subTotals[valueIn].unrealisedGain
-    viewTotals.totalGain += group.subTotals[valueIn].totalGain
+    viewTotals.totalGain = addKnown(
+      viewTotals.totalGain,
+      group.subTotals[valueIn].totalGain,
+    )
     viewTotals.costValue += group.subTotals[valueIn].costValue
   })
   viewTotals.irr = holdings.totals.irr

@@ -367,7 +367,7 @@ export default function SummaryHeader({
     {
       content:
         currencyTotals && totals ? (
-          <FormatValue value={totals.gain} defaultValue="-" />
+          <FormatValue value={totals.gain} defaultValue={NO_FIGURE} />
         ) : (
           <div>-</div>
         ),
@@ -499,7 +499,7 @@ export function SummaryRowMobile({
                 className={`font-semibold text-lg md:text-2xl tabular-nums ${gainColorClass}`}
               >
                 {currencyTotals ? (
-                  <FormatValue value={totals.gain} defaultValue="-" />
+                  <FormatValue value={totals.gain} defaultValue={NO_FIGURE} />
                 ) : (
                   "-"
                 )}

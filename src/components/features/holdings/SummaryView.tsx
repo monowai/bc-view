@@ -74,17 +74,20 @@ const Direction: React.FC<{ value: number }> = ({ value }) =>
   )
 
 const Money: React.FC<{
-  value: number
+  value: number | null
   currencySymbol: string
   signed?: boolean
-}> = ({ value, currencySymbol, signed = false }) => (
-  <>
-    {signed && <Direction value={value} />}
-    {signed ? signOf(value) : value < 0 ? "-" : ""}
-    {currencySymbol}
-    <FormatValue value={Math.abs(value)} />
-  </>
-)
+}> = ({ value, currencySymbol, signed = false }) =>
+  value === null ? (
+    <>{NO_FIGURE}</>
+  ) : (
+    <>
+      {signed && <Direction value={value} />}
+      {signed ? signOf(value) : value < 0 ? "-" : ""}
+      {currencySymbol}
+      <FormatValue value={Math.abs(value)} />
+    </>
+  )
 
 const Percent: React.FC<{ value: number | null }> = ({ value }) =>
   value === null ? (

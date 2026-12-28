@@ -13,7 +13,7 @@ import { getGroupComparator } from "@lib/categoryMapping"
 import { ProgressBar } from "@components/ui/ProgressBar"
 import Dialog from "@components/ui/Dialog"
 import { PositionCard } from "@components/features/holdings/CardView"
-import { groupIrr } from "@lib/holdings/calculateHoldings"
+import { addKnown, groupIrr } from "@lib/holdings/calculateHoldings"
 import { formatSignedPercent, gainLossClass, NO_FIGURE } from "@lib/formatters"
 import { squarify, TreemapRect } from "@lib/holdings/treemapLayout"
 
@@ -35,8 +35,8 @@ interface HeatmapCell {
   code: string
   name: string
   marketValue: number
-  totalGain: number
-  totalGainPercent: number
+  totalGain: number | null
+  totalGainPercent: number | null
   weight: number
   unrealisedGain: number
   irr: number | null
@@ -112,6 +112,12 @@ export function getHeatColor(
   if (value > -mid) return LIGHT_RED
   if (value > -strong) return MID_RED
   return STRONG_RED
+}
+
+/** [gain] as a part of [cost]; none when the gain is not known. */
+const percentOf = (gain: number | null, cost: number): number | null => {
+  if (gain === null) return null
+  return cost > 0 ? gain / cost : 0
 }
 
 function getMetricValue(
@@ -321,10 +327,10 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
         if (isCash(position.asset) || isNonTradeable(position.asset)) return
 
         const moneyValues = position.moneyValues[valueIn]
-        const totalGainPercent =
-          moneyValues.costValue > 0
-            ? moneyValues.totalGain / moneyValues.costValue
-            : 0
+        const totalGainPercent = percentOf(
+          moneyValues.totalGain,
+          moneyValues.costValue,
+        )
 
         cells.push({
           code: position.asset.displayCode,
@@ -391,10 +397,13 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
   const groupCells: HeatmapCell[] = useMemo(() => {
     return classificationGroups.map((g) => {
       const marketValue = g.groupMarketValue
-      const totalGain = g.cells.reduce((sum, cell) => sum + cell.totalGain, 0)
+      const totalGain = g.cells.reduce<number | null>(
+        (sum, cell) => addKnown(sum, cell.totalGain),
+        0,
+      )
       const gainOnDay = g.cells.reduce((sum, cell) => sum + cell.gainOnDay, 0)
       const costValue = g.cells.reduce((sum, cell) => sum + cell.costValue, 0)
-      const totalGainPercent = costValue > 0 ? totalGain / costValue : 0
+      const totalGainPercent = percentOf(totalGain, costValue)
       const unrealisedGain = g.cells.reduce(
         (sum, cell) => sum + cell.unrealisedGain,
         0,

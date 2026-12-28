@@ -51,7 +51,8 @@ export interface Total {
   sales: number
   cash: number
   income: number
-  gain: number
+  /** Null when a holding's gain is not known */
+  gain: number | null
   irr: number | null
   currency: Currency
 }
@@ -94,7 +95,8 @@ export interface MoneyValues {
   averageCost: number
   realisedGain: number
   unrealisedGain: number
-  totalGain: number
+  /** Null when an amount had no rate to this currency */
+  totalGain: number | null
   gainOnDay: number
 }
 
@@ -111,7 +113,8 @@ export interface SubTotalValues {
   sales: number
   realisedGain: number
   unrealisedGain: number
-  totalGain: number
+  /** Null when the gain of one of the holdings is not known */
+  totalGain: number | null
   gainOnDay: number
   weight: number
   /**

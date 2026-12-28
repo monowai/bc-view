@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from "react"
-import { formatSignedPercent, gainLossClass } from "@lib/formatters"
+import { formatSignedPercent, gainLossClass, NO_FIGURE } from "@lib/formatters"
+import { addKnown } from "@lib/holdings/calculateHoldings"
 import {
   corporateActionsFrom,
   dividendsFrom,
@@ -262,9 +263,24 @@ const PositionHeader: React.FC<PositionHeaderProps> = ({
   </div>
 )
 
+/** A gain with its sign and currency; a dash when it is not known. */
+const SignedGain: React.FC<{
+  gain: number | null
+  currencySymbol: string
+}> = ({ gain, currencySymbol }) =>
+  gain === null ? (
+    <>{NO_FIGURE}</>
+  ) : (
+    <>
+      {gain > 0 ? "+" : ""}
+      {currencySymbol}
+      <FormatValue value={gain} />
+    </>
+  )
+
 interface PositionPnLProps {
   asset: Position["asset"]
-  totalGain: number
+  totalGain: number | null
   isPositive: boolean
   irr: number | null
   currencySymbol: string
@@ -280,14 +296,16 @@ const PositionPnL: React.FC<PositionPnLProps> = ({
   <div className="flex justify-between items-center pt-3 border-t border-gray-100">
     <div>
       <div
-        className={`text-lg font-semibold ${isPositive ? "text-green-700" : "text-red-600"}`}
+        className={`text-lg font-semibold ${totalGain === null ? "text-gray-500" : isPositive ? "text-green-700" : "text-red-600"}`}
       >
-        {isPositive && totalGain > 0 ? "+" : ""}
-        {currencySymbol}
-        <FormatValue value={totalGain} />
+        <SignedGain gain={totalGain} currencySymbol={currencySymbol} />
       </div>
       <div className="text-sm text-gray-500">
-        {isPositive ? "Your Profit" : "Your Loss"}
+        {totalGain === null
+          ? "Gain not known"
+          : isPositive
+            ? "Your Profit"
+            : "Your Loss"}
       </div>
     </div>
     {!asset.cashLike && (
@@ -356,7 +374,7 @@ export const PositionCard: React.FC<PositionCardProps> = ({
 
   const marketValue = convert(values.marketValue)
   const totalGain = convert(values.totalGain)
-  const isPositive = totalGain >= 0
+  const isPositive = (totalGain ?? 0) >= 0
 
   const displayName = getPositionDisplayName(asset)
 
@@ -758,13 +776,13 @@ const CardView: React.FC<CardViewProps> = ({
 
     // Sum from group subTotals to get the correct bucket values
     let marketValue = 0
-    let totalGain = 0
+    let totalGain: number | null = 0
     let gainOnDay = 0
     Object.values(holdings.holdingGroups).forEach((group) => {
       const subTotal = group.subTotals?.[bucket]
       if (subTotal) {
         marketValue += subTotal.marketValue || 0
-        totalGain += subTotal.totalGain || 0
+        totalGain = addKnown(totalGain, subTotal.totalGain)
         gainOnDay += subTotal.gainOnDay || 0
       }
     })
@@ -776,7 +794,7 @@ const CardView: React.FC<CardViewProps> = ({
     }
   }, [holdings, convert, valueIn, isMixedCurrencies])
 
-  const isPositive = totals.totalGain >= 0
+  const isPositive = (totals.totalGain ?? 0) >= 0
   const isDayPositive = totals.gainOnDay >= 0
   const overallIrr = holdings.totals.irr
 
@@ -807,9 +825,10 @@ const CardView: React.FC<CardViewProps> = ({
               }`}
               title="Total profit"
             >
-              {isPositive && totals.totalGain > 0 ? "+" : ""}
-              {currencySymbol}
-              <FormatValue value={totals.totalGain} />
+              <SignedGain
+                gain={totals.totalGain}
+                currencySymbol={currencySymbol}
+              />
             </span>
             <span
               className={`text-sm font-semibold whitespace-nowrap ${

@@ -1,7 +1,7 @@
 import { HoldingsInCurrency } from "types/beancounter"
 import React, { ReactElement } from "react"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
-import { formatSignedPercent } from "@lib/formatters"
+import { formatSignedPercent, NO_FIGURE } from "@lib/formatters"
 import { headers, HEADER_INDICES } from "./Header"
 import { GRANDTOTAL_LAYOUT } from "./constants"
 
@@ -153,6 +153,9 @@ export default function GrandTotal({
             >
               {headerIndex === HEADER_INDICES.IRR ? (
                 formatSignedPercent(item.value)
+              ) : headerIndex === HEADER_INDICES.TOTAL_GAIN &&
+                item.value === null ? (
+                NO_FIGURE
               ) : item.value !== null ? (
                 <>
                   {/* Use ResponsiveFormatValue for monetary amounts, FormatValue for percentages */}
