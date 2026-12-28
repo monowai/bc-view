@@ -51,6 +51,10 @@ import useSwr from "swr"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import type { PlansResponse } from "types/independence"
 import type { LumpSumAsset } from "@components/features/independence/useIndependencePlanProjections"
+import {
+  VALUATION_NOT_KNOWN,
+  lacksValuation,
+} from "@lib/independence/compositeOutlook"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import {
@@ -1012,6 +1016,12 @@ function PlanView(): React.ReactElement {
                 </p>
               </div>
             </div>
+          )}
+
+          {adjustedProjection && lacksValuation(adjustedProjection) && (
+            <Alert variant="warning" className="mb-4">
+              {VALUATION_NOT_KNOWN}
+            </Alert>
           )}
 
           {/* Allocation Warning Banner */}

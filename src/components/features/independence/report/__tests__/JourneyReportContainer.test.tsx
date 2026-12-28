@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import JourneyReportContainer from "@components/features/independence/report/JourneyReportContainer"
 import { makeJourneyProjection } from "@lib/independence/report/__fixtures__/journeyProjection"
+import { VALUATION_NOT_KNOWN } from "@lib/independence/compositeOutlook"
 import { reportSeed } from "@lib/independence/report/reportSeed"
 import type {
   CompositePhase,
@@ -132,5 +133,14 @@ describe("JourneyReportContainer", () => {
     render(<JourneyReportContainer {...props} />)
     expect(screen.getByText(/Composite projection failed/)).toBeInTheDocument()
     expect(screen.queryByTestId("journey-report")).not.toBeInTheDocument()
+  })
+
+  it("should say first that a value is missing from the report", () => {
+    mockProjection = {
+      ...makeJourneyProjection(),
+      warnings: ["VALUATION_UNAVAILABLE"],
+    }
+    render(<JourneyReportContainer {...props} />)
+    expect(screen.getByRole("alert")).toHaveTextContent(VALUATION_NOT_KNOWN)
   })
 })

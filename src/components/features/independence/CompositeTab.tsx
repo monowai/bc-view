@@ -2,6 +2,10 @@ import React from "react"
 import Link from "next/link"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
+import {
+  VALUATION_NOT_KNOWN,
+  lacksValuation,
+} from "@lib/independence/compositeOutlook"
 import type {
   RetirementPlan,
   UserIndependenceSettings,
@@ -171,6 +175,10 @@ function PlanNarrative(): React.ReactElement {
         — your plan and its stages are safe.
       </Alert>
     )
+  }
+
+  if (projection && lacksValuation(projection)) {
+    return <Alert variant="warning">{VALUATION_NOT_KNOWN}</Alert>
   }
 
   return (

@@ -7,6 +7,7 @@ import type {
   CompositeProjectionResult,
   UserIndependenceSettings,
 } from "types/independence"
+import { VALUATION_NOT_KNOWN } from "@lib/independence/compositeOutlook"
 import { makePlan } from "@test-fixtures/independence"
 
 // Mock recharts: in JSDOM the real ResponsiveContainer has width/height 0
@@ -359,5 +360,30 @@ describe("CompositeTab", () => {
     render(<CompositeTab plans={plans} settings={settings} />)
     expect(screen.queryByText(/Plan narrative/)).not.toBeInTheDocument()
     expect(document.querySelector("textarea")).toBeNull()
+  })
+
+  it("shows no verdict or years when the plan was worked out without what is held", () => {
+    const { useCompositeProjection } = jest.requireMock(
+      "@components/features/independence/useCompositeProjection",
+    )
+    ;(useCompositeProjection as jest.Mock).mockReturnValue({
+      phases: [{ planId: "p1", fromAge: 60 }],
+      displayCurrency: "SGD",
+      excludedPlanIds: new Set(),
+      projection: {
+        ...makeProjection(),
+        isSustainable: false,
+        depletionAge: 60,
+        warnings: ["VALUATION_UNAVAILABLE"],
+      },
+      isLoading: false,
+      isSettled: true,
+      error: null,
+    })
+    render(<CompositeTab plans={[makePlan()]} settings={settings} />)
+
+    expect(screen.getByRole("alert")).toHaveTextContent(VALUATION_NOT_KNOWN)
+    expect(screen.queryByText(/runs out/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/year-by-year/)).not.toBeInTheDocument()
   })
 })

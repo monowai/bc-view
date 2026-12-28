@@ -1,3 +1,4 @@
+import { VALUATION_NOT_KNOWN } from "@lib/independence/compositeOutlook"
 import React from "react"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -403,6 +404,16 @@ describe("plan view page", () => {
     setup(null)
     render(<Page />)
     expect(screen.getByText("Loading plan...")).toBeInTheDocument()
+  })
+
+  it("warns when the plan was worked out without what is held", () => {
+    setup(
+      {},
+      {},
+      { adjustedProjection: { warnings: ["VALUATION_UNAVAILABLE"] } },
+    )
+    render(<Page />)
+    expect(screen.getByText(VALUATION_NOT_KNOWN)).toBeInTheDocument()
   })
 
   it("shows the invalid allocation warning with an edit link", () => {

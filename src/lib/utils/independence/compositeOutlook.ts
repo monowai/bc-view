@@ -31,10 +31,19 @@ export interface CompositeOutlook {
   headline: string
 }
 
+/** What a plan page says in place of figures that leave out what is held. */
+export const VALUATION_NOT_KNOWN =
+  "The value of something you hold is not known, so this plan cannot be relied on. Set its price, then try again."
+
+/** Whether svc-retire worked this out without the value of what is held. */
+export const lacksValuation = (projection: { warnings?: string[] }): boolean =>
+  !!projection.warnings?.includes("VALUATION_UNAVAILABLE")
+
+/** Null while there is no projection, or it leaves out what is held. */
 export function compositeOutlook(
   projection: CompositeProjectionResult | undefined,
 ): CompositeOutlook | null {
-  if (!projection) return null
+  if (!projection || lacksValuation(projection)) return null
 
   if (projection.isSustainable) {
     const rows = projection.yearlyProjections

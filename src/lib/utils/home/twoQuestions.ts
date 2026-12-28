@@ -16,7 +16,11 @@ import {
   signOf,
 } from "@utils/formatters"
 import { knownShares, liquidityColor } from "@lib/wealth/liquidityGroups"
-import { compositeOutlook } from "@lib/independence/compositeOutlook"
+import {
+  VALUATION_NOT_KNOWN,
+  compositeOutlook,
+  lacksValuation,
+} from "@lib/independence/compositeOutlook"
 import { isJourneyRetired } from "@lib/independence/retiredMetrics"
 import { survivalTone, type SurvivalTone } from "@lib/independence/survivalTone"
 
@@ -225,6 +229,14 @@ export function independenceAnswer({
   failed: boolean
   hidden: boolean
 }): IndependenceAnswer {
+  if (projection && lacksValuation(projection))
+    return {
+      kind: "unavailable",
+      question: isJourneyRetired(projection)
+        ? RETIRED_QUESTION
+        : WORKING_QUESTION,
+      message: VALUATION_NOT_KNOWN,
+    }
   const outlook = compositeOutlook(projection ?? undefined)
   if (!projection || !outlook)
     return failed

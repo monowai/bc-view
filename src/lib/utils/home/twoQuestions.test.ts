@@ -8,6 +8,7 @@ import {
   type IndependenceAnswer,
   type WealthAnswer,
 } from "./twoQuestions"
+import { VALUATION_NOT_KNOWN } from "@lib/independence/compositeOutlook"
 import { makeNetWorth } from "@test-fixtures/portfolio"
 import { makeCompositeProjection } from "@test-fixtures/independence"
 
@@ -197,6 +198,22 @@ describe("independenceAnswer", () => {
       kind: "unavailable",
       question: "Can I stop working?",
       message: "Your plan could not be worked out just now.",
+    })
+  })
+
+  it("gives no verdict on a plan worked out without what is held", () => {
+    expect(
+      independenceAnswer({
+        projection: makeCompositeProjection({
+          warnings: ["VALUATION_UNAVAILABLE"],
+        }),
+        failed: false,
+        hidden: false,
+      }),
+    ).toEqual({
+      kind: "unavailable",
+      question: "Can I stop working?",
+      message: VALUATION_NOT_KNOWN,
     })
   })
 

@@ -5,6 +5,7 @@ import type {
   RetirementPlan,
   RetirementProjection,
 } from "types/independence"
+import { VALUATION_NOT_KNOWN } from "../compositeOutlook"
 import {
   FIRE_LENS_CODES,
   REPORT_TEMPLATE_VERSION,
@@ -103,8 +104,7 @@ const WARNING_TEXT: Record<ProjectionWarning, string> = {
   RENTAL_INCOME_UNAVAILABLE:
     "Rental income could not be fetched; the projection excludes it.",
   NO_EXPENSES: "No expenses are recorded; the plan's monthly figure was used.",
-  VALUATION_UNAVAILABLE:
-    "A portfolio valuation was unavailable; the last known value was used.",
+  VALUATION_UNAVAILABLE: VALUATION_NOT_KNOWN,
   WORK_SCENARIO_MISSING:
     "No active work scenario; working income was taken from the plan.",
 }
