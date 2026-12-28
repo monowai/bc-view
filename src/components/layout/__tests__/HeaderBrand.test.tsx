@@ -252,7 +252,6 @@ describe("HeaderBrand", () => {
         "A cash movement",
         "A payslip",
         "This month's spending",
-        "A card or bank statement",
       ]
       for (const name of names) {
         expect(screen.getByRole("button", { name })).toBeInTheDocument()
@@ -310,22 +309,11 @@ describe("HeaderBrand", () => {
       ).toBeInTheDocument()
     })
 
-    it("opens the spend log on this month", () => {
+    it("opens the spend log on its Statement tab for this month's spending", () => {
       renderBar()
       open(/^Record$/)
       fireEvent.click(
         screen.getByRole("button", { name: "This month's spending" }),
-      )
-      expect(
-        screen.getByRole("dialog", { name: "Monthly Spend" }),
-      ).not.toHaveAttribute("data-tab")
-    })
-
-    it("opens the spend log on its Statement tab for a card statement", () => {
-      renderBar()
-      open(/^Record$/)
-      fireEvent.click(
-        screen.getByRole("button", { name: "A card or bank statement" }),
       )
       expect(
         screen.getByRole("dialog", { name: "Monthly Spend" }),
@@ -530,11 +518,11 @@ describe("HeaderBrand", () => {
       ).toHaveAttribute("href", "/tools/cost-stack")
     })
 
-    it("opens a card statement from its Record group", () => {
+    it("opens this month's spending from its Record group", () => {
       const drawer = openDrawer()
       fireEvent.click(
         within(drawer).getByRole("button", {
-          name: "A card or bank statement",
+          name: "This month's spending",
         }),
       )
       expect(

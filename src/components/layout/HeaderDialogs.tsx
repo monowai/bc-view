@@ -16,10 +16,8 @@ const DIALOGS: Record<NavAction, (close: () => void) => React.ReactElement> = {
   cash: (close) => <RecordTrnDialog form="cash" onClose={close} />,
   payslip: (close) => <PayslipModal modalOpen onClose={close} />,
   payslipSetup: (close) => <PayslipTemplateDialog onClose={close} />,
-  spend: (close) => <SpendLogDialog onClose={close} />,
-  statement: (close) => (
-    <SpendLogDialog onClose={close} initialTab="statement" />
-  ),
+  // A month's spending mostly comes from a statement; its form is a tab away.
+  spend: (close) => <SpendLogDialog onClose={close} initialTab="statement" />,
   budget: (close) => <BudgetDialog onClose={close} />,
 }
 
@@ -50,7 +48,7 @@ export function HeaderDialogsProvider({
   return (
     <HeaderDialogsContext.Provider value={setDialog}>
       {children}
-      {/* Keyed by action, so spend and statement never share one mount. */}
+      {/* Keyed by action, so no two ever share one mount. */}
       {shown && (
         <React.Fragment key={shown}>{DIALOGS[shown](close)}</React.Fragment>
       )}

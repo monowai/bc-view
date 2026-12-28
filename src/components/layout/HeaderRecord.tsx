@@ -29,7 +29,6 @@ export default function HeaderRecord(): React.ReactElement | null {
         leadingIcon={
           <i aria-hidden="true" className="fas fa-plus text-[11px]"></i>
         }
-        align="right"
         onAction={openAction}
       />
     </div>
