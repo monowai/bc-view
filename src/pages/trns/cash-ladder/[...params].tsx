@@ -23,6 +23,11 @@ import {
   groupAutoSettleLegs,
   pairAutoSettleRows,
 } from "@lib/trns/cashLadderPairs"
+import {
+  CREDIT_TYPES,
+  TrnWithBalance,
+  withRunningBalances,
+} from "@lib/trns/cashLadderBalances"
 import { isAutoSettleLeg } from "@lib/trns/tradeUtils"
 import { useTrnHighlight } from "@components/features/transactions/useTrnHighlight"
 import {
@@ -67,6 +72,7 @@ function baseDescription(trn: Transaction): string {
 
   if (type === "DEPOSIT") return "Deposit"
   if (type === "WITHDRAWAL") return "Withdrawal"
+  if (type === "BALANCE") return "Balance set"
   if (type === "FX" || type.startsWith("FX_")) {
     return `FX ${trn.tradeCurrency?.code || ""} to ${(trn.cashCurrency as any)?.code || ""}`
   }
@@ -173,15 +179,7 @@ function PairBracket({
   )
 }
 
-// Type for transaction with running balance and signed cash amount
-interface TrnWithBalance extends Transaction {
-  runningBalance: number
-  signedCashAmount: number
-}
-
 const DEBIT_TYPES = ["BUY", "WITHDRAWAL", "REDUCE", "EXPENSE", "DEDUCTION"]
-/** Types that credit cash: the badge's green and the balance's plus sign. */
-const CREDIT_TYPES = ["SELL", "DEPOSIT", "DIVI", "INCOME"]
 
 function TypeBadge({ trnType }: { trnType: string }): React.ReactElement {
   const tone = DEBIT_TYPES.includes(trnType)
@@ -342,72 +340,17 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
   )
   const fundingCode = fundingData.data?.data?.code
 
-  // Get the cash impact matching svc-position logic
-  // - DEPOSIT, WITHDRAWAL, DEDUCTION use quantity field (quantity=amount, price=1)
-  // - INCOME uses tradeAmount field (quantity=1, price=amount)
-  // - FX_BUY uses quantity when asset is the cash asset (credit to purchased currency)
-  // - Other types (BUY, SELL, DIVI) use cashAmount field
-  // Then enforce correct sign based on transaction type
-  const getSignedCashAmount = useCallback(
-    (trn: Transaction, queriedCashAssetId: string): number => {
-      // Cash transaction types that store amount in quantity (quantity=amount, price=1)
-      const quantityBasedCashTypes = ["DEPOSIT", "WITHDRAWAL", "DEDUCTION"]
-      const isQuantityBasedCash = quantityBasedCashTypes.includes(trn.trnType)
-
-      // INCOME stores amount differently (quantity=1, price=amount)
-      const isIncome = trn.trnType === "INCOME"
-
-      // FX_BUY: if asset.id matches the queried cash asset, this is a credit to that cash
-      // The quantity is the amount of cash purchased
-      const isFxBuyCredit =
-        trn.trnType === "FX_BUY" && trn.asset?.id === queriedCashAssetId
-
-      let rawAmount: number
-      if (isIncome) {
-        rawAmount = trn.tradeAmount
-      } else if (isQuantityBasedCash || isFxBuyCredit) {
-        rawAmount = trn.quantity
-      } else {
-        rawAmount = trn.cashAmount
-      }
-
-      // Enforce sign based on type (matching CashAccumulator logic)
-      const amount = Math.abs(rawAmount)
-      if (CREDIT_TYPES.includes(trn.trnType) || isFxBuyCredit) {
-        return amount // Credits are positive
-      }
-      return -amount // Debits are negative
-    },
-    [],
+  const transactionsWithBalance = useMemo(
+    (): TrnWithBalance[] =>
+      // Each auto-settle leg beside its trade; the balance walks this order.
+      cashAssetId
+        ? withRunningBalances(
+            groupAutoSettleLegs(cashLadderData.data?.data || []),
+            cashAssetId,
+          )
+        : [],
+    [cashLadderData.data, cashAssetId],
   )
-
-  // Calculate running balances.
-  //
-  // Trust the backend's order — svc-data sorts the cash-ladder query
-  // by `tradeDate desc, createdAt desc` (V26 migration added the
-  // `created_at` column for chronological tie-break). The algorithm
-  // walks newest→oldest starting from the current total and subtracts
-  // each trn to expose "balance immediately after this trn".
-  const transactionsWithBalance = useMemo((): TrnWithBalance[] => {
-    // Each auto-settle leg beside its trade; the balance walks this order.
-    const trns = groupAutoSettleLegs(cashLadderData.data?.data || [])
-    if (trns.length === 0 || !cashAssetId) return []
-
-    let balance = trns.reduce(
-      (sum, trn) => sum + getSignedCashAmount(trn, cashAssetId),
-      0,
-    )
-    return trns.map((trn) => {
-      const balanceAfterTrn = balance
-      const signedAmount = getSignedCashAmount(trn, cashAssetId)
-      balance -= signedAmount
-      return {
-        ...trn,
-        runningBalance: balanceAfterTrn,
-        signedCashAmount: signedAmount,
-      }
-    })
-  }, [cashLadderData.data, getSignedCashAmount, cashAssetId])
 
   useTrnHighlight(transactionsWithBalance.length > 0)
 
