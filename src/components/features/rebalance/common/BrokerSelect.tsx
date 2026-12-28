@@ -11,6 +11,14 @@ interface SelectableBroker {
   accountNumber?: string
 }
 
+/** What becomes of trades sent with no broker. */
+export type WithoutBroker = "NO_ACCOUNT" | "PORTFOLIO_DEFAULT"
+
+const WITHOUT_BROKER_LABEL: Record<WithoutBroker, string> = {
+  NO_ACCOUNT: "-- No account --",
+  PORTFOLIO_DEFAULT: "-- The portfolio's default --",
+}
+
 interface BrokerSelectProps {
   brokers: SelectableBroker[]
   value: string | undefined
@@ -23,8 +31,8 @@ interface BrokerSelectProps {
   /** Optional id, forwarded to the <select> so a caller's <label htmlFor>
    *  can associate with it. */
   id?: string
-  /** Leaves out "No account": the trades go through a broker whatever is picked. */
-  required?: boolean
+  /** What to call choosing none. Left out, a broker is always chosen. */
+  withoutBroker?: WithoutBroker
 }
 
 /**
@@ -36,7 +44,7 @@ const BrokerSelect: React.FC<BrokerSelectProps> = ({
   onChange,
   className,
   id,
-  required,
+  withoutBroker,
 }) => (
   <select
     id={id}
@@ -44,7 +52,9 @@ const BrokerSelect: React.FC<BrokerSelectProps> = ({
     onChange={(e) => onChange(e.target.value || undefined)}
     className={className}
   >
-    {!required && <option value="">{"-- No account --"}</option>}
+    {withoutBroker && (
+      <option value="">{WITHOUT_BROKER_LABEL[withoutBroker]}</option>
+    )}
     {brokers.map((broker) => (
       <option key={broker.id} value={broker.id}>
         {broker.name}
@@ -59,7 +69,8 @@ export default BrokerSelect
 /**
  * Shared "no broker tagged" confirm gate used before committing proposed
  * transactions when more than one broker exists and none was picked.
- * Resolves true when it's fine to proceed — a broker is selected, there's
+ * Resolves true when it's fine to proceed — a broker is selected, the
+ * portfolio's default stands in for it, there's
  * one broker or none at all, or the user confirmed anyway. `confirm` is the
  * function from `useConfirm()`.
  */
@@ -67,8 +78,9 @@ export function confirmBrokerSelection(
   brokerCount: number,
   selectedBrokerId: string | undefined,
   confirm: (options: ConfirmOptions) => Promise<boolean>,
+  withoutBroker: WithoutBroker | undefined = "NO_ACCOUNT",
 ): Promise<boolean> {
-  if (brokerCount > 1 && !selectedBrokerId) {
+  if (withoutBroker === "NO_ACCOUNT" && brokerCount > 1 && !selectedBrokerId) {
     return confirm({
       title: "No brokerage account selected",
       message:

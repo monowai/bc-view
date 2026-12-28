@@ -131,6 +131,30 @@ describe("InvestCashDialog", () => {
     })
   })
 
+  it("does not send its edits again when a commit is repeated", async () => {
+    const fetchMock = await preview([
+      item({}),
+      item({ assetId: "a2", snapshotPrice: null, unpriced: true }),
+    ])
+    fireEvent.click(screen.getByRole("checkbox"))
+    const sent = (): string[] =>
+      fetchMock.mock.calls.slice(1).map(([, init]) => init.method)
+    fetchMock.mockImplementation((_url: string, init: RequestInit) =>
+      Promise.resolve({
+        ok: init.method === "PUT",
+        json: () => Promise.resolve({ message: "Not known yet" }),
+      }),
+    )
+    const create = screen.getByRole("button", { name: /Create Proposed/ })
+    fireEvent.click(create)
+    await screen.findByText("Not known yet")
+
+    fireEvent.click(create)
+
+    // The server refuses edits once anything is booked.
+    await waitFor(() => expect(sent()).toEqual(["PUT", "POST", "POST"]))
+  })
+
   it("invests without an unpriced asset only once the user agrees", async () => {
     const fetchMock = await preview([
       item({}),

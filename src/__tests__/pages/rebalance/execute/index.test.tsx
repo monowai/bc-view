@@ -199,7 +199,7 @@ function mockHookResult(
     brokers: [],
     selectedBrokerId: undefined,
     setSelectedBrokerId: jest.fn(),
-    hasDefaultBroker: false,
+    withoutBroker: "NO_ACCOUNT",
     states: {
       loading: false,
       saving: false,
@@ -828,7 +828,7 @@ describe("ExecuteRebalancePage", () => {
             brokers: [],
             selectedBrokerId: undefined,
             setSelectedBrokerId: jest.fn(),
-            hasDefaultBroker: false,
+            withoutBroker: "NO_ACCOUNT",
             states: {
               loading: false,
               saving: false,
@@ -1091,6 +1091,27 @@ describe("ExecuteRebalancePage", () => {
   })
 
   // --- Commit confirmation when targets are off (#1155) ---
+
+  it("offers only to book the rest once some trades are booked", async () => {
+    const commit = jest.fn().mockResolvedValue(undefined)
+    const items = [
+      makeItem({ assetId: "a1", assetCode: "AAPL", locked: true }),
+      makeItem({ assetId: "a2", assetCode: "MSFT" }),
+    ]
+    const { execution } = mockHookResult(items, {
+      activeItems: items,
+      handlers: { commit },
+    } as unknown as Partial<UseRebalanceExecutionResult>)
+    execution!.status = "IN_PROGRESS"
+    render(<ExecuteRebalancePage />)
+
+    expect(screen.getByText(/already booked/)).toBeInTheDocument()
+    expect(screen.getAllByText("Booked")).toHaveLength(1)
+    expect(screen.queryByText("Refresh")).not.toBeInTheDocument()
+    expect(screen.queryByText("Back")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /Book the rest/ }))
+    await waitFor(() => expect(commit).toHaveBeenCalled())
+  })
 
   describe("commit confirmation", () => {
     function goToPreviewStep(): void {

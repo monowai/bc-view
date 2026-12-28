@@ -3,6 +3,7 @@ import useSwr from "swr"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { brokersWithAccountsKey } from "@utils/api/client/brokers"
 import { portfolioKey } from "@utils/api/client/portfolios"
+import type { WithoutBroker } from "@components/features/rebalance/common/BrokerSelect"
 import { BrokerWithAccounts, Portfolio } from "types/beancounter"
 
 const NO_BROKERS: BrokerWithAccounts[] = []
@@ -12,14 +13,15 @@ interface PortfolioBroker {
   brokerId: string | undefined
   setBrokerId: (brokerId: string | undefined) => void
   resetBroker: () => void
-  /** The portfolio names a broker, so its trades are never without one. */
-  hasDefault: boolean
+  /** What naming no broker means. Undefined when there is always one to name. */
+  withoutBroker: WithoutBroker | undefined
 }
 
 /**
  * The broker for trades booked to a portfolio: the one the user picks, else
  * the portfolio's default, else the only one there is. Clearing it is a pick
- * too, so nothing is filled in again.
+ * too, so nothing is filled in again. When the portfolio may have a default that
+ * cannot be offered here, none is named and the server uses that default.
  */
 export function usePortfolioBroker(
   portfolioId: string | undefined,
@@ -38,16 +40,20 @@ export function usePortfolioBroker(
   const [pick, setPick] = useState<{ brokerId: string | undefined }>()
 
   const brokers = brokersData?.data || NO_BROKERS
+  const portfolio = portfolioData?.data
   const defaultBroker = brokers.find(
-    (broker) => broker.id === portfolioData?.data?.defaultBrokerId,
+    (broker) => broker.id === portfolio?.defaultBrokerId,
   )
-  const onlyBroker = brokers.length === 1 ? brokers[0] : undefined
+  const hasNoDefault = portfolio !== undefined && !portfolio.defaultBrokerId
+  const onlyBroker =
+    hasNoDefault && brokers.length === 1 ? brokers[0] : undefined
+  const unnamed = hasNoDefault ? "NO_ACCOUNT" : "PORTFOLIO_DEFAULT"
 
   return {
     brokers,
     brokerId: pick ? pick.brokerId : (defaultBroker ?? onlyBroker)?.id,
     setBrokerId: useCallback((brokerId) => setPick({ brokerId }), []),
     resetBroker: useCallback(() => setPick(undefined), []),
-    hasDefault: defaultBroker !== undefined,
+    withoutBroker: defaultBroker ? undefined : unnamed,
   }
 }

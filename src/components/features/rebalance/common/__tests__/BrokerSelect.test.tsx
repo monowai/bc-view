@@ -30,6 +30,7 @@ describe("BrokerSelect", () => {
         value={undefined}
         onChange={() => {}}
         className="my-class"
+        withoutBroker="NO_ACCOUNT"
       />,
     )
 

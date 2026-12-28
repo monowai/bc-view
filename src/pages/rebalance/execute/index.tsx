@@ -351,7 +351,7 @@ function ExecuteRebalancePage(): React.ReactElement {
     brokers,
     selectedBrokerId,
     setSelectedBrokerId,
-    hasDefaultBroker,
+    withoutBroker,
     states,
     handlers,
     createdExecutionId,
@@ -538,6 +538,10 @@ function ExecuteRebalancePage(): React.ReactElement {
   // which would be a no-op duplicate of All -> Current) are noise.
   const isAdHoc = execution.mode === "AD_HOC"
 
+  // An earlier commit booked some of the trades and was refused the others. The
+  // server no longer takes edits, so all that is left is to book the rest.
+  const partlyBooked = execution.status === "IN_PROGRESS"
+
   // How far the trades move cash. The row's own deltaValue is what its target
   // asks for, which the trades may not reach.
   const cashMovement = cashSummary.projectedCash - cashSummary.currentCash
@@ -605,14 +609,19 @@ function ExecuteRebalancePage(): React.ReactElement {
     // the orders — saves a "where's the broker on these trns?" follow-up
     // later.
     if (
-      !(await confirmBrokerSelection(brokers.length, selectedBrokerId, confirm))
+      !(await confirmBrokerSelection(
+        brokers.length,
+        selectedBrokerId,
+        confirm,
+        withoutBroker,
+      ))
     )
       return
     // Client-side seatbelt only — backend-side validation is svc-rebalance
     // #43. Off-100% targets aren't blocked, just confirmed: this is a
     // what-if surface, and the user may be deliberately parking spare cash
     // or a partial rebalance.
-    if (!targetTotalValid) {
+    if (!targetTotalValid && !partlyBooked) {
       setShowCommitConfirm(true)
       return
     }
@@ -672,18 +681,20 @@ function ExecuteRebalancePage(): React.ReactElement {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={handlers.refresh}
-              disabled={states.refreshing}
-              className="px-3 py-2 text-sm text-gray-600 bg-gray-100 rounded hover:bg-gray-200 disabled:opacity-50"
-              title="Refresh holdings from portfolios"
-            >
-              <i
-                className={`fas fa-sync-alt mr-1 ${states.refreshing ? "fa-spin" : ""}`}
-              ></i>
-              Refresh
-            </button>
-            {states.hasChanges && (
+            {!partlyBooked && (
+              <button
+                onClick={handlers.refresh}
+                disabled={states.refreshing}
+                className="px-3 py-2 text-sm text-gray-600 bg-gray-100 rounded hover:bg-gray-200 disabled:opacity-50"
+                title="Refresh holdings from portfolios"
+              >
+                <i
+                  className={`fas fa-sync-alt mr-1 ${states.refreshing ? "fa-spin" : ""}`}
+                ></i>
+                Refresh
+              </button>
+            )}
+            {states.hasChanges && !partlyBooked && (
               <button
                 onClick={handlers.save}
                 disabled={states.saving}
@@ -719,7 +730,15 @@ function ExecuteRebalancePage(): React.ReactElement {
           : "That is excluded, and the weights here leave it out."}
       </UnpricedAlert>
 
-      {step === "configure" ? (
+      {partlyBooked && (
+        <Alert variant="warning" className="mb-6">
+          {
+            "Some of these trades are already booked, so this rebalance can no longer be changed. Book the rest to finish it."
+          }
+        </Alert>
+      )}
+
+      {step === "configure" && !partlyBooked ? (
         <>
           {/* Configuration Table */}
           <div className="bg-white shadow-sm border border-gray-200 rounded-lg mb-6 overflow-hidden">
@@ -1371,6 +1390,11 @@ function ExecuteRebalancePage(): React.ReactElement {
                                 title={item.rationale}
                               ></i>
                             )}
+                            {item.locked && (
+                              <span className="ml-2 text-xs font-normal text-gray-500">
+                                {"Booked"}
+                              </span>
+                            )}
                           </div>
                           {item.assetName && (
                             <div className="text-xs text-gray-500">
@@ -1473,7 +1497,7 @@ function ExecuteRebalancePage(): React.ReactElement {
                   brokers={brokers}
                   value={selectedBrokerId}
                   onChange={setSelectedBrokerId}
-                  required={hasDefaultBroker}
+                  withoutBroker={withoutBroker}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-invest-500 focus:border-invest-500"
                 />
               </div>
@@ -1489,12 +1513,14 @@ function ExecuteRebalancePage(): React.ReactElement {
           {/* Navigation */}
           {commitWarnings.length === 0 && (
             <div className="flex justify-between">
-              <button
-                onClick={() => setStep("configure")}
-                className="px-4 py-2 text-gray-700 bg-gray-200 rounded hover:bg-gray-300 transition-colors"
-              >
-                {"Back"}
-              </button>
+              {!partlyBooked && (
+                <button
+                  onClick={() => setStep("configure")}
+                  className="px-4 py-2 text-gray-700 bg-gray-200 rounded hover:bg-gray-300 transition-colors"
+                >
+                  {"Back"}
+                </button>
+              )}
               <button
                 onClick={handleExecuteClick}
                 disabled={
@@ -1509,7 +1535,11 @@ function ExecuteRebalancePage(): React.ReactElement {
                 <i
                   className={`fas ${states.committing ? "fa-spinner fa-spin" : "fa-check"} mr-2`}
                 ></i>
-                {states.committing ? "Executing..." : "Execute Transactions"}
+                {states.committing
+                  ? "Executing..."
+                  : partlyBooked
+                    ? "Book the rest"
+                    : "Execute Transactions"}
               </button>
             </div>
           )}

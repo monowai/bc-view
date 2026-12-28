@@ -90,7 +90,10 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
   // Execution state - backend returns complete payload
   const [execution, setExecution] = useState<ExecutionDto | null>(null)
   const [itemEdits, setItemEdits] = useState<ItemEdits>({})
-  const { brokers, brokerId, setBrokerId, resetBroker, hasDefault } =
+  // The edits the server has. They are not sent again when a commit is repeated,
+  // because it refuses edits once anything is booked.
+  const [savedUpdates, setSavedUpdates] = useState("")
+  const { brokers, brokerId, setBrokerId, resetBroker, withoutBroker } =
     usePortfolioBroker(portfolioId, modalOpen)
   // The user agrees to invest without the assets that have no price
   const [skipUnpriced, setSkipUnpriced] = useState(false)
@@ -222,7 +225,14 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
 
     // Warn (but don't block) when the user has more than one broker but
     // hasn't tagged the orders. They can still proceed if they meant to.
-    if (!(await confirmBrokerSelection(brokers.length, brokerId, confirm)))
+    if (
+      !(await confirmBrokerSelection(
+        brokers.length,
+        brokerId,
+        confirm,
+        withoutBroker,
+      ))
+    )
       return
 
     setCommitting(true)
@@ -247,7 +257,8 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
           excluded: true,
         })),
       ]
-      if (itemUpdates.length > 0) {
+      const updatesToSave = JSON.stringify([execution.id, itemUpdates])
+      if (itemUpdates.length > 0 && updatesToSave !== savedUpdates) {
         const updateResponse = await updateExecution(execution.id, {
           itemUpdates,
         })
@@ -257,6 +268,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
           setError(errorData.message || `Failed to update execution`)
           return
         }
+        setSavedUpdates(updatesToSave)
       }
 
       // Commit to create transactions
@@ -735,7 +747,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                 brokers={brokers}
                 value={brokerId}
                 onChange={setBrokerId}
-                required={hasDefault}
+                withoutBroker={withoutBroker}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 text-sm"
               />
             </div>

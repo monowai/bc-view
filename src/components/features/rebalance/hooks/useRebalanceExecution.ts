@@ -1,6 +1,8 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from "react"
+import type { WithoutBroker } from "@components/features/rebalance/common/BrokerSelect"
 import { usePortfolioBroker } from "@components/features/rebalance/hooks/usePortfolioBroker"
 import { toErrorMessage } from "@lib/formatters"
+import { readServerMessage } from "@utils/api/client/request"
 import { parseWarnings } from "@utils/trns/tradeSubmit"
 import {
   ExecutionDto,
@@ -93,7 +95,7 @@ export interface UseRebalanceExecutionResult {
   brokers: BrokerWithAccounts[]
   selectedBrokerId: string | undefined
   setSelectedBrokerId: (id: string | undefined) => void
-  hasDefaultBroker: boolean
+  withoutBroker: WithoutBroker | undefined
   states: {
     loading: boolean
     saving: boolean
@@ -274,7 +276,7 @@ export function useRebalanceExecution(
     brokers,
     brokerId: selectedBrokerId,
     setBrokerId: setSelectedBrokerId,
-    hasDefault: hasDefaultBroker,
+    withoutBroker,
   } = usePortfolioBroker(execution?.portfolioIds[0])
 
   // For URL update after creation
@@ -468,7 +470,10 @@ export function useRebalanceExecution(
       })
 
       if (!response.ok) {
-        setError(`Failed to save: ${response.status}`)
+        setError(
+          (await readServerMessage(response)) ||
+            `Failed to save: ${response.status}`,
+        )
         return false
       }
 
@@ -499,7 +504,10 @@ export function useRebalanceExecution(
       const response = await refreshExecution(execution.id)
 
       if (!response.ok) {
-        setError(`Failed to refresh: ${response.status}`)
+        setError(
+          (await readServerMessage(response)) ||
+            `Failed to refresh: ${response.status}`,
+        )
         return
       }
 
@@ -900,7 +908,7 @@ export function useRebalanceExecution(
     brokers,
     selectedBrokerId,
     setSelectedBrokerId,
-    hasDefaultBroker,
+    withoutBroker,
     states: {
       loading,
       saving,

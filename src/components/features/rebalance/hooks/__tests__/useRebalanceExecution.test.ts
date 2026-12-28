@@ -1497,18 +1497,24 @@ describe("commit: broker", () => {
     { id: "broker-2", name: "Schwab", settlementAccounts: [] },
   ]
 
+  /** The user's brokers and the portfolio, which is undefined when it cannot be read. */
+  const mockSettings = (owned: unknown[], portfolio?: unknown): void => {
+    const answers: Record<string, unknown> = {
+      "/api/brokers?includeAccounts=true": owned,
+      "/api/portfolios/p1": portfolio,
+    }
+    mockUseSwr.mockImplementation(((key: string) => ({
+      data: answers[key] ? { data: answers[key] } : undefined,
+    })) as unknown as typeof useSwr)
+  }
+
   /** The body of a commit, the user having picked a broker or not. */
   const commitBody = async (
     defaultBrokerId: string | null,
     pick?: string,
+    owned: unknown[] = brokers,
   ): Promise<Record<string, unknown>> => {
-    const answers: Record<string, unknown> = {
-      "/api/brokers?includeAccounts=true": brokers,
-      "/api/portfolios/p1": { id: "p1", defaultBrokerId },
-    }
-    mockUseSwr.mockImplementation(((key: string) => ({
-      data: { data: answers[key] },
-    })) as unknown as typeof useSwr)
+    mockSettings(owned, { id: "p1", defaultBrokerId })
     const { result } = await renderWithExecution(
       makeExecution({ currency: "USD", portfolioIds: ["p1", "p2"] }),
       {},
@@ -1546,6 +1552,58 @@ describe("commit: broker", () => {
       transactionStatus: "PROPOSED",
     })
   })
+
+  it("starts at the only broker when the portfolio has no default", async () => {
+    const body = await commitBody(null, undefined, [brokers[0]])
+    expect(body.brokerId).toBe("broker-1")
+  })
+
+  it("leaves a default broker the user does not own to the portfolio", async () => {
+    const body = await commitBody("someone-elses", undefined, [brokers[0]])
+    expect(body).not.toHaveProperty("brokerId")
+  })
+
+  it.each([
+    ["the user's own", { id: "p1", defaultBrokerId: "broker-2" }, undefined],
+    [
+      "not the user's",
+      { id: "p1", defaultBrokerId: "someone-elses" },
+      "PORTFOLIO_DEFAULT",
+    ],
+    ["not set", { id: "p1", defaultBrokerId: null }, "NO_ACCOUNT"],
+    ["not known", undefined, "PORTFOLIO_DEFAULT"],
+  ])(
+    "says what naming no broker means when the default is %s",
+    async (_, portfolio, expected) => {
+      mockSettings(brokers, portfolio)
+      const { result } = await renderWithExecution(
+        makeExecution({ portfolioIds: ["p1"] }),
+      )
+      expect(result.current.withoutBroker).toBe(expected)
+    },
+  )
+})
+
+describe("an execution with booked trades", () => {
+  it.each(["save", "refresh"] as const)(
+    "gives the server's reason for refusing to %s",
+    async (change) => {
+      setupSwrMocks()
+      const { result } = await renderWithExecution(
+        makeExecution({ status: "IN_PROGRESS" }),
+        {},
+        {
+          ok: false,
+          status: 400,
+          data: { message: "Some of its trades are already booked" },
+        },
+      )
+      await act(async () => {
+        await result.current.handlers[change]()
+      })
+      expect(result.current.states.error).toContain("already booked")
+    },
+  )
 })
 
 // Money in an execution is all in its own currency, snapshotPrice included.
