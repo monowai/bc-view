@@ -1,6 +1,8 @@
-import type { LeftOut, Position } from "types/beancounter"
+import type { LeftOut, Position, Total } from "types/beancounter"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
+import { isPolicy } from "@lib/assets/assetUtils"
 import { sumKnown } from "@lib/known"
+import type { ValueInOption } from "types/constants"
 
 /** Why `position` has no value: its own currency needs no rate, so there only a price can be missing. */
 export function leftOutOf({ asset, moneyValues }: Position): LeftOut {
@@ -20,6 +22,55 @@ export const missingPriceLabel = (
   (moneyValues.TRADE?.priceData?.close ?? null) === null
     ? "No price"
     : "No exchange rate"
+
+const NO_COST = "NO_COST"
+
+/** What a value leaves out. A holding with no known cost is still in it. */
+export const valueLeftOut = (leftOut: LeftOut[] = []): LeftOut[] =>
+  leftOut.filter((item) => item.reason !== NO_COST)
+
+/**
+ * What a gain or a return leaves out, when that is more than the value beside
+ * it does; none otherwise, as the note on the value then says it all.
+ */
+export const gainLeftOut = (leftOut: LeftOut[] = []): LeftOut[] =>
+  leftOut.some((item) => item.reason === NO_COST) ? leftOut : []
+
+/** The value when nothing is left out of it: only then is a share of it one to trade on. */
+export const completeValue = ({
+  marketValue,
+  leftOut,
+}: Pick<Total, "marketValue" | "leftOut">): number | null =>
+  valueLeftOut(leftOut).length === 0 ? marketValue : null
+
+/** A holding that is counted by value, and not in the gain. */
+export const withoutCost = ({ asset }: Position): LeftOut => ({
+  assetId: asset.id,
+  code: asset.code,
+  name: asset.name,
+  reason: NO_COST,
+})
+
+/** Whether what a holding cost, paid and gained in `view` is all known. */
+export function hasKnownGain(
+  { moneyValues }: Pick<Position, "moneyValues">,
+  view: ValueInOption,
+): boolean {
+  const { totalGain, purchases } = moneyValues[view]
+  return totalGain !== null && purchases !== null
+}
+
+/** Why a holding that has a value has no gain; null when it has one, or no value. */
+export function missingGainLabel(
+  { asset, moneyValues }: Pick<Position, "asset" | "moneyValues">,
+  view: ValueInOption,
+): string | null {
+  const { marketValue, totalGain } = moneyValues[view]
+  if (marketValue === null || totalGain !== null) return null
+  return isPolicy(asset)
+    ? "Gain not known: no contributions recorded"
+    : "Gain not known: what was paid in is not known"
+}
 
 /** What some holdings come to, without the ones whose value is not known. */
 export interface KnownPart {

@@ -77,6 +77,36 @@ const holdings = calculateHoldings(
   GroupBy.SECTOR,
 )
 
+const pension = makePosition({
+  asset: makeAsset({
+    id: "PENSION",
+    code: "PENSION",
+    displayCode: "PENSION",
+    name: "PENSION",
+    sector: "Tech",
+    assetCategory: { id: "POLICY", name: "Retirement Fund" },
+  }),
+  moneyValues: {
+    marketValue: 200,
+    costValue: null,
+    purchases: null,
+    unrealisedGain: null,
+    totalGain: null,
+    irr: null,
+  },
+  buckets: Object.values(ValueIn),
+})
+const withPension = calculateHoldings(
+  {
+    portfolio,
+    positions: { PRICED: priced, PENSION: pension },
+    totals: {},
+  } as unknown as Parameters<typeof calculateHoldings>[0],
+  false,
+  ValueIn.PORTFOLIO,
+  GroupBy.SECTOR,
+)
+
 const DASH = /^\$?–$/
 
 describe("a holding without a value: totals show the rest and name it", () => {
@@ -256,6 +286,126 @@ describe("a holding without a value: totals show the rest and name it", () => {
     ).toBeInTheDocument()
     expect(screen.getByText(/^Total:/)).toHaveTextContent(
       /100.*without UNPRICED/,
+    )
+  })
+})
+
+describe("a pension with no contributions recorded: the gain leaves it out", () => {
+  const NOTE = "without PENSION"
+
+  it("in its row and on its card, which say why", () => {
+    const why = "Gain not known: no contributions recorded"
+    const { unmount } = render(
+      <table>
+        <Rows
+          portfolio={portfolio}
+          groupBy="Tech"
+          holdingGroup={withPension.holdingGroups.Tech}
+          valueIn={ValueIn.PORTFOLIO}
+          onColumnsChange={jest.fn()}
+        />
+      </table>,
+    )
+    expect(screen.getAllByText(why)).toHaveLength(1)
+    unmount()
+
+    render(
+      <PositionCard
+        position={pension}
+        portfolio={portfolio}
+        valueIn="PORTFOLIO"
+        sourceCurrency={USD}
+      />,
+    )
+    expect(screen.getByText(why)).toBeInTheDocument()
+  })
+
+  it("beside the gain in the totals of the table, not beside the value", () => {
+    const { container } = render(
+      <table>
+        <SubTotal
+          groupBy="Tech"
+          subTotals={withPension.holdingGroups.Tech.subTotals}
+          valueIn={ValueIn.PORTFOLIO}
+          positionCount={2}
+        />
+      </table>,
+    )
+    const cells = container.querySelectorAll(".holding-footer td")
+    expect(cells[0]).not.toHaveTextContent("without")
+    expect(cells[6]).toHaveTextContent("300")
+    expect(cells[13]).toHaveTextContent(NOTE)
+
+    const total = renderGrandTotal({
+      holdings: withPension,
+    }).container.querySelectorAll("tfoot tr:last-child td")
+    expect(total[0]).not.toHaveTextContent("without")
+    expect(total[total.length - 1]).toHaveTextContent(NOTE)
+  })
+
+  it("beside the gain over the cards", () => {
+    render(
+      <CardView
+        holdings={withPension}
+        portfolio={portfolio}
+        valueIn="PORTFOLIO"
+      />,
+    )
+    expect(screen.getByText(NOTE).previousElementSibling).toHaveAttribute(
+      "title",
+      "Total profit",
+    )
+  })
+
+  it("beside the gain in the header", () => {
+    const leftOut: LeftOut[] = [
+      { assetId: "p", code: "P", name: "PENSION", reason: "NO_COST" },
+    ]
+    render(
+      <HoldingsHeader
+        portfolio={portfolio}
+        holdings={{
+          ...withPension,
+          totals: { ...withPension.totals, marketValue: 300, gain: 7, leftOut },
+        }}
+        viewMode="table"
+        onViewModeChange={jest.fn()}
+      />,
+    )
+    const notes = screen.getAllByText(NOTE)
+    expect(notes).toHaveLength(2)
+    for (const note of notes) {
+      expect(note.parentElement).toHaveTextContent("7.00")
+    }
+  })
+
+  it("beside the gain in the summary, whose groups and total are of the value", () => {
+    render(
+      <SummaryView
+        holdings={withPension}
+        allocationData={transformHoldingsToAllocationSlices(
+          withPension,
+          ValueIn.PORTFOLIO,
+        )}
+        groupBy={GroupBy.SECTOR as never}
+      />,
+    )
+    expect(screen.getByText(NOTE).closest("div")).toHaveTextContent(
+      "Total Gain",
+    )
+  })
+
+  it("under the heat map, whose tiles show gains", () => {
+    render(
+      <PerformanceHeatmap
+        holdingGroups={withPension.holdingGroups}
+        valueIn="PORTFOLIO"
+        portfolio={portfolio}
+      />,
+    )
+    expect(screen.getByText(/^Total:/)).not.toHaveTextContent("without")
+    expect(screen.getByText(NOTE).parentElement).toHaveTextContent(
+      "Gain and return without PENSION",
     )
   })
 })

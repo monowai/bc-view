@@ -1,12 +1,16 @@
-/**
- * An asset that a total leaves out, because what it is worth is not known.
- * Nothing of it is in the total: not its value, nor what it cost, gained or
- * paid.
- */
+/** An asset that a total leaves out, because a figure of it is not known. */
 export interface LeftOut {
   assetId: string
   code: string
   name: string | null
-  /** It is held and has no price, or there is no rate to the total's currency. */
-  reason: "NO_PRICE" | "NO_RATE"
+  /**
+   * NO_PRICE: it is held and has no price. NO_RATE: there is no rate to the
+   * total's currency. Nothing of either is in the total.
+   *
+   * NO_COST: what was paid in is not known. Its value is in the total; its
+   * cost, gain and return are not.
+   *
+   * A later service may send another; read it as NO_PRICE.
+   */
+  reason: "NO_PRICE" | "NO_RATE" | "NO_COST"
 }

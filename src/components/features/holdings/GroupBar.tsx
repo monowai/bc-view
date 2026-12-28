@@ -1,5 +1,6 @@
 import React from "react"
 import { GroupedSubtotals } from "types/beancounter"
+import { valueLeftOut } from "@lib/leftOut"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import { getSubTotalCellClasses } from "@lib/holdings/cellClasses"
 import { buildSubTotalCells } from "./SubTotal"
@@ -56,7 +57,7 @@ export default function GroupBar({
       <span className="font-semibold text-sm text-blue-900">{groupBy}</span>
       {isCollapsed && (
         <LeftOutNote
-          leftOut={subTotals[valueIn].leftOut}
+          leftOut={valueLeftOut(subTotals[valueIn].leftOut)}
           className="text-xs font-normal"
         />
       )}

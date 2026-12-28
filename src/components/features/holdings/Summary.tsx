@@ -1,6 +1,7 @@
 import React, { ReactElement, useCallback } from "react"
 import { formatPercent, NO_FIGURE } from "@lib/formatters"
 import { Portfolio, PortfolioSummary } from "types/beancounter"
+import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { Control, Controller, useForm } from "react-hook-form"
@@ -312,7 +313,7 @@ export default function SummaryHeader({
           <>
             <FormatValue value={totals.marketValue} defaultValue="-" />
             <LeftOutNote
-              leftOut={totals.leftOut}
+              leftOut={valueLeftOut(totals.leftOut)}
               className="block text-xs font-normal text-slate-500"
             />
           </>
@@ -375,7 +376,13 @@ export default function SummaryHeader({
     {
       content:
         currencyTotals && totals ? (
-          <FormatValue value={totals.gain} />
+          <>
+            <FormatValue value={totals.gain} />
+            <LeftOutNote
+              leftOut={gainLeftOut(totals.leftOut)}
+              className="block text-xs font-normal text-slate-500"
+            />
+          </>
         ) : (
           <div>-</div>
         ),
@@ -483,7 +490,7 @@ export function SummaryRowMobile({
                 </div>
               )}
               <LeftOutNote
-                leftOut={totals?.leftOut}
+                leftOut={valueLeftOut(totals?.leftOut)}
                 className="text-micro md:text-xs text-slate-500"
               />
             </div>
@@ -512,6 +519,10 @@ export function SummaryRowMobile({
               >
                 {currencyTotals ? <FormatValue value={totals.gain} /> : "-"}
               </div>
+              <LeftOutNote
+                leftOut={gainLeftOut(totals?.leftOut)}
+                className="text-micro md:text-xs text-slate-500"
+              />
             </div>
 
             {/* IRR - Color coded with background pill */}

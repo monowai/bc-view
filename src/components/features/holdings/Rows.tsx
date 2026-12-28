@@ -63,7 +63,7 @@ import {
   NO_FIGURE,
 } from "@lib/formatters"
 import { addKnown, timesKnown } from "@lib/known"
-import { missingPriceLabel } from "@lib/leftOut"
+import { missingGainLabel, missingPriceLabel } from "@lib/leftOut"
 import { COPYABLE_HOLDING_COLUMNS } from "./constants"
 
 export type { CorporateActionsData, SectorWeightingsData }
@@ -322,6 +322,9 @@ export default function Rows({
                       {truncateText(asset.name, 18)}
                     </div>
                   )}
+                  <div className="text-micro xl:text-xs text-slate-500">
+                    {missingGainLabel({ asset, moneyValues }, valueIn)}
+                  </div>
                 </div>
                 {!asset.cashLike &&
                 (onTrade ||

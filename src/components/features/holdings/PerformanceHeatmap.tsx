@@ -24,7 +24,12 @@ import {
   NO_FIGURE,
 } from "@lib/formatters"
 import { compareKnown, notDrawnNote, partOf } from "@lib/known"
-import { knownTotal, leftOutOf } from "@lib/leftOut"
+import {
+  gainLeftOut,
+  knownTotal,
+  mergeLeftOut,
+  valueLeftOut,
+} from "@lib/leftOut"
 import { squarify, TreemapRect } from "@lib/holdings/treemapLayout"
 
 interface PerformanceHeatmapProps {
@@ -426,6 +431,10 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
       }
     })
   }, [classificationGroups, weightDenominator, groupReturns, valueIn])
+  const leftOut = mergeLeftOut(
+    classificationGroups.map((g) => g.totals.leftOut),
+  )
+  const gainNote = gainLeftOut(leftOut)
 
   const activeCells = viewMode === "groups" ? groupCells : assetCells
 
@@ -575,14 +584,16 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
 
           <div className="text-gray-600 dark:text-gray-400">
             Total: <FormatValue value={totalMarketValue} />{" "}
-            <LeftOutNote
-              leftOut={assetCells.flatMap(({ marketValue, position }) =>
-                marketValue === null && position ? [leftOutOf(position)] : [],
-              )}
-              className="text-xs"
-            />
+            <LeftOutNote leftOut={valueLeftOut(leftOut)} className="text-xs" />
           </div>
         </div>
+
+        {gainNote.length > 0 && (
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Gain and return{" "}
+            <LeftOutNote leftOut={gainNote} className="text-sm" />
+          </p>
+        )}
 
         {notDrawn && (
           <p className="text-sm text-gray-600 dark:text-gray-400">{notDrawn}</p>
@@ -623,11 +634,11 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
                   }
                 />{" "}
                 <LeftOutNote
-                  leftOut={
+                  leftOut={valueLeftOut(
                     classificationGroups.find(
                       (g) => g.groupKey === selectedGroup,
-                    )?.totals.leftOut
-                  }
+                    )?.totals.leftOut,
+                  )}
                   className="text-xs font-normal text-gray-500"
                 />
               </span>

@@ -120,7 +120,8 @@ describe("a gain that is not known shows a dash, never zero", () => {
       />,
     )
     expect(
-      screen.getByText("Gain not known").previousSibling,
+      screen.getByText("Gain not known: what was paid in is not known")
+        .previousSibling,
     ).toHaveTextContent(/^–$/)
     expect(screen.queryByText("Your Profit")).not.toBeInTheDocument()
   })

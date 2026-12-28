@@ -8,7 +8,7 @@ import {
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { getGroupKey, groupIrr } from "../holdings/calculateHoldings"
 import { compareKnown, percentOf } from "../known"
-import { knownPart, knownTotal } from "../leftOut"
+import { knownPart, knownTotal, valueLeftOut } from "../leftOut"
 import { convertAt } from "../currency"
 
 export type GroupingMode = "category" | "asset" | "market" | "sector"
@@ -226,7 +226,7 @@ export function transformHoldingsToAllocationSlices(
         label: key,
         value: group.subTotals[valueIn].marketValue,
         gainOnDay: group.subTotals[valueIn].gainOnDay,
-        leftOut: group.subTotals[valueIn].leftOut,
+        leftOut: valueLeftOut(group.subTotals[valueIn].leftOut),
       },
     ]),
     (key) => holdings.holdingGroups[key].subTotals[valueIn].irr,

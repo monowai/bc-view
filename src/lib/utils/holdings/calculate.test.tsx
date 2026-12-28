@@ -115,24 +115,30 @@ describe("units bought today at a price that did not change", () => {
 })
 
 describe("a holding whose gain is not known", () => {
-  it("leaves the gain of its group and of the view unknown, and no other", () => {
+  it("is left out of the gain of its group and of the view, in that view only", () => {
     const contract: HoldingContract = JSON.parse(data).data
     const etf = Object.values(contract.positions as object).find(
       (p: Position) => p.asset.assetCategory.name === "Exchange Traded Fund",
     ) as Position
+    const totalsOf = (): ReturnType<typeof calculateHoldings> =>
+      calculateHoldings(contract, false, ValueIn.PORTFOLIO, GroupBy.ASSET_CLASS)
+    const complete = totalsOf()
+    const gain = etf.moneyValues[ValueIn.PORTFOLIO].totalGain ?? 0
     etf.moneyValues[ValueIn.PORTFOLIO].totalGain = null
+    const { holdingGroups, viewTotals } = totalsOf()
+    const named = [
+      expect.objectContaining({ code: etf.asset.code, reason: "NO_COST" }),
+    ]
 
-    const { holdingGroups, viewTotals } = calculateHoldings(
-      contract,
-      false,
-      ValueIn.PORTFOLIO,
-      GroupBy.ASSET_CLASS,
+    expect(holdingGroups["ETF"].subTotals.PORTFOLIO.leftOut).toEqual(named)
+    expect(holdingGroups["ETF"].subTotals.BASE).toEqual(
+      complete.holdingGroups["ETF"].subTotals.BASE,
     )
-
-    expect(holdingGroups["ETF"].subTotals.PORTFOLIO.totalGain).toBeNull()
-    expect(holdingGroups["ETF"].subTotals.BASE.totalGain).not.toBeNull()
-    expect(holdingGroups["Equity"].subTotals.PORTFOLIO.totalGain).not.toBeNull()
-    expect(viewTotals.totalGain).toBeNull()
+    expect(viewTotals.marketValue).toBe(complete.viewTotals.marketValue)
+    expect(viewTotals.totalGain).toBeCloseTo(
+      (complete.viewTotals.totalGain ?? 0) - gain,
+    )
+    expect(viewTotals.leftOut).toEqual(named)
   })
 })
 

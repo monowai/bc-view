@@ -1,7 +1,12 @@
 import React, { useCallback, useMemo, useState } from "react"
 import { formatSignedPercent, gainLossClass, NO_FIGURE } from "@lib/formatters"
 import { addKnown, compareKnown } from "@lib/known"
-import { missingPriceLabel } from "@lib/leftOut"
+import {
+  gainLeftOut,
+  missingGainLabel,
+  missingPriceLabel,
+  valueLeftOut,
+} from "@lib/leftOut"
 import { subTotalOf } from "@lib/holdings/calculateHoldings"
 import {
   corporateActionsFrom,
@@ -286,6 +291,8 @@ const SignedGain: React.FC<{
 interface PositionPnLProps {
   asset: Position["asset"]
   totalGain: number | null
+  /** Why there is no gain, where that is known. */
+  missingGain: string | null
   isPositive: boolean
   irr: number | null
   currencySymbol: string
@@ -294,6 +301,7 @@ interface PositionPnLProps {
 const PositionPnL: React.FC<PositionPnLProps> = ({
   asset,
   totalGain,
+  missingGain,
   isPositive,
   irr,
   currencySymbol,
@@ -307,7 +315,7 @@ const PositionPnL: React.FC<PositionPnLProps> = ({
       </div>
       <div className="text-sm text-gray-500">
         {totalGain === null
-          ? "Gain not known"
+          ? (missingGain ?? "Gain not known")
           : isPositive
             ? "Your Profit"
             : "Your Loss"}
@@ -547,6 +555,7 @@ export const PositionCard: React.FC<PositionCardProps> = ({
       <PositionPnL
         asset={asset}
         totalGain={totalGain}
+        missingGain={missingGainLabel(position, valueIn)}
         isPositive={isPositive}
         irr={values.irr}
         currencySymbol={currencySymbol}
@@ -819,7 +828,10 @@ const CardView: React.FC<CardViewProps> = ({
               {currencyCode} · {totalPositionCount} holding
               {totalPositionCount !== 1 ? "s" : ""}
             </div>
-            <LeftOutNote leftOut={totals.leftOut} className="text-xs" />
+            <LeftOutNote
+              leftOut={valueLeftOut(totals.leftOut)}
+              className="text-xs"
+            />
           </div>
           <div className="flex items-center gap-3 flex-shrink-0 ml-auto">
             <span
@@ -833,6 +845,10 @@ const CardView: React.FC<CardViewProps> = ({
                 currencySymbol={currencySymbol}
               />
             </span>
+            <LeftOutNote
+              leftOut={gainLeftOut(totals.leftOut)}
+              className="text-xs"
+            />
             <span
               className={`text-sm font-semibold whitespace-nowrap ${
                 (overallIrr ?? 0) >= 0 ? "text-green-200" : "text-red-200"

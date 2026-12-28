@@ -1,6 +1,14 @@
 import type { LeftOut, MoneyValues, Position } from "types/beancounter"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
-import { knownPart, knownTotal, leftOutOf, mergeLeftOut } from "@lib/leftOut"
+import {
+  completeValue,
+  gainLeftOut,
+  knownPart,
+  knownTotal,
+  leftOutOf,
+  mergeLeftOut,
+  valueLeftOut,
+} from "@lib/leftOut"
 import { makeAsset, makePosition } from "@test-fixtures/beancounter"
 
 const position = (
@@ -102,5 +110,36 @@ describe("putting parts together", () => {
 
   it("names an asset once, and nothing for a list never sent", () => {
     expect(mergeLeftOut([[acme], undefined, [acme]])).toEqual([acme])
+  })
+})
+
+describe("what a value and a gain leave out", () => {
+  const pension: LeftOut = {
+    assetId: "PENSION",
+    code: "PENSION",
+    name: "Pension",
+    reason: "NO_COST",
+  }
+  const later = { ...acme, reason: "LATER" } as unknown as LeftOut
+
+  it("a holding with no cost is in the value, and not in the gain", () => {
+    expect(valueLeftOut([acme, pension])).toEqual([acme])
+    expect(gainLeftOut([acme, pension])).toEqual([acme, pension])
+  })
+
+  it("a gain that leaves out no more than the value needs no note of its own", () => {
+    expect(gainLeftOut([acme])).toEqual([])
+    expect(gainLeftOut(undefined)).toEqual([])
+  })
+
+  it("a reason of a later version leaves the holding out of the value", () => {
+    expect(valueLeftOut([later])).toEqual([later])
+  })
+
+  it("only a value that leaves nothing out can size a trade", () => {
+    expect(completeValue({ marketValue: 100, leftOut: [acme] })).toBeNull()
+    expect(completeValue({ marketValue: 100, leftOut: [later] })).toBeNull()
+    expect(completeValue({ marketValue: 100, leftOut: [pension] })).toBe(100)
+    expect(completeValue({ marketValue: 100 })).toBe(100)
   })
 })

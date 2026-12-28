@@ -7,6 +7,7 @@ const MAX_NAMED = 3
 const REASON: Record<LeftOut["reason"], string> = {
   NO_PRICE: "no price",
   NO_RATE: "no exchange rate",
+  NO_COST: "what was paid in is not known",
 }
 
 const nameOf = ({ name, code }: LeftOut): string => name || code
@@ -33,7 +34,7 @@ export default function LeftOutNote({
   const [open, setOpen] = useState(false)
   if (leftOut.length === 0) return null
   const reasons = leftOut
-    .map((item) => `${nameOf(item)}: ${REASON[item.reason]}`)
+    .map((item) => `${nameOf(item)}: ${REASON[item.reason] ?? "not known"}`)
     .join(", ")
   if (leftOut.length <= MAX_NAMED) {
     return (

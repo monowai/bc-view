@@ -72,3 +72,20 @@ describe("LeftOutNote", () => {
     expect(screen.getByRole("button")).toHaveTextContent("without 4 portfolios")
   })
 })
+
+describe("a holding whose cost is not known, or left out for a reason of a later version", () => {
+  it("is named, with what is not known on hover", () => {
+    render(
+      <LeftOutNote
+        leftOut={[
+          { assetId: "p", code: "P", name: "Pension", reason: "NO_COST" },
+          { assetId: "x", code: "X", name: null, reason: "LATER" as "NO_COST" },
+        ]}
+      />,
+    )
+    expect(screen.getByText("without Pension and X")).toHaveAttribute(
+      "title",
+      "Pension: what was paid in is not known, X: not known",
+    )
+  })
+})

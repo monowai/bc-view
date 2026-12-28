@@ -52,7 +52,7 @@ export function isAccount(asset: Asset): boolean {
   return asset.assetCategory.id === ACCOUNT_CATEGORY
 }
 
-function isPolicy(asset: Asset): boolean {
+export function isPolicy(asset: Asset): boolean {
   return asset.assetCategory.id === "POLICY"
 }
 

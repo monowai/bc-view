@@ -1,4 +1,9 @@
-import type { HoldingContract, MoneyValues, Position } from "types/beancounter"
+import type {
+  HoldingContract,
+  MoneyValues,
+  Position,
+  SubTotalValues,
+} from "types/beancounter"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { calculateHoldings } from "@lib/holdings/calculateHoldings"
 import { sortPositions } from "@lib/holdings/sortHoldings"
@@ -71,6 +76,69 @@ describe("totals of holdings when one has no price", () => {
     const [{ subTotals }] = Object.values(groups)
     expect(subTotals.PORTFOLIO.marketValue).toBeNull()
     expect(subTotals.PORTFOLIO.costValue).toBeNull()
+  })
+})
+
+describe("totals with a pension whose contributions were not recorded", () => {
+  const totalOf = (...positions: Position[]): SubTotalValues =>
+    calculateHoldings(
+      contractOf(positions),
+      false,
+      ValueIn.PORTFOLIO,
+      GroupBy.ASSET_CLASS,
+    ).viewTotals
+  const pension = position("PENSION", {
+    marketValue: 200_000,
+    gainOnDay: 0,
+    dividends: 0,
+    costValue: null,
+    purchases: null,
+    unrealisedGain: null,
+    totalGain: null,
+  })
+  const shares = position("SHARES", {
+    marketValue: 1_200,
+    gainOnDay: 5,
+    dividends: 10,
+    costValue: 1_000,
+    purchases: 1_000,
+    unrealisedGain: 200,
+    totalGain: 200,
+  })
+
+  it("count its value, and leave it out of cost and gain by name", () => {
+    expect(totalOf(shares, pension)).toMatchObject({
+      marketValue: 201_200,
+      gainOnDay: 5,
+      dividends: 10,
+      costValue: 1_000,
+      purchases: 1_000,
+      unrealisedGain: 200,
+      totalGain: 200,
+      leftOut: [{ assetId: "PENSION", reason: "NO_COST" }],
+    })
+  })
+
+  it("have no gain when nothing else is held", () => {
+    expect(totalOf(pension)).toMatchObject({
+      marketValue: 200_000,
+      totalGain: null,
+      purchases: null,
+    })
+  })
+
+  it("leave out an income that is not known, with the gain it is part of", () => {
+    const paid = position("PAID", {
+      marketValue: 100,
+      dividends: null,
+      totalGain: null,
+    })
+    expect(totalOf(shares, paid)).toMatchObject({
+      marketValue: 1_300,
+      dividends: 10,
+      totalGain: 200,
+      leftOut: [{ assetId: "PAID", reason: "NO_COST" }],
+    })
   })
 })
 

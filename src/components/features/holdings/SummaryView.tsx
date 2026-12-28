@@ -26,7 +26,12 @@ import {
   signOf,
 } from "@lib/formatters"
 import { drawable, notDrawnNote, percentOf, sumKnown } from "@lib/known"
-import { knownTotal, mergeLeftOut } from "@lib/leftOut"
+import {
+  gainLeftOut,
+  knownTotal,
+  mergeLeftOut,
+  valueLeftOut,
+} from "@lib/leftOut"
 import { useDisplayCurrencyConversion } from "@lib/hooks/useDisplayCurrencyConversion"
 
 // Color palette for report categories
@@ -303,7 +308,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                 {effectiveCurrencyCode}
               </span>
             </Figure>
-            <LeftOutNote leftOut={viewTotals.leftOut} />
+            <LeftOutNote leftOut={valueLeftOut(viewTotals.leftOut)} />
           </div>
           <Figure
             label="Gain on Day"
@@ -324,6 +329,10 @@ const SummaryView: React.FC<SummaryViewProps> = ({
               value={convert(viewTotals.totalGain)}
               currencySymbol={effectiveCurrencySymbol}
               signed
+            />
+            <LeftOutNote
+              leftOut={gainLeftOut(viewTotals.leftOut)}
+              className="block whitespace-normal font-sans text-xs font-normal text-gray-500"
             />
           </Figure>
           <Figure

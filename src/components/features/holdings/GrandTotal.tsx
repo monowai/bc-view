@@ -1,5 +1,6 @@
 import { HoldingsInCurrency } from "types/beancounter"
 import React, { ReactElement } from "react"
+import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
 import { formatSignedPercent } from "@lib/formatters"
@@ -53,7 +54,7 @@ export default function GrandTotal({
         <td className="px-0.5 py-1.5 sm:px-1 md:px-2 xl:px-3 text-sm font-semibold text-left text-blue-900 bg-blue-100/80">
           <div>{`Value in ${valueIn}`}</div>
           <LeftOutNote
-            leftOut={holdings.viewTotals.leftOut}
+            leftOut={valueLeftOut(holdings.viewTotals.leftOut)}
             className="text-xs font-normal"
           />
         </td>
@@ -182,6 +183,12 @@ export default function GrandTotal({
                 </>
               ) : (
                 ""
+              )}
+              {headerIndex === HEADER_INDICES.TOTAL_GAIN && (
+                <LeftOutNote
+                  leftOut={gainLeftOut(holdings.viewTotals.leftOut)}
+                  className="block text-xs font-normal"
+                />
               )}
             </td>
           )

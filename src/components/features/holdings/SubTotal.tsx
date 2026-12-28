@@ -1,5 +1,6 @@
 import React from "react"
 import { GroupedSubtotals } from "types/beancounter"
+import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
 import { formatSignedPercent, signClass } from "@lib/formatters"
@@ -79,10 +80,13 @@ export function buildSubTotalCells({
       />
     </span>, // weight (swapped with irr)
     "-", // alpha
-    <ResponsiveFormatValue
-      key="totalGain"
-      value={subTotals[valueIn].totalGain}
-    />, // gain
+    <React.Fragment key="totalGain">
+      <ResponsiveFormatValue value={subTotals[valueIn].totalGain} />
+      <LeftOutNote
+        leftOut={gainLeftOut(subTotals[valueIn].leftOut)}
+        className="block text-xs font-normal"
+      />
+    </React.Fragment>, // gain
   ]
 }
 
@@ -111,7 +115,7 @@ export default function SubTotal({
         <td className="px-0.5 py-1.5 sm:px-1 md:px-2 xl:px-3 text-left font-semibold text-wealth-700">
           Sub Total - {subTotals[valueIn].currency.code}{" "}
           <LeftOutNote
-            leftOut={subTotals[valueIn].leftOut}
+            leftOut={valueLeftOut(subTotals[valueIn].leftOut)}
             className="block text-xs font-normal"
           />
         </td>
