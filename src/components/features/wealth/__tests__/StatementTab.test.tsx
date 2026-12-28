@@ -16,7 +16,11 @@ import type {
   StatementProposal,
   StatementRecordRequest,
 } from "types/independence"
-import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
+import {
+  makeSpendSheet,
+  makeSpendSheetRow,
+  makeStatementLineRecord,
+} from "@test-fixtures/independence"
 
 // jsdom has no Web Crypto: every file dropped hashes to this.
 const mockFileHash = "f".repeat(64)
@@ -224,15 +228,13 @@ const recordedBody = (): StatementRecordRequest => {
 /** A line recorded before in a category. */
 const asRecorded = (
   more: Partial<StatementLineRecord> = {},
-): StatementLineRecord => ({
-  recorded: true,
-  categoryLabelId: "food",
-  categoryName: "Food",
-  ignored: false,
-  confirmed: false,
-  counted: false,
-  ...more,
-})
+): StatementLineRecord =>
+  makeStatementLineRecord({
+    recorded: true,
+    categoryLabelId: "food",
+    categoryName: "Food",
+    ...more,
+  })
 const housing = { categoryLabelId: "housing", categoryName: "Housing" }
 
 const textOf = (blob: Blob): Promise<string> =>
@@ -1197,6 +1199,7 @@ describe("StatementTab", () => {
           skipped: 0,
           months: ["2026-11"],
           unconfirmed: 3,
+          counted: true,
         })
       await readStatement()
 

@@ -31,7 +31,7 @@ export type HomeStatement = Pick<
   | "statementDate"
   | "lines"
   | "unconfirmed"
-  | "unbilled"
+  | "counted"
 >
 
 /** A payslip waiting for its owner, as far as the home page reads it. */
@@ -463,8 +463,7 @@ function payslipDue(facts: HomeFacts): string | null {
 /** What each panel needs from the user, in the order it is shown. */
 function panelItems(facts: HomeFacts): Record<HomeArea, PanelItem[]> {
   const independence: PanelItem[] = facts.statements
-    // What is unbilled counts as soon as it is placed: nothing of it is held back.
-    .filter((s) => s.unconfirmed > 0 && !s.unbilled)
+    .filter((s) => !s.counted)
     .map((s) => ({
       id: `statement:${s.id}`,
       title: `Finish confirming your ${statementName(s)}`,

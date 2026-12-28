@@ -265,12 +265,12 @@ export default function StatementTab({
   const { mutate } = useSWRConfig()
   /** A new read, or a statement continued, starts the review again, from what was recorded before. */
   const startReview = (
-    next: StatementProposal | null,
-    from: Omit<ReviewStart, "proposal"> = UNRECORDED,
+    start: ReviewStart | null,
     of: StatementAccount = NO_ACCOUNT,
   ): void => {
-    setProposal(next)
-    setCurrencyUnread(next !== null && !next.currency)
+    const from = start ?? UNRECORDED
+    setProposal(start?.proposal ?? null)
+    setCurrencyUnread(start !== null && !start.proposal.currency)
     setAccount(of)
     setPicks({})
     setAdjustment(null)
@@ -398,7 +398,7 @@ export default function StatementTab({
         setError(NOTHING_NEW)
         return
       }
-      reviewRead({ ...account, proposal: start.proposal }, start)
+      reviewRead(account.closingBalance, start)
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be read. Try again.")
@@ -409,12 +409,12 @@ export default function StatementTab({
 
   /** Review a read, or one account of it, from [start]. */
   const reviewRead = (
-    { proposal: next, closingBalance }: BankRead,
+    closingBalance: BankRead["closingBalance"],
     start: ReviewStart,
   ): void => {
     setContinuing(null)
     setKind(readKind)
-    startReview(next, start, { ...NO_ACCOUNT, closingBalance })
+    startReview(start, { ...NO_ACCOUNT, closingBalance })
   }
 
   /** Drops the request in flight: its answer will not come, so nothing is opening. */
@@ -455,7 +455,7 @@ export default function StatementTab({
     try {
       const start = await reviewStartOf(reads[index].proposal, null, "BANK")
       setReviewing(index)
-      reviewRead(reads[index], start)
+      reviewRead(reads[index].closingBalance, start)
     } finally {
       setOpening(false)
     }
@@ -491,7 +491,7 @@ export default function StatementTab({
       setReadBefore(false)
       setContinuing(id)
       setKind(statementKind)
-      startReview(next, start, lines.account ?? NO_ACCOUNT)
+      startReview(start, lines.account ?? NO_ACCOUNT)
     } catch {
       if (!controller.signal.aborted)
         setError("The statement could not be opened. Try again.")
@@ -701,7 +701,6 @@ export default function StatementTab({
       setRecorded({
         ...done,
         unrecordable,
-        unbilled: Boolean(proposal.unbilled),
       })
       const left = reads.map((r, i) =>
         i === reviewing ? { ...r, recorded: true } : r,
@@ -1161,10 +1160,9 @@ function TotalCheck({
   )
 }
 
-/** What recording did: the lines left out for want of a date or amount, and whether it was an unbilled import. */
+/** What recording did, and the lines left out for want of a date or amount. */
 type Recorded = StatementRecordResponse & {
   unrecordable: number
-  unbilled: boolean
 }
 
 /**
@@ -1177,7 +1175,7 @@ function recordedSummary({
   months,
   unconfirmed,
   unrecordable,
-  unbilled,
+  counted,
 }: Recorded): string {
   const said = [
     recorded > 0 && `Recorded ${countOf(recorded, "new line")}`,
@@ -1185,7 +1183,7 @@ function recordedSummary({
   ].filter(Boolean)
   const headline = (): string => {
     if (said.length > 0) return said.join(", ")
-    if (unconfirmed > 0 && !unbilled) return "Progress saved"
+    if (unconfirmed > 0 && !counted) return "Progress saved"
     if (months.length > 0) return "Every line confirmed: its spend now counts"
     return "Up to date: every line is recorded as shown"
   }
@@ -1195,7 +1193,7 @@ function recordedSummary({
       `; ${countOf(unrecordable, "line")} without a date or amount left out`,
     ".",
     unconfirmed > 0 &&
-      ` ${countOf(unconfirmed, "line")} left to confirm: ${unbilled ? "those in a category count already" : "its spend is not counted yet"}.`,
+      ` ${countOf(unconfirmed, "line")} left to confirm: ${counted ? "those in a category count already" : "its spend is not counted yet"}.`,
   ]
     .filter(Boolean)
     .join("")

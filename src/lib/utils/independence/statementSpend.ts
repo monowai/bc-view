@@ -752,7 +752,7 @@ export function statementRecord(
       issuer: proposal.issuer,
       statementDate: proposal.statementDate,
       currency: proposal.currency,
-      ...(proposal.unbilled && { unbilled: true }),
+      unbilled: proposal.unbilled,
       lines,
       manual: Object.entries(review.manual).flatMap(([key, choice]) => {
         const [month, category] = key.split(MANUAL_KEY_SEPARATOR)
@@ -800,6 +800,6 @@ export function proposalOf(
     paymentDueDate: null,
     currency: recorded.currency,
     cards: [...cards.values()],
-    ...(recorded.unbilled && { unbilled: true }),
+    unbilled: recorded.unbilled,
   }
 }

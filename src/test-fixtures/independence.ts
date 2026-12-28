@@ -12,6 +12,7 @@ import type {
   SpendMonthSummary,
   SpendSheetResponse,
   SpendSheetRow,
+  StatementLineRecord,
   UserIndependenceSettings,
   WorkScenario,
 } from "types/independence"
@@ -254,3 +255,16 @@ export function makePayslipTemplate(
     ...overrides,
   }
 }
+
+/** How a statement line was recorded before: a new one, unless told otherwise. */
+export const makeStatementLineRecord = (
+  overrides: Partial<StatementLineRecord> = {},
+): StatementLineRecord => ({
+  recorded: false,
+  categoryLabelId: null,
+  categoryName: null,
+  ignored: false,
+  confirmed: false,
+  counted: false,
+  ...overrides,
+})

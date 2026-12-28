@@ -149,7 +149,7 @@ export interface ManualSpendChoice {
 
 /**
  * Lines recorded, lines skipped as recorded before, and the months whose card spend changed.
- * The statement's spend counts once none is [unconfirmed]; an unbilled import's, as it is placed.
+ * [counted] says whether the spend placed counts now.
  */
 export interface StatementRecordResponse {
   recorded: number
@@ -158,6 +158,7 @@ export interface StatementRecordResponse {
   months: string[]
   /** The statement's lines still to confirm. */
   unconfirmed: number
+  counted: boolean
 }
 
 /** How a statement line was recorded before; not [recorded] when it is new. */

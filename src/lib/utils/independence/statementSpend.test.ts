@@ -4,7 +4,11 @@ import type {
   StatementLineRecord,
   StatementProposal,
 } from "types/independence"
-import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
+import {
+  makeSpendSheet,
+  makeSpendSheetRow,
+  makeStatementLineRecord,
+} from "@test-fixtures/independence"
 import {
   compareMonth,
   comparisonTotal,
@@ -646,15 +650,8 @@ describe("countedCard", () => {
 })
 
 describe("withoutBilled", () => {
-  const record = (billed: boolean): StatementLineRecord => ({
-    recorded: false,
-    categoryLabelId: null,
-    categoryName: null,
-    ignored: false,
-    confirmed: false,
-    counted: false,
-    billed,
-  })
+  const record = (billed: boolean): StatementLineRecord =>
+    makeStatementLineRecord({ billed })
   const read: StatementProposal = {
     issuer: "Example Bank",
     statementDate: "2026-11-10",
@@ -744,14 +741,7 @@ describe("recordedReview", () => {
           confirmed: true,
           counted: false,
         },
-        {
-          recorded: false,
-          categoryLabelId: null,
-          categoryName: null,
-          ignored: false,
-          confirmed: false,
-          counted: false,
-        },
+        makeStatementLineRecord(),
       ],
       ["Housing", "Transport"],
     )
@@ -765,15 +755,8 @@ describe("recordedReview", () => {
     const remembering = (
       categoryName: string | null,
       purpose: LinePurpose = "SPEND",
-    ): StatementLineRecord => ({
-      recorded: false,
-      categoryLabelId: null,
-      categoryName: null,
-      ignored: false,
-      confirmed: false,
-      counted: false,
-      remembered: { categoryName, purpose },
-    })
+    ): StatementLineRecord =>
+      makeStatementLineRecord({ remembered: { categoryName, purpose } })
     const reviewOf = (
       records: StatementLineRecord[],
       ...keys: string[]
