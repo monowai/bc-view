@@ -161,8 +161,8 @@ function buildDraftRebalanceInsight(
 ): { query: string; context: Record<string, unknown> } {
   const assetLabel = item.assetCode || item.assetId
   const currentPriceText =
-    item.snapshotPrice != null
-      ? `${formatCurrency(item.snapshotPrice)} ${item.priceCurrency || ""}`.trim()
+    item.nativePrice != null || item.snapshotPrice != null
+      ? formatItemPrice(item, execution.currency)
       : "unavailable"
   const afterWeightText =
     item.projectedWeight != null ? formatPercent(item.projectedWeight) : "n/a"
@@ -520,12 +520,11 @@ function ExecuteRebalancePage(): React.ReactElement {
   // which would be a no-op duplicate of All -> Current) are noise.
   const isAdHoc = execution.mode === "AD_HOC"
 
-  // CASH row's delta/value cell mirrors this exactly (Change 1) — never
-  // recomputed from the row's own deltaValue, which only reflects cash's own
-  // target-vs-snapshot and drifts from the true net cash impact once other
-  // rows are edited.
+  // How far the trades move cash. The row's own deltaValue is what its target
+  // asks for, which the trades may not reach.
+  const cashMovement = cashSummary.projectedCash - cashSummary.currentCash
   const cashDeltaClass =
-    cashSummary.netImpact >= 0
+    cashMovement >= 0
       ? "text-green-700 font-medium"
       : "text-red-700 font-medium"
 
@@ -1188,7 +1187,7 @@ function ExecuteRebalancePage(): React.ReactElement {
                           {isCash ? (
                             <>
                               <span className={cashDeltaClass}>
-                                {formatSignedNumber(cashSummary.netImpact)}
+                                {formatSignedNumber(cashMovement)}
                               </span>
                               <div className={`text-micro ${deltaLabelClass}`}>
                                 {formatSignedPp(

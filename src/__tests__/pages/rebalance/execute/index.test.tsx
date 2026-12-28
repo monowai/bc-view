@@ -381,6 +381,23 @@ describe("ExecuteRebalancePage", () => {
     expect(query).toMatch(/DRAFT/)
   })
 
+  it("labels the price in the AI prompt with the currency it is in", () => {
+    mockHookResult([
+      makeItem({
+        assetCode: "XYZ",
+        nativePrice: 100,
+        snapshotPrice: 165,
+        priceCurrency: "EUR",
+      }),
+    ])
+    render(<ExecuteRebalancePage />)
+    fireEvent.click(screen.getByTitle("Ask AI about this asset"))
+
+    expect(screen.getByTestId("insight-query")).toHaveTextContent(
+      "Current price: 100.00 EUR",
+    )
+  })
+
   it("renders the configuration table columns with Target adjacent to After %, trade breakdown split into its own Trade column", () => {
     mockHookResult([makeItem()])
     render(<ExecuteRebalancePage />)
@@ -402,7 +419,7 @@ describe("ExecuteRebalancePage", () => {
     ])
   })
 
-  it("CASH row's delta cell mirrors cashSummary.netImpact exactly — not the row's own (stale) deltaValue", () => {
+  it("CASH row's delta cell shows how far the trades move cash — not the row's own (stale) deltaValue", () => {
     mockHookResult(
       [
         makeItem({
@@ -433,7 +450,28 @@ describe("ExecuteRebalancePage", () => {
     expect(within(cashRow!).queryByText("+1.00")).not.toBeInTheDocument()
   })
 
-  it("CASH row's delta cell shows netImpact in red when negative, and a Deposit sub-line when projected cash is negative", () => {
+  it("CASH row's delta cell shows the cash raised when the sales fund a higher cash target", () => {
+    mockHookResult(
+      [makeItem({ assetId: "cash", assetCode: "CASH", isCash: true })],
+      {
+        cashSummary: {
+          currentMarketValue: 10000,
+          currentCash: 1000,
+          targetCash: 4000,
+          cashFromSales: 3000,
+          cashForPurchases: 0,
+          netImpact: 0,
+          projectedCash: 4000,
+        },
+      },
+    )
+    render(<ExecuteRebalancePage />)
+
+    const cashRow = screen.getByText("CASH").closest("tr")
+    expect(within(cashRow!).getByText("+3,000.00")).toBeInTheDocument()
+  })
+
+  it("CASH row's delta cell shows a fall in cash in red, and a Deposit sub-line when projected cash is negative", () => {
     mockHookResult(
       [
         makeItem({

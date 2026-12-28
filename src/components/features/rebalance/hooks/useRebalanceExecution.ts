@@ -37,7 +37,7 @@ export interface DisplayItem extends ExecutionItemDto {
    * overrides on a reloaded execution).
    */
   originalTarget: number
-  /** snapshotValue + deltaValue (cash row: currentCash + netImpact, clamped to >= 0) */
+  /** snapshotValue + deltaValue (cash row: projected cash, clamped to >= 0) */
   projectedValue: number
   /**
    * projectedValue / projectedTotal, as a decimal (e.g. 0.2381). `null` for
@@ -68,7 +68,7 @@ export interface CashSummary {
   cashForPurchases: number
   /** cashFromSales - cashForPurchases + (currentCash - targetCash); negative means the rebalance needs new deposited cash */
   netImpact: number
-  /** currentCash + netImpact, unclamped — negative means a deposit is required to fund the changes */
+  /** currentCash + cashFromSales - cashForPurchases, unclamped — negative means a deposit is required to fund the changes */
   projectedCash: number
 }
 
@@ -131,6 +131,73 @@ export interface UseRebalanceExecutionResult {
   }
   /** Set after a new execution is created so the page can update the URL */
   createdExecutionId: string | null
+}
+
+// --- Trade math (mirrors svc-rebalance's RebalanceEngine) ---
+//
+// The server books its own figures. These only keep the screen live while a
+// target is being edited, so they must land on the same numbers.
+
+/** Rounds halves away from zero, as the server does. */
+function roundTo(value: number, decimals: number): number {
+  const factor = 10 ** decimals
+  // `|| 0` turns -0 into 0
+  return (Math.sign(value) * Math.round(Math.abs(value) * factor)) / factor || 0
+}
+
+/** The precision the server stores a weight with. */
+const roundWeight = (weight: number): number => roundTo(weight, 6)
+
+/** Unit price in the execution's currency; 0 when not known. */
+function unitPrice(item: ExecutionItemDto): number {
+  if (item.snapshotPrice) return item.snapshotPrice
+  return item.snapshotQuantity > 0
+    ? item.snapshotValue / item.snapshotQuantity
+    : 0
+}
+
+type Trade = Pick<ExecutionItemDto, "deltaQuantity" | "deltaValue">
+
+const NO_TRADE: Trade = { deltaQuantity: 0, deltaValue: 0 }
+
+/**
+ * Whole units towards the target. A full exit sells the odd fraction too, and
+ * no sale is of more than is held.
+ */
+function tradeToTarget(
+  item: ExecutionItemDto,
+  target: number,
+  totalPortfolioValue: number,
+): Trade {
+  if (item.isPrivate === true || target === item.snapshotWeight) return NO_TRADE
+  const wanted = totalPortfolioValue * target - item.snapshotValue
+  if (item.isCash) {
+    const cash = roundTo(wanted, 2)
+    return { deltaQuantity: cash, deltaValue: cash }
+  }
+  const price = unitPrice(item)
+  const wholeUnits = price > 0 ? roundTo(wanted / price, 0) : 0
+  const held = Math.max(item.snapshotQuantity, 0)
+  const sellAll = held > 0 && (target === 0 || -wholeUnits > held)
+  const deltaQuantity = sellAll ? -held : wholeUnits
+  return { deltaQuantity, deltaValue: roundTo(deltaQuantity * price, 2) }
+}
+
+/**
+ * Return-adjusted targets share out the money in assets, so they make room for
+ * the cash held before they are used as target weights.
+ */
+function adjustedOverrides(items: ExecutionItemDto[]): Record<string, number> {
+  const cashWeight = items.find((item) => item.isCash)?.snapshotWeight ?? 0
+  const overrides: Record<string, number> = {}
+  items.forEach((item) => {
+    if (!item.isCash && item.returnAdjustedTarget != null) {
+      overrides[item.assetId] = roundWeight(
+        item.returnAdjustedTarget * (1 - cashWeight),
+      )
+    }
+  })
+  return overrides
 }
 
 // --- Hook ---
@@ -322,19 +389,18 @@ export function useRebalanceExecution(
         // Default to return-adjusted targets for new executions (ad-hoc
         // executions have no returnAdjustedTarget, so this is a no-op there —
         // items are already seeded with zero deltas).
-        const adjustedOverrides: Record<string, number> = {}
+        const adjusted = adjustedOverrides(data.data.items)
         const original: Record<string, number> = {}
         data.data.items.forEach((item: ExecutionItemDto) => {
-          if (!item.isCash && item.returnAdjustedTarget != null) {
-            adjustedOverrides[item.assetId] = item.returnAdjustedTarget
-          }
           // Original = whatever the row is actually seeded with (the
           // return-adjusted target when applied, else the server's own
           // effectiveTarget — e.g. cash, or ad-hoc items with none).
           original[item.assetId] =
-            adjustedOverrides[item.assetId] ?? item.effectiveTarget
+            adjusted[item.assetId] ?? item.effectiveTarget
         })
-        setLocalOverrides(adjustedOverrides)
+        setLocalOverrides(adjusted)
+        // The server does not have these targets yet, and it books its own.
+        if (Object.keys(adjusted).length > 0) setHasChanges(true)
         setOriginalTargets(original)
         setInitialExcluded(
           new Set(
@@ -406,6 +472,7 @@ export function useRebalanceExecution(
         .map((item) => ({
           assetId: item.assetId,
           effectiveTargetOverride: localOverrides[item.assetId],
+          clearTargetOverride: localOverrides[item.assetId] === undefined,
           excluded: localExclusions[item.assetId] ?? item.excluded,
         }))
 
@@ -559,13 +626,7 @@ export function useRebalanceExecution(
 
   const handleSetAllToAdjusted = useCallback((): void => {
     if (!execution) return
-    const overrides: Record<string, number> = {}
-    execution.items.forEach((item) => {
-      if (!item.isCash && item.returnAdjustedTarget != null) {
-        overrides[item.assetId] = item.returnAdjustedTarget
-      }
-    })
-    setLocalOverrides(overrides)
+    setLocalOverrides(adjustedOverrides(execution.items))
     setHasChanges(true)
   }, [execution])
 
@@ -673,10 +734,43 @@ export function useRebalanceExecution(
     // Calculate available allocation for non-cash assets (1 - cash target)
     const availableForAssets = 1 - cashEffectiveTarget
 
-    // Sum of PLAN target weights for all non-cash assets (for proportional scaling)
+    // Sum of PLAN target weights for all non-cash assets (for proportional
+    // scaling). A PRIVATE asset is outside the portfolio being balanced.
     const totalPlanTargetWeights = execution.items
-      .filter((item) => !item.isCash)
+      .filter((item) => !item.isCash && item.isPrivate !== true)
       .reduce((sum, item) => sum + item.planTargetWeight, 0)
+
+    // Without a plan the targets are the current weights, which already leave
+    // room for the cash held.
+    const scaled =
+      execution.planId !== null ||
+      (cashItem !== undefined && localOverrides[cashItem.assetId] !== undefined)
+
+    const calculatedTarget = (item: ExecutionItemDto): number => {
+      if (item.isCash) return item.snapshotWeight
+      // INVEST_CASH shares out one sum of money. The server fixes the shares.
+      if (execution.mode === "INVEST_CASH") return item.effectiveTarget
+      if (!scaled) return item.planTargetWeight
+      return totalPlanTargetWeights > 0
+        ? roundWeight(
+            (item.planTargetWeight / totalPlanTargetWeights) *
+              availableForAssets,
+          )
+        : 0
+    }
+
+    const tradeFor = (item: ExecutionItemDto, target: number): Trade => {
+      if (execution.status !== "DRAFT") return item
+      if (execution.mode === "INVEST_CASH") {
+        if (item.isCash || target === item.effectiveTarget) return item
+        return tradeToTarget(
+          { ...item, snapshotWeight: 0, snapshotValue: 0, snapshotQuantity: 0 },
+          target,
+          execution.investmentAmount ?? 0,
+        )
+      }
+      return tradeToTarget(item, target, totalPortfolioValue)
+    }
 
     const base = execution.items.map((item) => {
       const isCash = item.isCash ?? false
@@ -691,27 +785,16 @@ export function useRebalanceExecution(
         item.isPrivate === true ||
         (item.isPrivate === undefined && initialExcluded.has(item.assetId))
 
-      let effectiveTarget: number
-      if (isCash) {
-        effectiveTarget = localOverrides[item.assetId] ?? item.snapshotWeight
-      } else if (localOverrides[item.assetId] !== undefined) {
-        effectiveTarget = localOverrides[item.assetId]!
-      } else {
-        effectiveTarget =
-          totalPlanTargetWeights > 0
-            ? (item.planTargetWeight / totalPlanTargetWeights) *
-              availableForAssets
-            : 0
-      }
-
-      const targetValue = totalPortfolioValue * effectiveTarget
-      const deltaValue = targetValue - item.snapshotValue
-      const price = item.snapshotPrice || 0
-      const deltaQuantity = isCash
-        ? deltaValue
-        : price > 0
-          ? Math.round(deltaValue / price)
-          : 0
+      const effectiveTarget =
+        item.isPrivate === true
+          ? 0
+          : (localOverrides[item.assetId] ?? calculatedTarget(item))
+      const trade = tradeFor(item, effectiveTarget)
+      // The server books nothing at or below the threshold, so show nothing.
+      const { deltaQuantity, deltaValue } =
+        isCash || Math.abs(trade.deltaValue) > (execution.actionThreshold ?? 0)
+          ? trade
+          : NO_TRADE
 
       return {
         ...item,
@@ -736,7 +819,7 @@ export function useRebalanceExecution(
     // reach the market, so they're skipped here.
     const currentCash = execution.snapshotCashValue
     const cashDisplay = base.find((item) => item.isCash)
-    const targetCash = totalPortfolioValue * (cashDisplay?.effectiveTarget ?? 0)
+    const targetCash = currentCash + (cashDisplay?.deltaValue ?? 0)
 
     let cashFromSales = 0
     let cashForPurchases = 0
@@ -750,7 +833,7 @@ export function useRebalanceExecution(
     }
     const cashPositionChange = currentCash - targetCash
     const netImpact = cashFromSales - cashForPurchases + cashPositionChange
-    const projectedCash = currentCash + netImpact
+    const projectedCash = currentCash + cashFromSales - cashForPurchases
     // Negative projected cash means the rebalance needs a deposit — it's not
     // a negative asset, so the After-% denominator clamps it to zero (the
     // deposit itself is exactly what dilutes the other rows' weights).
@@ -803,8 +886,7 @@ export function useRebalanceExecution(
   const activeItems = useMemo(
     () =>
       displayItems.filter(
-        (item) =>
-          !item.isExcluded && !item.isCash && Math.abs(item.deltaValue) > 100,
+        (item) => !item.isExcluded && !item.isCash && item.deltaQuantity !== 0,
       ),
     [displayItems],
   )

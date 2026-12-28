@@ -12,7 +12,7 @@ interface CashSummaryPanelProps {
   cashForPurchases: number
   /** cashFromSales - cashForPurchases + (currentCash - targetCash) — computed once in useRebalanceExecution; passed through, never recomputed here. */
   netImpact: number
-  /** currentCash + netImpact, unclamped — computed once in useRebalanceExecution; passed through, never recomputed here. */
+  /** currentCash + cashFromSales - cashForPurchases, unclamped — computed once in useRebalanceExecution; passed through, never recomputed here. */
   projectedCash: number
   currency: string
   /** Default disclosure state. Defaults to expanded (desktop-friendly). */

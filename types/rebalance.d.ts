@@ -165,6 +165,12 @@ export interface ExecutionDto {
   snapshotTotalValue: number
   snapshotCashValue: number
   totalPortfolioValue: number
+  /**
+   * Trade value at or below which an item is held rather than booked. Absent
+   * from a backend that books every trade, whatever its size.
+   */
+  actionThreshold?: number
+  /** Every amount of money in the execution is in this currency, bar `nativePrice` */
   currency: string
   status: ExecutionPlanStatus
   mode: ExecutionMode
@@ -203,13 +209,15 @@ export interface ExecutionItemDto {
   snapshotWeight: number
   snapshotValue: number
   snapshotQuantity: number
-  snapshotPrice?: number
-  /** Trade-currency (native) price used for booking on commit; null on pre-existing rows */
+  /** Unit price in the execution's currency; null when not known */
+  snapshotPrice?: number | null
+  /** Unit price in `priceCurrency`, used for booking on commit; null when not known */
   nativePrice?: number | null
+  /** The currency the asset trades in: that of `nativePrice` and of no other field */
   priceCurrency?: string
   planTargetWeight: number
-  /** Return-adjusted target accounting for price movements since model creation */
-  returnAdjustedTarget?: number
+  /** Plan weight moved by the asset's return. A share of the money in assets: these sum to 1 before any cash. */
+  returnAdjustedTarget?: number | null
   effectiveTarget: number
   hasOverride: boolean
   deltaValue: number
@@ -235,7 +243,10 @@ export interface ExecutionItemDto {
 }
 
 export interface CashSummaryDto {
+  /** Absent from a backend that does not state it: it is the execution's */
+  currency?: string
   currentCash: number
+  targetCash?: number
   cashFromSales: number
   cashForPurchases: number
   netImpact: number
@@ -291,10 +302,12 @@ export interface UpdateExecutionRequest {
 export interface ExecutionItemUpdate {
   assetId: string
   effectiveTargetOverride?: number
+  /** Go back to the calculated target; an absent override leaves it as it is */
+  clearTargetOverride?: boolean
   excluded?: boolean
   /** Explicit share quantity override (e.g. INVEST_CASH preview edits) */
   quantity?: number
-  /** Explicit price override (e.g. INVEST_CASH preview edits) */
+  /** Explicit price override (e.g. INVEST_CASH preview edits), in the execution's currency */
   price?: number
 }
 
