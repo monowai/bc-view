@@ -1,6 +1,8 @@
 import type {
   Asset,
   Broker,
+  CashLadderEntry,
+  CashLadderResponse,
   Currency,
   Portfolio,
   Transaction,
@@ -66,6 +68,20 @@ export function transformTrnEnvelopeJson(json: unknown): unknown {
     }
   }
   return json
+}
+
+/** The cash ladder's envelope as a list of entries, each with its cash and balance. */
+export function transformCashLadderJson(json: unknown): {
+  data: CashLadderEntry[]
+} {
+  const { data, balances } = json as CashLadderResponse
+  return {
+    data: denormalizeTrnPayload(data).map((trn) => ({
+      ...trn,
+      cash: balances[trn.id].cash,
+      balance: balances[trn.id].balance,
+    })),
+  }
 }
 
 function denormalizeTrn(

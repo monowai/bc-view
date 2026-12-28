@@ -8,7 +8,12 @@ import {
   portfolioKey,
   simpleFetcher,
 } from "@utils/api/fetchHelper"
-import { Asset, Portfolio, Transaction } from "types/beancounter"
+import {
+  Asset,
+  CashLadderEntry,
+  Portfolio,
+  Transaction,
+} from "types/beancounter"
 import { getAssetCurrency, isAccount, isCash } from "@lib/assets/assetUtils"
 import { rootLoader } from "@components/ui/PageLoader"
 import { errorOut } from "@components/errors/ErrorOut"
@@ -20,14 +25,8 @@ import {
   LadderPair,
   LadderRow,
   buildLadderRows,
-  groupAutoSettleLegs,
   pairAutoSettleRows,
 } from "@lib/trns/cashLadderPairs"
-import {
-  CREDIT_TYPES,
-  TrnWithBalance,
-  withRunningBalances,
-} from "@lib/trns/cashLadderBalances"
 import { isAutoSettleLeg } from "@lib/trns/tradeUtils"
 import { useTrnHighlight } from "@components/features/transactions/useTrnHighlight"
 import {
@@ -179,6 +178,8 @@ function PairBracket({
   )
 }
 
+/** Badge tones only: the server signs the cash. */
+const CREDIT_TYPES = ["SELL", "DEPOSIT", "DIVI", "INCOME"]
 const DEBIT_TYPES = ["BUY", "WITHDRAWAL", "REDUCE", "EXPENSE", "DEDUCTION"]
 
 function TypeBadge({ trnType }: { trnType: string }): React.ReactElement {
@@ -321,7 +322,7 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
   )
 
   // Fetch cash ladder transactions
-  const cashLadderData = useSwr<{ data: Transaction[] }>(
+  const cashLadderData = useSwr<{ data: CashLadderEntry[] }>(
     router.isReady && portfolioId && cashAssetId
       ? cashLadderKey(portfolioId, cashAssetId)
       : null,
@@ -340,26 +341,16 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
   )
   const fundingCode = fundingData.data?.data?.code
 
-  const transactionsWithBalance = useMemo(
-    (): TrnWithBalance[] =>
-      // Each auto-settle leg beside its trade; the balance walks this order.
-      cashAssetId
-        ? withRunningBalances(
-            groupAutoSettleLegs(cashLadderData.data?.data || []),
-            cashAssetId,
-          )
-        : [],
-    [cashLadderData.data, cashAssetId],
+  const entries = useMemo(
+    () => cashLadderData.data?.data ?? [],
+    [cashLadderData.data],
   )
 
-  useTrnHighlight(transactionsWithBalance.length > 0)
+  useTrnHighlight(entries.length > 0)
 
   // Each auto-settle leg beside the trade it settles; hovering either row of a
   // pair tints both.
-  const pairs = useMemo(
-    () => pairAutoSettleRows(transactionsWithBalance),
-    [transactionsWithBalance],
-  )
+  const pairs = useMemo(() => pairAutoSettleRows(entries), [entries])
   const [hoveredPair, setHoveredPair] = useState<string | null>(null)
   const describe = (trn: Transaction, pair?: LadderPair): string =>
     pair && isAutoSettleLeg(trn)
@@ -390,9 +381,9 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
       else next.add(tradeId)
       return next
     })
-  const ladderRows: LadderRow<TrnWithBalance>[] = useMemo(
-    () => buildLadderRows(transactionsWithBalance, pairs, openPairs),
-    [transactionsWithBalance, pairs, openPairs],
+  const ladderRows: LadderRow<CashLadderEntry>[] = useMemo(
+    () => buildLadderRows(entries, pairs, openPairs),
+    [entries, pairs, openPairs],
   )
 
   // An auto-settle leg opens the trade it settles. Should that trade be gone,
@@ -419,14 +410,14 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
 
   // Copy row data to clipboard as tab-separated values
   const copyRowToClipboard = useCallback(
-    (trn: TrnWithBalance, e: React.MouseEvent) => {
+    (trn: CashLadderEntry, e: React.MouseEvent) => {
       e.stopPropagation() // Prevent row click
       const row = [
         trn.tradeDate,
         trn.trnType,
         formatTransaction(trn),
-        trn.signedCashAmount.toFixed(2),
-        trn.runningBalance.toFixed(2),
+        trn.cash.toFixed(2),
+        trn.balance.toFixed(2),
       ].join("\t")
       navigator.clipboard.writeText(row)
     },
@@ -482,7 +473,7 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
           </div>
         </div>
 
-        {transactionsWithBalance.length === 0 ? (
+        {entries.length === 0 ? (
           <TrnEmptyState />
         ) : (
           <>
@@ -518,13 +509,13 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
                     <div className="grid grid-cols-2 gap-2 text-sm">
                       <TrnCardValue
                         label={"Cash"}
-                        value={Math.abs(row.trade.signedCashAmount)}
+                        value={Math.abs(row.trade.cash)}
                         scale={2}
                         valueClassName="ml-1 font-medium text-gray-600"
                       />
                       <TrnCardValue
                         label={"Balance"}
-                        value={row.top.runningBalance}
+                        value={row.top.balance}
                         scale={2}
                         valueClassName="ml-1 font-bold"
                       />
@@ -561,14 +552,14 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
                     <div className="grid grid-cols-2 gap-2 text-sm">
                       <TrnCardValue
                         label={"Cash"}
-                        value={row.trn.signedCashAmount}
+                        value={row.trn.cash}
                         scale={2}
-                        prefix={row.trn.signedCashAmount >= 0 ? "+" : ""}
-                        valueClassName={`ml-1 font-medium ${cashTone(row.trn.signedCashAmount)}`}
+                        prefix={row.trn.cash >= 0 ? "+" : ""}
+                        valueClassName={`ml-1 font-medium ${cashTone(row.trn.cash)}`}
                       />
                       <TrnCardValue
                         label={"Balance"}
-                        value={row.trn.runningBalance}
+                        value={row.trn.balance}
                         scale={2}
                         valueClassName="ml-1 font-bold"
                       />
@@ -609,12 +600,12 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
                           />
                         </td>
                         <TrnNumberCell
-                          value={Math.abs(row.trade.signedCashAmount)}
+                          value={Math.abs(row.trade.cash)}
                           scale={2}
                           className="px-4 py-3 text-right whitespace-nowrap font-medium text-gray-600"
                         />
                         <TrnNumberCell
-                          value={row.top.runningBalance}
+                          value={row.top.balance}
                           scale={2}
                           className="px-4 py-3 text-right whitespace-nowrap font-bold"
                         />
@@ -661,13 +652,13 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
                           />
                         </td>
                         <TrnNumberCell
-                          value={row.trn.signedCashAmount}
+                          value={row.trn.cash}
                           scale={2}
-                          prefix={row.trn.signedCashAmount >= 0 ? "+" : ""}
-                          className={`px-4 py-3 text-right whitespace-nowrap font-medium ${cashTone(row.trn.signedCashAmount)}`}
+                          prefix={row.trn.cash >= 0 ? "+" : ""}
+                          className={`px-4 py-3 text-right whitespace-nowrap font-medium ${cashTone(row.trn.cash)}`}
                         />
                         <TrnNumberCell
-                          value={row.trn.runningBalance}
+                          value={row.trn.balance}
                           scale={2}
                           className="px-4 py-3 text-right whitespace-nowrap font-bold"
                         />
