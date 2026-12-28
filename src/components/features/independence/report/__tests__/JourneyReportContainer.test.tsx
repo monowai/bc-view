@@ -135,6 +135,18 @@ describe("JourneyReportContainer", () => {
     expect(screen.queryByTestId("journey-report")).not.toBeInTheDocument()
   })
 
+  it("should name first what the report was worked out without", () => {
+    mockProjection = {
+      ...makeJourneyProjection(),
+      leftOut: [
+        { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+      ],
+    }
+    render(<JourneyReportContainer {...props} />)
+    expect(screen.getByRole("alert")).toHaveTextContent("without Acme")
+    expect(screen.getByTestId("journey-report")).toBeInTheDocument()
+  })
+
   it("should say first that a value is missing from the report", () => {
     mockProjection = {
       ...makeJourneyProjection(),

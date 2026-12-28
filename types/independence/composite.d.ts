@@ -1,3 +1,4 @@
+import type { LeftOut } from "types/beancounter"
 import type { HeadlineMetric } from "./plan"
 import type { IncomeBreakdown } from "./projection"
 
@@ -97,6 +98,11 @@ export interface CompositeProjectionResult {
   isSustainable: boolean
   yearlyProjections: CompositeYearlyProjection[]
   warnings: string[]
+  /**
+   * Holdings the figures were worked out without, as their value is not known.
+   * Absent from an older svc-retire.
+   */
+  leftOut?: LeftOut[]
   /** Pre-retirement accumulation rows (currentAge → firstPhaseAge-1). Empty when already retired. */
   accumulationProjections?: CompositeYearlyProjection[]
   /** Phase-weighted FI number (25× duration-weighted annual net spend), display currency. Portfolio-only (SS excluded). */

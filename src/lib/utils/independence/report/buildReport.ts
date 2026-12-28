@@ -5,7 +5,8 @@ import type {
   RetirementPlan,
   RetirementProjection,
 } from "types/independence"
-import { VALUATION_NOT_KNOWN } from "../compositeOutlook"
+import type { LeftOut } from "types/beancounter"
+import { leftOutWarning, VALUATION_NOT_KNOWN } from "../compositeOutlook"
 import {
   FIRE_LENS_CODES,
   REPORT_TEMPLATE_VERSION,
@@ -107,6 +108,18 @@ const WARNING_TEXT: Record<ProjectionWarning, string> = {
   VALUATION_UNAVAILABLE: VALUATION_NOT_KNOWN,
   WORK_SCENARIO_MISSING:
     "No active work scenario; working income was taken from the plan.",
+}
+
+/** The data notes of a report: what was missing, and what it was worked out without. */
+export function dataNotes(projection: {
+  warnings?: string[]
+  leftOut?: LeftOut[]
+}): string[] {
+  const without = leftOutWarning(projection)
+  return [
+    ...(projection.warnings ?? []).map(warningText),
+    ...(without ? [without] : []),
+  ]
 }
 
 /** Report text for a projection warning; unknown codes print verbatim. */
@@ -366,7 +379,7 @@ export function buildInsights(
     if (gloss) out.gloss = gloss
     return out
   })
-  const warnings = (projection.warnings ?? []).map(warningText)
+  const warnings = dataNotes(projection)
   return {
     findings,
     warnings,

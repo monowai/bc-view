@@ -7,6 +7,8 @@ import {
   DEFAULT_NON_SPENDABLE_CATEGORIES,
   INCOME_STREAM_CATEGORIES,
 } from "@components/features/independence"
+import LeftOutNote from "@components/ui/LeftOutNote"
+import type { LeftOut } from "types/beancounter"
 import Spinner from "@components/ui/Spinner"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { formatKnown } from "@lib/formatters"
@@ -17,9 +19,11 @@ interface AssetsBreakdownProps {
   spendableCategories: string[]
   onToggleCategory: (category: string) => void
   pensionProjections: PensionProjection[]
-  /** Null when not known: something held has no value. */
+  /** The known part; null when that is nothing. */
   totalAssets: number | null
   liquidAssets: number | null
+  /** What the totals do not count. */
+  leftOut?: LeftOut[]
   effectiveCurrency: string
   effectiveFxRate: number
   isCalculating: boolean
@@ -47,6 +51,7 @@ export default function AssetsBreakdown({
   pensionProjections,
   totalAssets,
   liquidAssets,
+  leftOut,
   effectiveCurrency,
   effectiveFxRate,
   isCalculating,
@@ -359,7 +364,10 @@ export default function AssetsBreakdown({
               {"Today"}
             </p>
             <div className="flex justify-between text-sm">
-              <span className="text-gray-500">{"Total Assets"}</span>
+              <span className="text-gray-500">
+                {"Total Assets"}{" "}
+                <LeftOutNote leftOut={leftOut} className="text-xs" />
+              </span>
               <span
                 className={`font-medium ${hideValues ? "text-gray-500" : ""}`}
               >

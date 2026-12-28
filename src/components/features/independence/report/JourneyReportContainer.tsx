@@ -7,10 +7,7 @@ import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import { useCompositeProjection } from "@components/features/independence/useCompositeProjection"
 import { useCompositeMonteCarloSimulation } from "@components/features/independence/useCompositeMonteCarloSimulation"
-import {
-  VALUATION_NOT_KNOWN,
-  lacksValuation,
-} from "@lib/independence/compositeOutlook"
+import PlanValuationAlert from "../PlanValuationAlert"
 import { reportSeed } from "@lib/independence/report/reportSeed"
 import { stableStringify } from "@lib/independence/report/inputKey"
 import type { AssetBreakdown } from "../useAssetBreakdown"
@@ -85,9 +82,7 @@ export default function JourneyReportContainer({
 
   return (
     <CompositeProjectionProvider value={contextValue}>
-      {lacksValuation(projection) && (
-        <Alert variant="warning">{VALUATION_NOT_KNOWN}</Alert>
-      )}
+      <PlanValuationAlert projection={projection} />
       <JourneyReport
         journeyName={journeyName}
         projection={projection}

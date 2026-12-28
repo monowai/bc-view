@@ -336,14 +336,17 @@ const holdings = {
         effectiveReportCategory: "Cash",
         expectedReturnRate: 0.05,
       },
+      quantityValues: { total: 1 },
       moneyValues: { PORTFOLIO: { marketValue: 1000 } },
     },
     b: {
       asset: { id: "b1", name: "HOUSE", effectiveReportCategory: "Property" },
+      quantityValues: { total: 1 },
       moneyValues: { PORTFOLIO: { marketValue: 5000 } },
     },
     c: {
       asset: { id: "c1", name: "NOVAL", assetCategory: { name: "Equity" } },
+      quantityValues: { total: 1 },
       moneyValues: {},
     },
   },
@@ -414,6 +417,29 @@ describe("plan view page", () => {
     )
     render(<Page />)
     expect(screen.getByText(VALUATION_NOT_KNOWN)).toBeInTheDocument()
+  })
+
+  it("names what the plan was worked out without", () => {
+    setup(
+      {},
+      {},
+      {
+        adjustedProjection: {
+          leftOut: [
+            {
+              assetId: "a",
+              code: "ACME",
+              name: "Acme",
+              reason: "NO_PRICE",
+            },
+          ],
+        },
+      },
+    )
+    render(<Page />)
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Worked out without Acme, as its value is not known.",
+    )
   })
 
   it("shows the invalid allocation warning with an edit link", () => {

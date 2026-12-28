@@ -10,7 +10,7 @@ import {
   money,
   moneyShort,
   percent,
-  warningText,
+  dataNotes,
   type ReportKpi,
   type ReportModel,
   type ReportRow,
@@ -298,7 +298,7 @@ export function buildJourneyReport(
       },
       sym,
     ),
-    warnings: (projection.warnings ?? []).map(warningText),
+    warnings: dataNotes(projection),
     assumptions: buildAssumptions(projection, ages, sym),
     footer: {
       line: phrases.FOOTER({

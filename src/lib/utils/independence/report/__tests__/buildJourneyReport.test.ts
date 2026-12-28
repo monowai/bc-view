@@ -1,3 +1,4 @@
+import type { LeftOut } from "types/beancounter"
 import { buildJourneyReport } from "@lib/independence/report/buildJourneyReport"
 import { makeJourneyProjection } from "@lib/independence/report/__fixtures__/journeyProjection"
 import { fixtureMonteCarloResult } from "@components/features/independence/__fixtures__/monteCarloResult"
@@ -140,6 +141,20 @@ describe("buildJourneyReport", () => {
       label: "New Zealand",
       value: "equity 6.0%, cash 2.0%, inflation 2.5%",
     })
+  })
+
+  it("should name what the figures leave out", () => {
+    const leftOut: LeftOut[] = [
+      { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+      { assetId: "b", code: "BETA", name: null, reason: "NO_RATE" },
+    ]
+    const report = buildJourneyReport({
+      ...base,
+      projection: makeJourneyProjection({ leftOut }),
+    })
+    expect(report.warnings).toEqual([
+      "Worked out without Acme and BETA, as their values are not known.",
+    ])
   })
 
   it("should translate known warnings and keep unknown ones verbatim", () => {

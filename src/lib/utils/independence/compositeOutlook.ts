@@ -1,4 +1,6 @@
+import type { LeftOut } from "types/beancounter"
 import type { CompositeProjectionResult } from "types/independence"
+import { namesOf } from "@lib/leftOut"
 import type { CompositeAnswers } from "./compositeAnswers"
 
 /**
@@ -38,6 +40,17 @@ export const VALUATION_NOT_KNOWN =
 /** Whether svc-retire worked this out without the value of what is held. */
 export const lacksValuation = (projection: { warnings?: string[] }): boolean =>
   !!projection.warnings?.includes("VALUATION_UNAVAILABLE")
+
+/** What the figures of a plan were worked out without; null when all counts. */
+export function leftOutWarning({
+  leftOut = [],
+}: {
+  leftOut?: LeftOut[]
+}): string | null {
+  if (leftOut.length === 0) return null
+  const reason = leftOut.length === 1 ? "its value is" : "their values are"
+  return `Worked out without ${namesOf(leftOut)}, as ${reason} not known.`
+}
 
 /** Null while there is no projection, or it leaves out what is held. */
 export function compositeOutlook(

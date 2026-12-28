@@ -1,6 +1,7 @@
 import React, { useState } from "react"
 import type { LeftOut } from "types/beancounter"
 import { countOf } from "@lib/formatters"
+import { nameOf, namesOf } from "@lib/leftOut"
 
 const MAX_NAMED = 3
 
@@ -9,13 +10,6 @@ const REASON: Record<LeftOut["reason"], string> = {
   NO_RATE: "no exchange rate",
   NO_COST: "what was paid in is not known",
 }
-
-const nameOf = ({ name, code }: LeftOut): string => name || code
-
-const listOf = (names: string[]): string =>
-  names.length < 2
-    ? names.join()
-    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
 
 /**
  * What the total beside it leaves out: "without Acme", or "without 4
@@ -39,7 +33,7 @@ export default function LeftOutNote({
   if (leftOut.length <= MAX_NAMED) {
     return (
       <span className={className} title={reasons}>
-        {`without ${listOf(leftOut.map(nameOf))}`}
+        {`without ${namesOf(leftOut)}`}
       </span>
     )
   }

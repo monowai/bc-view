@@ -1,3 +1,4 @@
+import type { LeftOut } from "types/beancounter"
 import type { HeadlineMetric, PrimaryStrategy, WithdrawalOrder } from "./plan"
 
 // ============ Projection Warnings ============
@@ -529,6 +530,11 @@ export interface RetirementProjection {
   cpfLifeAge?: number
   /** Data quality warnings - empty means all data fetched successfully */
   warnings?: ProjectionWarning[]
+  /**
+   * Holdings the figures were worked out without, as their value is not known.
+   * Absent from an older svc-retire.
+   */
+  leftOut?: LeftOut[]
   /** Plan-level insights derived from the projection (Plan Insights list). */
   findings?: Finding[]
   /**

@@ -386,4 +386,28 @@ describe("CompositeTab", () => {
     expect(screen.queryByText(/runs out/)).not.toBeInTheDocument()
     expect(screen.queryByText(/year-by-year/)).not.toBeInTheDocument()
   })
+
+  it("keeps the verdict and names what it was worked out without", () => {
+    const { useCompositeProjection } = jest.requireMock(
+      "@components/features/independence/useCompositeProjection",
+    )
+    ;(useCompositeProjection as jest.Mock).mockReturnValue({
+      phases: [{ planId: "p1", fromAge: 60 }],
+      displayCurrency: "SGD",
+      excludedPlanIds: new Set(),
+      projection: {
+        ...makeProjection(),
+        leftOut: [
+          { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+        ],
+      },
+      isLoading: false,
+      isSettled: true,
+      error: null,
+    })
+    render(<CompositeTab plans={[makePlan()]} settings={settings} />)
+
+    expect(screen.getByRole("alert")).toHaveTextContent("without Acme")
+    expect(screen.getByText(/year-by-year/)).toBeInTheDocument()
+  })
 })

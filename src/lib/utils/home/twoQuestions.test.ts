@@ -229,6 +229,18 @@ describe("independenceAnswer", () => {
     })
   })
 
+  it("names with the verdict what the plan was worked out without", () => {
+    const answer = planOf({
+      ...WORKING,
+      leftOut: [
+        { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+      ],
+    })
+    expect(answer.sentence).toBe(
+      "Your money lasts to age 95. Worked out without Acme, as its value is not known.",
+    )
+  })
+
   it("answers a working user whose money lasts with the retirement age", () => {
     const answer = planOf(WORKING)
     expect(answer.question).toBe("Can I stop working?")

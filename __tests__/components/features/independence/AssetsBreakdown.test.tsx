@@ -75,6 +75,19 @@ beforeEach(() => {
   mockHide = false
 })
 
+describe("AssetsBreakdown with a holding that has no value", () => {
+  it("names it beside the total", () => {
+    renderIt({
+      leftOut: [
+        { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+      ],
+    })
+    expect(screen.getByText("without Acme").parentElement).toHaveTextContent(
+      "Total Assets",
+    )
+  })
+})
+
 describe("AssetsBreakdown", () => {
   it("shows a spinner until holdings load", () => {
     renderIt({ holdingsLoaded: false })

@@ -4,6 +4,8 @@ import { isPolicy } from "@lib/assets/assetUtils"
 import { sumKnown } from "@lib/known"
 import type { ValueInOption } from "types/constants"
 
+export const nameOf = ({ name, code }: LeftOut): string => name || code
+
 /** Why `position` has no value: its own currency needs no rate, so there only a price can be missing. */
 export function leftOutOf({ asset, moneyValues }: Position): LeftOut {
   const priced = (moneyValues.TRADE?.marketValue ?? null) !== null
@@ -13,6 +15,14 @@ export function leftOutOf({ asset, moneyValues }: Position): LeftOut {
     name: asset.name,
     reason: priced ? "NO_RATE" : "NO_PRICE",
   }
+}
+
+/** The names of what is left out, as they read in a sentence. */
+export function namesOf(leftOut: LeftOut[]): string {
+  const names = leftOut.map(nameOf)
+  return names.length < 2
+    ? names.join()
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
 }
 
 /** What a holding says where its price should be. */

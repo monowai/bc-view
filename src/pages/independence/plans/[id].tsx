@@ -9,7 +9,6 @@ import {
   serverBreakdownToAllocationSlices,
   transformToAllocationSlices,
 } from "@lib/allocation/aggregateHoldings"
-import { addKnown, partOf, sumKnown, timesKnown } from "@lib/known"
 import { getReportCategory } from "@lib/categoryMapping"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
 import {
@@ -51,10 +50,12 @@ import useSwr from "swr"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import type { PlansResponse } from "types/independence"
 import type { LumpSumAsset } from "@components/features/independence/useIndependencePlanProjections"
+import PlanValuationAlert from "@components/features/independence/PlanValuationAlert"
 import {
-  VALUATION_NOT_KNOWN,
-  lacksValuation,
-} from "@lib/independence/compositeOutlook"
+  blendedReturn,
+  DEFAULT_EXPECTED_RETURN,
+} from "@lib/independence/blendedReturn"
+import { knownTotal, mergeLeftOut } from "@lib/leftOut"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import {
@@ -368,7 +369,7 @@ function PlanView(): React.ReactElement {
   // Calculate total assets from category slices (for local display only)
   // Note: Backend fetches from svc-position with proper FX conversion for projection
   const totalAssets = useMemo(() => {
-    return sumKnown(categorySlices.map((slice) => slice.value))
+    return knownTotal(categorySlices.map((slice) => slice.value))
   }, [categorySlices])
 
   // Determine effective spendable categories for asset calculations
@@ -393,7 +394,7 @@ function PlanView(): React.ReactElement {
   // Calculate liquid (spendable) assets - only selected categories (for local display)
   // Backend fetches from svc-position with proper FX conversion for projection
   const liquidAssets = useMemo(() => {
-    return sumKnown(
+    return knownTotal(
       categorySlices
         .filter((slice) => effectiveSpendableCategories.includes(slice.key))
         .map((slice) => slice.value),
@@ -403,7 +404,7 @@ function PlanView(): React.ReactElement {
   // Calculate non-spendable assets (e.g., property) (for local display)
   // Backend fetches from svc-position with proper FX conversion for projection
   const nonSpendableAssets = useMemo(() => {
-    return sumKnown(
+    return knownTotal(
       categorySlices
         .filter((slice) => !effectiveSpendableCategories.includes(slice.key))
         .map((slice) => slice.value),
@@ -424,9 +425,6 @@ function PlanView(): React.ReactElement {
     }),
     [liquidAssets, nonSpendableAssets, totalAssets, hasAssets],
   )
-
-  // Default expected return rate for assets without a configured rate (3%)
-  const DEFAULT_EXPECTED_RETURN = 0.03
 
   // Calculate weighted blended return rate from per-asset expected return rates
   const blendedReturnRate = useMemo(() => {
@@ -469,31 +467,7 @@ function PlanView(): React.ReactElement {
       )
     }
 
-    // Not known when a holding's value is not: the default stands for no
-    // holdings, not for ones that could not be weighed.
-    let totalValue: number | null = 0
-    let weightedSum: number | null = 0
-
-    for (const positionKey of Object.keys(holdingsData.positions)) {
-      const position = holdingsData.positions[positionKey]
-      const moneyValues = position.moneyValues[ValueIn.PORTFOLIO]
-      if (!moneyValues) continue
-
-      const marketValue = moneyValues.marketValue
-      const reportCategory =
-        position.asset.effectiveReportCategory ||
-        position.asset.assetCategory?.name ||
-        "Equity"
-      if (DEFAULT_NON_SPENDABLE_CATEGORIES.includes(reportCategory)) continue
-
-      const rate = position.asset.expectedReturnRate ?? DEFAULT_EXPECTED_RETURN
-      totalValue = addKnown(totalValue, marketValue)
-      weightedSum = addKnown(weightedSum, timesKnown(marketValue, rate))
-    }
-
-    return totalValue === 0
-      ? DEFAULT_EXPECTED_RETURN
-      : partOf(weightedSum, totalValue)
+    return blendedReturn(Object.values(holdingsData.positions))
   }, [holdingsData, plan?.manualAssets, effectivePlanValues, usingManualAssets])
 
   // Derive age values from user-level independence settings
@@ -1018,10 +992,11 @@ function PlanView(): React.ReactElement {
             </div>
           )}
 
-          {adjustedProjection && lacksValuation(adjustedProjection) && (
-            <Alert variant="warning" className="mb-4">
-              {VALUATION_NOT_KNOWN}
-            </Alert>
+          {adjustedProjection && (
+            <PlanValuationAlert
+              projection={adjustedProjection}
+              className="mb-4"
+            />
           )}
 
           {/* Allocation Warning Banner */}
@@ -1253,6 +1228,11 @@ function PlanView(): React.ReactElement {
                 pensionProjections={pensionProjections}
                 totalAssets={displayTotalAssets}
                 liquidAssets={displayLiquidAssets}
+                leftOut={
+                  projectionTotals?.totalAssets != null
+                    ? adjustedProjection?.leftOut
+                    : mergeLeftOut(categorySlices.map((s) => s.leftOut))
+                }
                 effectiveCurrency={effectiveCurrency}
                 effectiveFxRate={effectiveFxRate}
                 isCalculating={isCalculating}

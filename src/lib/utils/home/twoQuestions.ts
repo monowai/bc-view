@@ -24,6 +24,7 @@ import {
   VALUATION_NOT_KNOWN,
   compositeOutlook,
   lacksValuation,
+  leftOutWarning,
 } from "@lib/independence/compositeOutlook"
 import { isJourneyRetired } from "@lib/independence/retiredMetrics"
 import { survivalTone, type SurvivalTone } from "@lib/independence/survivalTone"
@@ -261,7 +262,9 @@ export function independenceAnswer({
     kind: "ready",
     question,
     headline: verdictHeadline(projection, retired),
-    sentence: outlook.headline,
+    sentence: [outlook.headline, leftOutWarning(projection)]
+      .filter(Boolean)
+      .join(" "),
     stages: stageBar(projection.phases),
   }
 }

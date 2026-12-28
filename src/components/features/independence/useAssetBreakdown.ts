@@ -1,6 +1,6 @@
 import { useMemo } from "react"
-import { HoldingContract, ValueInOption } from "types/beancounter"
-import { addKnown } from "@lib/known"
+import { HoldingContract, Position, ValueInOption } from "types/beancounter"
+import { knownPart } from "@lib/leftOut"
 
 /** Whether anything is held; an amount that is not known is something held. */
 export const holdsAssets = (
@@ -23,7 +23,7 @@ export const DEFAULT_NON_SPENDABLE_CATEGORIES = ["Property", "Real Estate"]
  */
 export const INCOME_STREAM_CATEGORIES = ["Policies", "Pension"]
 
-/** Each amount is null when not known: something held in it has no value. */
+/** Each amount is the known part; null when something is held in it and none of it has a value. */
 export interface AssetBreakdown {
   /** Liquid/spendable assets (everything except property) */
   liquidAssets: number | null
@@ -92,24 +92,24 @@ function calculateAssetBreakdown(
     }
   }
 
-  let liquid: number | null = 0
-  let nonSpendable: number | null = 0
-
-  Object.values(holdingsData.positions).forEach((position) => {
-    const category = position.asset?.assetCategory?.name || "Uncategorised"
-    const value = position.moneyValues?.[valueIn]?.marketValue ?? null
-
-    if (nonSpendableCategories.includes(category)) {
-      nonSpendable = addKnown(nonSpendable, value)
-    } else {
-      liquid = addKnown(liquid, value)
-    }
-  })
+  const positions = Object.values(holdingsData.positions)
+  const isNonSpendable = ({ asset }: Position): boolean =>
+    nonSpendableCategories.includes(
+      asset?.assetCategory?.name || "Uncategorised",
+    )
+  const valueOf = (held: Position[]): number | null =>
+    knownPart(
+      held,
+      valueIn,
+      ({ moneyValues }) => moneyValues?.[valueIn]?.marketValue ?? null,
+    ).value
+  const liquid = valueOf(positions.filter((p) => !isNonSpendable(p)))
+  const nonSpendable = valueOf(positions.filter(isNonSpendable))
 
   return {
     liquidAssets: liquid,
     nonSpendableAssets: nonSpendable,
-    totalAssets: addKnown(liquid, nonSpendable),
+    totalAssets: valueOf(positions),
     hasAssets: holdsAssets(liquid, nonSpendable),
     isLoaded: true,
   }
