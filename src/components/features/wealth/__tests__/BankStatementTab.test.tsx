@@ -682,6 +682,38 @@ describe("StatementTab, of a bank account", () => {
       ).toEqual([1500, 7])
     })
 
+    it("keeps what recording one left in doubt until it is dismissed, whatever the next one says", async () => {
+      const record = async (): Promise<void> => {
+        await screen.findByLabelText("Account")
+        await chooseAccount()
+        confirmAll()
+        await waitFor(() => expect(button("Record statement")).toBeEnabled())
+        fireEvent.click(button("Record statement"))
+      }
+      const doubt = "Trade t1 may already have cash legs; no cash was changed"
+      warnings = [doubt]
+      await read()
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Review Account ending 0001",
+        }),
+      )
+      await record()
+      expect(await screen.findByText(doubt)).toBeVisible()
+
+      warnings = []
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Review Account 2" }),
+      )
+      await record()
+
+      await waitFor(() =>
+        expect(to("/api/cash/statements/commit")).toHaveLength(2),
+      )
+      expect(await screen.findByText("Recorded")).toBeVisible()
+      expect(screen.getByText(doubt)).toBeVisible()
+    })
+
     it("goes back from one account to the accounts", async () => {
       await read()
       fireEvent.click(

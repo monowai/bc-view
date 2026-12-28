@@ -747,7 +747,9 @@ export default function StatementTab({
     const own = ownEntries(moved, every.lines)
     const request = entriesToPost(every, everyLine)
     if (request) {
-      setAccountWarnings(await commitAccountStatement(request))
+      const said = await commitAccountStatement(request)
+      // Another account's may still be waiting to be read.
+      setAccountWarnings((prev) => [...new Set([...prev, ...said])])
       void mutate(isProposedTrnsKey)
     }
     return own
