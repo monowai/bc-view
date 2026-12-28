@@ -9,6 +9,7 @@ import * as fs from "node:fs"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { calculateHoldings } from "@lib/holdings/calculateHoldings"
 import { describe, expect, it } from "@jest/globals"
+import { makePosition } from "@test-fixtures/beancounter"
 
 const dataPath = path.resolve(__dirname, "./__fixtures__/test-holdings.json")
 const data = fs.readFileSync(dataPath, "utf-8")
@@ -83,6 +84,33 @@ describe("calculate function", () => {
     expect(result.viewTotals.marketValue).toEqual(11033.85)
     expect(result.viewTotals.gainOnDay).toEqual(118.83)
     expect(result.viewTotals.realisedGain).toEqual(134.33)
+  })
+})
+
+describe("units bought today at a price that did not change", () => {
+  it("count what they gained or lost against the price paid", () => {
+    // 30 bought for 20,000 at a price of 480 all day.
+    const bought = makePosition({
+      moneyValues: {
+        marketValue: 14_400,
+        costValue: 20_000,
+        gainOnDay: -5_600,
+      },
+      price: 480,
+      buckets: Object.values(ValueIn),
+    })
+    const { holdingGroups, viewTotals } = calculateHoldings(
+      {
+        ...(JSON.parse(data).data as HoldingContract),
+        positions: { BOUGHT: bought },
+      },
+      false,
+      ValueIn.PORTFOLIO,
+      GroupBy.ASSET_CLASS,
+    )
+    const [group] = Object.values(holdingGroups)
+    expect(group.subTotals.PORTFOLIO.gainOnDay).toBe(-5_600)
+    expect(viewTotals.gainOnDay).toBe(-5_600)
   })
 })
 

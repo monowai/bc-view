@@ -93,7 +93,9 @@ const POSITION_KEYS = [
   "weight",
 ] as const
 
-const TRADED_KEYS = ["purchases", "sales"] as const
+// The change on the day counts at an unchanged price too: units bought that
+// day gain or lose against what was paid for them.
+const TRADED_KEYS = ["purchases", "sales", "gainOnDay"] as const
 
 // Helper function to update total
 function updateSubTotal(
@@ -105,11 +107,6 @@ function updateSubTotal(
   addFigures(subTotal, values, POSITION_KEYS)
   if (!isNonTradeable(position.asset)) {
     addFigures(subTotal, values, TRADED_KEYS)
-    // A price that did not change has no gain on the day; one whose change is
-    // not known has a gain that is not known.
-    if (values.priceData && values.priceData.changePercent !== 0) {
-      addFigures(subTotal, values, ["gainOnDay"])
-    }
   }
   return subTotal
 }
@@ -272,7 +269,6 @@ function calculateSummaryTotals(
     addFigures(viewTotals, group.subTotals[valueIn], [
       ...POSITION_KEYS,
       ...TRADED_KEYS,
-      "gainOnDay",
     ])
   })
   viewTotals.irr = holdings.totals.irr
