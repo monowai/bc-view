@@ -301,6 +301,8 @@ export interface CommitExecutionResponse {
     transactionsCreated: number
     transactionIds: string[]
     portfolioId: string
+    /** What bc-data warned about while booking. Missing from older servers */
+    warnings?: string[]
   }
 }
 

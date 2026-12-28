@@ -28,12 +28,13 @@ const mockSetPageContext = setPageContext as jest.Mock
 jest.mock("@components/features/rebalance/hooks/useRebalanceExecution")
 const mockUseRebalanceExecution = useRebalanceExecution as jest.Mock
 
+const mockPush = jest.fn()
 jest.mock("next/router", () => ({
   useRouter: () => ({
     query: { executionId: "exec-1" },
     replace: jest.fn(),
     back: jest.fn(),
-    push: jest.fn(),
+    push: mockPush,
   }),
 }))
 
@@ -1100,6 +1101,7 @@ describe("ExecuteRebalancePage", () => {
       const commit = jest.fn().mockResolvedValue({
         portfolioId: "portfolio-1",
         transactionStatus: "PROPOSED",
+        warnings: [],
       })
       mockHookResult(
         [
@@ -1136,10 +1138,39 @@ describe("ExecuteRebalancePage", () => {
       await waitFor(() => expect(commit).toHaveBeenCalledTimes(1))
     })
 
+    it("shows what was warned about before going to the proposed trades", async () => {
+      const commit = jest.fn().mockResolvedValue({
+        portfolioId: "portfolio-1",
+        transactionStatus: "PROPOSED",
+        warnings: ["Funding portfolio will be overdrawn"],
+      })
+      mockHookResult([makeItem({ effectiveTarget: 1 })], {
+        handlers: { commit },
+      })
+      mockPush.mockClear()
+      render(<ExecuteRebalancePage />)
+      goToPreviewStep()
+      fireEvent.click(
+        screen.getByRole("button", { name: /Execute Transactions/i }),
+      )
+
+      expect(
+        await screen.findByText("Funding portfolio will be overdrawn"),
+      ).toBeInTheDocument()
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(
+        screen.queryByRole("button", { name: /Execute Transactions/i }),
+      ).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+      expect(mockPush).toHaveBeenCalledWith("/trns/proposed")
+    })
+
     it("commits directly with no confirm dialog when included targets sum to 100%", async () => {
       const commit = jest.fn().mockResolvedValue({
         portfolioId: "portfolio-1",
         transactionStatus: "PROPOSED",
+        warnings: [],
       })
       mockHookResult(
         [

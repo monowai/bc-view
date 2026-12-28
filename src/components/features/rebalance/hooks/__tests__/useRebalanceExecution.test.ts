@@ -754,6 +754,7 @@ describe("useRebalanceExecution", () => {
           data: {
             transactionsCreated: 3,
             transactionIds: ["t1", "t2", "t3"],
+            warnings: ["Funding portfolio will be overdrawn"],
           },
         },
       },
@@ -769,6 +770,7 @@ describe("useRebalanceExecution", () => {
     expect(commitResult).toEqual({
       portfolioId: "portfolio-1",
       transactionStatus: "PROPOSED",
+      warnings: ["Funding portfolio will be overdrawn"],
     })
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/rebalance/executions/exec-1/commit",

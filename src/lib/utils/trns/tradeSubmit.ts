@@ -19,14 +19,16 @@ import { refreshHoldingsSoon } from "./refreshHoldings"
 type MutateFn = (matcher: (key: unknown) => boolean) => unknown
 
 /**
- * Extract `warnings` array from a successful TrnResponse, tolerating mocks /
- * responses without a json() method or with no body.
+ * Extract the `warnings` of a successful save: beside `data` in a TrnResponse, inside it
+ * when a rebalance is committed. Tolerates mocks / responses without a json() method or
+ * with no body.
  */
-async function parseWarnings(response: Response): Promise<string[]> {
+export async function parseWarnings(response: Response): Promise<string[]> {
   if (typeof response.json !== "function") return []
   try {
     const body = await response.json()
-    return Array.isArray(body?.warnings) ? body.warnings : []
+    const warnings = body?.warnings ?? body?.data?.warnings
+    return Array.isArray(warnings) ? warnings : []
   } catch {
     return []
   }

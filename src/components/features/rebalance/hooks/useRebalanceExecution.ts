@@ -3,6 +3,7 @@ import useSwr from "swr"
 import { simpleFetcher, accountsKey } from "@utils/api/fetchHelper"
 import { toErrorMessage } from "@lib/formatters"
 import { resolveBrokerCashAssetId } from "@utils/trns/tradeFormHelpers"
+import { parseWarnings } from "@utils/trns/tradeSubmit"
 import {
   ExecutionDto,
   ExecutionItemDto,
@@ -111,6 +112,7 @@ export interface UseRebalanceExecutionResult {
       | {
           portfolioId: string
           transactionStatus: TrnStatus
+          warnings: string[]
         }
       | undefined
     >
@@ -686,7 +688,7 @@ export function useRebalanceExecution(
   // cashAssetId so the backend falls back to the generic CASH/{currency}
   // asset for the execution's currency.
   const handleCommit = useCallback(async (): Promise<
-    | { portfolioId: string; transactionStatus: "PROPOSED" | "SETTLED" }
+    | { portfolioId: string; transactionStatus: TrnStatus; warnings: string[] }
     | undefined
   > => {
     if (!execution || execution.portfolioIds.length === 0) return undefined
@@ -722,7 +724,11 @@ export function useRebalanceExecution(
         return undefined
       }
 
-      return { portfolioId, transactionStatus }
+      return {
+        portfolioId,
+        transactionStatus,
+        warnings: await parseWarnings(response),
+      }
     } catch (err) {
       console.error("Failed to commit execution:", err)
       setError(toErrorMessage(err, "Failed to commit"))

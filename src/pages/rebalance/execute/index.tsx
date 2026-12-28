@@ -7,6 +7,7 @@ import {
 } from "@lib/formatters"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import Alert from "@components/ui/Alert"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import { useConfirm } from "@hooks/useConfirm"
 import { useRouter } from "next/router"
 import Link from "next/link"
@@ -336,6 +337,9 @@ function ExecuteRebalancePage(): React.ReactElement {
   // when the included targets don't sum to ~100% (see targetTotalValid).
   const [showCommitConfirm, setShowCommitConfirm] = useState(false)
 
+  // Set once the trades are booked, when the server warned about them.
+  const [commitWarnings, setCommitWarnings] = useState<string[]>([])
+
   // Hook handles all data fetching, state, and operations
   const {
     execution,
@@ -582,6 +586,10 @@ function ExecuteRebalancePage(): React.ReactElement {
   const runCommit = async (): Promise<void> => {
     const result = await handlers.commit()
     if (!result) return
+    if (result.warnings.length > 0) {
+      setCommitWarnings(result.warnings)
+      return
+    }
     // Only land on /trns/proposed when the orders are actually unsettled.
     // Settled commits go straight to the portfolio holdings.
     if (result.transactionStatus === "PROPOSED") {
@@ -1468,31 +1476,39 @@ function ExecuteRebalancePage(): React.ReactElement {
             </div>
           </div>
 
+          <SavedWithWarnings
+            warnings={commitWarnings}
+            dismissLabel="Continue"
+            onDismiss={() => router.push(PROPOSED_PATH)}
+          />
+
           {/* Navigation */}
-          <div className="flex justify-between">
-            <button
-              onClick={() => setStep("configure")}
-              className="px-4 py-2 text-gray-700 bg-gray-200 rounded hover:bg-gray-300 transition-colors"
-            >
-              {"Back"}
-            </button>
-            <button
-              onClick={handleExecuteClick}
-              disabled={
-                states.committing || incomplete || activeItems.length === 0
-              }
-              className={`px-4 py-2 rounded text-white transition-colors ${
-                states.committing || incomplete || activeItems.length === 0
-                  ? "bg-gray-400 cursor-not-allowed"
-                  : "bg-invest-500 hover:bg-invest-600"
-              }`}
-            >
-              <i
-                className={`fas ${states.committing ? "fa-spinner fa-spin" : "fa-check"} mr-2`}
-              ></i>
-              {states.committing ? "Executing..." : "Execute Transactions"}
-            </button>
-          </div>
+          {commitWarnings.length === 0 && (
+            <div className="flex justify-between">
+              <button
+                onClick={() => setStep("configure")}
+                className="px-4 py-2 text-gray-700 bg-gray-200 rounded hover:bg-gray-300 transition-colors"
+              >
+                {"Back"}
+              </button>
+              <button
+                onClick={handleExecuteClick}
+                disabled={
+                  states.committing || incomplete || activeItems.length === 0
+                }
+                className={`px-4 py-2 rounded text-white transition-colors ${
+                  states.committing || incomplete || activeItems.length === 0
+                    ? "bg-gray-400 cursor-not-allowed"
+                    : "bg-invest-500 hover:bg-invest-600"
+                }`}
+              >
+                <i
+                  className={`fas ${states.committing ? "fa-spinner fa-spin" : "fa-check"} mr-2`}
+                ></i>
+                {states.committing ? "Executing..." : "Execute Transactions"}
+              </button>
+            </div>
+          )}
         </>
       )}
       {showCommitConfirm && (

@@ -4,7 +4,8 @@ import useSWR from "swr"
 import InvestCashDialog from "../InvestCashDialog"
 
 jest.mock("swr", () => ({ __esModule: true, default: jest.fn() }))
-jest.mock("next/router", () => ({ useRouter: () => ({ push: jest.fn() }) }))
+const mockPush = jest.fn()
+jest.mock("next/router", () => ({ useRouter: () => ({ push: mockPush }) }))
 jest.mock("@components/features/rebalance/hooks/useApprovedModels", () => ({
   useApprovedModels: () => ({
     approvedModels: [{ id: "m1", name: "Growth", currentPlanId: "plan-1" }],
@@ -57,7 +58,42 @@ async function preview(items: unknown[]): Promise<jest.Mock> {
   return fetchMock
 }
 
+const commitAnswers = (fetchMock: jest.Mock, data: unknown): void => {
+  fetchMock.mockResolvedValue({
+    ok: true,
+    json: () => Promise.resolve({ data }),
+  })
+  fireEvent.click(screen.getByRole("button", { name: /Create Proposed/ }))
+}
+
 describe("InvestCashDialog", () => {
+  beforeEach(() => mockPush.mockClear())
+
+  it("shows what was warned about before going to the proposed trades", async () => {
+    const fetchMock = await preview([item({})])
+    commitAnswers(fetchMock, {
+      warnings: ["Funding portfolio will be overdrawn"],
+    })
+
+    expect(
+      await screen.findByText("Funding portfolio will be overdrawn"),
+    ).toBeInTheDocument()
+    expect(mockPush).not.toHaveBeenCalled()
+    expect(
+      screen.queryByRole("button", { name: /Create Proposed/ }),
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+    expect(mockPush).toHaveBeenCalledWith("/trns/proposed")
+  })
+
+  it("goes straight to the proposed trades when the answer has no warnings field", async () => {
+    const fetchMock = await preview([item({})])
+    commitAnswers(fetchMock, { transactionsCreated: 1 })
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/trns/proposed"))
+  })
+
   it("invests without an unpriced asset only once the user agrees", async () => {
     const fetchMock = await preview([
       item({}),

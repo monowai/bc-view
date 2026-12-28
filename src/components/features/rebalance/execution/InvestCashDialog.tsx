@@ -4,6 +4,7 @@ import useSWR from "swr"
 import { useRouter } from "next/router"
 import Dialog from "@components/ui/Dialog"
 import { useConfirm } from "@hooks/useConfirm"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import Spinner from "@components/ui/Spinner"
 import { simpleFetcher, accountsKey } from "@utils/api/fetchHelper"
 import { resolveBrokerCashAssetId } from "@utils/trns/tradeFormHelpers"
@@ -37,6 +38,7 @@ import {
 } from "@utils/api/client/rebalance"
 import { brokersWithAccountsKey } from "@utils/api/client/brokers"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
+import { parseWarnings } from "@utils/trns/tradeSubmit"
 
 interface InvestCashDialogProps {
   modalOpen: boolean
@@ -79,6 +81,8 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
 }) => {
   // Step state
   const [step, setStep] = useState<"input" | "preview">("input")
+  // Set once the trades are booked, when the server warned about them.
+  const [commitWarnings, setCommitWarnings] = useState<string[]>([])
   const [confirm, confirmDialog] = useConfirm()
 
   // Input state
@@ -320,6 +324,12 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
         return
       }
 
+      const warnings = await parseWarnings(response)
+      if (warnings.length > 0) {
+        setCommitWarnings(warnings)
+        return
+      }
+
       // PROPOSED commits navigate away; skip the parent refresh so the
       // caller's `router.replace(asPath)` doesn't race with our push and
       // strand the user on the current page.
@@ -344,6 +354,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
     setExecution(null)
     setItemEdits({})
     setSelectedBrokerId(undefined)
+    setCommitWarnings([])
     setError(null)
     onClose()
   }
@@ -357,6 +368,21 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
   }
 
   if (!modalOpen) return null
+
+  if (commitWarnings.length > 0) {
+    return (
+      <Dialog title="Proposed Transactions Created" onClose={handleClose}>
+        <SavedWithWarnings
+          warnings={commitWarnings}
+          dismissLabel="Continue"
+          onDismiss={() => {
+            handleClose()
+            router.push(PROPOSED_PATH)
+          }}
+        />
+      </Dialog>
+    )
+  }
 
   const stepFooter =
     step === "input" ? (
