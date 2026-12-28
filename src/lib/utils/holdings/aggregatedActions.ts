@@ -1,11 +1,6 @@
 import { Portfolio, PortfolioBreakdown, QuickSellData } from "types/beancounter"
-import {
-  addKnown,
-  compareKnown,
-  percentOf,
-  sumKnown,
-  timesKnown,
-} from "../known"
+import { compareKnown, percentOf, timesKnown } from "../known"
+import { knownTotal } from "../leftOut"
 
 /**
  * Minimal shape of the aggregated holdings groups needed to find, per asset,
@@ -123,8 +118,7 @@ export interface PortfolioWeight {
   portfolioId: string
   portfolioCode: string
   portfolioName: string
-  /** Percentage of the view's market value */
-  /** In percent; null when not known. */
+  /** Percentage of the view's known market value; null when not known. */
   weight: number | null
 }
 
@@ -138,23 +132,24 @@ interface WeightedPosition {
  * Each portfolio's share of an aggregated view, heaviest first. A position's
  * value is split by the quantity each portfolio holds. Uses the PORTFOLIO
  * bucket, the only one in a single currency across every position.
- * `selected` portfolios that hold nothing are listed at zero. There are no
- * weights when a holding's value is not known, or when the view is worth zero
- * or less: every one is a share of the same total.
+ * `selected` portfolios that hold nothing are listed at zero. The weights are
+ * of the known part: a holding without a value is in none, and a portfolio
+ * with nothing else has none. Nor has any when the view is worth zero or less.
  */
 export function portfolioWeights(
   positions: Record<string, WeightedPosition>,
   selected: Portfolio[] = [],
 ): PortfolioWeight[] {
-  const values = new Map<string, PortfolioWeight>()
+  type Row = Omit<PortfolioWeight, "weight"> & { parts: (number | null)[] }
+  const values = new Map<string, Row>()
   const entry = (
     portfolioId: string,
     portfolioCode: string,
     portfolioName: string,
-  ): PortfolioWeight => {
+  ): Row => {
     const existing = values.get(portfolioId)
     if (existing) return existing
-    const created = { portfolioId, portfolioCode, portfolioName, weight: 0 }
+    const created = { portfolioId, portfolioCode, portfolioName, parts: [] }
     values.set(portfolioId, created)
     return created
   }
@@ -165,23 +160,20 @@ export function portfolioWeights(
     const marketValue = position.moneyValues.PORTFOLIO?.marketValue ?? null
     for (const row of position.portfolioBreakdown ?? []) {
       const held = entry(row.portfolioId, row.portfolioCode, row.portfolioName)
-      held.weight = addKnown(
-        held.weight,
-        timesKnown(marketValue, row.quantity / total),
-      )
+      held.parts.push(timesKnown(marketValue, row.quantity / total))
     }
   }
   for (const portfolio of selected) {
     entry(portfolio.id, portfolio.code, portfolio.name)
   }
 
-  const rows = [...values.values()]
-  const total = sumKnown(rows.map((row) => row.weight))
+  const rows = [...values.values()].map(({ parts, ...row }) => ({
+    ...row,
+    value: knownTotal(parts),
+  }))
+  const total = knownTotal(rows.map((row) => row.value))
   return rows
-    .map((row) => ({
-      ...row,
-      weight: percentOf(row.weight, total),
-    }))
+    .map(({ value, ...row }) => ({ ...row, weight: percentOf(value, total) }))
     .sort(
       (a, b) =>
         compareKnown(a.weight, b.weight, "desc") ||

@@ -1,6 +1,8 @@
 import React, { useCallback, useMemo, useState } from "react"
 import { formatSignedPercent, gainLossClass, NO_FIGURE } from "@lib/formatters"
-import { addKnown, compareKnown, sumKnown } from "@lib/known"
+import { addKnown, compareKnown } from "@lib/known"
+import { missingPriceLabel } from "@lib/leftOut"
+import { subTotalOf } from "@lib/holdings/calculateHoldings"
 import {
   corporateActionsFrom,
   dividendsFrom,
@@ -22,6 +24,7 @@ import {
   SetCashBalanceData,
   SetPriceData,
 } from "types/beancounter"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import {
   FormatValue,
   PrivateQuantity,
@@ -121,6 +124,8 @@ interface PositionFooterProps {
   precision: number
   /** Null when not known. */
   price: number | null | undefined
+  /** Shown in place of a price that is not known. */
+  missingPrice: string
   /** Decimal places for the price; 4 for a currency, see priceDecimals. */
   priceScale?: number
   priceDate?: string
@@ -138,6 +143,7 @@ const PositionFooter: React.FC<PositionFooterProps> = ({
   quantity,
   precision,
   price,
+  missingPrice,
   priceScale = 2,
   priceDate,
   weight,
@@ -148,12 +154,10 @@ const PositionFooter: React.FC<PositionFooterProps> = ({
   onQuantityClick,
   quantityAriaLabel,
 }) => {
-  const priceText = (
-    <>
-      {currencySymbol}
-      {price === null ? NO_FIGURE : price?.toFixed(priceScale) || "-"}
-    </>
-  )
+  const priceText =
+    price === null
+      ? missingPrice
+      : `${currencySymbol}${price?.toFixed(priceScale) || "-"}`
   const priceButton = onPriceClick ? (
     <button
       type="button"
@@ -583,6 +587,7 @@ export const PositionCard: React.FC<PositionCardProps> = ({
                 quantity={quantityValues.total}
                 precision={quantityValues.precision}
                 price={values.priceData?.close}
+                missingPrice={missingPriceLabel(moneyValues)}
                 priceScale={priceDecimals(asset)}
                 priceDate={values.priceData?.priceDate}
                 weight={values.weight}
@@ -778,16 +783,18 @@ const CardView: React.FC<CardViewProps> = ({
     const useBase = valueIn === "TRADE" && isMixedCurrencies
     const bucket = useBase ? "BASE" : valueIn
 
-    // Sum from group subTotals to get the correct bucket values
-    const subTotals = Object.values(holdings.holdingGroups).flatMap(
-      (group) => group.subTotals?.[bucket] ?? [],
+    const sums = subTotalOf(
+      Object.values(holdings.holdingGroups).flatMap((group) => group.positions),
+      bucket,
+      portfolio.currency,
     )
     return {
-      marketValue: convert(sumKnown(subTotals.map((s) => s.marketValue))),
-      totalGain: convert(sumKnown(subTotals.map((s) => s.totalGain))),
-      gainOnDay: convert(sumKnown(subTotals.map((s) => s.gainOnDay))),
+      marketValue: convert(sums.marketValue),
+      totalGain: convert(sums.totalGain),
+      gainOnDay: convert(sums.gainOnDay),
+      leftOut: sums.leftOut,
     }
-  }, [holdings, convert, valueIn, isMixedCurrencies])
+  }, [holdings, convert, valueIn, isMixedCurrencies, portfolio.currency])
 
   const isPositive = (totals.totalGain ?? 0) >= 0
   const isDayPositive = (totals.gainOnDay ?? 0) >= 0
@@ -812,6 +819,7 @@ const CardView: React.FC<CardViewProps> = ({
               {currencyCode} · {totalPositionCount} holding
               {totalPositionCount !== 1 ? "s" : ""}
             </div>
+            <LeftOutNote leftOut={totals.leftOut} className="text-xs" />
           </div>
           <div className="flex items-center gap-3 flex-shrink-0 ml-auto">
             <span

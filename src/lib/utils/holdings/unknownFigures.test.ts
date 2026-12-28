@@ -53,20 +53,24 @@ describe("totals of holdings when one has no price", () => {
   )
   const [group] = Object.values(holdingGroups)
 
-  it.each([
-    "marketValue",
-    "unrealisedGain",
-    "gainOnDay",
-    "totalGain",
-    "weight",
-  ] as const)("the %s is not known, never the rest's alone", (key) => {
-    expect(group.subTotals.PORTFOLIO[key]).toBeNull()
-    expect(viewTotals[key]).toBeNull()
+  it("they are those of the others, cost included, and name it", () => {
+    for (const totals of [group.subTotals.PORTFOLIO, viewTotals]) {
+      expect(totals.marketValue).toBe(100)
+      expect(totals.costValue).toBe(80)
+      expect(totals.leftOut.map((item) => item.name)).toEqual(["UNPRICED"])
+    }
   })
 
-  it("what does not need the price is still summed", () => {
-    expect(group.subTotals.PORTFOLIO.costValue).toBe(130)
-    expect(viewTotals.costValue).toBe(130)
+  it("nothing is known of a group that holds nothing else", () => {
+    const { holdingGroups: groups } = calculateHoldings(
+      contractOf([position("UNPRICED", { ...NO_PRICE, costValue: 50 })]),
+      false,
+      ValueIn.PORTFOLIO,
+      GroupBy.ASSET_CLASS,
+    )
+    const [{ subTotals }] = Object.values(groups)
+    expect(subTotals.PORTFOLIO.marketValue).toBeNull()
+    expect(subTotals.PORTFOLIO.costValue).toBeNull()
   })
 })
 
@@ -108,12 +112,18 @@ describe("weights over several portfolios", () => {
     ],
   })
 
-  it("are none of them known when one holding's value is not", () => {
+  it("are of the known part, and none for a portfolio that has none", () => {
     const rows = portfolioWeights({
-      A: held("A", 100, "ONE"),
-      B: held("B", null, "TWO"),
+      A: held("A", 75, "ONE"),
+      B: held("B", 25, "TWO"),
+      C: held("C", null, "TWO"),
+      D: held("D", null, "THREE"),
     })
-    expect(rows.map((r) => r.weight)).toEqual([null, null])
+    expect(rows.map((r) => [r.portfolioId, r.weight])).toEqual([
+      ["ONE", 75],
+      ["TWO", 25],
+      ["THREE", null],
+    ])
   })
 
   it("leaves a weight that is not known out of the lookup", () => {

@@ -5,6 +5,7 @@ import {
   transformFxAllocationSlices,
 } from "./aggregateHoldings"
 import { sumKnown } from "@lib/known"
+import { knownTotal } from "@lib/leftOut"
 import testHoldings from "../holdings/__fixtures__/test-holdings.json"
 
 describe("transformToAllocationSlices", () => {
@@ -267,7 +268,7 @@ describe("transformToAllocationSlices", () => {
       expect(percentSum).toBeCloseTo(100, 1)
     })
 
-    it("a position whose currency has no rate is not known, and no share is", () => {
+    it("a position whose currency has no rate is left out and named, and shares are of the rest", () => {
       // Re-denominate one holding in NZD; only USD has a rate.
       const contract: HoldingContract = JSON.parse(
         JSON.stringify(holdingContract),
@@ -282,15 +283,22 @@ describe("transformToAllocationSlices", () => {
       expect(last.key).toBe("BKNG")
       expect(last.value).toBeNull()
       expect(last.gainOnDay).toBeNull()
-      expect(fx.map((s) => s.percentage)).toEqual(fx.map(() => null))
+      expect(last.percentage).toBeNull()
+      expect(last.leftOut).toEqual([
+        expect.objectContaining({ code: "BKNG", reason: "NO_RATE" }),
+      ])
+      expect(knownTotal(fx.map((s) => s.percentage))).toBeCloseTo(100, 5)
       expect(fx.find((s) => s.key === "USD")?.value).toBeCloseTo(5741.0, 2)
     })
 
-    it("a position without a value is not known, never 0 and left out", () => {
+    it("a group shows its known part, and names a position without a value", () => {
       const contract: HoldingContract = JSON.parse(
         JSON.stringify(holdingContract),
       )
-      contract.positions["BKNG:US"].moneyValues.BASE.marketValue = null
+      const { BASE, TRADE } = contract.positions["BKNG:US"].moneyValues
+      const others = 4851.83 - (BASE.marketValue ?? NaN)
+      BASE.marketValue = null
+      TRADE.marketValue = null
 
       const fx = transformFxAllocationSlices(contract, "category", { USD: 1 })
       const base = transformToAllocationSlices(
@@ -300,8 +308,12 @@ describe("transformToAllocationSlices", () => {
       )
 
       for (const slices of [fx, base]) {
-        expect(slices.find((s) => s.key === "Equity")?.value).toBeNull()
-        expect(slices.map((s) => s.percentage)).toEqual(slices.map(() => null))
+        const equity = slices.find((s) => s.key === "Equity")
+        expect(equity?.value).toBeCloseTo(others, 2)
+        expect(equity?.leftOut).toEqual([
+          expect.objectContaining({ code: "BKNG", reason: "NO_PRICE" }),
+        ])
+        expect(knownTotal(slices.map((s) => s.percentage))).toBeCloseTo(100, 5)
       }
     })
 

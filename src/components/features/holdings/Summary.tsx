@@ -1,6 +1,7 @@
 import React, { ReactElement, useCallback } from "react"
 import { formatPercent, NO_FIGURE } from "@lib/formatters"
 import { Portfolio, PortfolioSummary } from "types/beancounter"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { Control, Controller, useForm } from "react-hook-form"
 import { useHoldingState } from "@lib/holdings/holdingState"
@@ -308,7 +309,13 @@ export default function SummaryHeader({
     {
       content:
         currencyTotals && totals ? (
-          <FormatValue value={totals.marketValue} defaultValue="-" />
+          <>
+            <FormatValue value={totals.marketValue} defaultValue="-" />
+            <LeftOutNote
+              leftOut={totals.leftOut}
+              className="block text-xs font-normal text-slate-500"
+            />
+          </>
         ) : (
           <div>-</div>
         ),
@@ -475,6 +482,10 @@ export function SummaryRowMobile({
                   {displayCurrencyCode}
                 </div>
               )}
+              <LeftOutNote
+                leftOut={totals?.leftOut}
+                className="text-micro md:text-xs text-slate-500"
+              />
             </div>
 
             {/* Dividends - Hidden on mobile */}

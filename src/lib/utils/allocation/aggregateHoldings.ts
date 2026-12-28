@@ -1,28 +1,32 @@
 import {
   HoldingContract,
   Holdings,
+  LeftOut,
   MoneyValues,
   Position,
 } from "types/beancounter"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { getGroupKey, groupIrr } from "../holdings/calculateHoldings"
-import { addKnown, compareKnown, percentOf, sumKnown } from "../known"
+import { compareKnown, percentOf } from "../known"
+import { knownPart, knownTotal } from "../leftOut"
 import { convertAt } from "../currency"
 
 export type GroupingMode = "category" | "asset" | "market" | "sector"
 
 export interface AllocationSlice {
-  [key: string]: string | number | null // Index signature for Recharts compatibility
+  [key: string]: string | number | null | LeftOut[] // Index signature for Recharts compatibility
   key: string
   label: string
-  /** Null when not known: a holding in it has no price, or no rate. */
+  /** The known part of it; null when that is nothing. */
   value: number | null
-  /** Null for every slice when the total is not known, or is zero or less. */
+  /** Of the known total; null for every slice when that is zero or less. */
   percentage: number | null
   color: string
   gainOnDay: number | null
   /** Null when there is none, or an older svc-position sends none. */
   irr: number | null
+  /** Holdings in it whose value is not known. */
+  leftOut: LeftOut[]
 }
 
 // Color palette for report categories
@@ -88,11 +92,10 @@ function sliceIrr(
     : null
 }
 
-interface GroupFigures {
-  label: string
-  value: number | null
-  gainOnDay: number | null
-}
+type GroupFigures = Pick<
+  AllocationSlice,
+  "label" | "value" | "gainOnDay" | "leftOut"
+>
 
 /** The slices of `groups`, largest first; none when every one is worth nothing. */
 function toSlices(
@@ -100,15 +103,13 @@ function toSlices(
   irrOf: (key: string) => number | null,
 ): AllocationSlice[] {
   if (groups.every(([, { value }]) => value === 0)) return []
-  const total = sumKnown(groups.map(([, group]) => group.value))
+  const total = knownTotal(groups.map(([, group]) => group.value))
   return groups
-    .map(([key, { label, value, gainOnDay }], index) => ({
+    .map(([key, group], index) => ({
+      ...group,
       key,
-      label,
-      value,
-      percentage: percentOf(value, total),
+      percentage: percentOf(group.value, total),
       color: getColor(key, index),
-      gainOnDay,
       irr: irrOf(key),
     }))
     .sort((a, b) => compareKnown(a.value, b.value, "desc"))
@@ -121,24 +122,30 @@ function groupFigures(
   valueIn: ValueIn,
   rateOf: (moneyValues: MoneyValues) => number | undefined,
 ): [string, GroupFigures][] {
-  const aggregated = new Map<string, GroupFigures>()
+  const groups = new Map<string, { label: string; positions: Position[] }>()
   for (const position of Object.values(holdingContract.positions ?? {})) {
-    const moneyValues = position.moneyValues?.[valueIn]
-    if (!moneyValues) continue
-
+    if (!position.moneyValues?.[valueIn]) continue
     const { key, label } = allocationGroup(position, groupBy)
-    const rate = rateOf(moneyValues)
-    const group = aggregated.get(key) ?? { label, value: 0, gainOnDay: 0 }
-    aggregated.set(key, {
-      label: group.label,
-      value: addKnown(group.value, convertAt(moneyValues.marketValue, rate)),
-      gainOnDay: addKnown(
-        group.gainOnDay,
-        convertAt(moneyValues.gainOnDay, rate),
-      ),
-    })
+    const group = groups.get(key) ?? { label, positions: [] }
+    group.positions.push(position)
+    groups.set(key, group)
   }
-  return Array.from(aggregated.entries())
+  const converted =
+    (figure: "marketValue" | "gainOnDay") =>
+    ({ moneyValues }: Position): number | null =>
+      convertAt(moneyValues[valueIn][figure], rateOf(moneyValues[valueIn]))
+  return Array.from(groups, ([key, { label, positions }]) => {
+    const known = knownPart(positions, valueIn, converted("marketValue"))
+    return [
+      key,
+      {
+        label,
+        value: known.value,
+        gainOnDay: known.sum(converted("gainOnDay")),
+        leftOut: known.leftOut,
+      },
+    ]
+  })
 }
 
 /**
@@ -163,7 +170,7 @@ export function transformToAllocationSlices(
  * currency via `fxRates[baseCurrencyCode]` — the same per-position rule
  * `useWealthSummary` applies — so the grouped allocation reconciles with the
  * rest of the wealth page rather than mixing raw currencies. A position whose
- * currency has no rate is not known, never valued at 1, so a foreign amount is
+ * currency has no rate is left out, never valued at 1, so a foreign amount is
  * never charted or summed as if it were in the display currency.
  */
 export function transformFxAllocationSlices(
@@ -198,7 +205,7 @@ export function serverBreakdownToAllocationSlices(
   return toSlices(
     breakdown.map(({ category, value }) => [
       category,
-      { label: category, value, gainOnDay: 0 },
+      { label: category, value, gainOnDay: 0, leftOut: [] },
     ]),
     () => null,
   )
@@ -219,6 +226,7 @@ export function transformHoldingsToAllocationSlices(
         label: key,
         value: group.subTotals[valueIn].marketValue,
         gainOnDay: group.subTotals[valueIn].gainOnDay,
+        leftOut: group.subTotals[valueIn].leftOut,
       },
     ]),
     (key) => holdings.holdingGroups[key].subTotals[valueIn].irr,

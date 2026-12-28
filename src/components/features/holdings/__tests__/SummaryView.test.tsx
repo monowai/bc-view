@@ -45,6 +45,7 @@ const slice = (
   color: "#000",
   gainOnDay,
   irr,
+  leftOut: [],
 })
 
 const allocation = [

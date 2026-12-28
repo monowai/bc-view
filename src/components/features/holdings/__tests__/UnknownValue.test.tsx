@@ -1,8 +1,10 @@
 import React from "react"
 import { render, screen, within } from "@testing-library/react"
 import "@testing-library/jest-dom"
-import type { MoneyValues, PriceData } from "types/beancounter"
+import type { LeftOut, MoneyValues, PriceData, Total } from "types/beancounter"
 import CardView, { PositionCard } from "../CardView"
+import GroupBar from "../GroupBar"
+import HoldingsHeader from "../HoldingsHeader"
 import { PerformanceHeatmap } from "../PerformanceHeatmap"
 import Rows from "../Rows"
 import SubTotal from "../SubTotal"
@@ -53,12 +55,15 @@ const position = (
 ): ReturnType<typeof makePosition> =>
   makePosition({
     asset: makeAsset({ id: code, code, displayCode: code, name: code, sector }),
-    // No weight is known when one holding's value is not.
-    moneyValues: { ...moneyValues, weight: null },
+    moneyValues,
     buckets: Object.values(ValueIn),
   })
 
-const priced = position("PRICED", "Tech", { marketValue: 100, gainOnDay: 1 })
+const priced = position("PRICED", "Tech", {
+  marketValue: 100,
+  gainOnDay: 1,
+  weight: 1,
+})
 const unpriced = position("UNPRICED", "Energy", NO_PRICE)
 const portfolio = makePortfolio({ id: "pf-1" })
 const holdings = calculateHoldings(
@@ -74,7 +79,7 @@ const holdings = calculateHoldings(
 
 const DASH = /^\$?–$/
 
-describe("a holding without a value is not known, never 0", () => {
+describe("a holding without a value: totals show the rest and name it", () => {
   it("in its row, which offers no rebalance from an unknown weight", () => {
     render(
       <table>
@@ -89,8 +94,9 @@ describe("a holding without a value is not known, never 0", () => {
       </table>,
     )
     const cells = within(screen.getByRole("row")).getAllByRole("cell")
-    // price, change, gain on the day, value, unrealised, weight, total gain
-    for (const index of [1, 2, 3, 6, 9, 11, 13]) {
+    expect(cells[1]).toHaveTextContent("No price")
+    // change, gain on the day, value, unrealised, weight, total gain
+    for (const index of [2, 3, 6, 9, 11, 13]) {
       expect(cells[index]).toHaveTextContent(DASH)
     }
     expect(screen.queryByTitle("Rebalance")).not.toBeInTheDocument()
@@ -112,7 +118,7 @@ describe("a holding without a value is not known, never 0", () => {
       DASH,
     )
     expect(screen.getByText("Price").previousElementSibling).toHaveTextContent(
-      DASH,
+      "No price",
     )
   })
 
@@ -124,7 +130,8 @@ describe("a holding without a value is not known, never 0", () => {
         valueIn="PORTFOLIO"
       />,
     )
-    expect(screen.getByTitle("Today's change")).toHaveTextContent(DASH)
+    expect(screen.getByTitle("Today's change")).toHaveTextContent("$1.00")
+    expect(screen.getByText("without UNPRICED")).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: /Energy/ }),
     ).not.toHaveTextContent("0")
@@ -150,12 +157,54 @@ describe("a holding without a value is not known, never 0", () => {
       expect(cells[index]).toHaveTextContent(DASH)
     }
 
+    expect(cells[0]).toHaveTextContent("without UNPRICED")
+
     const total = renderGrandTotal({ holdings }).container.querySelectorAll(
       "tfoot tr:last-child td",
     )
-    for (const index of [2, 3, 6, 9, 11, 13]) {
-      expect(total[index]).toHaveTextContent(DASH)
-    }
+    expect(total[0]).toHaveTextContent("without UNPRICED")
+    expect(total[6]).toHaveTextContent("100")
+    expect(total[11]).toHaveTextContent("100.00%")
+  })
+
+  it("in a collapsed group, whose bar carries its subtotals", () => {
+    const { rerender } = render(<table />)
+    const bar = (isCollapsed: boolean): React.ReactElement => (
+      <table>
+        <GroupBar
+          groupBy="Energy"
+          subTotals={holdings.holdingGroups.Energy.subTotals}
+          valueIn={ValueIn.PORTFOLIO}
+          isCollapsed={isCollapsed}
+          onToggleCollapse={jest.fn()}
+          stickyTop={0}
+        />
+      </table>
+    )
+    rerender(bar(true))
+    expect(screen.getByText("without UNPRICED")).toBeInTheDocument()
+    rerender(bar(false))
+    expect(screen.queryByText("without UNPRICED")).not.toBeInTheDocument()
+  })
+
+  it("in the header, by the list svc-position sent", () => {
+    const leftOut: LeftOut[] = [
+      { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+    ]
+    const header = (totals: Partial<Total>): React.ReactElement => (
+      <HoldingsHeader
+        portfolio={portfolio}
+        holdings={{ ...holdings, totals: { ...holdings.totals, ...totals } }}
+        viewMode="table"
+        onViewModeChange={jest.fn()}
+      />
+    )
+    const { rerender } = render(header({ marketValue: 100, leftOut }))
+    // Its wide and its narrow layout.
+    expect(screen.getAllByText("without Acme")).toHaveLength(2)
+
+    rerender(header({ marketValue: 100 }))
+    expect(screen.queryByText(/^without/)).not.toBeInTheDocument()
   })
 
   it("in the summary: its group, the total and every share", () => {
@@ -175,9 +224,15 @@ describe("a holding without a value is not known, never 0", () => {
       ).getAllByRole("cell")
     expect(row("Energy")[1]).toHaveTextContent(DASH)
     expect(row("Tech")[1]).toHaveTextContent("$100.00")
-    expect(row("Tech")[5]).toHaveTextContent(DASH)
-    expect(row("Total")[1]).toHaveTextContent(DASH)
-    expect(row("Total")[5]).toHaveTextContent(DASH)
+    expect(row("Tech")[5]).toHaveTextContent("100.0%")
+    expect(row("Energy")[5]).toHaveTextContent(DASH)
+    expect(row("Total")[1]).toHaveTextContent("$100.00")
+    expect(row("Total")[0]).toHaveTextContent("without UNPRICED")
+    expect(
+      within(
+        screen.getByRole("region", { name: "Portfolio figures" }),
+      ).getByText("without UNPRICED"),
+    ).toBeInTheDocument()
   })
 
   it("in the heat map, which names what it cannot draw", () => {
@@ -191,7 +246,7 @@ describe("a holding without a value is not known, never 0", () => {
     )
     expect(screen.getByTestId("heatmap-tile-assets-PRICED")).toBeInTheDocument()
     expect(screen.getByTestId("heatmap-tile-assets-PRICED").title).toContain(
-      "Weight: –",
+      "Weight: 100",
     )
     expect(
       screen.queryByTestId("heatmap-tile-assets-UNPRICED"),
@@ -199,6 +254,8 @@ describe("a holding without a value is not known, never 0", () => {
     expect(
       screen.getByText("Value not known, so not drawn: UNPRICED"),
     ).toBeInTheDocument()
-    expect(screen.getByText(/^Total:/)).toHaveTextContent("Total: –")
+    expect(screen.getByText(/^Total:/)).toHaveTextContent(
+      /100.*without UNPRICED/,
+    )
   })
 })

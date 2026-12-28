@@ -12,7 +12,7 @@ import { isNonTradeable, isCash } from "@lib/assets/assetUtils"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { propertyPathToApiValue } from "types/constants"
 import { getReportCategory } from "../categoryMapping"
-import { addKnown } from "../known"
+import { knownPart } from "../leftOut"
 
 function getPath(path: string, position: Position): string {
   return path
@@ -66,25 +66,7 @@ export function getGroupKey(groupBy: GroupBy, position: Position): string {
   return getPath(groupBy, position)
 }
 
-type SummedKey = {
-  [K in keyof SubTotalValues]: SubTotalValues[K] extends number | null
-    ? K
-    : never
-}[keyof SubTotalValues]
-
-/** Adds each figure of `values` to `total`; one not known makes its total so. */
-function addFigures(
-  total: SubTotalValues,
-  values: Pick<SubTotalValues, SummedKey>,
-  keys: readonly SummedKey[],
-): void {
-  keys.forEach((key) => {
-    total[key] = addKnown(total[key], values[key])
-  })
-}
-
-const POSITION_KEYS = [
-  "marketValue",
+const HELD_KEYS = [
   "costValue",
   "dividends",
   "realisedGain",
@@ -97,19 +79,38 @@ const POSITION_KEYS = [
 // day gain or lose against what was paid for them.
 const TRADED_KEYS = ["purchases", "sales", "gainOnDay"] as const
 
-// Helper function to update total
-function updateSubTotal(
-  subTotal: SubTotalValues,
-  position: Position,
+/**
+ * What `positions` come to in one view: the known part, naming what has no
+ * value. The IRR is svc-position's to give, so it is none here.
+ */
+export function subTotalOf(
+  positions: Position[],
   valueIn: ValueIn,
+  currency: Currency,
 ): SubTotalValues {
-  const values = position.moneyValues[valueIn]
-  addFigures(subTotal, values, POSITION_KEYS)
-  if (!isNonTradeable(position.asset)) {
-    addFigures(subTotal, values, TRADED_KEYS)
+  const known = knownPart(positions, valueIn)
+  const traded = known.counted.filter((p) => !isNonTradeable(p.asset))
+  const sums = <K extends keyof MoneyFigures>(
+    keys: readonly K[],
+    of: Position[],
+  ): Pick<MoneyFigures, K> =>
+    Object.fromEntries(
+      keys.map((key) => [
+        key,
+        known.sum((p) => p.moneyValues[valueIn][key], of),
+      ]),
+    ) as Pick<MoneyFigures, K>
+  return {
+    currency,
+    ...sums(HELD_KEYS, known.counted),
+    ...sums(TRADED_KEYS, traded),
+    marketValue: known.value,
+    irr: null,
+    leftOut: known.leftOut,
   }
-  return subTotal
 }
+
+type MoneyFigures = Omit<SubTotalValues, "currency" | "irr" | "leftOut">
 
 function zeroTotal(currency: Currency): Total {
   return {
@@ -122,65 +123,6 @@ function zeroTotal(currency: Currency): Total {
     irr: null,
     currency: currency,
   }
-}
-
-function zeroSubTotals(currency: Currency): SubTotalValues {
-  return {
-    currency: currency,
-    costValue: 0,
-    marketValue: 0,
-    dividends: 0,
-    purchases: 0,
-    sales: 0,
-    realisedGain: 0,
-    unrealisedGain: 0,
-    totalGain: 0,
-    gainOnDay: 0,
-    weight: 0,
-    irr: null,
-  }
-}
-
-function createHoldingGroup(
-  _groupKey: string,
-  position: Position,
-): HoldingGroup {
-  const initialTotals: Record<ValueIn, SubTotalValues> = {
-    [ValueIn.PORTFOLIO]: zeroSubTotals(
-      position.moneyValues[ValueIn.PORTFOLIO].currency,
-    ),
-    [ValueIn.BASE]: zeroSubTotals(position.moneyValues[ValueIn.BASE].currency),
-    [ValueIn.TRADE]: zeroSubTotals(
-      position.moneyValues[ValueIn.TRADE].currency,
-    ),
-  }
-
-  return {
-    positions: [],
-    subTotals: initialTotals,
-  }
-}
-
-function addSubtotalPosition(
-  subTotals: Record<ValueIn, SubTotalValues>,
-  position: Position,
-): Record<ValueIn, SubTotalValues> {
-  subTotals[ValueIn.BASE] = updateSubTotal(
-    subTotals[ValueIn.BASE],
-    position,
-    ValueIn.BASE,
-  )
-  subTotals[ValueIn.PORTFOLIO] = updateSubTotal(
-    subTotals[ValueIn.PORTFOLIO],
-    position,
-    ValueIn.PORTFOLIO,
-  )
-  subTotals[ValueIn.TRADE] = updateSubTotal(
-    subTotals[ValueIn.TRADE],
-    position,
-    ValueIn.TRADE,
-  )
-  return subTotals
 }
 
 /**
@@ -204,75 +146,45 @@ export function calculateHoldings(
   valueIn: ValueIn,
   groupBy: GroupBy,
 ): Holdings {
-  const filteredPositions = Object.keys(contract.positions).filter((key) => {
-    const position = contract.positions[key]
-    return !(hideEmpty && position.quantityValues.total === 0)
-  })
+  const held = Object.values(contract.positions).filter(
+    (position) => !(hideEmpty && position.quantityValues.total === 0),
+  )
 
   // Handle empty portfolios - use portfolio currency as fallback
   const totalsCurrency =
     contract.totals[valueIn]?.currency ?? contract.portfolio.currency
 
-  const results = filteredPositions.reduce(
-    (results: Holdings, group) => {
-      const position = contract.positions[group] as Position
-      const groupKey = getGroupKey(groupBy, position)
-      results.holdingGroups[groupKey] =
-        results.holdingGroups[groupKey] ||
-        createHoldingGroup(groupKey, position)
-
-      results.holdingGroups[groupKey].positions.push(position)
-      results.holdingGroups[groupKey].subTotals = addSubtotalPosition(
-        results.holdingGroups[groupKey].subTotals,
-        position,
-      )
-      return results
-    },
-    {
-      portfolio: contract.portfolio,
-      holdingGroups: {}, // Initialize as an empty object
-      valueIn: valueIn,
-      currency: { code: "", symbol: "" } as Currency,
-      totals: zeroTotal(totalsCurrency),
-      viewTotals: zeroSubTotals(contract.portfolio.currency),
-    },
-  )
-
-  // Post process results now that all positions have been processed
-  results.valueIn = valueIn
-  results.currency = totalsCurrency
-  results.totals = contract.totals[valueIn] ?? zeroTotal(totalsCurrency)
-
-  Object.entries(results.holdingGroups).forEach(([groupKey, group]) => {
-    Object.values(ValueIn).forEach((view) => {
-      group.subTotals[view].irr = groupIrr(
-        contract.groupReturns,
-        groupBy,
-        groupKey,
-        view,
-      )
+  const byGroup = new Map<string, Position[]>()
+  held.forEach((position) => {
+    const groupKey = getGroupKey(groupBy, position)
+    byGroup.set(groupKey, [...(byGroup.get(groupKey) ?? []), position])
+  })
+  const holdingGroups: Record<string, HoldingGroup> = {}
+  byGroup.forEach((positions, groupKey) => {
+    const subTotalIn = (view: ValueIn): SubTotalValues => ({
+      ...subTotalOf(positions, view, positions[0].moneyValues[view].currency),
+      irr: groupIrr(contract.groupReturns, groupBy, groupKey, view),
     })
+    holdingGroups[groupKey] = {
+      positions,
+      subTotals: {
+        [ValueIn.PORTFOLIO]: subTotalIn(ValueIn.PORTFOLIO),
+        [ValueIn.BASE]: subTotalIn(ValueIn.BASE),
+        [ValueIn.TRADE]: subTotalIn(ValueIn.TRADE),
+      },
+    }
   })
+  const totals = contract.totals[valueIn] ?? zeroTotal(totalsCurrency)
 
-  results.viewTotals = calculateSummaryTotals(results, valueIn)
-  return results
-}
-
-// Call calculateViewTotal after all holdingGroups have been computed
-function calculateSummaryTotals(
-  holdings: Holdings,
-  valueIn: ValueIn,
-): SubTotalValues {
-  // Initialize viewTotals with zero values.
-  const viewTotals = zeroSubTotals(holdings.currency!)
-  Object.values(holdings.holdingGroups).forEach((group: HoldingGroup) => {
-    addFigures(viewTotals, group.subTotals[valueIn], [
-      ...POSITION_KEYS,
-      ...TRADED_KEYS,
-    ])
-  })
-  viewTotals.irr = holdings.totals.irr
-
-  // Return the updated viewTotals after the loop
-  return viewTotals
+  return {
+    portfolio: contract.portfolio,
+    holdingGroups,
+    valueIn,
+    currency: totalsCurrency,
+    totals,
+    viewTotals: {
+      ...subTotalOf(held, valueIn, totalsCurrency),
+      irr: totals.irr,
+    },
+  }
 }

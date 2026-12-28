@@ -11,6 +11,7 @@ import {
   Pie,
 } from "recharts"
 import { Holdings, SubTotalValues } from "types/beancounter"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { ProgressBar } from "@components/ui/ProgressBar"
 import {
@@ -25,6 +26,7 @@ import {
   signOf,
 } from "@lib/formatters"
 import { drawable, notDrawnNote, percentOf, sumKnown } from "@lib/known"
+import { knownTotal, mergeLeftOut } from "@lib/leftOut"
 import { useDisplayCurrencyConversion } from "@lib/hooks/useDisplayCurrencyConversion"
 
 // Color palette for report categories
@@ -246,12 +248,17 @@ const SummaryView: React.FC<SummaryViewProps> = ({
       })),
     [filteredAllocation, convert],
   )
-  const filteredTotal = sumKnown(converted.map((slice) => slice.value))
+  const filteredTotal = knownTotal(converted.map((slice) => slice.value))
   const drawn = drawable(converted)
   const notDrawn = notDrawnNote(converted)
 
   const filteredGainOnDay = useMemo(
-    () => sumKnown(filteredAllocation.map((slice) => convert(slice.gainOnDay))),
+    () =>
+      sumKnown(
+        filteredAllocation
+          .filter((slice) => slice.value !== null)
+          .map((slice) => convert(slice.gainOnDay)),
+      ),
     [filteredAllocation, convert],
   )
   const isFiltered = excludedCategories.size > 0
@@ -296,6 +303,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                 {effectiveCurrencyCode}
               </span>
             </Figure>
+            <LeftOutNote leftOut={viewTotals.leftOut} />
           </div>
           <Figure
             label="Gain on Day"
@@ -597,7 +605,13 @@ const SummaryView: React.FC<SummaryViewProps> = ({
             <tfoot>
               <tr className="border-t-2 border-gray-300 font-semibold">
                 <td className="px-2 py-2 text-gray-700">
-                  {isFiltered ? "Filtered Total" : "Total"}
+                  {isFiltered ? "Filtered Total" : "Total"}{" "}
+                  <LeftOutNote
+                    leftOut={mergeLeftOut(
+                      filteredAllocation.map((slice) => slice.leftOut),
+                    )}
+                    className="text-xs font-normal text-gray-500"
+                  />
                 </td>
                 <td className="px-2 py-2 text-right font-mono tabular-nums text-gray-900">
                   <Money

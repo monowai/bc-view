@@ -160,6 +160,7 @@ export function manualAssetsToSlices(
       color: config.color,
       gainOnDay: 0,
       irr: 0,
+      leftOut: [],
     })
   }
 

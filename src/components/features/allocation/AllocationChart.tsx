@@ -1,9 +1,12 @@
 import React from "react"
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts"
+import type { LeftOut } from "types/beancounter"
 import { AllocationSlice } from "@lib/allocation/aggregateHoldings"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { formatPercentValue } from "@lib/formatters"
-import { drawable, notDrawnNote, percentOf, sumKnown } from "@lib/known"
+import { drawable, notDrawnNote, percentOf } from "@lib/known"
+import { knownTotal, mergeLeftOut } from "@lib/leftOut"
 
 interface AllocationChartProps {
   data: AllocationSlice[]
@@ -40,6 +43,8 @@ const CustomTooltip: React.FC<CustomTooltipProps> = ({ active, payload }) => {
 
 interface AllocationLegendProps {
   data: AllocationSlice[]
+  /** What the filtered total does not count. */
+  leftOut: LeftOut[]
   currencySymbol: string
   filteredTotal: number | null
   totalValue: number | null
@@ -49,6 +54,7 @@ interface AllocationLegendProps {
 
 const AllocationLegend: React.FC<AllocationLegendProps> = ({
   data,
+  leftOut,
   currencySymbol,
   filteredTotal,
   totalValue,
@@ -112,6 +118,9 @@ const AllocationLegend: React.FC<AllocationLegendProps> = ({
             <FormatValue value={filteredTotal} />
           </span>
         </div>
+        <div className="text-right">
+          <LeftOutNote leftOut={leftOut} />
+        </div>
         {excludedCategories.size > 0 && (
           <div className="flex items-center justify-between mt-1">
             <span className="text-xs text-gray-500">Full Total</span>
@@ -147,7 +156,7 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
   )
 
   // Recalculate percentages based on filtered total
-  const filteredTotal = sumKnown(filteredData.map((slice) => slice.value))
+  const filteredTotal = knownTotal(filteredData.map((slice) => slice.value))
   const notDrawn = notDrawnNote(filteredData)
   const chartData = drawable(filteredData).map((slice) => ({
     ...slice,
@@ -171,6 +180,7 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
               }
               return slice
             })}
+            leftOut={mergeLeftOut(filteredData.map((slice) => slice.leftOut))}
             currencySymbol={currencySymbol}
             filteredTotal={filteredTotal}
             totalValue={totalValue}

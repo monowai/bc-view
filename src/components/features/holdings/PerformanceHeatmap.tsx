@@ -5,15 +5,17 @@ import {
   HoldingGroup,
   Portfolio,
   Position,
+  SubTotalValues,
 } from "types/beancounter"
 import { GROUP_BY_OPTIONS, type ValueInOption } from "types/constants"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { isCash, isNonTradeable } from "@lib/assets/assetUtils"
 import { getGroupComparator } from "@lib/categoryMapping"
 import { ProgressBar } from "@components/ui/ProgressBar"
 import Dialog from "@components/ui/Dialog"
 import { PositionCard } from "@components/features/holdings/CardView"
-import { groupIrr } from "@lib/holdings/calculateHoldings"
+import { groupIrr, subTotalOf } from "@lib/holdings/calculateHoldings"
 import {
   formatKnown,
   formatPercent,
@@ -21,7 +23,8 @@ import {
   gainLossClass,
   NO_FIGURE,
 } from "@lib/formatters"
-import { compareKnown, notDrawnNote, partOf, sumKnown } from "@lib/known"
+import { compareKnown, notDrawnNote, partOf } from "@lib/known"
+import { knownTotal, leftOutOf } from "@lib/leftOut"
 import { squarify, TreemapRect } from "@lib/holdings/treemapLayout"
 
 interface PerformanceHeatmapProps {
@@ -59,7 +62,7 @@ interface HeatmapCell {
 interface GroupedCells {
   groupKey: string
   cells: HeatmapCell[]
-  groupMarketValue: number | null
+  totals: SubTotalValues
 }
 
 const UNCLASSIFIED_SECTOR = "Unclassified"
@@ -355,7 +358,9 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
     return cells
   }, [holdingGroups, valueIn])
 
-  const totalMarketValue = sumKnown(assetCells.map((cell) => cell.marketValue))
+  const totalMarketValue = knownTotal(
+    assetCells.map((cell) => cell.marketValue),
+  )
 
   // Use portfolioTotalValue (includes cash) for weight calculation if provided
   const weightDenominator =
@@ -382,24 +387,24 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
       .sort(([a], [b]) => sorter(a, b))
       .map(([groupKey, groupMembers]) => {
         const cells = largestFirst(groupMembers)
-        const groupMarketValue = sumKnown(cells.map((cell) => cell.marketValue))
-        return { groupKey, cells, groupMarketValue }
+        const positions = cells.flatMap((cell) => cell.position ?? [])
+        const totals = subTotalOf(
+          positions,
+          valueIn,
+          positions[0].moneyValues[valueIn].currency,
+        )
+        return { groupKey, cells, totals }
       })
-  }, [assetCells])
+  }, [assetCells, valueIn])
 
   // Build group-level (classification) cells for Groups mode, aggregating
   // from the member asset cells since the page's holdingGroups.subTotals no
   // longer match this grouping.
   const groupCells: HeatmapCell[] = useMemo(() => {
     return classificationGroups.map((g) => {
-      const marketValue = g.groupMarketValue
-      const totalGain = sumKnown(g.cells.map((cell) => cell.totalGain))
-      const gainOnDay = sumKnown(g.cells.map((cell) => cell.gainOnDay))
-      const costValue = sumKnown(g.cells.map((cell) => cell.costValue))
+      const marketValue = g.totals.marketValue
+      const { totalGain, gainOnDay, costValue, unrealisedGain } = g.totals
       const totalGainPercent = partOf(totalGain, costValue)
-      const unrealisedGain = sumKnown(
-        g.cells.map((cell) => cell.unrealisedGain),
-      )
       const irr = groupIrr(
         groupReturns,
         GROUP_BY_OPTIONS.SECTOR,
@@ -569,7 +574,13 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
           </div>
 
           <div className="text-gray-600 dark:text-gray-400">
-            Total: <FormatValue value={totalMarketValue} />
+            Total: <FormatValue value={totalMarketValue} />{" "}
+            <LeftOutNote
+              leftOut={assetCells.flatMap(({ marketValue, position }) =>
+                marketValue === null && position ? [leftOutOf(position)] : [],
+              )}
+              className="text-xs"
+            />
           </div>
         </div>
 
@@ -608,8 +619,16 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
                   value={
                     classificationGroups.find(
                       (g) => g.groupKey === selectedGroup,
-                    )?.groupMarketValue
+                    )?.totals.marketValue
                   }
+                />{" "}
+                <LeftOutNote
+                  leftOut={
+                    classificationGroups.find(
+                      (g) => g.groupKey === selectedGroup,
+                    )?.totals.leftOut
+                  }
+                  className="text-xs font-normal text-gray-500"
                 />
               </span>
             </div>

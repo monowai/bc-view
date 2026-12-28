@@ -3,8 +3,9 @@
  * every total, weight and share that needs it, arrives as null: not known,
  * which is never 0.
  *
- * The one rule: a sum with a part that is not known is not known either, so a
- * total never silently leaves something out. Where the known parts are drawn
+ * A sum here with a part that is not known is not known either, so it never
+ * silently leaves something out. A total of holdings is that of their known
+ * part, and names the rest: see `leftOut.ts`. Where the known parts are drawn
  * on their own, {@link notDrawnNote} names the ones that are not.
  */
 

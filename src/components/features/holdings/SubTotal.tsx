@@ -1,5 +1,6 @@
 import React from "react"
 import { GroupedSubtotals } from "types/beancounter"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
 import { formatSignedPercent, signClass } from "@lib/formatters"
 import { getSubTotalCellClasses as getCellClasses } from "@lib/holdings/cellClasses"
@@ -108,7 +109,11 @@ export default function SubTotal({
         className="holding-footer text-xs sm:text-sm bg-wealth-50/60 hover:bg-wealth-100/60 transition-colors duration-150"
       >
         <td className="px-0.5 py-1.5 sm:px-1 md:px-2 xl:px-3 text-left font-semibold text-wealth-700">
-          Sub Total - {subTotals[valueIn].currency.code}
+          Sub Total - {subTotals[valueIn].currency.code}{" "}
+          <LeftOutNote
+            leftOut={subTotals[valueIn].leftOut}
+            className="block text-xs font-normal"
+          />
         </td>
         {cells.map((item, index) => (
           <td key={index} className={getCellClasses(index)}>

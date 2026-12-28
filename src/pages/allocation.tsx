@@ -14,7 +14,7 @@ import {
 import AllocationChart from "@components/features/allocation/AllocationChart"
 import AllocationControls from "@components/features/allocation/AllocationControls"
 import { convertAt } from "@lib/currency"
-import { sumKnown } from "@lib/known"
+import { knownTotal } from "@lib/leftOut"
 import { postFxRates } from "@utils/api/client/fx"
 import { aggregatedHoldingsCodesKey } from "@utils/api/client/holdings"
 
@@ -95,7 +95,7 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
   }, [data, groupBy, valueIn, fxRate])
 
   const totalValue = useMemo(() => {
-    return sumKnown(allocationData.map((slice) => slice.value))
+    return knownTotal(allocationData.map((slice) => slice.value))
   }, [allocationData])
 
   const currencySymbol = useMemo(() => {

@@ -1,5 +1,6 @@
 import { GroupByApiValue, ValueInOption as ValueIn } from "../constants"
 import type { Asset, Currency } from "./asset"
+import type { LeftOut } from "./leftOut"
 import type { PriceData } from "./marketData"
 import type { Portfolio } from "./portfolio"
 
@@ -55,6 +56,8 @@ export interface Total {
   gain: number | null
   irr: number | null
   currency: Currency
+  /** Holdings none of the figures count. Absent from an older svc-position. */
+  leftOut?: LeftOut[]
 }
 
 export interface HoldingValues {
@@ -123,6 +126,8 @@ export interface SubTotalValues {
    * flows. Null when there is none, or an older svc-position sends none.
    */
   irr: number | null
+  /** The holdings none of the figures count, as their value is not known. */
+  leftOut: LeftOut[]
 }
 
 export interface QuantityValues {

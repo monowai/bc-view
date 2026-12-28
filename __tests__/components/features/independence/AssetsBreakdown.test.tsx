@@ -24,6 +24,7 @@ const slice = (key: string, value: number | null): AllocationSlice => ({
   color: "#123456",
   gainOnDay: 0,
   irr: 0,
+  leftOut: [],
 })
 
 const row = (code: string, balance: number): CpfSubAccountRow => ({

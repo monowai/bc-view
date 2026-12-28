@@ -63,6 +63,7 @@ import {
   NO_FIGURE,
 } from "@lib/formatters"
 import { addKnown, timesKnown } from "@lib/known"
+import { missingPriceLabel } from "@lib/leftOut"
 import { COPYABLE_HOLDING_COLUMNS } from "./constants"
 
 export type { CorporateActionsData, SectorWeightingsData }
@@ -423,7 +424,9 @@ export default function Rows({
             </td>
             <td className={getCellClasses(0)}>
               {moneyValues[valueIn].priceData?.close === null ? (
-                NO_FIGURE
+                <span className="text-slate-500">
+                  {missingPriceLabel(moneyValues)}
+                </span>
               ) : !moneyValues[valueIn].priceData?.close ? (
                 " "
               ) : (
