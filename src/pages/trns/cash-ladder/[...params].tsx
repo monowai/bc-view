@@ -13,6 +13,7 @@ import {
   CashLadderEntry,
   Portfolio,
   Transaction,
+  TrnType,
 } from "types/beancounter"
 import { getAssetCurrency, isAccount, isCash } from "@lib/assets/assetUtils"
 import { rootLoader } from "@components/ui/PageLoader"
@@ -178,11 +179,17 @@ function PairBracket({
   )
 }
 
-/** Badge tones only: the server signs the cash. */
-const CREDIT_TYPES = ["SELL", "DEPOSIT", "DIVI", "INCOME"]
-const DEBIT_TYPES = ["BUY", "WITHDRAWAL", "REDUCE", "EXPENSE", "DEDUCTION"]
+/** Badge tones only: the server signs the cash. Any other type gets the neutral tone. */
+const CREDIT_TYPES: TrnType[] = ["SELL", "DEPOSIT", "DIVI", "INCOME"]
+const DEBIT_TYPES: TrnType[] = [
+  "BUY",
+  "WITHDRAWAL",
+  "REDUCE",
+  "EXPENSE",
+  "DEDUCTION",
+]
 
-function TypeBadge({ trnType }: { trnType: string }): React.ReactElement {
+function TypeBadge({ trnType }: { trnType: TrnType }): React.ReactElement {
   const tone = DEBIT_TYPES.includes(trnType)
     ? "bg-red-100 text-red-800"
     : CREDIT_TYPES.includes(trnType)

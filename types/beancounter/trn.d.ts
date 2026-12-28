@@ -168,7 +168,11 @@ export interface LadderBalance {
   balance: number
 }
 
-/** svc-data's cash ladder, newest first: `balances` is keyed by transaction id. */
+/**
+ * svc-data's cash ladder. `trns` come newest first, each auto-settle leg directly above the
+ * trade it settles that day; the page pairs and folds rows in this order and never re-sorts.
+ * `balances` holds one entry per transaction, by its id.
+ */
 export interface CashLadderResponse {
   data: TrnPayload
   balances: Record<string, LadderBalance>
