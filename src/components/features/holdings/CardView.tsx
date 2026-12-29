@@ -30,6 +30,7 @@ import {
   SetPriceData,
 } from "types/beancounter"
 import LeftOutNote from "@components/ui/LeftOutNote"
+import SoldNote from "@components/ui/SoldNote"
 import {
   FormatValue,
   PrivateQuantity,
@@ -815,6 +816,7 @@ const CardView: React.FC<CardViewProps> = ({
               leftOut={valueLeftOut(totals.leftOut)}
               className="text-xs"
             />
+            <SoldNote count={holdings.soldHidden} className="text-xs" />
           </div>
           {/* Each figure keeps its note; the pairs wrap on a phone. */}
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 sm:ml-auto min-w-0">

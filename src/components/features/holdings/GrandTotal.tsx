@@ -2,6 +2,7 @@ import { HoldingsInCurrency } from "types/beancounter"
 import React, { ReactElement } from "react"
 import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
 import LeftOutNote from "@components/ui/LeftOutNote"
+import SoldNote from "@components/ui/SoldNote"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
 import { formatSignedPercent } from "@lib/formatters"
 import { headers, HEADER_INDICES } from "./Header"
@@ -59,6 +60,10 @@ export default function GrandTotal({
           <LeftOutNote
             leftOut={valueLeftOut(holdings.viewTotals.leftOut)}
             className="text-xs font-normal"
+          />
+          <SoldNote
+            count={holdings.soldHidden}
+            className="block text-xs font-normal"
           />
         </td>
         {/* Skip Price column - hidden on mobile portrait, visible on landscape (640px+) */}

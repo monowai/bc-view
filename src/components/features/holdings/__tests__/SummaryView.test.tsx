@@ -57,12 +57,13 @@ const allocation = [
 function renderSummary(
   groupBy: "asset" | string = "Asset Classification",
   allocationData: AllocationSlice[] = allocation,
+  marketValue: number | null = 10000,
 ): void {
   render(
     <SummaryView
       holdings={makeHoldings({
         viewTotals: {
-          marketValue: 10000,
+          marketValue,
           gainOnDay: 70,
           totalGain: 1500,
           dividends: 40,
@@ -125,10 +126,14 @@ describe("SummaryView", () => {
       reason: "NO_RATE" as const,
       debt: true,
     }
-    renderSummary("Asset Classification", [
-      { ...slice("Cash", 0, 0, 0), value: null, leftOut: [debt] },
-      slice("Equity", 10000, 120, 0.2),
-    ])
+    renderSummary(
+      "Asset Classification",
+      [
+        { ...slice("Cash", 0, 0, 0), value: null, leftOut: [debt] },
+        slice("Equity", 10000, 120, 0.2),
+      ],
+      null,
+    )
     const note = "No total: overdrawn NZD account has no exchange rate"
     const equity = rowFor("Equity")
     expect(equity).toHaveTextContent("$10,000.00")
@@ -147,10 +152,11 @@ describe("SummaryView", () => {
   })
 
   it("names an overdraft under a chart that cannot draw it, and lists its share below zero", async () => {
-    renderSummary("Asset Classification", [
-      slice("Cash", -2000, 0, 0),
-      slice("Equity", 10000, 120, 0.2),
-    ])
+    renderSummary(
+      "Asset Classification",
+      [slice("Cash", -2000, 0, 0), slice("Equity", 10000, 120, 0.2)],
+      8000,
+    )
     expect(within(rowFor("Cash")).getByText("-25.0%")).toBeVisible()
 
     for (const view of ["Donut chart", "Bar chart"]) {

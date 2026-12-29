@@ -7,8 +7,8 @@ import type {
   Total,
 } from "types/beancounter"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
-import { calculateHoldings } from "@lib/holdings/calculateHoldings"
-import { gainLeftOut } from "@lib/leftOut"
+import { calculateHoldings, subTotalOf } from "@lib/holdings/calculateHoldings"
+import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
 import { sortPositions } from "@lib/holdings/sortHoldings"
 import {
   buildAggregateWeightByAssetId,
@@ -194,7 +194,7 @@ describe("totals of cash beside a holding that has no figures", () => {
     ).viewTotals
 
   it.each(["CASH", "ACCOUNT", "TRADE"])(
-    "have no gain, income or change: a %s balance has none to stand for them",
+    "have no gain or change: a %s balance has none to stand for them",
     (category) => {
       const unpriced = position("UNPRICED", { ...NO_PRICE, dividends: 30 })
       expect(totalOf(cash(category), unpriced)).toMatchObject({
@@ -203,7 +203,8 @@ describe("totals of cash beside a holding that has no figures", () => {
         totalGain: null,
         unrealisedGain: null,
         realisedGain: null,
-        dividends: null,
+        // Earned at the rate of its own day, so it needs no price.
+        dividends: 30,
         purchases: null,
         sales: null,
         gainOnDay: null,
@@ -361,9 +362,7 @@ describe("the change on the day", () => {
         gainOnDay: 708.48,
         changePercent: 0.025,
         gainOnDayLeftOut: [{ assetId: "OLD", reason: "NO_CHANGE" }],
-        // Its value and its gain are known.
         marketValue: 1_500,
-        leftOut: [],
       })
     })
 
@@ -375,8 +374,12 @@ describe("the change on the day", () => {
       })
     })
 
-    it("does not name that share at the gain, which counts it", () => {
-      expect(gainLeftOut(sent().totals.leftOut)).toEqual([])
+    it("does not name that share at the value or the gain, which count it", () => {
+      const { totals, viewTotals } = sent()
+      for (const { leftOut } of [totals, viewTotals]) {
+        expect(gainLeftOut(leftOut)).toEqual([])
+        expect(valueLeftOut(leftOut)).toEqual([])
+      }
     })
 
     it("is not known when that one is not", () => {
@@ -699,5 +702,198 @@ describe("holdings with an overdrawn account that has no exchange rate", () => {
       heldIn(Object.values(contract.positions)),
     )
     expect(weight).toBeNull()
+  })
+})
+
+describe("the total beside its groups", () => {
+  const sector = (made: Position, name: string): Position => ({
+    ...made,
+    asset: { ...made.asset, sector: name },
+  })
+  const soldOut = (made: Position): Position => ({
+    ...made,
+    quantityValues: { ...made.quantityValues, total: 0 },
+  })
+  const shares = sector(
+    position("SHARES", {
+      marketValue: 1_200,
+      purchases: 1_000,
+      sales: 0,
+      dividends: 10,
+      costValue: 1_000,
+      realisedGain: 0,
+      unrealisedGain: 200,
+      totalGain: 210,
+    }),
+    "Tech",
+  )
+  // What was paid in is known, and what came back is not.
+  const pension = sector(
+    position("PENSION", {
+      marketValue: 5_000,
+      purchases: 3_000,
+      sales: null,
+      dividends: 0,
+      costValue: 3_000,
+      realisedGain: null,
+      unrealisedGain: 2_000,
+      totalGain: null,
+    }),
+    "Tech",
+  )
+  const fund = sector(
+    position("FUND", {
+      marketValue: 500,
+      purchases: 400,
+      sales: 100,
+      dividends: 5,
+      costValue: 320,
+      realisedGain: 20,
+      unrealisedGain: 180,
+      totalGain: 205,
+    }),
+    "Energy",
+  )
+  const sold = soldOut(
+    sector(
+      position("SOLD", {
+        marketValue: 0,
+        purchases: 700,
+        sales: 900,
+        dividends: 7,
+        costValue: 0,
+        realisedGain: 200,
+        unrealisedGain: 0,
+        totalGain: 207,
+        gainOnDay: 0,
+      }),
+      "Energy",
+    ),
+  )
+  const contract = contractOf([shares, pension, fund, sold])
+  // By svc-position's rules, over all four.
+  const sent = {
+    currency: USD,
+    marketValue: 6_700,
+    purchases: 5_100,
+    sales: 1_000,
+    cash: 0,
+    income: 22,
+    gain: 622,
+    irr: null,
+    leftOut: [
+      {
+        assetId: "PENSION",
+        code: "PENSION",
+        name: "PENSION",
+        reason: "NO_COST",
+      },
+    ],
+  }
+  const holdingsOf = (
+    from: HoldingContract,
+    total?: object,
+    hideEmpty = true,
+  ): Holdings =>
+    calculateHoldings(
+      {
+        ...from,
+        totals: (total
+          ? { PORTFOLIO: total }
+          : {}) as unknown as HoldingContract["totals"],
+      },
+      hideEmpty,
+      ValueIn.PORTFOLIO,
+      GroupBy.SECTOR,
+    )
+  const FIGURES = [
+    "marketValue",
+    "purchases",
+    "sales",
+    "dividends",
+    "costValue",
+    "realisedGain",
+    "unrealisedGain",
+    "totalGain",
+  ] as const
+
+  it("is what they come to together with the holding sold and hidden", () => {
+    const { holdingGroups, viewTotals, soldHidden } = holdingsOf(contract, sent)
+    const parts = [
+      ...Object.values(holdingGroups).map((g) => g.subTotals.PORTFOLIO),
+      subTotalOf([sold], ValueIn.PORTFOLIO, USD),
+    ]
+    expect(parts).toHaveLength(3)
+    for (const figure of FIGURES) {
+      const sum = parts.reduce((total, part) => total + part[figure]!, 0)
+      expect([figure, viewTotals[figure]]).toEqual([figure, sum])
+    }
+    expect(viewTotals).toMatchObject({
+      marketValue: 6_700,
+      purchases: 5_100,
+      totalGain: 622,
+      leftOut: [{ assetId: "PENSION", reason: "NO_COST" }],
+    })
+    expect(soldHidden).toBe(1)
+  })
+
+  it("is svc-position's, as in the header, not one worked out here", () => {
+    const other = {
+      marketValue: 1,
+      purchases: 2,
+      sales: 3,
+      income: 4,
+      gain: 5,
+    }
+    expect(
+      holdingsOf(contract, { ...sent, ...other }).viewTotals,
+    ).toMatchObject({
+      marketValue: 1,
+      purchases: 2,
+      sales: 3,
+      dividends: 4,
+      totalGain: 5,
+    })
+  })
+
+  it("is worked out here when none is sent, and the header shows the same", () => {
+    const { totals, viewTotals } = holdingsOf(contract)
+    const { leftOut, ...figures } = sent
+    expect(totals).toMatchObject(figures)
+    expect(viewTotals).toMatchObject({ marketValue: 6_700, totalGain: 622 })
+    expect(viewTotals.leftOut).toMatchObject(leftOut)
+  })
+
+  it("hides nothing sold when that is shown", () => {
+    expect(holdingsOf(contract, sent, false).soldHidden).toBe(0)
+  })
+
+  it("counts no hidden holding that adds nothing to it", () => {
+    const emptied = soldOut({
+      ...position("BANK", {
+        marketValue: 0,
+        purchases: 900,
+        sales: 900,
+        dividends: 0,
+        costValue: 0,
+        realisedGain: 0,
+        unrealisedGain: 0,
+        totalGain: 0,
+        gainOnDay: 0,
+      }),
+      asset: makeCashAsset(),
+    })
+    expect(holdingsOf(contractOf([shares, emptied])).soldHidden).toBe(0)
+  })
+
+  it("has the income of a holding without a price, and so has its group", () => {
+    const { holdingGroups, viewTotals } = holdingsOf(
+      contractOf([
+        shares,
+        sector(position("UNPRICED", { ...NO_PRICE, dividends: 30 }), "Tech"),
+      ]),
+    )
+    expect(viewTotals.dividends).toBe(40)
+    expect(holdingGroups.Tech.subTotals.PORTFOLIO.dividends).toBe(40)
   })
 })

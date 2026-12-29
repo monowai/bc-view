@@ -83,7 +83,9 @@ describe("calculate function", () => {
     const result = calculateHoldings(mockContract, hideEmpty, valueIn, groupBy)
     expect(result.viewTotals.marketValue).toEqual(11033.85)
     expect(result.viewTotals.gainOnDay).toEqual(118.83)
-    expect(result.viewTotals.realisedGain).toEqual(134.33)
+    // With the one that was sold, as the gain beside it has it.
+    expect(result.viewTotals.realisedGain).toEqual(-224.67)
+    expect(result.soldHidden).toBe(1)
   })
 })
 
@@ -116,7 +118,8 @@ describe("units bought today at a price that did not change", () => {
 
 describe("a holding whose gain is not known", () => {
   it("is left out of the gain of its group and of the view, in that view only", () => {
-    const contract: HoldingContract = JSON.parse(data).data
+    // No totals are sent, so the view's are worked out of the holdings.
+    const contract: HoldingContract = { ...JSON.parse(data).data, totals: {} }
     const etf = Object.values(contract.positions as object).find(
       (p: Position) => p.asset.assetCategory.name === "Exchange Traded Fund",
     ) as Position

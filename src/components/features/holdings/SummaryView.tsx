@@ -12,6 +12,7 @@ import {
 } from "recharts"
 import { Holdings, SubTotalValues } from "types/beancounter"
 import LeftOutNote from "@components/ui/LeftOutNote"
+import SoldNote from "@components/ui/SoldNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { ProgressBar } from "@components/ui/ProgressBar"
 import {
@@ -253,7 +254,10 @@ const SummaryView: React.FC<SummaryViewProps> = ({
       })),
     [filteredAllocation, convert],
   )
-  const filteredTotal = slicesTotal(converted)
+  const isFiltered = excludedCategories.size > 0
+  const filteredTotal = isFiltered
+    ? slicesTotal(converted)
+    : convert(viewTotals.marketValue)
   const filteredLeftOut = mergeLeftOut(converted.map((slice) => slice.leftOut))
   // Without a total there are no shares to draw.
   const isWithoutTotal = leavesOutDebt(filteredLeftOut)
@@ -261,7 +265,6 @@ const SummaryView: React.FC<SummaryViewProps> = ({
   const drawn = drawable(converted)
   const notDrawn = notDrawnNote(converted)
 
-  const isFiltered = excludedCategories.size > 0
   // Of the holdings, not the groups: a group of cash alone has no change to
   // stand for one that is not known.
   const filteredChange = useMemo(
@@ -319,7 +322,8 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                 {effectiveCurrencyCode}
               </span>
             </Figure>
-            <LeftOutNote leftOut={valueLeftOut(viewTotals.leftOut)} />
+            <LeftOutNote leftOut={valueLeftOut(viewTotals.leftOut)} />{" "}
+            <SoldNote count={holdings.soldHidden} />
           </div>
           <Figure
             label="Gain on Day"
@@ -638,7 +642,13 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                   <LeftOutNote
                     leftOut={filteredLeftOut}
                     className="text-xs font-normal text-gray-500"
-                  />
+                  />{" "}
+                  {!isFiltered && (
+                    <SoldNote
+                      count={holdings.soldHidden}
+                      className="text-xs font-normal text-gray-500"
+                    />
+                  )}
                 </td>
                 <td className="px-2 py-2 text-right font-mono tabular-nums text-gray-900">
                   <Money

@@ -192,6 +192,7 @@ export interface MakeHoldingsOptions {
    */
   viewTotals?: Partial<SubTotalValues> | null
   valueIn?: ValueIn
+  soldHidden?: number
 }
 
 export function makeHoldings(options: MakeHoldingsOptions = {}): Holdings {
@@ -201,6 +202,7 @@ export function makeHoldings(options: MakeHoldingsOptions = {}): Holdings {
     totals = {},
     viewTotals,
     valueIn = ValueIn.PORTFOLIO,
+    soldHidden = 0,
   } = options
 
   return {
@@ -232,6 +234,7 @@ export function makeHoldings(options: MakeHoldingsOptions = {}): Holdings {
       currency: portfolio.currency,
       ...totals,
     },
+    soldHidden,
   } as unknown as Holdings
 }
 

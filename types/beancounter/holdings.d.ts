@@ -34,8 +34,11 @@ export interface Holdings {
   valueIn: ValueIn
   /** The view the totals are in: BASE where trade currencies cannot be added. */
   totalsIn: ValueIn
+  /** The figures of `totals`, and those svc-position sends no total of. */
   viewTotals: SubTotalValues
   totals: Total
+  /** How many holdings the totals count that are sold out of and in no group. */
+  soldHidden: number
 }
 
 export interface GroupKey {
@@ -138,7 +141,7 @@ export interface SubTotalValues {
    * flows. Null when there is none, or an older svc-position sends none.
    */
   irr: number | null
-  /** The holdings none of the figures count, as their value is not known. */
+  /** The holdings some of the figures do not count. */
   leftOut: LeftOut[]
 }
 

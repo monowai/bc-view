@@ -291,6 +291,66 @@ describe("a holding without a value: totals show the rest and name it", () => {
   })
 })
 
+describe("a holding sold and hidden that the total counts", () => {
+  const NOTE = "incl. 1 sold holding"
+  const sold = {
+    ...position("SOLD", "Tech", {
+      marketValue: 0,
+      purchases: 700,
+      sales: 900,
+      totalGain: 200,
+    }),
+    quantityValues: { ...priced.quantityValues, total: 0 },
+  }
+  const holdingsWith = (hideEmpty: boolean): typeof holdings =>
+    calculateHoldings(
+      {
+        portfolio,
+        positions: { PRICED: priced, SOLD: sold },
+        totals: {},
+      } as unknown as Parameters<typeof calculateHoldings>[0],
+      hideEmpty,
+      ValueIn.PORTFOLIO,
+      GroupBy.SECTOR,
+    )
+  const summaryOf = (hideEmpty: boolean): React.ReactElement => (
+    <SummaryView
+      holdings={holdingsWith(hideEmpty)}
+      allocationData={transformHoldingsToAllocationSlices(
+        holdingsWith(hideEmpty),
+        ValueIn.PORTFOLIO,
+      )}
+      groupBy={GroupBy.SECTOR as never}
+    />
+  )
+
+  it("is said at the total of the table", () => {
+    const { unmount } = renderGrandTotal({ holdings: holdingsWith(true) })
+    expect(screen.getByText(NOTE)).toBeInTheDocument()
+    unmount()
+    renderGrandTotal({ holdings: holdingsWith(false) })
+    expect(screen.queryByText(/^incl/)).not.toBeInTheDocument()
+  })
+
+  it("is said over the cards", () => {
+    render(
+      <CardView
+        holdings={holdingsWith(true)}
+        portfolio={portfolio}
+        valueIn="PORTFOLIO"
+      />,
+    )
+    expect(screen.getByText(NOTE)).toBeInTheDocument()
+  })
+
+  it("is said in the summary, at its total until a group is left out", async () => {
+    render(summaryOf(true))
+    expect(screen.getAllByText(NOTE)).toHaveLength(2)
+    await userEvent.click(screen.getByRole("button", { name: "Tech" }))
+    expect(screen.getAllByText(NOTE)).toHaveLength(1)
+  })
+})
+
 describe("a pension with no contributions recorded: the gain leaves it out", () => {
   const NOTE = "without PENSION"
 

@@ -79,12 +79,13 @@ type MoneyFigures = Omit<
 >
 
 /**
- * What `positions` come to in one view: the known part, naming the rest. A
- * holding without a value is in none of it; one whose cost or gain is not
- * known is in the value only. Cash gains nothing, so it never makes the gain of
- * the other holdings known; nor their income, unless it earned interest. The
- * IRR is svc-position's to give, so it is none here. `sent` is what its total
- * leaves out.
+ * What `positions` come to in one view, by svc-position's rules for its totals:
+ * the known part, naming the rest. A holding without a value is in the income
+ * only; one whose gain is not known is in neither cost nor gain. Purchases ask
+ * no more than that what was paid in is known. Cash gains nothing, so it never
+ * makes the gain of the other holdings known; nor their income, unless it
+ * earned interest. The IRR is svc-position's to give, so it is none here.
+ * `sent` is what its total leaves out.
  */
 export function subTotalOf(
   positions: Position[],
@@ -95,6 +96,9 @@ export function subTotalOf(
   const known = knownPart(positions, valueIn)
   const valued = new Set(known.counted)
   const gained = new Set(known.counted.filter((p) => hasKnownGain(p, valueIn)))
+  const paidIn = new Set(
+    known.counted.filter((p) => p.moneyValues[valueIn].costBasis !== null),
+  )
   const investments = positions.filter((p) => !holdsCash(p.asset))
   const figure =
     (key: keyof MoneyFigures) =>
@@ -111,15 +115,13 @@ export function subTotalOf(
     marketValue: known.value,
     weight: knownPart(positions, valueIn, figure("weight")).value,
     ...dayChangeOf(positions, valueIn, sent),
-    dividends: total(
-      "dividends",
-      valued,
-      positions.filter(
-        (p) => !holdsCash(p.asset) || figure("dividends")(p) !== 0,
-      ),
+    dividends: knownTotal(
+      positions
+        .filter((p) => !holdsCash(p.asset) || figure("dividends")(p) !== 0)
+        .map(figure("dividends")),
     ),
     sales: total("sales", valued),
-    purchases: total("purchases", gained),
+    purchases: total("purchases", paidIn),
     costValue: total("costValue", gained, positions),
     realisedGain: total("realisedGain", gained),
     unrealisedGain: total("unrealisedGain", gained),
@@ -132,17 +134,38 @@ export function subTotalOf(
   }
 }
 
-function zeroTotal(currency: Currency): Total {
-  return {
-    marketValue: 0,
-    purchases: 0,
-    sales: 0,
-    cash: 0,
-    income: 0,
-    gain: 0,
-    irr: null,
-    currency: currency,
-  }
+/** `own`, worked out here of `positions`, in the shape svc-position sends its totals. */
+const asTotal = (
+  own: SubTotalValues,
+  positions: Position[],
+  view: ValueIn,
+): Total => ({
+  currency: own.currency,
+  marketValue: own.marketValue,
+  purchases: own.purchases,
+  sales: own.sales,
+  cash: knownPart(
+    positions.filter((p) => holdsCash(p.asset)),
+    view,
+  ).value,
+  income: own.dividends,
+  gain: own.totalGain,
+  irr: own.irr,
+})
+
+/** Whether `position` is no longer held, and still in one of the totals. */
+function countsAsSold(position: Position, view: ValueIn): boolean {
+  if (position.quantityValues.total !== 0) return false
+  const { currency } = position.moneyValues[view]
+  const own = subTotalOf([position], view, currency)
+  return [
+    own.purchases,
+    own.sales,
+    own.dividends,
+    own.realisedGain,
+    own.totalGain,
+    own.gainOnDay,
+  ].some(Boolean)
 }
 
 /**
@@ -197,7 +220,8 @@ export function calculateHoldings(
   groupBy: GroupBy,
 ): Holdings {
   const totalsIn = totalsViewOf(contract, valueIn)
-  const held = Object.values(contract.positions).filter(
+  const positions = Object.values(contract.positions)
+  const held = positions.filter(
     (position) => !(hideEmpty && position.quantityValues.total === 0),
   )
 
@@ -211,21 +235,21 @@ export function calculateHoldings(
     byGroup.set(groupKey, [...(byGroup.get(groupKey) ?? []), position])
   })
   const holdingGroups: Record<string, HoldingGroup> = {}
-  byGroup.forEach((positions, groupKey) => {
+  byGroup.forEach((members, groupKey) => {
     const subTotalIn = (view: ValueIn): SubTotalValues => {
       const from = totalsViewOf(contract, view)
       return {
         ...subTotalOf(
-          positions,
+          members,
           from,
-          positions[0].moneyValues[from].currency,
+          members[0].moneyValues[from].currency,
           contract.totals[from]?.leftOut,
         ),
         irr: groupIrr(contract.groupReturns, groupBy, groupKey, from),
       }
     }
     holdingGroups[groupKey] = {
-      positions,
+      positions: members,
       subTotals: {
         [ValueIn.PORTFOLIO]: subTotalIn(ValueIn.PORTFOLIO),
         [ValueIn.BASE]: subTotalIn(ValueIn.BASE),
@@ -233,7 +257,14 @@ export function calculateHoldings(
       },
     }
   })
-  const totals = contract.totals[totalsIn] ?? zeroTotal(totalsCurrency)
+  // All that counts, sold or not, as svc-position totals it. Of cost, realised
+  // and unrealised gain and weight it sends no total.
+  const own = subTotalOf(positions, totalsIn, totalsCurrency)
+  const totals = {
+    ...asTotal(own, positions, totalsIn),
+    ...contract.totals[totalsIn],
+  }
+  const leftOut = readLeftOut(totals.leftOut, positions, totalsIn)
 
   return {
     portfolio: contract.portfolio,
@@ -243,16 +274,21 @@ export function calculateHoldings(
     currency: totalsCurrency,
     totals: {
       ...totals,
-      leftOut: readLeftOut(
-        totals.leftOut,
-        Object.values(contract.positions),
-        totalsIn,
-      ),
+      leftOut,
     },
     viewTotals: {
-      ...subTotalOf(held, totalsIn, totalsCurrency),
+      ...own,
+      marketValue: totals.marketValue,
+      purchases: totals.purchases,
+      sales: totals.sales,
+      dividends: totals.income,
+      totalGain: totals.gain,
       ...dayChangeOfAll(contract, totalsIn),
       irr: totals.irr,
+      leftOut: leftOut ?? own.leftOut,
     },
+    soldHidden: hideEmpty
+      ? positions.filter((p) => countsAsSold(p, totalsIn)).length
+      : 0,
   }
 }
