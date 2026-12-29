@@ -12,7 +12,11 @@ import { usePermissions } from "@hooks/usePermissions"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { usePortfolioReview } from "@components/features/portfolios/usePortfolioReview"
 import { convertAt } from "@lib/currency"
-import { compareKnown, percentOf, sumKnown } from "@lib/known"
+import { compareKnown, lessKnown, percentOf, timesKnown } from "@lib/known"
+import {
+  portfolioChange,
+  portfolioValue,
+} from "@lib/portfolio/portfolioFigures"
 import { knownTotal } from "@lib/leftOut"
 import { NO_FIGURE, todayIso } from "@lib/formatters"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
@@ -98,16 +102,11 @@ function gainOnDayText(
   return `${gainOnDay >= 0 ? "+" : ""}${displayCurrency?.code || ""} ${amount}`
 }
 
-// Gain-on-day percentage: undefined when the previous value is zero or less, as
-// nothing is a share of that.
-function gainOnDayPercent(
-  gainOnDay: number,
-  marketValue: number,
-): number | undefined {
-  const previousValue = marketValue - gainOnDay
-  if (previousValue <= 0) return undefined
-  return (gainOnDay / previousValue) * 100
-}
+/** The change on the day in percent of the value before it. */
+const gainOnDayPercent = (
+  gainOnDay: number | null,
+  marketValue: number | null,
+): number | null => percentOf(gainOnDay, lessKnown(marketValue, gainOnDay))
 
 function signedPercent(value: number): string {
   return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`
@@ -124,8 +123,8 @@ function currencyMark(currency: Currency | null): string | undefined {
 }
 
 /** A signed return; sign and colour both carry the direction. */
-const SignedPercent: React.FC<{ value: number | undefined }> = ({ value }) =>
-  value === undefined ? (
+const SignedPercent: React.FC<{ value: number | null }> = ({ value }) =>
+  value === null ? (
     <span className="text-gray-500">{NO_FIGURE}</span>
   ) : (
     <span className={`font-medium tabular-nums ${toneClass(value)}`}>
@@ -135,9 +134,9 @@ const SignedPercent: React.FC<{ value: number | undefined }> = ({ value }) =>
 
 /** Move on the day: the percent, with the amount on hover unless values are hidden. */
 const DayMove: React.FC<{
-  gain: number | null | undefined
+  gain: number | null
   convertedGain: number | null
-  marketValue: number | null | undefined
+  marketValue: number | null
   displayCurrency: Currency | null
 }> = ({ gain, convertedGain, marketValue, displayCurrency }) => {
   const { hideValues } = usePrivacyMode()
@@ -229,8 +228,10 @@ function sortPortfolios(
   if (!sortConfig.key) return portfolios
 
   return [...portfolios].sort((a, b) => {
-    let aValue: string | number = ""
-    let bValue: string | number = ""
+    let aValue = ""
+    let bValue = ""
+    const byFigure = (figure: (p: Portfolio) => number | null): number =>
+      compareKnown(figure(a), figure(b), sortConfig.direction)
 
     switch (sortConfig.key) {
       case "code":
@@ -250,22 +251,15 @@ function sortPortfolios(
         bValue = b.base.code.toLowerCase()
         break
       case "marketValue":
-        aValue = a.marketValue || 0
-        bValue = b.marketValue || 0
-        break
+        return byFigure(portfolioValue)
       case "irr":
-        aValue = a.irr || 0
-        bValue = b.irr || 0
-        break
+        return byFigure((p) => p.irr)
       case "gainOnDay":
-        aValue = a.gainOnDay || 0
-        bValue = b.gainOnDay || 0
-        break
-      case "gainOnDayPercent": {
-        const percent = (p: Portfolio): number | null =>
-          gainOnDayPercent(p.gainOnDay || 0, p.marketValue || 0) ?? null
-        return compareKnown(percent(a), percent(b), sortConfig.direction)
-      }
+        return byFigure(portfolioChange)
+      case "gainOnDayPercent":
+        return byFigure((p) =>
+          gainOnDayPercent(portfolioChange(p), portfolioValue(p)),
+        )
       case "valuedAt":
         aValue = a.valuedAt || ""
         bValue = b.valuedAt || ""
@@ -274,11 +268,7 @@ function sortPortfolios(
         return 0
     }
 
-    if (typeof aValue === "string" && typeof bValue === "string") {
-      const result = aValue.localeCompare(bValue)
-      return sortConfig.direction === "asc" ? result : -result
-    }
-    const result = (aValue as number) - (bValue as number)
+    const result = aValue.localeCompare(bValue)
     return sortConfig.direction === "asc" ? result : -result
   })
 }
@@ -435,24 +425,31 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
 
   const rows = sortedPortfolios.map((portfolio) => ({
     portfolio,
-    value: convertAt(portfolio.marketValue || 0, rateFor(portfolio)),
-    gain: convertAt(portfolio.gainOnDay || 0, rateFor(portfolio)),
+    value: convertAt(portfolioValue(portfolio), rateFor(portfolio)),
+    gain: convertAt(portfolioChange(portfolio), rateFor(portfolio)),
     selected: effectiveSelected.has(portfolio.code),
   }))
 
   const totalMarketValue = knownTotal(rows.map((row) => row.value))
-  const totalGainOnDay = sumKnown(
-    rows.filter((row) => row.value !== null).map((row) => row.gain),
+  const totalGainOnDay = knownTotal(rows.map((row) => row.gain))
+  // The value of the portfolios whose change is counted.
+  const changedValue = knownTotal(
+    rows.filter((row) => row.gain !== null).map((row) => row.value),
   )
-  const withoutRate = (of: typeof rows): LeftOut[] =>
+  const without = (of: typeof rows, figure: "value" | "gain"): LeftOut[] =>
     of
-      .filter((row) => row.value === null)
-      .map(({ portfolio: { id, code, name } }) => ({
-        assetId: id,
-        code,
-        name,
-        reason: "NO_RATE",
+      .filter((row) => row[figure] === null)
+      .map(({ portfolio, value }) => ({
+        assetId: portfolio.id,
+        code: portfolio.code,
+        name: portfolio.name,
+        reason:
+          value === null && portfolioValue(portfolio) !== null
+            ? "NO_RATE"
+            : "NO_VALUE",
       }))
+  const valueLeftOut = without(rows, "value")
+  const changeLeftOut = without(rows, "gain")
   const selectedRows = rows.filter((row) => row.selected)
   const selectedValue = knownTotal(selectedRows.map((row) => row.value))
 
@@ -544,13 +541,17 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                 {mark}
                 <FormatValue value={totalMarketValue} />
               </span>
-              <LeftOutNote leftOut={withoutRate(rows)} noun="portfolio" />
-              {totalGainOnDay !== null && totalMarketValue ? (
+              <LeftOutNote leftOut={valueLeftOut} noun="portfolio" />
+              {totalMarketValue ? (
                 <span className="flex items-baseline gap-1.5 text-sm">
                   <SignedPercent
-                    value={gainOnDayPercent(totalGainOnDay, totalMarketValue)}
+                    value={gainOnDayPercent(totalGainOnDay, changedValue)}
                   />
                   <span className="text-gray-500">{"today"}</span>
+                  {/* One without a value is named beside the value. */}
+                  {changeLeftOut.length > valueLeftOut.length && (
+                    <LeftOutNote leftOut={changeLeftOut} noun="portfolio" />
+                  )}
                 </span>
               ) : null}
               <span className="text-sm text-gray-500">
@@ -659,20 +660,14 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     </div>
                     <div className="text-sm">
                       <DayMove
-                        gain={portfolio.gainOnDay}
+                        gain={portfolioChange(portfolio)}
                         convertedGain={gain}
-                        marketValue={portfolio.marketValue}
+                        marketValue={portfolioValue(portfolio)}
                         displayCurrency={displayCurrency}
                       />
                     </div>
                     <div className="text-sm">
-                      <SignedPercent
-                        value={
-                          portfolio.irr == null
-                            ? undefined
-                            : portfolio.irr * 100
-                        }
-                      />
+                      <SignedPercent value={timesKnown(portfolio.irr, 100)} />
                     </div>
                   </div>
                 </div>
@@ -802,20 +797,14 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm">
                       <DayMove
-                        gain={portfolio.gainOnDay}
+                        gain={portfolioChange(portfolio)}
                         convertedGain={gain}
-                        marketValue={portfolio.marketValue}
+                        marketValue={portfolioValue(portfolio)}
                         displayCurrency={displayCurrency}
                       />
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm">
-                      <SignedPercent
-                        value={
-                          portfolio.irr == null
-                            ? undefined
-                            : portfolio.irr * 100
-                        }
-                      />
+                      <SignedPercent value={timesKnown(portfolio.irr, 100)} />
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm text-gray-500 whitespace-nowrap hidden xl:table-cell">
                       <span
@@ -857,7 +846,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     <DayMove
                       gain={totalGainOnDay}
                       convertedGain={totalGainOnDay}
-                      marketValue={totalMarketValue}
+                      marketValue={changedValue}
                       displayCurrency={displayCurrency}
                     />
                   </td>
@@ -882,7 +871,10 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
             {mark}
             <FormatValue value={selectedValue} />
           </span>
-          <LeftOutNote leftOut={withoutRate(selectedRows)} noun="portfolio" />
+          <LeftOutNote
+            leftOut={without(selectedRows, "value")}
+            noun="portfolio"
+          />
           <button
             type="button"
             onClick={clearSelection}

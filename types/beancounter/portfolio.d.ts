@@ -10,9 +10,9 @@ export interface Portfolio {
   currency: Currency
   base: Currency
   owner?: SystemUser
-  marketValue: number
+  marketValue: number | null
   irr: number | null
-  gainOnDay?: number
+  gainOnDay?: number | null
   assetClassification?: Record<string, number>
   valuedAt?: string // ISO date string (YYYY-MM-DD) - market data date
   lastUpdated?: string // ISO timestamp - when system updated the values

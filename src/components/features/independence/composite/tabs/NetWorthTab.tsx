@@ -11,7 +11,8 @@ import AssetAllocationCharts from "@components/features/wealth/AssetAllocationCh
 import PortfolioDetailsTable from "@components/features/wealth/PortfolioDetailsTable"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
-import { toErrorMessage } from "@lib/formatters"
+import { formatKnown, toErrorMessage } from "@lib/formatters"
+import { portfolioValue } from "@lib/portfolio/portfolioFigures"
 
 type SortConfig = {
   key: string | null
@@ -457,7 +458,9 @@ export default function NetWorthTab(): React.ReactElement {
                     </div>
                     <span className="text-gray-700 font-medium text-sm dark:text-gray-300">
                       {portfolio.base?.code}{" "}
-                      {Math.round(portfolio.marketValue || 0).toLocaleString()}
+                      {formatKnown(portfolioValue(portfolio), (value) =>
+                        Math.round(value).toLocaleString(),
+                      )}
                     </span>
                     {/* Buttons carrying the radio role, not labels wrapping
                         inputs — the wrapped form double-fires. Roving

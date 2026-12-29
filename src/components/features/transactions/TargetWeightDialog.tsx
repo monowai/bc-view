@@ -42,7 +42,8 @@ const TargetWeightDialog: React.FC<TargetWeightDialogProps> = ({
   // required-share count is silently wrong by the fx ratio.
   const calculation = useMemo(() => {
     const portfolioValue = portfolio.marketValue
-    if (portfolioValue <= 0 || currentPrice <= 0) {
+    // Nothing can be sized against a value that is not known.
+    if (portfolioValue === null || portfolioValue <= 0 || currentPrice <= 0) {
       return { shares: 0, type: "BUY" as const }
     }
 

@@ -74,6 +74,76 @@ describe("PortfoliosList ledger", () => {
     expect(within(loser).getByText("-5.00%")).toBeInTheDocument()
   })
 
+  describe("with a portfolio that has no value to show", () => {
+    const growth = { ...portfolio("Growth", 0, 0, 0), irr: null }
+    const summaryOf = (...others: Portfolio[]): HTMLElement => {
+      renderList([...book, ...others])
+      return screen.getByTestId("portfolios-summary")
+    }
+
+    it.each<[string, Partial<Portfolio>]>([
+      [
+        "not known",
+        { marketValue: null, gainOnDay: null, valuedAt: "2024-03-14" },
+      ],
+      ["never worked out", { gainOnDay: undefined, valuedAt: undefined }],
+    ])("totals the others and names it: %s", (_why, figures) => {
+      const summary = summaryOf({ ...growth, ...figures })
+      expect(summary).toHaveTextContent(
+        /1,000\.00without Growth Fund\+0\.25%today3 portfolios/,
+      )
+      const [row] = screen.getAllByRole("row", { name: /Growth/ })
+      expect(row).not.toHaveTextContent("0.00")
+    })
+
+    it("counts one that is worth nothing", () => {
+      expect(
+        summaryOf({ ...growth, valuedAt: "2024-03-14" }),
+      ).not.toHaveTextContent("without")
+    })
+
+    it("names one whose change alone is not known beside the change", () => {
+      const summary = summaryOf({
+        ...growth,
+        marketValue: 1_000,
+        gainOnDay: null,
+      })
+      expect(summary).toHaveTextContent(
+        /2,000\.00\+0\.25%todaywithout Growth Fund3 portfolios/,
+      )
+    })
+
+    it("says the change is not known when none is", () => {
+      renderList([{ ...growth, marketValue: 1_000, gainOnDay: null }])
+      expect(screen.getByTestId("portfolios-summary")).toHaveTextContent(
+        /1,000\.00–todaywithout Growth Fund/,
+      )
+    })
+
+    it("sorts it last both ways", () => {
+      renderList([
+        ...book,
+        {
+          ...growth,
+          marketValue: null,
+          gainOnDay: null,
+          valuedAt: "2024-03-14",
+        },
+      ])
+      const order = (): string[] =>
+        screen
+          .getAllByRole("link")
+          .map((link) => link.textContent ?? "")
+          .filter((text) => /^(AAA|BBB|Growth)$/.test(text))
+          .slice(-3)
+      const button = screen.getByRole("button", { name: /^Market Value/ })
+      fireEvent.click(button)
+      expect(order().at(-1)).toBe("Growth")
+      fireEvent.click(button)
+      expect(order().at(-1)).toBe("Growth")
+    })
+  })
+
   it("shows each portfolio's share of the total", () => {
     renderList(book)
     const row = screen.getAllByRole("row", { name: /AAA/ })[0]

@@ -5,6 +5,7 @@ import { portfoliosKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { PortfolioResponses } from "types/beancounter"
 import { TableSkeletonLoader } from "@components/ui/SkeletonLoader"
 import { FormatValue } from "@components/ui/MoneyUtils"
+import { portfolioValue } from "@lib/portfolio/portfolioFigures"
 
 interface SelectPortfoliosStepProps {
   selectedPortfolioIds: string[]
@@ -164,7 +165,7 @@ const SelectPortfoliosStep: React.FC<SelectPortfoliosStepProps> = ({
                 <td className="px-4 py-3 text-gray-900">{portfolio.name}</td>
                 <td className="px-4 py-3 text-right">
                   {portfolio.currency.symbol}
-                  <FormatValue value={portfolio.marketValue || 0} />
+                  <FormatValue value={portfolioValue(portfolio)} />
                 </td>
                 <td className="px-4 py-3 text-center text-gray-600">
                   {portfolio.currency.code}

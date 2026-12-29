@@ -10,7 +10,9 @@ export interface LeftOut {
    * NO_COST: what was paid in is not known. Its value is in the total; its
    * cost, gain and return are not.
    *
+   * NO_VALUE: of a portfolio, there is no figure to show. bc-view's own.
+   *
    * A later service may send another; read it as NO_PRICE.
    */
-  reason: "NO_PRICE" | "NO_RATE" | "NO_COST"
+  reason: "NO_PRICE" | "NO_RATE" | "NO_COST" | "NO_VALUE"
 }

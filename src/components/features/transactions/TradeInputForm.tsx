@@ -392,9 +392,9 @@ const TradeInputForm: React.FC<{
   // The sizing helpers weigh nothing against 0. A total that is not known must
   // not fall back to the portfolio's own, which is a different valuation.
   const weightBasis =
-    weightBasisMarketValue === undefined
+    (weightBasisMarketValue === undefined
       ? portfolio.marketValue
-      : (weightBasisMarketValue ?? 0)
+      : weightBasisMarketValue) ?? 0
   // `price` is the asset's trade currency but `weightBasis` is base currency.
   // fxRate (trade->base) reconciles them so weights/target-sizing are correct
   // for foreign-currency holdings. Defaults to 1 for same-currency positions.
