@@ -507,9 +507,7 @@ describe("useCompositeProjection — no date of birth", () => {
 
   it("neither asks for nor saves a journey from a made-up age", async () => {
     const { result } = renderHook(() => useJourney(unborn))
-    await act(async () => {
-      jest.advanceTimersByTime(2000)
-    })
+    await act(() => jest.advanceTimersByTimeAsync(2000))
     expect(result.current.phases).toEqual([])
     expect(result.current.needsBirthDate).toBe(true)
     expect(result.current.isSettled).toBe(true)
@@ -536,9 +534,7 @@ describe("useCompositeProjection — no date of birth", () => {
     ]
     mockJourneys = [makeJourney({ phases: JSON.stringify(phases) })]
     const { result } = renderHook(() => useJourney(unborn))
-    await act(async () => {
-      jest.advanceTimersByTime(600)
-    })
+    await act(() => jest.advanceTimersByTimeAsync(600))
     expect(result.current.needsBirthDate).toBe(false)
     const [, init] = (global.fetch as jest.Mock).mock.calls[0]
     expect(JSON.parse(init.body).phases).toEqual(phases)

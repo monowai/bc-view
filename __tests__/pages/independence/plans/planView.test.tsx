@@ -69,10 +69,13 @@ jest.mock(
     useIndependencePlanProjections: () => ({ pensionProjections: [] }),
   }),
 )
+const mockSettings = {
+  yearOfBirth: 1970,
+  targetIndependenceAge: 60,
+  retiredOn: "2024-03-01",
+}
 jest.mock("@components/features/independence/useIndependenceSettings", () => ({
-  useIndependenceSettings: () => ({
-    settings: { yearOfBirth: 1970, targetIndependenceAge: 60 },
-  }),
+  useIndependenceSettings: () => ({ settings: mockSettings }),
 }))
 let mockJourneys: Array<Record<string, unknown>> = []
 jest.mock("@hooks/useIndependencePlans", () => ({
@@ -97,8 +100,16 @@ const mockSetScenario = jest.fn()
 const mockResetScenario = jest.fn()
 let mockScenarioDirty = false
 jest.mock("@components/features/independence/scenario/useScenario", () => ({
-  useScenario: () => ({
-    scenario: { monthlyExpenses: 4000, inflation: 0.02, pensionMonthly: 0 },
+  useScenario: (
+    _plan: unknown,
+    settings?: { targetIndependenceAge: number },
+  ) => ({
+    scenario: {
+      monthlyExpenses: 4000,
+      inflation: 0.02,
+      pensionMonthly: 0,
+      retirementAge: settings?.targetIndependenceAge ?? null,
+    },
     setScenario: mockSetScenario,
     reset: mockResetScenario,
     isDirty: mockScenarioDirty,
@@ -293,10 +304,17 @@ jest.mock("@components/features/independence", () => {
       onSave: () => void
       onViewChange: (v: string) => void
       view: string
+      scenario: Record<string, unknown>
+      retired?: boolean
     }) =>
       R.createElement(
         "div",
         null,
+        R.createElement(
+          "span",
+          null,
+          `retires at ${p.scenario.retirementAge}, retired: ${p.retired}`,
+        ),
         R.createElement("span", null, `view:${p.view}`),
         R.createElement("button", { onClick: p.onSave }, "save-scenario"),
         R.createElement(
@@ -556,6 +574,42 @@ describe("plan view page", () => {
     expect(mockUseUnifiedProjection).toHaveBeenLastCalledWith(
       expect.objectContaining({ isSharedPlan: true, enabled: true }),
     )
+  })
+
+  describe("the ages on the sliders", () => {
+    const share = (): void => {
+      mockPlansData = { data: [{ id: "p1" }], sharedPlanIds: ["p1"] }
+    }
+
+    it("are the reader's own on their own plan", () => {
+      render(<Page />)
+      expect(screen.getByText("retires at 60, retired: true")).toBeVisible()
+    })
+
+    it("are the owner's on a shared plan, once the answer carries them", () => {
+      share()
+      setup(
+        {},
+        {},
+        { adjustedProjection: { planInputs: { retirementAge: 67 } } },
+      )
+      render(<Page />)
+      expect(screen.getByText("retires at 67, retired: false")).toBeVisible()
+    })
+
+    it("are not set on a shared plan whose answer carries none", () => {
+      share()
+      setup({}, {}, { adjustedProjection: undefined })
+      render(<Page />)
+      expect(screen.getByText("retires at null, retired: false")).toBeVisible()
+    })
+
+    it("are not set while it is not known whose plan it is", () => {
+      mockPlansData = undefined
+      setup({}, {}, { adjustedProjection: undefined })
+      render(<Page />)
+      expect(screen.getByText("retires at null, retired: false")).toBeVisible()
+    })
   })
 
   it("does not enable the projection until the plans list resolves", () => {

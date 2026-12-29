@@ -31,6 +31,7 @@ import {
 } from "@components/features/independence"
 import { holdsAssets } from "@components/features/independence/useAssetBreakdown"
 import { useScenario } from "@components/features/independence/scenario/useScenario"
+import type { ScenarioState } from "@components/features/independence/scenario/types"
 import {
   applyRealReturn,
   scenarioPlanFigures,
@@ -148,6 +149,9 @@ function PlanView(): React.ReactElement {
     if (!idStr) return false
     return (plansData?.sharedPlanIds ?? []).includes(idStr)
   }, [plansData, id])
+  // The reader's settings, where they are the plan owner's too.
+  const ownSettings =
+    isSharedPlanResolved && !isSharedPlan ? independenceSettings : undefined
   // Owner's SystemUser.id from the shared plan row. Drives the owner-
   // scoped portfolio filter on the holdings SWR — when set, the
   // Assets-by-Category panel renders the plan owner's categories (via
@@ -180,7 +184,7 @@ function PlanView(): React.ReactElement {
     setScenario,
     reset: resetScenario,
     isDirty: scenarioIsDirty,
-  } = useScenario(plan, independenceSettings)
+  } = useScenario(plan, ownSettings)
 
   // Strategy view dropdown — seeded from the projection's effective strategy
   // once it arrives. Drives the ScenarioBar headline gauge order and the
@@ -471,19 +475,14 @@ function PlanView(): React.ReactElement {
     return blendedReturn(Object.values(holdingsData.positions))
   }, [holdingsData, plan?.manualAssets, effectivePlanValues, usingManualAssets])
 
-  // Derive age values from user-level independence settings
+  // Shown until the projection echoes the owner's ages.
   const currentYear = new Date().getFullYear()
-  const currentAge = independenceSettings?.yearOfBirth
-    ? currentYear - independenceSettings.yearOfBirth
+  const currentAge = ownSettings?.yearOfBirth
+    ? currentYear - ownSettings.yearOfBirth
     : undefined
-
-  const lifeExpectancy = independenceSettings?.lifeExpectancy
-
-  // Age at retiredOn for a retired user, else the target age. Shown until the
-  // projection echoes the owner's, which for a shared plan is not the reader's.
-  const retirementAge = isSharedPlan
-    ? undefined
-    : planRetirementAge(independenceSettings)
+  const lifeExpectancy = ownSettings?.lifeExpectancy
+  // Age at retiredOn for a retired user, else the target age.
+  const retirementAge = planRetirementAge(ownSettings)
 
   // Identify pension/policy assets with lump sum settings for FV projection
   const lumpSumAssets = useMemo((): LumpSumAsset[] => {
@@ -566,6 +565,14 @@ function PlanView(): React.ReactElement {
   const displayCurrentAge = displayAges.currentAge
   const displayRetirementAge = displayAges.retirementAge
   const displayLifeExpectancy = displayAges.lifeExpectancy
+  // On a shared plan the scenario states no age; the sliders show the owner's.
+  // Shown only: sent, they would override what svc-retire reads itself.
+  const shownScenario: ScenarioState = {
+    ...scenario,
+    currentAge: scenario.currentAge ?? displayCurrentAge ?? null,
+    retirementAge: scenario.retirementAge ?? displayRetirementAge ?? null,
+    lifeExpectancy: scenario.lifeExpectancy ?? displayLifeExpectancy ?? null,
+  }
 
   // Fetch FV projections for lump sum pension/policy assets, with the assumptions
   // the projection ran on, so both show the same policy.
@@ -1045,7 +1052,7 @@ function PlanView(): React.ReactElement {
               Wealth-tab card. Replaces the old What-If modal + summary bar. */}
           {plan && (
             <ScenarioBar
-              scenario={scenario}
+              scenario={shownScenario}
               onScenarioChange={setScenario}
               onReset={resetScenario}
               onSave={() => setShowSaveDialog(true)}
@@ -1068,7 +1075,7 @@ function PlanView(): React.ReactElement {
               planEquityRate={plan.equityReturnRate}
               planCashAlloc={plan.cashAllocation}
               pathToHorizon={adjustedProjection?.pathToHorizon}
-              retired={!!independenceSettings?.retiredOn}
+              retired={!!ownSettings?.retiredOn}
             />
           )}
 
