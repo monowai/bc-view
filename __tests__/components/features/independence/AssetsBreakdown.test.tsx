@@ -60,6 +60,7 @@ function renderIt(
       liquidAssets={3000}
       effectiveCurrency="S$"
       effectiveFxRate={2}
+      isPending={false}
       isCalculating={false}
       holdingsLoaded
       usingManualAssets={false}
@@ -94,19 +95,33 @@ describe("AssetsBreakdown", () => {
     expect(screen.getByText("Loading holdings...")).toBeInTheDocument()
   })
 
+  it("shows no figure while the projection is being worked out", () => {
+    renderIt({ isPending: true, categorySlices: [] })
+    expect(screen.getByText("Calculating projection...")).toBeInTheDocument()
+    expect(screen.queryByText("Total Assets")).not.toBeInTheDocument()
+    expect(screen.queryByText("No holdings found")).not.toBeInTheDocument()
+  })
+
+  it("says why there are no figures when the projection failed", () => {
+    renderIt({ failure: "offline", categorySlices: [] })
+    expect(screen.getByText("offline")).toBeInTheDocument()
+    expect(screen.queryByText("Total Assets")).not.toBeInTheDocument()
+    expect(screen.queryByText("No holdings found")).not.toBeInTheDocument()
+  })
+
   it("shows an empty state with no categories", () => {
     renderIt({ categorySlices: [] })
     expect(screen.getByText("No holdings found")).toBeInTheDocument()
   })
 
-  it("converts values at the display fx rate and splits spendable from non-spendable", () => {
+  it("shows the service's amounts as they come and splits spendable from non-spendable", () => {
     renderIt()
-    expect(screen.getByText("S$2,000")).toBeInTheDocument() // Cash 1000 x 2
-    expect(screen.getByText("S$4,000")).toBeInTheDocument() // Equity
-    expect(screen.getByText("S$10,000")).toBeInTheDocument() // Property
-    // Retirement Fund and the liquid total both come to 3000 x 2
-    expect(screen.getAllByText("S$6,000")).toHaveLength(2)
-    expect(screen.getByText("S$22,000")).toBeInTheDocument() // total
+    expect(screen.getByText("S$1,000")).toBeInTheDocument() // Cash
+    expect(screen.getByText("S$2,000")).toBeInTheDocument() // Equity
+    expect(screen.getByText("S$5,000")).toBeInTheDocument() // Property
+    // Retirement Fund and the liquid total are both 3000
+    expect(screen.getAllByText("S$3,000")).toHaveLength(2)
+    expect(screen.getByText("S$11,000")).toBeInTheDocument() // total
     expect(screen.getAllByText("Non-spendable")).toHaveLength(2)
     expect(
       screen.getByText(
@@ -197,7 +212,8 @@ describe("AssetsBreakdown", () => {
     expect(
       screen.getByText("CPF LIFE (Escalating) from age 67"),
     ).toBeInTheDocument()
-    expect(screen.getByText("S$1,000")).toBeInTheDocument() // projected 500 x 2
+    // projected 500 x 2, beside the 1,000 in cash
+    expect(screen.getAllByText("S$1,000")).toHaveLength(2)
   })
 
   it("dashes a payout that could not be projected, and says why", () => {
@@ -268,6 +284,6 @@ describe("AssetsBreakdown", () => {
     })
     // the category, the total, the liquid and the non-spendable part
     expect(screen.getAllByText("–")).toHaveLength(4)
-    expect(screen.getByText("S$2,000")).toBeInTheDocument()
+    expect(screen.getByText("S$1,000")).toBeInTheDocument()
   })
 })

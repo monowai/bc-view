@@ -1,6 +1,8 @@
 import { useMemo } from "react"
 import { HoldingContract, Position, ValueInOption } from "types/beancounter"
+import type { RetirementProjection } from "types/independence"
 import { knownPart } from "@lib/leftOut"
+import { lacksValuation } from "@lib/independence/compositeOutlook"
 
 /** Whether anything is held; an amount that is not known is something held. */
 export const holdsAssets = (
@@ -111,6 +113,36 @@ function calculateAssetBreakdown(
     nonSpendableAssets: nonSpendable,
     totalAssets: valueOf(positions),
     hasAssets: holdsAssets(liquid, nonSpendable),
+    isLoaded: true,
+  }
+}
+
+const NOT_KNOWN: AssetBreakdown = {
+  liquidAssets: null,
+  nonSpendableAssets: null,
+  totalAssets: null,
+  hasAssets: false,
+  isLoaded: false,
+}
+
+/**
+ * What svc-retire counted as held, in the plan's own currency: the form in
+ * which a request states it. Not known without a projection.
+ */
+export function projectedAssets(
+  projection: RetirementProjection | null | undefined,
+): AssetBreakdown {
+  if (!projection || lacksValuation(projection)) return NOT_KNOWN
+  const inPlanCurrency = (amount: number): number =>
+    amount / (projection.displayFxRate || 1)
+  const totalAssets = inPlanCurrency(projection.totalAssets)
+  const liquidAssets = inPlanCurrency(projection.liquidAssets)
+  const nonSpendableAssets = totalAssets - liquidAssets
+  return {
+    liquidAssets,
+    nonSpendableAssets,
+    totalAssets,
+    hasAssets: holdsAssets(liquidAssets, nonSpendableAssets),
     isLoaded: true,
   }
 }

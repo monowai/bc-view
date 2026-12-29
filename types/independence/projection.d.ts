@@ -503,6 +503,11 @@ export interface RetirementProjection {
   firePathProjections?: YearlyProjection[]
   /** The original plan currency before display conversion */
   planCurrency?: string
+  /**
+   * What is held today by category, pensions in no portfolio included; in
+   * display currency. Empty when the amounts were entered or sent.
+   */
+  assetBreakdown?: Array<{ category: string; value: number }>
   /** FX rate applied for display conversion (1.0 if same as planCurrency) */
   displayFxRate?: number
   /** Plan input values used in calculations (in display currency) */

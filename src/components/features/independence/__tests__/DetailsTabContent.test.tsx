@@ -128,7 +128,6 @@ const defaultProps = {
   effectiveCurrency: "SGD",
   planCurrency: "SGD",
   onEditDetails: jest.fn(),
-  liquidAssets: 500000,
   blendedReturnRate: 0.055,
   currentAge: 42,
   retirementAge: 60,
@@ -364,6 +363,21 @@ describe("DetailsTabContent", () => {
     const tile = screen.getByText("Projected funds at retirement").parentElement
     expect(tile).toHaveTextContent("at independence")
     expect(tile).not.toHaveTextContent("could not be projected")
+  })
+
+  it("shows the funds of today as the service gives them, already converted", () => {
+    render(
+      <DetailsTabContent
+        {...defaultProps}
+        projection={{ ...mockProjection, preRetirementAccumulation: undefined }}
+        effectiveFxRate={0.5}
+        includedPensionFvDifferential={20000}
+      />,
+    )
+    // 500,000 as sent, and 20,000 in the plan's currency at 0.5
+    expect(
+      screen.getByText("Projected funds at retirement").parentElement,
+    ).toHaveTextContent("510,000")
   })
 
   it("does not show VerdictBanner when there are no findings", () => {

@@ -5,7 +5,7 @@ import {
   groupIrr,
   totalsViewOf,
 } from "../holdings/calculateHoldings"
-import { compareKnown, percentOf } from "../known"
+import { compareKnown, percentOf, timesKnown } from "../known"
 import {
   dayChangeOf,
   knownPart,
@@ -192,6 +192,17 @@ export function serverBreakdownToAllocationSlices(
     () => null,
   )
 }
+
+/** The slices in another currency. */
+export const slicesAtRate = (
+  slices: AllocationSlice[],
+  rate: number,
+): AllocationSlice[] =>
+  slices.map((slice) => ({
+    ...slice,
+    value: timesKnown(slice.value, rate),
+    gainOnDay: timesKnown(slice.gainOnDay, rate),
+  }))
 
 /**
  * Transform Holdings (with pre-calculated holdingGroups) into chart slices.

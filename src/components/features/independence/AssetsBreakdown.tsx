@@ -19,13 +19,17 @@ interface AssetsBreakdownProps {
   spendableCategories: string[]
   onToggleCategory: (category: string) => void
   pensionProjections: PensionProjection[]
-  /** The known part; null when that is nothing. */
+  /** As svc-retire gives them, in the currency shown; null when not known. */
   totalAssets: number | null
   liquidAssets: number | null
   /** What the totals do not count. */
   leftOut?: LeftOut[]
   effectiveCurrency: string
   effectiveFxRate: number
+  /** The projection that values all this has not arrived yet. */
+  isPending: boolean
+  /** Why the projection gives no figures. */
+  failure?: React.ReactNode
   isCalculating: boolean
   holdingsLoaded: boolean
   usingManualAssets: boolean
@@ -54,6 +58,8 @@ export default function AssetsBreakdown({
   leftOut,
   effectiveCurrency,
   effectiveFxRate,
+  isPending,
+  failure,
   isCalculating,
   holdingsLoaded,
   usingManualAssets,
@@ -104,8 +110,7 @@ export default function AssetsBreakdown({
   const amount = (value: number | null): string =>
     formatKnown(
       value,
-      (known) =>
-        `${effectiveCurrency}${Math.round(known * effectiveFxRate).toLocaleString()}`,
+      (known) => `${effectiveCurrency}${Math.round(known).toLocaleString()}`,
     )
 
   return (
@@ -129,9 +134,15 @@ export default function AssetsBreakdown({
         )}
       </div>
 
-      {!holdingsLoaded && !usingManualAssets ? (
+      {failure ? (
+        <p className="py-8 text-center text-gray-600">{failure}</p>
+      ) : !holdingsLoaded && !usingManualAssets ? (
         <div className="text-center py-8 text-gray-500">
           <Spinner label={"Loading holdings..."} size="lg" />
+        </div>
+      ) : isPending ? (
+        <div className="text-center py-8 text-gray-500">
+          <Spinner label={"Calculating projection..."} size="lg" />
         </div>
       ) : categorySlices.length === 0 ? (
         <div className="text-center py-8 text-gray-500">

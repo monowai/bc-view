@@ -275,6 +275,8 @@ export function useUnifiedProjection({
       }
     } catch (err) {
       console.error("Failed to calculate projection:", err)
+      // The last answer was to another question.
+      setProjection(null)
       setError(err instanceof Error ? err : new Error(String(err)))
     } finally {
       setIsCalculating(false)

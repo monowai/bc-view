@@ -7,6 +7,7 @@ import { editPhaseHref } from "@lib/independence/editPhase"
 import { Position } from "types/beancounter"
 import {
   serverBreakdownToAllocationSlices,
+  slicesAtRate,
   slicesTotal,
   transformToAllocationSlices,
 } from "@lib/allocation/aggregateHoldings"
@@ -29,7 +30,10 @@ import {
   PlanFiOverviewTab,
   ScenarioBar,
 } from "@components/features/independence"
-import { holdsAssets } from "@components/features/independence/useAssetBreakdown"
+import {
+  holdsAssets,
+  projectedAssets,
+} from "@components/features/independence/useAssetBreakdown"
 import { useScenario } from "@components/features/independence/scenario/useScenario"
 import type { ScenarioState } from "@components/features/independence/scenario/types"
 import {
@@ -63,7 +67,10 @@ import {
   blendedReturn,
   DEFAULT_EXPECTED_RETURN,
 } from "@lib/independence/blendedReturn"
-import { mergeLeftOut } from "@lib/leftOut"
+import {
+  lacksValuation,
+  VALUATION_NOT_KNOWN,
+} from "@lib/independence/compositeOutlook"
 import Alert from "@components/ui/Alert"
 import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import Spinner from "@components/ui/Spinner"
@@ -418,19 +425,6 @@ function PlanView(): React.ReactElement {
 
   // Determine if assets are loaded (for enabling asset-dependent tabs)
   const hasAssets = holdsAssets(liquidAssets, nonSpendableAssets)
-  // Stable reference for the report container: an inline literal would
-  // change identity every render and re-key its Monte Carlo callback.
-  const reportAssets = useMemo(
-    () => ({
-      liquidAssets,
-      nonSpendableAssets,
-      totalAssets,
-      hasAssets,
-      isLoaded: true,
-    }),
-    [liquidAssets, nonSpendableAssets, totalAssets, hasAssets],
-  )
-
   // Calculate weighted blended return rate from per-asset expected return rates
   const blendedReturnRate = useMemo(() => {
     // When using manual assets, calculate weighted rate based on effective rates
@@ -589,42 +583,43 @@ function PlanView(): React.ReactElement {
     [pensionProjections, effectiveSpendableCategories],
   )
 
-  // Display totals: prefer the server's authoritative numbers from the
-  // projection echo so composite assets (CPF sub-accounts, future ILP/
-  // generic) are reflected in the tile. Local categorySlices roll-up
-  // omits composite assets because they aren't svc-position positions —
-  // the projection (via PlanAllocationService) is the single source of
-  // truth. Fall back to the local sum until the projection lands so the
-  // tile renders something on first paint.
-  const projectionTotals = adjustedProjection as unknown as
-    { totalAssets?: number; liquidAssets?: number } | null | undefined
-  const displayTotalAssets =
-    projectionTotals?.totalAssets != null
-      ? projectionTotals.totalAssets
-      : totalAssets
-  const displayLiquidAssets =
-    projectionTotals?.liquidAssets != null
-      ? projectionTotals.liquidAssets
-      : liquidAssets
-
-  // Server-side asset breakdown (projection echo) drives the headline
-  // category chart so composite policies (CPF / ILP / generic) appear
-  // alongside Cash / ETF without bc-view re-deriving from svc-position
-  // holdings (which don't see composite balances). Falls back to the
-  // local roll-up until the projection lands so the chart renders on
-  // first paint.
-  const projectionAssetBreakdown = (
-    adjustedProjection as unknown as
-      | { assetBreakdown?: Array<{ category: string; value: number }> }
-      | null
-      | undefined
-  )?.assetBreakdown
+  // What is held is the service's to say: it also counts what is in no
+  // portfolio (CPF, pensions), which the holdings read here do not show.
+  // Nothing is shown in its place while it is worked out, or when it failed.
+  const valued =
+    adjustedProjection && !lacksValuation(adjustedProjection)
+      ? adjustedProjection
+      : null
+  // A what-if amount is no answer to what is held.
+  const planAssets = useMemo(
+    () =>
+      projectedAssets(
+        scenario.liquidAssets == null
+          ? adjustedProjection
+          : (baselineProjection ?? adjustedProjection),
+      ),
+    [scenario.liquidAssets, adjustedProjection, baselineProjection],
+  )
+  // The entered amounts of a plan come without a breakdown: they are its
+  // categories. On a shared plan those held here are the reader's own.
   const displayCategorySlices = useMemo(() => {
-    if (projectionAssetBreakdown && projectionAssetBreakdown.length > 0) {
-      return serverBreakdownToAllocationSlices(projectionAssetBreakdown)
+    if (!valued) return []
+    if (valued.assetBreakdown?.length) {
+      return serverBreakdownToAllocationSlices(valued.assetBreakdown)
     }
-    return categorySlices
-  }, [projectionAssetBreakdown, categorySlices])
+    return isSharedPlan
+      ? []
+      : slicesAtRate(categorySlices, valued.displayFxRate ?? 1)
+  }, [valued, isSharedPlan, categorySlices])
+
+  const failure = projectionError ? (
+    <>
+      The projection could not be calculated:{" "}
+      <ProjectionFailure error={projectionError} isSharedPlan={isSharedPlan} />
+    </>
+  ) : adjustedProjection && !valued ? (
+    VALUATION_NOT_KNOWN
+  ) : null
 
   // FIRE data is ready when backend projection has completed with valid metrics
   const fireDataReady =
@@ -893,7 +888,7 @@ function PlanView(): React.ReactElement {
             plan={plan}
             projection={adjustedProjection}
             baselineProjection={baselineProjection}
-            assets={reportAssets}
+            assets={planAssets}
             scenario={scenario}
             monthlyInvestment={monthlyInvestment}
             rentalIncome={rentalIncome}
@@ -914,13 +909,7 @@ function PlanView(): React.ReactElement {
       if (!isCalculating && projectionError) {
         return (
           <div className="py-12 text-center text-gray-600">
-            <p>
-              The projection could not be calculated:{" "}
-              <ProjectionFailure
-                error={projectionError}
-                isSharedPlan={isSharedPlan}
-              />
-            </p>
+            <p>{failure}</p>
             {backLink}
           </div>
         )
@@ -991,13 +980,7 @@ function PlanView(): React.ReactElement {
 
           {projectionError && (
             <div className="mb-4">
-              <Alert>
-                The projection could not be calculated:{" "}
-                <ProjectionFailure
-                  error={projectionError}
-                  isSharedPlan={isSharedPlan}
-                />
-              </Alert>
+              <Alert>{failure}</Alert>
             </div>
           )}
 
@@ -1057,7 +1040,7 @@ function PlanView(): React.ReactElement {
               onReset={resetScenario}
               onSave={() => setShowSaveDialog(true)}
               isDirty={scenarioIsDirty}
-              currency={effectiveCurrency}
+              currency={planCurrency}
               fiMetrics={adjustedProjection?.fiMetrics}
               view={
                 strategyView ??
@@ -1069,7 +1052,7 @@ function PlanView(): React.ReactElement {
                   ? adjustedProjection?.effectiveHeadlineMetric
                   : undefined
               }
-              derivedLiquidAssets={liquidAssets}
+              derivedLiquidAssets={planAssets.liquidAssets}
               planInflation={plan.inflationRate}
               planCashRate={plan.cashReturnRate}
               planEquityRate={plan.equityReturnRate}
@@ -1108,7 +1091,6 @@ function PlanView(): React.ReactElement {
                 effectiveCurrency={effectiveCurrency}
                 planCurrency={planCurrency}
                 onEditDetails={() => setShowEditDetailsModal(true)}
-                liquidAssets={displayLiquidAssets}
                 blendedReturnRate={blendedReturnRate}
                 currentAge={displayCurrentAge}
                 retirementAge={displayRetirementAge}
@@ -1127,13 +1109,7 @@ function PlanView(): React.ReactElement {
                   plan={plan}
                   projection={adjustedProjection}
                   scenario={scenario}
-                  assets={{
-                    liquidAssets,
-                    nonSpendableAssets,
-                    totalAssets,
-                    hasAssets,
-                    isLoaded: true,
-                  }}
+                  assets={planAssets}
                   monthlyInvestment={monthlyInvestment}
                   rentalIncome={rentalIncome}
                   displayCurrency={displayCurrency ?? undefined}
@@ -1223,13 +1199,7 @@ function PlanView(): React.ReactElement {
                 <div className="border-t border-gray-100 px-4 py-4 sm:px-6">
                   <MonteCarloTab
                     plan={plan}
-                    assets={{
-                      liquidAssets,
-                      nonSpendableAssets,
-                      totalAssets,
-                      hasAssets,
-                      isLoaded: true,
-                    }}
+                    assets={planAssets}
                     monthlyInvestment={monthlyInvestment}
                     scenario={scenario}
                     rentalIncome={rentalIncome}
@@ -1247,7 +1217,7 @@ function PlanView(): React.ReactElement {
 
           {/* ——— Set up: what this stage can spend ——— */}
           {effectiveTab === "setup" &&
-            (isSharedPlan && displayCategorySlices.length === 0 ? (
+            (isSharedPlan && valued && displayCategorySlices.length === 0 ? (
               <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-900">
                 <p className="font-medium mb-1">
                   <i className="fas fa-share-alt mr-2"></i>
@@ -1266,13 +1236,15 @@ function PlanView(): React.ReactElement {
                 spendableCategories={spendableCategories}
                 onToggleCategory={toggleCategory}
                 pensionProjections={pensionProjections}
-                totalAssets={displayTotalAssets}
-                liquidAssets={displayLiquidAssets}
-                leftOut={
-                  projectionTotals?.totalAssets != null
-                    ? adjustedProjection?.leftOut
-                    : mergeLeftOut(categorySlices.map((s) => s.leftOut))
+                totalAssets={valued?.totalAssets ?? null}
+                liquidAssets={valued?.liquidAssets ?? null}
+                leftOut={valued?.leftOut}
+                isPending={
+                  !adjustedProjection &&
+                  !projectionError &&
+                  (hasAssets || isSharedPlan)
                 }
+                failure={failure}
                 effectiveCurrency={effectiveCurrency}
                 effectiveFxRate={effectiveFxRate}
                 isCalculating={isCalculating}

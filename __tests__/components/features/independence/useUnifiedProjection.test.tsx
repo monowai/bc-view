@@ -143,6 +143,18 @@ describe("useUnifiedProjection", () => {
     await waitFor(() => expect(result.current.error?.message).toBe("offline"))
   })
 
+  it("drops the last answer when the next one fails", async () => {
+    const { result, rerender } = renderHook(
+      ({ a }) => useUnifiedProjection({ plan, assets: a }),
+      { initialProps: { a: assets } },
+    )
+    await waitFor(() => expect(result.current.projection).not.toBeNull())
+    mockFetch.mockResolvedValue(refused(NO_RATE))
+    rerender({ a: { ...assets, liquidAssets: 200000 } })
+    await waitFor(() => expect(result.current.error?.message).toBe(NO_RATE))
+    expect(result.current.projection).toBeNull()
+  })
+
   it("debounces a recalculation when liquid assets change", async () => {
     const { result, rerender } = renderHook(
       ({ a }) => useUnifiedProjection({ plan, assets: a }),

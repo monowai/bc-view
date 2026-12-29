@@ -44,7 +44,6 @@ interface DetailsTabContentProps {
   onEditDetails: () => void
   // Headline outcome figures (Spendable at Independence) shown on Summary.
   /** Null when not known: something held has no value. */
-  liquidAssets: number | null
   blendedReturnRate: number | null
   currentAge: number | undefined
   /** Undefined when the owner has not set one. */
@@ -67,7 +66,6 @@ export default function DetailsTabContent({
   effectiveCurrency,
   planCurrency,
   onEditDetails,
-  liquidAssets,
   blendedReturnRate,
   currentAge,
   retirementAge,
@@ -145,9 +143,9 @@ export default function DetailsTabContent({
       projection.preRetirementAccumulation?.liquidAssetsAtRetirement
     return atRetirement
       ? lessKnown(atRetirement, timesKnown(excludedPensionFV, effectiveFxRate))
-      : timesKnown(
-          addKnown(liquidAssets, includedPensionFvDifferential),
-          effectiveFxRate,
+      : addKnown(
+          projection.liquidAssets,
+          timesKnown(includedPensionFvDifferential, effectiveFxRate),
         )
   })()
 
