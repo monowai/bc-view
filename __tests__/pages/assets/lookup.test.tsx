@@ -295,7 +295,11 @@ describe("Asset Lookup Page — tabbed layout", () => {
         position: makePosition({
           asset: makeAsset({ id: "asset-1", code: "AAPL" }),
           quantityValues: { total: 100, purchased: 100 },
-          moneyValues: { marketValue: null, costValue: 900 },
+          moneyValues: {
+            marketValue: null,
+            costValue: 900,
+            unrealisedGain: null,
+          },
         }),
       },
     ]
@@ -306,6 +310,30 @@ describe("Asset Lookup Page — tabbed layout", () => {
     expect(within(row).getAllByText("–")).toHaveLength(2)
     expect(row).toHaveTextContent("900.00")
     expect(row).not.toHaveTextContent("%")
+  })
+
+  it("shows the unrealised gain the holdings show, not one of its own", () => {
+    positionsData = [
+      {
+        ...positionsFixture[0],
+        position: makePosition({
+          asset: makeAsset({ id: "asset-1", code: "AAPL" }),
+          quantityValues: { total: 100, purchased: 100 },
+          moneyValues: {
+            marketValue: 1200,
+            costValue: 1000,
+            unrealisedGain: 150,
+          },
+        }),
+      },
+    ]
+    render(<AssetLookupPage />)
+
+    const holders = screen.getByRole("table", { name: "Holders" })
+    expect(within(holders).getByText("Unrealised")).toBeInTheDocument()
+    const row = within(holders).getByText("GROWTH").closest("tr")!
+    expect(row).toHaveTextContent("+15.0%")
+    expect(row).not.toHaveTextContent("+20.0%")
   })
 
   it("shows only Previously held when no portfolio holds the asset now", () => {

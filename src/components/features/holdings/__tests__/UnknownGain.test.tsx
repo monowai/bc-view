@@ -90,7 +90,7 @@ describe("a gain that is not known shows a dash, never zero", () => {
         groupBy={"Asset Classification" as never}
       />,
     )
-    const figure = screen.getByText("Total Gain", { selector: "dt" })
+    const figure = screen.getByText("Net Gain", { selector: "dt" })
       .nextElementSibling as HTMLElement
     expect(figure).toHaveTextContent(/^–$/)
     expect(figure).toHaveClass("text-gray-500")
@@ -110,7 +110,7 @@ describe("a gain that is not known shows a dash, never zero", () => {
         valueIn="PORTFOLIO"
       />,
     )
-    expect(screen.getByTitle("Total profit")).toHaveTextContent(/^–$/)
+    expect(screen.getByTitle("Net Gain")).toHaveTextContent(/^–$/)
     render(
       <PositionCard
         position={group.positions[0]}

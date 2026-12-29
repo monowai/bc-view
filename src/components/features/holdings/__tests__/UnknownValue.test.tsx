@@ -415,7 +415,7 @@ describe("a pension with no contributions recorded: the gain leaves it out", () 
     )
     expect(screen.getByText(NOTE).previousElementSibling).toHaveAttribute(
       "title",
-      "Total profit",
+      "Net Gain",
     )
   })
 
@@ -452,9 +452,7 @@ describe("a pension with no contributions recorded: the gain leaves it out", () 
         groupBy={GroupBy.SECTOR as never}
       />,
     )
-    expect(screen.getByText(NOTE).closest("div")).toHaveTextContent(
-      "Total Gain",
-    )
+    expect(screen.getByText(NOTE).closest("div")).toHaveTextContent("Net Gain")
   })
 
   it("under the heat map, whose tiles show gains", () => {

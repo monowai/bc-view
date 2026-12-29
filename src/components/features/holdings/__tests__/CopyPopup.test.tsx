@@ -162,10 +162,10 @@ describe("CopyPopup", () => {
       "Cost Value",
       "Unrealised Gain",
       "Realised Gain",
-      "Dividends",
+      "Income",
       "IRR",
       "Weight",
-      "Total Gain",
+      "Net Gain",
     ]
     render(
       <CopyPopup

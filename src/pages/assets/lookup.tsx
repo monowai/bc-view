@@ -39,7 +39,7 @@ import {
   formatKnown,
   gainLossClass,
 } from "@lib/formatters"
-import { lessKnown, percentOf } from "@lib/known"
+import { percentOf } from "@lib/known"
 import Alert from "@components/ui/Alert"
 import EmptyState from "@components/ui/EmptyState"
 import PreviouslyHeld, {
@@ -764,7 +764,7 @@ function AssetLookupPage(): React.ReactElement {
                             {"Value"}
                           </th>
                           <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell">
-                            {"Gain"}
+                            {"Unrealised"}
                           </th>
                           <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                             {"Actions"}
@@ -775,12 +775,7 @@ function AssetLookupPage(): React.ReactElement {
                         {visiblePositions.map((ap, idx) => {
                           const moneyValues =
                             ap.position?.moneyValues?.PORTFOLIO
-                          const gain = moneyValues
-                            ? lessKnown(
-                                moneyValues.marketValue,
-                                moneyValues.costValue,
-                              )
-                            : null
+                          const gain = moneyValues?.unrealisedGain ?? null
                           const gainPercent = percentOf(
                             gain,
                             moneyValues?.costValue ?? null,

@@ -160,7 +160,7 @@ const HEADER_LABELS: Record<string, string> = {
   "gain.realised": "Realised",
   weight: "Weight",
   alpha: "Alpha",
-  gain: "Gain",
+  gain: "Net Gain",
 }
 
 /**

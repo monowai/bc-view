@@ -825,7 +825,7 @@ const CardView: React.FC<CardViewProps> = ({
                 className={`text-sm font-semibold whitespace-nowrap ${
                   isPositive ? "text-green-200" : "text-red-200"
                 }`}
-                title="Total profit"
+                title="Net Gain"
               >
                 <SignedGain
                   gain={totals.totalGain}

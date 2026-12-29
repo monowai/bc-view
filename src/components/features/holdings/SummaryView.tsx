@@ -340,7 +340,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
             />
           </Figure>
           <Figure
-            label="Total Gain"
+            label="Net Gain"
             title={TOTAL_GAIN_HELP}
             valueClass={`text-lg ${signClass(viewTotals.totalGain)}`}
           >
@@ -362,7 +362,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
           </Figure>
         </dl>
         <dl className={`${FIGURE_GRID} gap-y-4 border-t border-gray-100 py-4`}>
-          <Figure label="Dividends" valueClass="text-sm text-gray-900">
+          <Figure label="Income" valueClass="text-sm text-gray-900">
             <Money
               value={convert(viewTotals.dividends)}
               currencySymbol={effectiveCurrencySymbol}

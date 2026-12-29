@@ -106,14 +106,14 @@ describe("SummaryView", () => {
 
   it("shows total gain, IRR and the detail figures", () => {
     renderSummary()
-    expect(figure("Total Gain")).toHaveTextContent("+$1,500.00")
+    expect(figure("Net Gain")).toHaveTextContent("+$1,500.00")
     expect(figure("IRR")).toHaveTextContent("+12.30%")
     const realised = figure("Realised Gain")
     expect(realised).toHaveTextContent("-$20.00")
     expect(realised).toHaveClass("text-red-600")
     expect(realised.querySelector(".fa-caret-down")).not.toBeNull()
     expect(figure("Unrealised Gain")).toHaveTextContent("+$1,520.00")
-    expect(figure("Dividends")).toHaveTextContent("$40.00")
+    expect(figure("Income")).toHaveTextContent("$40.00")
     expect(figure("Purchases")).toHaveTextContent("$8,000.00")
     expect(figure("Sales")).toHaveTextContent("$500.00")
   })
