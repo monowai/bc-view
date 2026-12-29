@@ -218,21 +218,31 @@ describe("GET /api/holdings/weights", () => {
     expect(mockFetchError).toHaveBeenCalled()
   })
 
-  it("refuses weights, naming the holding, while a value is not known", async () => {
+  it("weighs the holdings with a value, and names the others once", async () => {
     ;(global.fetch as jest.Mock).mockResolvedValueOnce(
       okJson({
         data: {
           positions: {
             a: position("1", "AAA", 300),
             b: position("2", "BBB", null),
+            c: position("3", "CCC", 100),
           },
         },
       }),
     )
+    ;(global.fetch as jest.Mock).mockResolvedValueOnce(
+      okJson({ data: { positions: { b: position("2", "BBB", null) } } }),
+    )
     const { res, status, json } = makeRes()
-    await handler(makeReq(), res)
-    expect(status).toHaveBeenCalledWith(422)
-    expect(json).toHaveBeenCalledTimes(1)
-    expect(json.mock.calls[0][0].error).toContain("BBB")
+    await handler(makeReq({ portfolioIds: "ONE,TWO" }), res)
+    expect(status).toHaveBeenCalledWith(200)
+    const answer = json.mock.calls[0][0]
+    expect(answer.totalValue).toBe(400)
+    expect(answer.weights.map((w: { weight: number }) => w.weight)).toEqual([
+      0.75, 0.25,
+    ])
+    expect(answer.leftOut).toEqual([
+      expect.objectContaining({ assetId: "2", code: "BBB" }),
+    ])
   })
 })
