@@ -52,7 +52,8 @@ function renderChart(hideValues = false): void {
     plans: [],
     phases: [],
     setPhases: jest.fn(),
-    displayCurrency: "SGD",
+    // just chosen; the projection is still in SGD
+    displayCurrency: "NZD",
     setDisplayCurrency: jest.fn(),
     excludedPlanIds: new Set<string>(),
     toggleExclusion: jest.fn(),

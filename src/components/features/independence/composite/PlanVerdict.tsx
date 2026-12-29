@@ -27,7 +27,7 @@ const HIDDEN_VALUE = "****"
  * word and an icon, so the verdict survives a red/green colour deficiency.
  */
 export default function PlanVerdict(): React.ReactElement | null {
-  const { projection, isLoading, currentAge, displayCurrency, property, mc } =
+  const { projection, isLoading, currentAge, property, mc } =
     useCompositeProjectionContext()
   const { hideValues } = usePrivacyMode()
 
@@ -48,7 +48,9 @@ export default function PlanVerdict(): React.ReactElement | null {
   const money = (v: number | null): string =>
     hideValues
       ? HIDDEN_VALUE
-      : formatKnown(v, (known) => formatCompact(known, displayCurrency))
+      : formatKnown(v, (known) =>
+          formatCompact(known, projection.displayCurrency),
+        )
 
   const successRate = mc.result?.successRate
   const trajectory = trajectoryStatement(outlook, answers)

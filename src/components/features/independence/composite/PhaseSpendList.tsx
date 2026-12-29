@@ -72,7 +72,7 @@ function PhaseSpend({
 }): React.ReactElement {
   const router = useRouter()
   const { hideValues } = usePrivacyMode()
-  const { projection, displayCurrency } = useCompositeProjectionContext()
+  const { projection } = useCompositeProjectionContext()
   const [showTypicalYear, setShowTypicalYear] = useState(false)
   const { expenses, isLoading } = usePlanExpenses(phase.planId)
   const stageRows = useMemo(
@@ -129,10 +129,10 @@ function PhaseSpend({
           </div>
         }
       />
-      {showTypicalYear && (
+      {showTypicalYear && projection && (
         <YearFlowDialog
           title={`${phase.planName} · typical year, age ${phase.fromAge}–${phase.toAge}`}
-          currency={displayCurrency}
+          currency={projection.displayCurrency}
           row={typical}
           expenseMix={expenseMix}
           average

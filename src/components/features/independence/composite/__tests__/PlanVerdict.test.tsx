@@ -67,6 +67,20 @@ describe("PlanVerdict target ending balance", () => {
     expect(screen.queryByText(/target ending balance/i)).not.toBeInTheDocument()
   })
 
+  it("labels the amounts with the currency they are in, not the one just chosen", () => {
+    renderWithCtx({
+      displayCurrency: "NZD",
+      projection: projection({
+        targetBalance: 500_000,
+        surplusOrDeficit: 120_000,
+      }),
+    })
+    expect(screen.getByText(/target ending balance/i)).toHaveTextContent(
+      "S$500K",
+    )
+    expect(screen.queryByText(/NZ\$/)).not.toBeInTheDocument()
+  })
+
   it("shows a green surplus line when the balance clears the target", () => {
     renderWithCtx({
       projection: projection({

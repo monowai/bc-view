@@ -91,7 +91,8 @@ function renderTable(
   ],
 ): void {
   const ctx = {
-    displayCurrency: "SGD",
+    // just chosen; the projection is still in SGD
+    displayCurrency: "NZD",
     projection: {
       displayCurrency: "SGD",
       phases: [],

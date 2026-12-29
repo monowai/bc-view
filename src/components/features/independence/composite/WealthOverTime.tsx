@@ -317,7 +317,7 @@ export default function WealthOverTime(): React.ReactElement | null {
                   active={active}
                   label={label}
                   payload={payload}
-                  currency={displayCurrency}
+                  currency={projection.displayCurrency}
                   hideValues={hideValues}
                   planName={
                     madeOf.chartData.find((d) => d.age === Number(label))
@@ -364,7 +364,7 @@ export default function WealthOverTime(): React.ReactElement | null {
                     label={{
                       value: hideValues
                         ? "Target"
-                        : `Target ${formatCompact(fiNumber, displayCurrency)}`,
+                        : `Target ${formatCompact(fiNumber, projection.displayCurrency)}`,
                       position: "insideTopRight",
                       fontSize: 11,
                       fill: "#c2410c",
@@ -491,7 +491,7 @@ export default function WealthOverTime(): React.ReactElement | null {
         <JourneyRibbon
           data={deriveJourneyRibbon(fromCompositeRows(allRows), {
             depletionAge: projection.depletionAge,
-            currency: displayCurrency,
+            currency: projection.displayCurrency,
           })}
         />
       )}
@@ -562,7 +562,7 @@ export default function WealthOverTime(): React.ReactElement | null {
                   ? HIDDEN_VALUE
                   : formatCompact(
                       mc.result.terminalBalancePercentiles.p50,
-                      displayCurrency,
+                      projection.displayCurrency,
                     )
               }
               sub="middle outcome"
@@ -574,7 +574,7 @@ export default function WealthOverTime(): React.ReactElement | null {
                   ? HIDDEN_VALUE
                   : formatCompact(
                       mc.result.terminalBalancePercentiles.p10,
-                      displayCurrency,
+                      projection.displayCurrency,
                     )
               }
               sub="worst 1 in 10"

@@ -33,7 +33,7 @@ function formatMoney(value: number, currency: string, hide: boolean): string {
  */
 export default function YearByYearTable(): React.ReactElement | null {
   const { hideValues } = usePrivacyMode()
-  const { displayCurrency, projection } = useCompositeProjectionContext()
+  const { projection } = useCompositeProjectionContext()
   const [selected, setSelected] = useState<CompositeYearlyProjection | null>(
     null,
   )
@@ -48,6 +48,7 @@ export default function YearByYearTable(): React.ReactElement | null {
   )
 
   if (!projection) return null
+  const { displayCurrency } = projection
   const homeSold = saleSentencesByAge(projection)
 
   return (
