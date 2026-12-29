@@ -8,11 +8,13 @@ jest.mock("recharts", () => ({
     label,
   }: {
     x: number
-    label: { value: string; position: string; dy: number }
+    label: { position: string; content: React.ReactElement }
   }): React.ReactElement => (
-    <div data-testid="marker" data-side={label.position} data-dy={label.dy}>
-      {`${x}: ${label.value}`}
-    </div>
+    <svg data-testid="marker" data-age={x} data-side={label.position}>
+      {React.cloneElement(label.content as React.ReactElement<{ x: number }>, {
+        x: 5,
+      })}
+    </svg>
   ),
 }))
 
@@ -22,6 +24,9 @@ const marker = (age: number, label: string): AgeMarker => ({
   color: "#000",
 })
 
+const topOf = (element: HTMLElement): number =>
+  Number(element.querySelector("text")?.getAttribute("y"))
+
 const drawn = (markers: AgeMarker[]): HTMLElement[] => {
   render(<AgeMarkers markers={markers} domain={[60, 90]} />)
   return screen.getAllByTestId("marker")
@@ -30,14 +35,15 @@ const drawn = (markers: AgeMarker[]): HTMLElement[] => {
 describe("AgeMarkers", () => {
   it("writes each label on the side of its line that has the room", () => {
     const [early, late] = drawn([marker(62, "Early"), marker(85, "Late")])
-    expect(early).toHaveTextContent("62: Early")
+    expect(early).toHaveAttribute("data-age", "62")
+    expect(early).toHaveTextContent("Early")
     expect(early).toHaveAttribute("data-side", "insideTopLeft")
     expect(late).toHaveAttribute("data-side", "insideTopRight")
   })
 
   it("gives each label a line of its own, so none lies over another", () => {
     const rows = drawn([marker(68, "A"), marker(68, "B"), marker(70, "C")]).map(
-      (element) => Number(element.dataset.dy),
+      topOf,
     )
     expect(rows[1] - rows[0]).toBeGreaterThanOrEqual(12)
     expect(rows[2] - rows[1]).toBeGreaterThanOrEqual(12)
@@ -45,12 +51,12 @@ describe("AgeMarkers", () => {
 })
 
 describe("a label too long for one line on a phone", () => {
-  it("wraps, and the label under it starts below both its lines", () => {
+  it("breaks at its comma, and the label under it starts below both its lines", () => {
     const [first, second, third] = drawn([
       marker(68, "Home sold at 68, as planned"),
       marker(70, "B"),
       marker(71, "C"),
-    ]).map((element) => Number(element.dataset.dy))
+    ]).map(topOf)
     expect(second - first).toBe(2 * (third - second))
   })
 })

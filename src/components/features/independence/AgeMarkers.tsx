@@ -16,11 +16,43 @@ export interface AgeMarker {
 
 const FONT_SIZE = 11
 const LINE_HEIGHT = 14
-/** The room a label has on a phone: a longer one wraps, onto a second line. */
-const WIDTH = 115
-const CHARACTERS = 18
 /** Keeps the first label clear of the money axis's top figure. */
-const TOP_GAP = 8
+const TOP_GAP = 6
+/** A long label on two lines, so that it fits on a phone. */
+const linesOf = (label: string): string[] => label.split(/(?<=,) /)
+
+/**
+ * A label as those lines. Recharts would wrap it by a width, but measures it
+ * before the page's font has loaded, and so breaks it too early.
+ */
+const MarkerLabel: React.FC<{
+  lines: string[]
+  color: string
+  textAnchor: "start" | "end"
+  /** Where the label goes, as Recharts works it out. */
+  x?: number
+  y?: number
+  dy: number
+}> = ({ lines, color, textAnchor, x, y = 0, dy }) => (
+  <text
+    x={x}
+    y={y + dy}
+    textAnchor={textAnchor}
+    fill={color}
+    fontSize={FONT_SIZE}
+    fontWeight={600}
+    // A white edge, to stay readable over the drawn areas.
+    stroke="white"
+    strokeWidth={3}
+    paintOrder="stroke"
+  >
+    {lines.map((line, index) => (
+      <tspan key={line} x={x} dy={index === 0 ? FONT_SIZE : LINE_HEIGHT}>
+        {line}
+      </tspan>
+    ))}
+  </text>
+)
 
 /**
  * Dashed lines at ages, inside a Recharts chart whose age axis spans `domain`.
@@ -36,34 +68,33 @@ export default function AgeMarkers({
   domain: [number, number]
 }): React.ReactElement {
   const linesAbove = (index: number): number =>
-    markers
-      .slice(0, index)
-      .reduce((n, { label }) => n + (label.length > CHARACTERS ? 2 : 1), 0)
+    markers.slice(0, index).flatMap(({ label }) => linesOf(label)).length
   return (
     <>
-      {markers.map(({ age, label, color }, index) => (
-        <ReferenceLine
-          key={`${age}-${label}`}
-          x={age}
-          stroke={color}
-          strokeDasharray="4 4"
-          strokeWidth={1.5}
-          label={{
-            value: label,
-            position:
-              age - from < to - age ? "insideTopLeft" : "insideTopRight",
-            dy: TOP_GAP + linesAbove(index) * LINE_HEIGHT,
-            width: WIDTH,
-            fill: color,
-            fontSize: FONT_SIZE,
-            fontWeight: 600,
-            // A white edge, to stay readable over the drawn areas.
-            stroke: "white",
-            strokeWidth: 3,
-            paintOrder: "stroke",
-          }}
-        />
-      ))}
+      {markers.map(({ age, label, color }, index) => {
+        const isRight = age - from < to - age
+        return (
+          <ReferenceLine
+            key={`${age}-${label}`}
+            x={age}
+            stroke={color}
+            strokeDasharray="4 4"
+            strokeWidth={1.5}
+            label={{
+              value: label,
+              position: isRight ? "insideTopLeft" : "insideTopRight",
+              content: (
+                <MarkerLabel
+                  lines={linesOf(label)}
+                  color={color}
+                  textAnchor={isRight ? "start" : "end"}
+                  dy={TOP_GAP + linesAbove(index) * LINE_HEIGHT}
+                />
+              ),
+            }}
+          />
+        )
+      })}
     </>
   )
 }
