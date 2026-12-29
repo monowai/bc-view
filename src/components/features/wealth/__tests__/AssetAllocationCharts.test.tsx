@@ -93,7 +93,9 @@ describe("AssetAllocationCharts — asset view always lists", () => {
     expect(screen.queryByText("Asset 10")).toBeNull()
     expect(screen.getByText(/1–10 of 15/)).toBeInTheDocument()
     // asset 0 = (15 - 0) * 1000 = 15,000; symbol + amount share one span.
-    expect(screen.getByText("$15,000")).toBeInTheDocument()
+    expect(screen.getByText("15,000").parentElement).toHaveTextContent(
+      /^\$15,000$/,
+    )
   })
 
   it("pages to the remaining assets via Next", () => {
@@ -147,12 +149,24 @@ describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
     expect(screen.getByText("-10.0%")).toBeInTheDocument()
   })
 
+  it("says what the shares by liquidity leave out too", () => {
+    renderCharts(makeHoldings(1), {
+      leftOut: [
+        { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+      ],
+    })
+    expect(
+      screen.getByRole("heading", { name: "By Liquidity without Acme" }),
+    ).toBeInTheDocument()
+  })
+
   it("names a holding without a value instead of drawing it, and dashes its row", () => {
     const holdings = makeHoldings(3)
     const { moneyValues } = holdings.positions.AST01
     moneyValues.BASE.marketValue = null
     const { container } = renderCharts(holdings)
     expect(container).not.toHaveTextContent("NaN")
+    expect(container).not.toHaveTextContent("$–")
     expect(screen.getAllByText("–").length).toBeGreaterThan(0)
     expect(screen.getByText("without Asset 1")).toBeInTheDocument()
     // The two others, 3,000 and 1,000, share the known part.

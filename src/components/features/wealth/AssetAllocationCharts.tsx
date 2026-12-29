@@ -14,17 +14,18 @@ import {
   knownShares,
   liquidityColor,
 } from "@lib/wealth/liquidityGroups"
-import { formatKnown, formatPercentValue } from "@lib/formatters"
+import { formatPercentValue } from "@lib/formatters"
 import { drawable, notDrawnNote } from "@lib/known"
 import {
   transformFxAllocationSlices,
   GroupingMode,
 } from "@lib/allocation/aggregateHoldings"
+import { FormatValue } from "@components/ui/MoneyUtils"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import WealthSection from "@components/features/wealth/WealthSection"
 import AllocationControls from "@components/features/allocation/AllocationControls"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
-import { mergeLeftOut } from "@lib/leftOut"
+import { mergeLeftOut, valueLeftOut } from "@lib/leftOut"
 import { getLocalValue, setLocalValue } from "@lib/storage/localState"
 
 const GROUP_BY_STORAGE_KEY = "wealth-allocation-groupby"
@@ -176,8 +177,11 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                       </div>
                       <div className="flex items-baseline gap-2 shrink-0">
                         <span className="text-sm font-semibold text-gray-900 tabular-nums">
-                          {displayCurrency?.symbol}
-                          {formatKnown(slice.value, wholeNumber)}
+                          <FormatValue
+                            symbol={displayCurrency?.symbol}
+                            value={slice.value}
+                            scale={0}
+                          />
                         </span>
                         <span className="text-xs text-gray-500 tabular-nums w-12 text-right">
                           {formatPercentValue(slice.percentage)}
@@ -219,7 +223,11 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
           {/* Liquidity Breakdown */}
           <div className="lg:pl-6">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">
-              By Liquidity
+              By Liquidity{" "}
+              <LeftOutNote
+                leftOut={valueLeftOut(summary.leftOut)}
+                className="font-normal text-gray-500"
+              />
             </h3>
             <div className="flex flex-col gap-3">
               {/* Stacked bar overview */}
@@ -257,8 +265,11 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                     </div>
                     <div className="flex items-baseline gap-2">
                       <span className="text-sm font-semibold text-gray-900 tabular-nums">
-                        {displayCurrency?.symbol}
-                        {formatKnown(item.value, wholeNumber)}
+                        <FormatValue
+                          symbol={displayCurrency?.symbol}
+                          value={item.value}
+                          scale={0}
+                        />
                       </span>
                       <span className="text-xs text-gray-500 tabular-nums w-12 text-right">
                         {formatPercentValue(item.percentage)}
