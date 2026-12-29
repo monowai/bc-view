@@ -24,7 +24,7 @@ exports[`MonteCarloTab snapshot baseline matches snapshot with fixture result 1`
           </p>
         </div>
         <div
-          class="flex items-center gap-3 shrink-0"
+          class="flex flex-wrap items-center gap-3 shrink-0"
         >
           <select
             class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-independence-500 focus:border-independence-500"

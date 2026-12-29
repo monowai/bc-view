@@ -44,6 +44,17 @@ describe("AgeMarkers", () => {
   })
 })
 
+describe("a label too long for one line on a phone", () => {
+  it("wraps, and the label under it starts below both its lines", () => {
+    const [first, second, third] = drawn([
+      marker(68, "Home sold at 68, as planned"),
+      marker(70, "B"),
+      marker(71, "C"),
+    ]).map((element) => Number(element.dataset.dy))
+    expect(second - first).toBe(2 * (third - second))
+  })
+})
+
 describe("saleMarkers", () => {
   it("marks each sale of property with the age and the reason", () => {
     const markers = saleMarkers({

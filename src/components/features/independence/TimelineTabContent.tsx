@@ -632,7 +632,7 @@ export default function TimelineTabContent({
             />
             <Legend
               verticalAlign="top"
-              height={36}
+              wrapperStyle={{ paddingBottom: 8 }}
               formatter={(value) =>
                 value === "negWithdrawals" ? "Withdrawals" : "Returns & Income"
               }

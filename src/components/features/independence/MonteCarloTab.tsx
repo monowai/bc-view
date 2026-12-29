@@ -80,7 +80,7 @@ export default function MonteCarloTab({
               plan survives the full planning horizon.
             </p>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
             <select
               value={iterations}
               onChange={(e) => setIterations(Number(e.target.value))}

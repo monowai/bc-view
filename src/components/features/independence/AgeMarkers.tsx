@@ -16,6 +16,9 @@ export interface AgeMarker {
 
 const FONT_SIZE = 11
 const LINE_HEIGHT = 14
+/** The room a label has on a phone: a longer one wraps, onto a second line. */
+const WIDTH = 115
+const CHARACTERS = 18
 /** Keeps the first label clear of the money axis's top figure. */
 const TOP_GAP = 8
 
@@ -32,6 +35,10 @@ export default function AgeMarkers({
   markers: AgeMarker[]
   domain: [number, number]
 }): React.ReactElement {
+  const linesAbove = (index: number): number =>
+    markers
+      .slice(0, index)
+      .reduce((n, { label }) => n + (label.length > CHARACTERS ? 2 : 1), 0)
   return (
     <>
       {markers.map(({ age, label, color }, index) => (
@@ -45,7 +52,8 @@ export default function AgeMarkers({
             value: label,
             position:
               age - from < to - age ? "insideTopLeft" : "insideTopRight",
-            dy: TOP_GAP + index * LINE_HEIGHT,
+            dy: TOP_GAP + linesAbove(index) * LINE_HEIGHT,
+            width: WIDTH,
             fill: color,
             fontSize: FONT_SIZE,
             fontWeight: 600,
