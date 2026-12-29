@@ -17,7 +17,7 @@
 export interface ScenarioState {
   /** Absolute current age. Seeded from `settings.yearOfBirth`. */
   currentAge: number | null
-  /** Absolute target retirement age. Seeded from `settings.targetIndependenceAge`. */
+  /** Absolute target retirement age. Seeded from the owner's settings; null when they set none. */
   retirementAge: number | null
   /** Absolute life expectancy. Seeded from `settings.lifeExpectancy`. */
   lifeExpectancy: number | null

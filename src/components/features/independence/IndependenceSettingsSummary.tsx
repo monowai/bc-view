@@ -1,9 +1,6 @@
 import React, { useState } from "react"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
-import {
-  DEFAULT_RETIREMENT_AGE,
-  planRetirementAge,
-} from "@lib/independence/age"
+import { planningHorizon, planRetirementAge } from "@lib/independence/age"
 import IndependenceSettingsModal from "./IndependenceSettingsModal"
 import { MONTHS } from "./useIndependenceSettingsForm"
 
@@ -22,12 +19,18 @@ export default function IndependenceSettingsSummary(): React.ReactElement {
   const yearOfBirth = settings?.yearOfBirth
   const currentAge = yearOfBirth ? currentYear - yearOfBirth : undefined
   const retiredOn = settings?.retiredOn ?? undefined
-  const targetIndependenceAge =
-    settings?.targetIndependenceAge ?? DEFAULT_RETIREMENT_AGE
+  const lifeExpectancy = settings?.lifeExpectancy
   // Horizon starts at the age the user retired, once they have.
-  const horizonStartAge = planRetirementAge(settings) ?? DEFAULT_RETIREMENT_AGE
-  const lifeExpectancy = settings?.lifeExpectancy ?? 90
-  const horizonYears = lifeExpectancy - horizonStartAge
+  const horizonStartAge = planRetirementAge(settings)
+  const horizonYears = planningHorizon(settings)
+  const horizonText = ((): string => {
+    if (horizonYears === undefined) {
+      return "Set your target independence age and life expectancy to see your planning horizon."
+    }
+    return horizonYears > 0
+      ? `Your planning horizon will be ${horizonYears} years (from age ${horizonStartAge} to ${lifeExpectancy}).`
+      : `Your life expectancy is at or before your retirement age (${horizonStartAge}); edit your settings to set a planning horizon.`
+  })()
 
   return (
     <>
@@ -75,14 +78,14 @@ export default function IndependenceSettingsSummary(): React.ReactElement {
                     Target Independence Age
                   </p>
                   <p className="text-sm font-medium text-gray-900">
-                    {targetIndependenceAge}
+                    {settings?.targetIndependenceAge ?? "Not set"}
                   </p>
                 </div>
               )}
               <div>
                 <p className="text-xs text-gray-500 mb-1">Life Expectancy</p>
                 <p className="text-sm font-medium text-gray-900">
-                  {lifeExpectancy}
+                  {lifeExpectancy ?? "Not set"}
                 </p>
               </div>
             </div>
@@ -95,10 +98,8 @@ export default function IndependenceSettingsSummary(): React.ReactElement {
             <div className="text-sm text-independence-700">
               <p className="font-medium">Planning horizon</p>
               <p className="mt-1">
-                {horizonYears > 0
-                  ? `Your planning horizon will be ${horizonYears} years (from age ${horizonStartAge} to ${lifeExpectancy}).`
-                  : `Your life expectancy is at or before your retirement age (${horizonStartAge}); edit your settings to set a planning horizon.`}{" "}
-                These settings apply across all your independence plans.
+                {horizonText} These settings apply across all your independence
+                plans.
               </p>
             </div>
           </div>

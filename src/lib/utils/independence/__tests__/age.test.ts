@@ -1,6 +1,7 @@
 import {
   currentAgeFromSettings,
   isProfileIncomplete,
+  planningHorizon,
   planRetirementAge,
   resolveDisplayAges,
 } from "../age"
@@ -100,6 +101,27 @@ describe("planRetirementAge", () => {
       }),
     ).toBe(60)
     expect(planRetirementAge(undefined)).toBeUndefined()
+  })
+
+  it("is not known when svc-retire sends null for a target never set", () => {
+    const settings = JSON.parse(
+      '{"yearOfBirth":1980,"targetIndependenceAge":null,"retiredOn":null}',
+    )
+    expect(planRetirementAge(settings)).toBeUndefined()
+  })
+})
+
+describe("planningHorizon", () => {
+  it("runs from the retirement age to the life expectancy", () => {
+    expect(
+      planningHorizon({ targetIndependenceAge: 60, lifeExpectancy: 92 }),
+    ).toBe(32)
+  })
+
+  it("is not known when either age is not set", () => {
+    expect(planningHorizon({ lifeExpectancy: 92 })).toBeUndefined()
+    expect(planningHorizon({ targetIndependenceAge: 60 })).toBeUndefined()
+    expect(planningHorizon(undefined)).toBeUndefined()
   })
 })
 

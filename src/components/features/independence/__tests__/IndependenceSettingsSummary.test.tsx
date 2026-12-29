@@ -54,4 +54,19 @@ describe("IndependenceSettingsSummary", () => {
       screen.getByText(/life expectancy is at or before your retirement age/i),
     ).toBeInTheDocument()
   })
+
+  it("says a retirement age is not set instead of showing 65", () => {
+    mockSettings = {
+      yearOfBirth: 1980,
+      targetIndependenceAge: null,
+      lifeExpectancy: 90,
+      retiredOn: null,
+    }
+    render(<IndependenceSettingsSummary />)
+    expect(screen.getByText("Not set")).toBeInTheDocument()
+    expect(screen.queryByText(/65|25 years/)).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/set your target independence age/i),
+    ).toBeInTheDocument()
+  })
 })

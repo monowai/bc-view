@@ -17,7 +17,8 @@ interface AssetsTabContentProps {
   /** Null when not known: something held has no value. */
   blendedReturnRate: number | null
   currentAge: number | undefined
-  retirementAge: number
+  /** Undefined when the owner has not set one. */
+  retirementAge: number | undefined
   effectiveCurrency: string
   fireDataReady: boolean
   /** Page-level strategy view — drives FiMetrics section visibility. */

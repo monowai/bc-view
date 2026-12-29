@@ -31,6 +31,24 @@ describe("buildReport", () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
   })
 
+  it("should say a retirement age is not set, never name one", () => {
+    const report = buildReport({
+      plan,
+      projection: makeReportProjection(),
+      mc: null,
+      ages: { ...ages, retirementAge: undefined },
+      neverSell: false,
+      currencySymbol: "S$",
+    })
+    expect(report.cover.ageLine).toContain("independence target age not set")
+    expect(report.assumptions).toContainEqual({
+      label: "Independence age",
+      value: "not set",
+    })
+    expect(report.verdict.kpis[0].caption).toBe("")
+    expect(JSON.stringify(report)).not.toContain("undefined")
+  })
+
   it("should take the headline from the first finding", () => {
     const report = buildReport({
       plan,

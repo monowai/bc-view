@@ -234,6 +234,13 @@ describe("DetailsTabContent", () => {
     ).toBeInTheDocument()
   })
 
+  it("says the retirement age is not set when it is not", () => {
+    render(<DetailsTabContent {...defaultProps} retirementAge={undefined} />)
+    expect(
+      screen.getByText("at independence · age not set"),
+    ).toBeInTheDocument()
+  })
+
   it("renders all three stat tile labels", () => {
     render(<DetailsTabContent {...defaultProps} />)
     expect(

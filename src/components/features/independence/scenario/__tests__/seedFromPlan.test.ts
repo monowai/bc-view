@@ -55,6 +55,15 @@ describe("seedFromPlan", () => {
     expect(seed.lifeExpectancy).toBe(92)
   })
 
+  it("does not guess a retirement age the owner has not set", () => {
+    const seed = seedFromPlan(
+      plan,
+      { ...settings, targetIndependenceAge: undefined },
+      2026,
+    )
+    expect(seed.retirementAge).toBeNull()
+  })
+
   it("seeds retirementAge from the age at retiredOn when retired", () => {
     const retired: UserIndependenceSettings = {
       ...settings,

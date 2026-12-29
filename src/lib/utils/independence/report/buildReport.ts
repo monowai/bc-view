@@ -38,7 +38,8 @@ export function has<T>(v: T | null | undefined): v is T {
 export interface ReportAges {
   /** Absent until the owner sets a date of birth; the cover prints a dash. */
   currentAge?: number
-  retirementAge: number
+  /** Absent until the owner sets one; printed as not set. */
+  retirementAge?: number
   lifeExpectancy: number
 }
 
@@ -162,6 +163,9 @@ function peakWealth(projection: RetirementProjection): WealthPoint | null {
   return peak
 }
 
+const retirementAgeText = (ages: ReportAges): string =>
+  has(ages.retirementAge) ? `${ages.retirementAge}` : "not set"
+
 function buildVerdict(
   input: BuildReportInput,
   sym: string,
@@ -179,7 +183,9 @@ function buildVerdict(
     {
       label: "Liquid wealth at independence",
       value: moneyShort(liquidAtRetirement, sym),
-      caption: phrases.KPI_AT_AGE({ age: String(ages.retirementAge) }),
+      caption: has(ages.retirementAge)
+        ? phrases.KPI_AT_AGE({ age: String(ages.retirementAge) })
+        : "",
     },
     {
       label: "Sustainable monthly spend",
@@ -260,7 +266,7 @@ function buildStanding(
   const fiProgress = percent(Math.max(0, fi.fiProgress))
   const fiNumber = money(fi.fiNumber, sym)
   const coast = projection.findings?.some((f) => f.code === "COAST_FI_REACHED")
-  if (coast) {
+  if (coast && has(ages.retirementAge)) {
     return phrases.STANDING_COAST({
       fiProgress,
       fiNumber,
@@ -383,11 +389,11 @@ function buildAssumptions(
   if (has(projection.liquidationThresholdPercent)) {
     rows.push({
       label: "Liquidation threshold",
-      value: `${projection.liquidationThresholdPercent}% of liquid at ${ages.retirementAge}`,
+      value: `${projection.liquidationThresholdPercent}% of liquid at ${has(ages.retirementAge) ? ages.retirementAge : "independence"}`,
     })
   }
   rows.push(
-    { label: "Independence age", value: String(ages.retirementAge) },
+    { label: "Independence age", value: retirementAgeText(ages) },
     { label: "Planning horizon", value: `age ${ages.lifeExpectancy}` },
   )
   if (inputs) {
@@ -431,7 +437,7 @@ export function buildReport(input: BuildReportInput): ReportModel {
       ageLine: phrases.AGE_LINE({
         currentAge: !has(ages.currentAge) ? "—" : String(ages.currentAge),
         lifeExpectancy: String(ages.lifeExpectancy),
-        retirementAge: String(ages.retirementAge),
+        retirementAge: retirementAgeText(ages),
       }),
     },
     verdict: buildVerdict(input, sym),

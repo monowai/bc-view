@@ -72,11 +72,7 @@ import {
   pensionPayoutTotals,
 } from "@lib/independence/planHelpers"
 import { buildCpfSubAccountRows } from "@lib/independence/cpfSubAccountTags"
-import {
-  DEFAULT_RETIREMENT_AGE,
-  planRetirementAge,
-  resolveDisplayAges,
-} from "@lib/independence/age"
+import { planRetirementAge, resolveDisplayAges } from "@lib/independence/age"
 import {
   copyPlan,
   exportPlan,
@@ -482,13 +478,11 @@ function PlanView(): React.ReactElement {
 
   const lifeExpectancy = independenceSettings?.lifeExpectancy ?? 90
 
-  // Age at retiredOn for a retired user, else the target age; falling back
-  // to the plan-derived value. Only first paint — the projection echo wins.
-  const retirementAge =
-    planRetirementAge(independenceSettings) ??
-    (plan?.planningHorizonYears
-      ? lifeExpectancy - plan.planningHorizonYears
-      : DEFAULT_RETIREMENT_AGE)
+  // Age at retiredOn for a retired user, else the target age. Shown until the
+  // projection echoes the owner's, which for a shared plan is not the reader's.
+  const retirementAge = isSharedPlan
+    ? undefined
+    : planRetirementAge(independenceSettings)
 
   // Identify pension/policy assets with lump sum settings for FV projection
   const lumpSumAssets = useMemo((): LumpSumAsset[] => {

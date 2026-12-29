@@ -72,7 +72,8 @@ const ageTooltipLabel = (label: unknown): string => `Age ${label}`
 interface TimelineTabContentProps {
   projection: RetirementProjection | null
   baselineProjection: RetirementProjection | null
-  retirementAge: number
+  /** Undefined when the owner has not set one. */
+  retirementAge: number | undefined
   lifeExpectancy: number
   hideValues: boolean
   isCalculating: boolean

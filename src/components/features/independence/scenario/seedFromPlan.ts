@@ -2,10 +2,7 @@ import type {
   RetirementPlan,
   UserIndependenceSettings,
 } from "types/independence"
-import {
-  DEFAULT_RETIREMENT_AGE,
-  planRetirementAge,
-} from "@lib/independence/age"
+import { planRetirementAge } from "@lib/independence/age"
 import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./types"
 
 /**
@@ -29,7 +26,7 @@ export function seedFromPlan(
 
   return {
     currentAge,
-    retirementAge: planRetirementAge(settings) ?? DEFAULT_RETIREMENT_AGE,
+    retirementAge: planRetirementAge(settings) ?? null,
     lifeExpectancy: settings?.lifeExpectancy ?? plan.lifeExpectancy ?? null,
     liquidAssets: null,
     monthlyExpenses: plan.monthlyExpenses,

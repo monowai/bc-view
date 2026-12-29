@@ -17,6 +17,7 @@ const baseScenario = {
   lifeExpectancy: 92,
   monthlyExpenses: 4500,
   pensionMonthly: 800,
+  socialSecurityMonthly: 0,
   otherIncomeMonthly: 200,
   inflation: 0.025,
 }
@@ -176,6 +177,21 @@ describe("ScenarioBar", () => {
       render(<ScenarioBar {...props} />)
       fireEvent.click(screen.getByRole("button", { name: /Show sliders/ }))
       expect(retirementSlider().min).toBe("35")
+    })
+
+    it("shows an age never set as not set and reports it only once chosen", () => {
+      const props = {
+        ...baseProps,
+        scenario: { ...baseScenario, retirementAge: null },
+      }
+      render(<ScenarioBar {...props} />)
+      fireEvent.click(screen.getByRole("button", { name: /Show sliders/ }))
+      expect(screen.getByText("Not set")).toBeInTheDocument()
+      expect(retirementSlider()).toHaveAttribute("aria-valuetext", "Not set")
+      expect(props.onScenarioChange).not.toHaveBeenCalled()
+
+      fireEvent.change(retirementSlider(), { target: { value: "58" } })
+      expect(props.onScenarioChange).toHaveBeenCalledWith({ retirementAge: 58 })
     })
 
     it("treats the user as retired when told so", () => {

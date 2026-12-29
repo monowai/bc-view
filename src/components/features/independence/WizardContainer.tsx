@@ -48,10 +48,7 @@ import {
   useIndependencePlans,
 } from "@hooks/useIndependencePlans"
 import { generatePhasedPlans } from "@lib/onboarding/generatePhasedPlans"
-import {
-  DEFAULT_RETIREMENT_AGE,
-  planRetirementAge,
-} from "@lib/independence/age"
+import { planningHorizon } from "@lib/independence/age"
 import {
   createPlan,
   createPlanExpense,
@@ -117,7 +114,8 @@ export function buildWizardPlanRequest(
   ctx: {
     isEditMode: boolean
     plan?: RetirementPlan | null
-    planningHorizonYears: number
+    /** Undefined when not known: the stored one stays, a new plan has none. */
+    planningHorizonYears: number | undefined
     clientId?: string
     /**
      * Journey this stage is being added to, from `?plan=` — "Add a stage" is
@@ -136,7 +134,9 @@ export function buildWizardPlanRequest(
   return {
     ...(ctx.isEditMode && ctx.plan ? toPlanRequestPayload(ctx.plan) : {}),
     name: formData.planName,
-    planningHorizonYears: ctx.planningHorizonYears,
+    ...(ctx.planningHorizonYears !== undefined && {
+      planningHorizonYears: ctx.planningHorizonYears,
+    }),
     monthlyExpenses,
     expensesCurrency: formData.expensesCurrency,
     targetBalance: formData.targetBalance ?? null,
@@ -406,18 +406,12 @@ export default function WizardContainer({
     try {
       const formData = getValues()
 
-      // Calculate planning horizon from user settings
-      const settingsLifeExpectancy = settings?.lifeExpectancy ?? 90
-      const settingsTargetAge =
-        planRetirementAge(settings) ?? DEFAULT_RETIREMENT_AGE
-      const planningHorizonYears = settingsLifeExpectancy - settingsTargetAge
-
       // Backend stores decimals (0.07 for 7%), so convert from percentage
       // yearOfBirth and lifeExpectancy are now user-level settings, not plan-level
       const planRequest = buildWizardPlanRequest(formData, {
         isEditMode,
         plan,
-        planningHorizonYears,
+        planningHorizonYears: planningHorizon(settings),
         clientId,
         independencePlanId: journeyId,
       })

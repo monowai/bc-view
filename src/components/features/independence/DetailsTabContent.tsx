@@ -47,7 +47,8 @@ interface DetailsTabContentProps {
   liquidAssets: number | null
   blendedReturnRate: number | null
   currentAge: number | undefined
-  retirementAge: number
+  /** Undefined when the owner has not set one. */
+  retirementAge: number | undefined
   effectiveFxRate: number
   /** Null when not known: a policy in it could not be projected. */
   excludedPensionFV: number | null
@@ -145,12 +146,12 @@ export default function DetailsTabContent({
         effectiveFxRate,
       )
 
-  const yearsUntilRetirement =
-    currentAge != null ? retirementAge - currentAge : 0
-  const fundsSub =
-    currentAge != null
-      ? `at independence · age ${retirementAge}${yearsUntilRetirement > 0 ? `, ${yearsUntilRetirement}yr` : ", now"}`
-      : undefined
+  const fundsSub = ((): string | undefined => {
+    if (currentAge == null) return undefined
+    if (retirementAge === undefined) return "at independence · age not set"
+    const years = retirementAge - currentAge
+    return `at independence · age ${retirementAge}, ${years > 0 ? `${years}yr` : "now"}`
+  })()
 
   // --- Tile 2: Sustainable spending ---
   const sustainableTileValue = projection?.sustainableMonthlyExpense
