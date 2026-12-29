@@ -67,6 +67,10 @@ describe("WhatIfSlider", () => {
       },
     )
 
+    it("does not let the space bar scroll the page as well", () => {
+      expect(fireEvent.keyDown(renderUnset(), { key: " " })).toBe(false)
+    })
+
     it.each(["Tab", "Shift", "ArrowRight"])(
       "takes nothing from %p itself",
       (key) => {

@@ -33,7 +33,10 @@ export function restingSlider(
     onChange: report,
     onClick: report,
     onKeyDown: (e) => {
-      if (TAKES_START.has(e.key)) report(e)
+      if (!TAKES_START.has(e.key)) return
+      // A range leaves the space bar to the page, which would scroll.
+      if (e.key === " ") e.preventDefault()
+      report(e)
     },
   }
 }
