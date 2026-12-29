@@ -80,6 +80,37 @@ export function journeyPhasePlans(
 }
 
 /**
+ * The journey one plan is worked out with: the one it is linked to. Legacy
+ * rows carry no link, so such a plan goes with the one journey whose timeline
+ * names it, else with the owner's only journey. With more to choose from it
+ * goes with none.
+ */
+export function planJourney(
+  plan: Pick<RetirementPlan, "id" | "independencePlanId">,
+  journeys: IndependencePlan[],
+): IndependencePlan | undefined {
+  if (plan.independencePlanId) {
+    return journeys.find(({ id }) => id === plan.independencePlanId)
+  }
+  const naming = journeys.filter((journey) =>
+    parseJourneyPhases(journey).some(({ planId }) => planId === plan.id),
+  )
+  const candidates = naming.length > 0 ? naming : journeys
+  return candidates.length === 1 ? candidates[0] : undefined
+}
+
+/**
+ * The property choice a request for one plan has to state. svc-retire finds a
+ * journey's choice through the plan's link to it; a plan without the link would
+ * follow its own field, and disagree with the journey it is shown under.
+ */
+export const unlinkedPlanChoice = (
+  plan: Pick<RetirementPlan, "independencePlanId"> | undefined,
+  journey: IndependencePlan | undefined,
+): boolean | undefined =>
+  plan && !plan.independencePlanId ? journey?.neverSellIlliquid : undefined
+
+/**
  * The plan whose numbers stand for the user wherever no plan was chosen —
  * the one flagged primary, else the first by name so the pick is at least
  * stable.

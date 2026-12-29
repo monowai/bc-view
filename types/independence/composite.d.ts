@@ -1,6 +1,6 @@
 import type { LeftOut } from "types/beancounter"
 import type { HeadlineMetric } from "./plan"
-import type { IncomeBreakdown, UnreachedSale } from "./projection"
+import type { IncomeBreakdown, PropertySale, UnreachedSale } from "./projection"
 
 // ============ Composite Projection Types ============
 export interface CompositePhase {
@@ -14,6 +14,11 @@ export interface CompositeProjectionRequest {
   phases: CompositePhase[]
   /** Optional work scenario ID — overrides persisted/current scenario */
   workScenarioId?: string
+  /**
+   * Whether property is kept from sale when money runs short, for this
+   * request only. Left out, svc-retire uses the journey's stored choice.
+   */
+  neverSellIlliquid?: boolean
 }
 
 export interface CompositeYearlyProjection {
@@ -38,6 +43,8 @@ export interface CompositeYearlyProjection {
   incomeBreakdown?: IncomeBreakdown
   /** True on the year non-spendable assets were sold into the liquid balance. */
   propertyLiquidated?: boolean
+  /** The year's sales, empty without one. Absent from an older svc-retire. */
+  propertySales?: PropertySale[]
 }
 
 /**

@@ -24,6 +24,19 @@ export interface UnreachedSale {
 }
 
 // ============ Projections ============
+/**
+ * Why a property is sold: PLANNED is one of the owner's own planned sales,
+ * OUT_OF_MONEY a sale to keep paying for spending when savings run low.
+ */
+export type PropertySaleReason = "PLANNED" | "OUT_OF_MONEY"
+
+/** One reason property is sold in a projected year. */
+export interface PropertySale {
+  reason: PropertySaleReason
+  /** What the sale put into savings, in the row's currency; 0 when all of it bought a new home. */
+  amount: number
+}
+
 export interface ProjectionRequest {
   /** Total assets (liquid + non-spendable). Auto-resolved if portfolioIds provided. */
   totalAssets?: number
@@ -156,6 +169,8 @@ export interface YearlyAccumulation {
    * sub-accounts) whose withdrawal tax treatment differs from the rest of the
    * balance. Undefined/null when no wrapper configs exist for the plan. */
   shieldedValue?: number
+  /** The year's sales, empty without one. Absent from an older svc-retire. */
+  propertySales?: PropertySale[]
 }
 
 /** Breakdown of income sources for a projection year */
@@ -205,6 +220,8 @@ export interface YearlyProjection {
   totalWealth: number
   /** True if property was liquidated this year (when liquid assets fell below 10%) */
   propertyLiquidated?: boolean
+  /** The year's sales, empty without one. Absent from an older svc-retire. */
+  propertySales?: PropertySale[]
   /** Net life event amount (income - expense) for this year */
   lifeEventAmount?: number
   /**
