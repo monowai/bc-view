@@ -200,7 +200,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
                 />
                 <span className="text-gray-600">{item.classification}</span>
                 <span className="font-semibold tabular-nums text-gray-900">
-                  {formatPercentValue(item.percentage, 0)}
+                  {formatPercentValue(item.percentage)}
                 </span>
               </div>
             ))}

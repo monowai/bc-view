@@ -302,4 +302,18 @@ describe("WealthHeroSection — not known", () => {
     expect(container.querySelector('[style*="width"]')).toBeNull()
     expect(container).not.toHaveTextContent("0%–")
   })
+  it("gives the shares to one place, so that together they read as 100%", () => {
+    renderHero(
+      makeSummary({
+        classificationBreakdown: [
+          { classification: "Investment", value: 505, percentage: 50.5 },
+          { classification: "Property", value: 476, percentage: 47.6 },
+          { classification: "Cash", value: 19, percentage: 1.9 },
+        ],
+      }),
+    )
+    for (const share of ["50.5%", "47.6%", "1.9%"]) {
+      expect(screen.getByText(share)).toBeInTheDocument()
+    }
+  })
 })
