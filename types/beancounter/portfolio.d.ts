@@ -13,6 +13,11 @@ export interface Portfolio {
   marketValue: number | null
   irr: number | null
   gainOnDay?: number | null
+  /**
+   * What gainOnDay is the change of: marketValue without the balances restated
+   * that day. Null or absent when stored by an older svc-position.
+   */
+  gainOnDayValue?: number | null
   assetClassification?: Record<string, number>
   valuedAt?: string // ISO date string (YYYY-MM-DD) - market data date
   lastUpdated?: string // ISO timestamp - when system updated the values

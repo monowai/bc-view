@@ -13,6 +13,15 @@ export const portfolioValue = ({
 export const portfolioChange = (portfolio: Portfolio): number | null =>
   portfolioValue(portfolio) === null ? null : (portfolio.gainOnDay ?? null)
 
+/**
+ * What that change is measured on: not a balance restated that day. A
+ * portfolio last valued before that was stored is measured on its whole value.
+ */
+export const portfolioChangedValue = (portfolio: Portfolio): number | null =>
+  portfolioChange(portfolio) === null
+    ? null
+    : (portfolio.gainOnDayValue ?? portfolioValue(portfolio))
+
 /** Its return, as a fraction; not known without a value. */
 export const portfolioIrr = (portfolio: Portfolio): number | null =>
   portfolioValue(portfolio) === null ? null : portfolio.irr

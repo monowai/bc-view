@@ -15,6 +15,7 @@ import { convertAt } from "@lib/currency"
 import { compareKnown, lessKnown, percentOf, timesKnown } from "@lib/known"
 import {
   portfolioChange,
+  portfolioChangedValue,
   portfolioIrr,
   portfolioValue,
 } from "@lib/portfolio/portfolioFigures"
@@ -103,11 +104,11 @@ function gainOnDayText(
   return `${gainOnDay >= 0 ? "+" : ""}${displayCurrency?.code || ""} ${amount}`
 }
 
-/** The change on the day in percent of the value before it. */
+/** The change on the day in percent of what it is measured on, before it. */
 const gainOnDayPercent = (
   gainOnDay: number | null,
-  marketValue: number | null,
-): number | null => percentOf(gainOnDay, lessKnown(marketValue, gainOnDay))
+  changedValue: number | null,
+): number | null => percentOf(gainOnDay, lessKnown(changedValue, gainOnDay))
 
 function signedPercent(value: number): string {
   return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`
@@ -137,14 +138,14 @@ const SignedPercent: React.FC<{ value: number | null }> = ({ value }) =>
 const DayMove: React.FC<{
   gain: number | null
   convertedGain: number | null
-  marketValue: number | null
+  changedValue: number | null
   displayCurrency: Currency | null
-}> = ({ gain, convertedGain, marketValue, displayCurrency }) => {
+}> = ({ gain, convertedGain, changedValue, displayCurrency }) => {
   const { hideValues } = usePrivacyMode()
-  if (!gain || !marketValue) {
+  if (!gain) {
     return <span className="text-gray-500">{NO_FIGURE}</span>
   }
-  const percent = <SignedPercent value={gainOnDayPercent(gain, marketValue)} />
+  const percent = <SignedPercent value={gainOnDayPercent(gain, changedValue)} />
   if (hideValues) return percent
   return (
     <QuickTooltip text={gainOnDayText(convertedGain, displayCurrency)}>
@@ -259,7 +260,7 @@ function sortPortfolios(
         return byFigure(portfolioChange)
       case "gainOnDayPercent":
         return byFigure((p) =>
-          gainOnDayPercent(portfolioChange(p), portfolioValue(p)),
+          gainOnDayPercent(portfolioChange(p), portfolioChangedValue(p)),
         )
       case "valuedAt":
         aValue = a.valuedAt || ""
@@ -428,15 +429,16 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
     portfolio,
     value: convertAt(portfolioValue(portfolio), rateFor(portfolio)),
     gain: convertAt(portfolioChange(portfolio), rateFor(portfolio)),
+    changedValue: convertAt(
+      portfolioChangedValue(portfolio),
+      rateFor(portfolio),
+    ),
     selected: effectiveSelected.has(portfolio.code),
   }))
 
   const totalMarketValue = knownTotal(rows.map((row) => row.value))
   const totalGainOnDay = knownTotal(rows.map((row) => row.gain))
-  // The value of the portfolios whose change is counted.
-  const changedValue = knownTotal(
-    rows.filter((row) => row.gain !== null).map((row) => row.value),
-  )
+  const changedValue = knownTotal(rows.map((row) => row.changedValue))
   const without = (of: typeof rows, figure: "value" | "gain"): LeftOut[] =>
     of
       .filter((row) => row[figure] === null)
@@ -661,7 +663,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                       <DayMove
                         gain={portfolioChange(portfolio)}
                         convertedGain={gain}
-                        marketValue={portfolioValue(portfolio)}
+                        changedValue={portfolioChangedValue(portfolio)}
                         displayCurrency={displayCurrency}
                       />
                     </div>
@@ -800,7 +802,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                       <DayMove
                         gain={portfolioChange(portfolio)}
                         convertedGain={gain}
-                        marketValue={portfolioValue(portfolio)}
+                        changedValue={portfolioChangedValue(portfolio)}
                         displayCurrency={displayCurrency}
                       />
                     </td>
@@ -848,7 +850,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     <DayMove
                       gain={totalGainOnDay}
                       convertedGain={totalGainOnDay}
-                      marketValue={changedValue}
+                      changedValue={changedValue}
                       displayCurrency={displayCurrency}
                     />
                   </td>

@@ -3,6 +3,9 @@ import { render, screen, within, fireEvent } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import { Currency, Portfolio } from "types/beancounter"
 import PortfoliosList from "../PortfoliosList"
+import NetWorthToday from "@components/features/wealth/NetWorthToday"
+import { toTodayChange } from "@lib/wealth/wealthSummary"
+import { makeNetWorth } from "@test-fixtures/portfolio"
 
 jest.mock("next/router", () => ({
   useRouter: () => ({ push: jest.fn() }),
@@ -149,6 +152,60 @@ describe("PortfoliosList ledger", () => {
     })
   })
 
+  describe("with a balance stated again on the day", () => {
+    // A pension of 98,990 stated today beside shares now worth 1,010.
+    const pension = {
+      ...portfolio("Pension", 100_000, 10, 0.1),
+      gainOnDayValue: 1_010,
+    }
+    const percentOn = (element: HTMLElement): string | undefined =>
+      element.textContent?.match(/[+-]?\d+\.\d+%/)?.[0]
+
+    it("shows the same percent today as net worth", () => {
+      const shares = {
+        ...portfolio("Shares", 2_020, 20, 0.1),
+        gainOnDayValue: 2_020,
+      }
+      renderList([pension, shares])
+      render(
+        <NetWorthToday
+          change={toTodayChange(
+            makeNetWorth({
+              totalValue: 102_020,
+              gainOnDay: 30,
+              gainOnDayValue: 3_030,
+              gainOnDayPercent: 1,
+            }),
+          )}
+          symbol="$"
+        />,
+      )
+      expect(percentOn(screen.getByTestId("portfolios-summary"))).toBe("+1.00%")
+      expect(percentOn(screen.getByTestId("net-worth-today"))).toBe("+1.00%")
+    })
+
+    it("measures the row's change on the holdings it counts", () => {
+      renderList([pension])
+      const [row] = screen.getAllByRole("row", { name: /Pension/ })
+      expect(row).toHaveTextContent("+1.00%")
+    })
+
+    it("sorts by that percent", () => {
+      renderList([portfolio("Shares", 10_050, 50, 0.1), pension])
+      fireEvent.click(screen.getByRole("button", { name: /^Day %/ }))
+      const [, first] = screen.getAllByRole("row")
+      expect(first).toHaveTextContent("Pension")
+    })
+
+    it("measures a row valued before that was stored on its whole value", () => {
+      renderList([pension, { ...book[0], gainOnDayValue: null }])
+      // 17.5 / (1,010 + 750 - 17.5)
+      expect(percentOn(screen.getByTestId("portfolios-summary"))).toBe("+1.00%")
+      const [row] = screen.getAllByRole("row", { name: /AAA/ })
+      expect(row).toHaveTextContent("+1.01%")
+    })
+  })
+
   it("shows each portfolio's share of the total", () => {
     renderList(book)
     const row = screen.getAllByRole("row", { name: /AAA/ })[0]
@@ -183,6 +240,15 @@ describe("PortfoliosList ledger", () => {
     expect(
       screen.queryByRole("region", { name: "Selected portfolios" }),
     ).not.toBeInTheDocument()
+  })
+
+  it("shows the loss of a portfolio that is worth nothing since today", () => {
+    renderList([
+      ...book,
+      { ...portfolio("Lost", 0, -100, 0), valuedAt: "2024-03-14" },
+    ])
+    const [row] = screen.getAllByRole("row", { name: /Lost/ })
+    expect(row).toHaveTextContent("-100.00%")
   })
 
   it("keeps the summary's day move when the book is flat", () => {
