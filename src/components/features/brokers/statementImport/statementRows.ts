@@ -44,7 +44,7 @@ export interface ImportRow {
   /** Printed figures the user does not edit; sent so the server can cross-check. */
   printed: Pick<
     ShownHolding,
-    "costPerShare" | "price" | "marketValue" | "gainLoss"
+    "costPerShare" | "price" | "marketValue" | "gainLoss" | "currency"
   >
 }
 
@@ -78,6 +78,7 @@ export function toImportRows(proposal: ScreenshotProposal): ImportRow[] {
       price: printed(row.price),
       marketValue: printed(row.marketValue),
       gainLoss: printed(row.gainLoss),
+      currency: row.currency ?? undefined,
     },
   }))
 }
@@ -121,6 +122,7 @@ export function toShownHolding(row: ImportRow): ShownHolding {
     const value = row.printed[field]
     if (value !== undefined) shown[field] = value
   }
+  if (row.printed.currency) shown.currency = row.printed.currency
   return shown
 }
 
@@ -208,7 +210,10 @@ export function toConfirmedRow(
     trnType: preview.trnType,
     quantity: preview.quantity,
   }
-  if (preview.trnType === "ADD" && preview.cost != null) row.cost = preview.cost
+  if (preview.trnType === "ADD" && preview.cost != null) {
+    row.cost = preview.cost
+    if (preview.costEstimated) row.costEstimated = true
+  }
   return row
 }
 
@@ -224,6 +229,15 @@ export function soldRows(
   return notShown
     .filter((each) => isSellable(each) && sold.includes(each.assetId))
     .map(({ assetId, quantity }) => ({ assetId, trnType: "REDUCE", quantity }))
+}
+
+/** "3 holdings show no cost on the image, so…"; what an estimated cost means for the user. */
+export function estimatedNote(count: number): string {
+  const which =
+    count === 1
+      ? "1 holding shows no cost on the image, so its cost is"
+      : `${count} holdings show no cost on the image, so each cost is`
+  return `${which} estimated from what the holding is worth on the record date. Gains will count from that date, not from when you bought. If you know what you paid, enter it in Cost and press Check Again.`
 }
 
 export const STATUS_COPY: Record<ReconcileRowStatus, string> = {

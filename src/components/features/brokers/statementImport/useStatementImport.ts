@@ -70,6 +70,8 @@ interface ImportSession {
   previewByKey: Record<string, ReconcilePreviewRow>
   /** Each row's editable values as they were last checked. */
   checked: Record<string, string>
+  /** The record date each row was last checked for: an estimated cost is of that date. */
+  checkedFor: Record<string, string>
   /** The brokerage account the holdings are checked and recorded against. */
   account: ImportAccount
   tradeDate: string
@@ -80,6 +82,8 @@ interface ImportSession {
 interface ImportResult {
   recorded: number
   warnings: string[]
+  /** How many were recorded at an estimated cost. */
+  estimated: number
   brokerId: string
   /** The portfolio recorded in, for its holdings and corporate actions. */
   portfolio: ImportPortfolio
@@ -115,6 +119,8 @@ async function fetchPreview(
         brokerName: session.proposal.brokerName ?? undefined,
         accountNumber: session.proposal.accountNumber ?? undefined,
         rows: sent.map(toShownHolding),
+        // Recorded as today when the user clears it.
+        recordDate: session.tradeDate || todayIso(),
       },
       signal,
     )
@@ -151,6 +157,11 @@ function suggestedNote(found: number, missed: string[]): string {
  * and a holding that matches what is held is not added.
  */
 function nothingToDate(session: ImportSession): string {
+  const estimated = session.rows.some(
+    (row) => session.previewByKey[row.key]?.costEstimated,
+  )
+  if (estimated)
+    return "An estimated cost cannot say when a holding was bought. Enter what you paid, then press Check Again."
   const statuses = session.rows.map(
     (row) => session.previewByKey[row.key]?.status,
   )
@@ -259,12 +270,22 @@ function earliestDate(
   ].sort()[0]
 }
 
+const checkedFor = (sent: ImportRow[], date: string): Record<string, string> =>
+  Object.fromEntries(sent.map((row) => [row.key, date]))
+
 function withPreview(
   session: ImportSession,
   sent: ImportRow[],
   preview: ReconcilePreview,
+  /** The record date the preview was asked for. */
+  asked: string,
 ): ImportSession {
-  return { ...session, preview, ...attachPreview(session.rows, sent, preview) }
+  return {
+    ...session,
+    preview,
+    ...attachPreview(session.rows, sent, preview),
+    checkedFor: checkedFor(sent, asked),
+  }
 }
 
 export interface StatementImportFlow {
@@ -407,7 +428,7 @@ export function useStatementImport(): StatementImportFlow {
     portfolioFor: (current, report) => portfolioFor(current, report),
     onRecorded: ({ portfolio, ...rest }) => {
       void valuePortfolio(portfolio.id)
-      setResult({ ...rest, portfolio })
+      setResult({ ...rest, estimated: 0, portfolio })
     },
   })
 
@@ -491,6 +512,7 @@ export function useStatementImport(): StatementImportFlow {
       }
       const fresh: ImportSession = {
         sold: [],
+        checkedFor: {},
         uploadId: crypto.randomUUID(),
         target,
         account,
@@ -509,7 +531,7 @@ export function useStatementImport(): StatementImportFlow {
       setRecordError(null)
       setSession(
         "preview" in outcome
-          ? withPreview(fresh, sent, outcome.preview)
+          ? withPreview(fresh, sent, outcome.preview, fresh.tradeDate)
           : fresh,
       )
     } catch {
@@ -541,7 +563,7 @@ export function useStatementImport(): StatementImportFlow {
     }
     setSession((current) =>
       current?.uploadId === target.uploadId
-        ? withPreview(current, sent, outcome.preview)
+        ? withPreview(current, sent, outcome.preview, target.tradeDate)
         : current,
     )
   }
@@ -599,6 +621,7 @@ export function useStatementImport(): StatementImportFlow {
       preview: null,
       previewByKey: {},
       checked: {},
+      checkedFor: {},
       // Said of what the old portfolio holds.
       sold: [],
     }
@@ -656,6 +679,10 @@ export function useStatementImport(): StatementImportFlow {
         rows: attached.rows,
         previewByKey: { ...current.previewByKey, ...attached.previewByKey },
         checked: { ...current.checked, ...attached.checked },
+        checkedFor: {
+          ...current.checkedFor,
+          ...checkedFor([row], session.tradeDate),
+        },
         // One row says nothing about what else is held: keep the full
         // check's list, or show none until a full check answers.
         preview: current.preview ?? { ...outcome.preview, notShown: [] },
@@ -696,6 +723,8 @@ export function useStatementImport(): StatementImportFlow {
     const asked = session.rows.flatMap((row) => {
       const preview = session.previewByKey[row.key]
       if (row.heldSince || preview?.trnType !== "ADD") return []
+      // Today's worth says nothing about when the holding was bought.
+      if (preview.costEstimated) return []
       if (!preview.cost || !preview.quantity) return []
       const asset = assetNamed(preview)
       if (!asset) return []
@@ -775,7 +804,10 @@ export function useStatementImport(): StatementImportFlow {
   }
 
   const isUnchecked = (row: ImportRow): boolean =>
-    signature(row) !== (session?.checked[row.key] ?? "")
+    signature(row) !== (session?.checked[row.key] ?? "") ||
+    // An estimated cost is what the holding was worth on the date asked for.
+    (session?.previewByKey[row.key]?.costEstimated === true &&
+      session?.checkedFor[row.key] !== session?.tradeDate)
 
   const rows = session?.rows ?? []
   const stale = !session?.preview || rows.some(isUnchecked)
@@ -794,7 +826,9 @@ export function useStatementImport(): StatementImportFlow {
       const confirmed = toConfirmedRow(session?.previewByKey[row.key])
       // An added holding carries when it was opened, if known; otherwise, and
       // for a reduction, the record date.
-      return confirmed?.trnType === "ADD" && row.heldSince
+      return confirmed?.trnType === "ADD" &&
+        !confirmed.costEstimated &&
+        row.heldSince
         ? { ...confirmed, tradeDate: row.heldSince }
         : confirmed
     })
@@ -941,6 +975,7 @@ export function useStatementImport(): StatementImportFlow {
         warnings: saved.warnings ?? [],
         brokerId: accountId,
         portfolio,
+        estimated: confirmed.rows.filter((row) => row.costEstimated).length,
         loadFrom: earliestDate(
           confirmed.rows.map((row) => row.tradeDate),
           confirmed.tradeDate ?? todayIso(),

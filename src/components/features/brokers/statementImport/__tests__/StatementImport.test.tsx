@@ -147,15 +147,17 @@ function previewRow(row: ShownHolding): ReconcilePreviewRow {
       quantity: -difference,
       status: "READY",
     }
+  // Only these have a usable worth; any other holding with no cost needs one.
+  const worth = ["NFLX", "AMD"].includes(row.code) ? row.marketValue : undefined
+  const shownCost = row.costBasis ?? worth
   const cost =
-    row.costBasis === undefined
-      ? null
-      : (row.costBasis * difference) / row.quantity
+    shownCost === undefined ? null : (shownCost * difference) / row.quantity
   return {
     ...base,
     trnType: "ADD",
     quantity: difference,
     cost,
+    costEstimated: cost !== null && row.costBasis === undefined,
     status: cost === null ? "NEEDS_COST" : "READY",
     warnings: row.code === "AAPL" ? ["MARKET_VALUE_MISMATCH"] : [],
   }
@@ -409,6 +411,7 @@ describe("<StatementImport /> upload", () => {
         { code: "VOO", quantity: 3 },
         { code: "TSLA", quantity: 5 },
       ],
+      recordDate: todayIso(),
     })
 
     const read = screen.getByRole("region", { name: "Read from the image" })
@@ -1574,6 +1577,73 @@ describe("<StatementImport /> confirm", () => {
     await screen.findByRole("heading", { name: "Recorded" })
     const [confirmed] = bodiesSentTo<ConfirmedHoldings>(COMMIT_URL)
     expect(confirmed.rows.map((row) => row.assetId)).toEqual(["a-AAPL"])
+  })
+
+  test("an estimated cost is said before and after it is recorded, and can be replaced", async () => {
+    backend.read = json({
+      ...holdingsProposal,
+      rows: [
+        {
+          code: "NFLX",
+          quantity: 4,
+          marketValue: 900,
+          currency: "USD",
+          tradeDate: "2020-01-02",
+        },
+        { code: "AMD", quantity: 2, marketValue: 300 },
+      ],
+    })
+    const user = userEvent.setup()
+    await readHoldings(user)
+
+    const [asked] = bodiesSentTo<ShownHoldings>(PREVIEW_URL)
+    expect(asked.recordDate).toBe(todayIso())
+    expect(asked.rows[0].currency).toBe("USD")
+    expect(screen.getByText(/^2 holdings show no cost/)).toBeInTheDocument()
+    const netflix = within(rowFor("NFLX"))
+    expect(netflix.getByText("Estimated: 900.00")).toBeInTheDocument()
+    // It was not bought at today's worth on an earlier date.
+    expect(
+      screen.queryByLabelText("Held since for NFLX"),
+    ).not.toBeInTheDocument()
+
+    await user.type(screen.getByLabelText("Cost for AMD"), "250")
+    await user.click(screen.getByRole("button", { name: "Check Again" }))
+    await screen.findByText(/^1 holding shows no cost/)
+    await user.click(recordButton())
+    await screen.findByRole("heading", { name: "Recorded" })
+
+    expect(bodiesSentTo<ConfirmedHoldings>(COMMIT_URL)[0].rows).toEqual([
+      {
+        assetId: "a-NFLX",
+        trnType: "ADD",
+        quantity: 4,
+        cost: 900,
+        costEstimated: true,
+      },
+      { assetId: "a-AMD", trnType: "ADD", quantity: 2, cost: 250 },
+    ])
+    expect(screen.getByText(/^1 has an estimated cost/)).toBeInTheDocument()
+  })
+
+  test("a new record date asks for estimated costs to be checked again", async () => {
+    backend.read = json({
+      ...holdingsProposal,
+      rows: [{ code: "NFLX", quantity: 4, marketValue: 900 }],
+    })
+    const user = userEvent.setup()
+    await readHoldings(user)
+
+    fireEvent.change(screen.getByLabelText(/^Record date/), {
+      target: { value: "2026-01-05" },
+    })
+    expect(recordButton()).toBeDisabled()
+    await user.click(screen.getByRole("button", { name: "Check Again" }))
+
+    await waitFor(() => expect(recordButton()).toBeEnabled())
+    expect(bodiesSentTo<ShownHoldings>(PREVIEW_URL)[1].recordDate).toBe(
+      "2026-01-05",
+    )
   })
 
   test("a holding ticked as sold is taken out in full; unticked, it stays", async () => {
