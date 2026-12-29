@@ -741,6 +741,7 @@ describe("tradeFormHelpers", () => {
         value: "a1",
         label: "SCB USD (USD)",
         currency: "USD",
+        market: "PRIVATE",
       })
     })
 
@@ -765,6 +766,7 @@ describe("tradeFormHelpers", () => {
         value: "a1",
         label: "SCB USD (USD)",
         currency: "USD",
+        market: "PRIVATE",
       })
     })
 

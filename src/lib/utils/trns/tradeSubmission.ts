@@ -43,6 +43,7 @@ export const buildEditPayload = (
     tradeAmount: formData.tradeAmount || formData.quantity * formData.price,
     cashCurrency: settlementCurrency,
     cashAssetId: formData.settlementAccount?.value || undefined,
+    cashPortfolioId: formData.cashPortfolioId,
     cashAmount: isExpense
       ? -(formData.tradeAmount || 0)
       : isIncome
@@ -75,6 +76,7 @@ export interface ExpensePayload {
     tradeAmount: number
     cashCurrency: string
     cashAssetId?: string
+    cashPortfolioId?: string
     cashAmount: number
     tradeDate: string
     fees: number
@@ -106,6 +108,7 @@ export const buildExpensePayload = (
         tradeAmount: expenseAmount,
         cashCurrency: settlementCurrency,
         cashAssetId: formData.settlementAccount?.value || undefined,
+        cashPortfolioId: formData.cashPortfolioId,
         cashAmount: -expenseAmount,
         tradeDate: formData.tradeDate,
         fees: formData.fees || 0,
@@ -129,6 +132,7 @@ export interface IncomePayload {
     tradeAmount: number
     cashCurrency: string
     cashAssetId?: string
+    cashPortfolioId?: string
     cashAmount: number
     tradeDate: string
     fees: number
@@ -160,6 +164,7 @@ export const buildIncomePayload = (
         tradeAmount: incomeAmount,
         cashCurrency: settlementCurrency,
         cashAssetId: formData.settlementAccount?.value || undefined,
+        cashPortfolioId: formData.cashPortfolioId,
         cashAmount: incomeAmount,
         tradeDate: formData.tradeDate,
         fees: formData.fees || 0,
