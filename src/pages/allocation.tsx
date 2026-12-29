@@ -57,11 +57,9 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
     }
   }, [data, displayCurrency])
 
-  // The currency the values of this view are in
-  const baseCurrency =
-    data?.data &&
-    (data.data.totals[totalsViewOf(data.data, valueIn)]?.currency ??
-      data.data.portfolio.currency)
+  // svc-position's total of this view, in the currency its values are in
+  const total = data?.data?.totals[totalsViewOf(data.data, valueIn)]
+  const baseCurrency = total?.currency ?? data?.data?.portfolio.currency
 
   // Fetch FX rate when display currency changes
   useEffect(() => {
@@ -98,9 +96,10 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
     }))
   }, [data, groupBy, valueIn, fxRate])
 
-  const totalValue = useMemo(() => {
-    return slicesTotal(allocationData)
-  }, [allocationData])
+  const totalValue =
+    total?.marketValue === undefined
+      ? slicesTotal(allocationData)
+      : convertAt(total.marketValue, fxRate)
 
   const currencySymbol = useMemo(() => {
     return displayCurrency?.symbol || "$"

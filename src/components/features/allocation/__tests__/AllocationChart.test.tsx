@@ -54,6 +54,32 @@ describe("AllocationChart with a holding that has no price", () => {
   })
 })
 
+describe("AllocationChart beside the service's total", () => {
+  const all = [slice("Equity", 300), slice("ETF", 100)]
+
+  it("shows the total it is given, not the slices added up", () => {
+    render(<AllocationChart data={all} totalValue={400.01} />)
+    expect(screen.getByText("400.01")).toBeInTheDocument()
+    expect(screen.queryByText("400.00")).not.toBeInTheDocument()
+  })
+
+  it("adds up what is left when a group is left out, with the full total below", () => {
+    render(
+      <AllocationChart
+        data={all}
+        totalValue={400.01}
+        excludedCategories={new Set(["ETF"])}
+      />,
+    )
+    expect(
+      screen.getByText("Filtered Total").nextElementSibling,
+    ).toHaveTextContent("300.00")
+    expect(screen.getByText("Full Total").nextElementSibling).toHaveTextContent(
+      "400.01",
+    )
+  })
+})
+
 describe("AllocationChart with a debt that has no exchange rate", () => {
   const debt: LeftOut = {
     assetId: "n",

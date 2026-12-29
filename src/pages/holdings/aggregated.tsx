@@ -604,7 +604,7 @@ function AggregatedHoldingsPage(): React.ReactElement {
               <AllocationChart
                 data={allocationData}
                 totalValue={allocationTotalValue}
-                currencySymbol={holdingResults.portfolio.currency.symbol}
+                currencySymbol={holdings.currency.symbol}
                 excludedCategories={excludedCategories}
                 onToggleCategory={handleToggleCategory}
               />

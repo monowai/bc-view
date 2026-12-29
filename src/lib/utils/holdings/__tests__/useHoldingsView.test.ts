@@ -165,6 +165,13 @@ describe("useHoldingsView", () => {
     expect(allocationTotalValue).toBeGreaterThan(0)
   })
 
+  it("takes the total of the allocation from svc-position", () => {
+    const sent = contract()
+    sent.totals.TRADE = { ...sent.totals.TRADE, marketValue: 12345.67 }
+    const { result } = setup(sent)
+    expect(result.current.view.allocationTotalValue).toBe(12345.67)
+  })
+
   it("toggles category exclusion on and off", () => {
     const { result } = setup()
     expect(result.current.view.excludedCategories.size).toBe(0)

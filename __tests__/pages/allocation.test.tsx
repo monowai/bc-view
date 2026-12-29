@@ -115,6 +115,30 @@ describe("Allocation page", () => {
     expect(mockPostFx).not.toHaveBeenCalled()
   })
 
+  it("shows svc-position's total for the same holdings, converted like the slices", async () => {
+    setSwr({
+      holdings: {
+        data: {
+          ...holdings.data,
+          totals: { PORTFOLIO: { currency: usd, marketValue: 151 } },
+        },
+      },
+    })
+    mockPostFx.mockResolvedValue({
+      json: () =>
+        Promise.resolve({ data: { rates: { "USD:SGD": { rate: 2 } } } }),
+    })
+    const user = userEvent.setup()
+    render(<Page />)
+    expect(
+      screen.getByText("chart:$:151:Equity=100,Cash=50"),
+    ).toBeInTheDocument()
+    await user.selectOptions(screen.getByTitle("Display Currency"), "SGD")
+    expect(
+      await screen.findByText("chart:S$:302:Equity=200,Cash=100"),
+    ).toBeInTheDocument()
+  })
+
   it("passes grouping and value-basis changes to the aggregation", async () => {
     const user = userEvent.setup()
     render(<Page />)

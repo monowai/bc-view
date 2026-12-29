@@ -10,6 +10,7 @@ import { leavesOutDebt, mergeLeftOut } from "@lib/leftOut"
 
 interface AllocationChartProps {
   data: AllocationSlice[]
+  /** The service's total of all slices. */
   totalValue: number | null
   currencySymbol?: string
   excludedCategories?: Set<string>
@@ -153,7 +154,8 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
   )
 
   // Recalculate percentages based on filtered total
-  const filteredTotal = slicesTotal(filteredData)
+  const isFiltered = filteredData.length < data.length
+  const filteredTotal = isFiltered ? slicesTotal(filteredData) : totalValue
   const leftOut = mergeLeftOut(filteredData.map((slice) => slice.leftOut))
   const notDrawn = notDrawnNote(filteredData)
   const chartData = drawable(filteredData).map((slice) => ({
