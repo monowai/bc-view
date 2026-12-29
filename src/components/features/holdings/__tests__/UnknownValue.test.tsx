@@ -109,7 +109,7 @@ const withPension = calculateHoldings(
   GroupBy.SECTOR,
 )
 
-const DASH = /^\$?–$/
+const DASH = /^–$/
 
 describe("a holding without a value: totals show the rest and name it", () => {
   it("in its row, which offers no rebalance from an unknown weight", () => {
@@ -164,9 +164,9 @@ describe("a holding without a value: totals show the rest and name it", () => {
     )
     expect(screen.getByTitle("Today's change")).toHaveTextContent("$1.00")
     expect(screen.getByText("without UNPRICED")).toBeInTheDocument()
-    expect(
-      screen.getByRole("button", { name: /Energy/ }),
-    ).not.toHaveTextContent("0")
+    expect(screen.getByRole("button", { name: /Energy/ })).toHaveTextContent(
+      /^Energy––––$/,
+    )
     expect(screen.getByRole("button", { name: /Tech/ })).toHaveTextContent(
       "100.00",
     )
@@ -429,9 +429,18 @@ describe("a pension restated today: the change on the day leaves it out", () => 
     moneyValues: Object.fromEntries(
       Object.values(ValueIn).map((view) => [
         view,
-        { ...pension.moneyValues[view], gainOnDay: null },
+        {
+          ...pension.moneyValues[view],
+          gainOnDay: null,
+          // The price of a balance does not move: 1 yesterday, 1 today.
+          priceData: {
+            ...pension.moneyValues[view].priceData,
+            changePercent: 0,
+          },
+        },
       ]),
     ) as typeof pension.moneyValues,
+    restatedOnDay: true,
   }
   const grouped = (groupBy: GroupBy): ReturnType<typeof calculateHoldings> =>
     calculateHoldings(
@@ -445,6 +454,35 @@ describe("a pension restated today: the change on the day leaves it out", () => 
       groupBy,
     )
   const today = grouped(GroupBy.SECTOR)
+
+  it("in its row and in its tile, whose price did not move but whose balance did", () => {
+    const { container, unmount } = render(
+      <table>
+        <Rows
+          portfolio={portfolio}
+          groupBy="Tech"
+          holdingGroup={{ ...today.holdingGroups.Tech, positions: [restated] }}
+          valueIn={ValueIn.PORTFOLIO}
+          onColumnsChange={jest.fn()}
+        />
+      </table>,
+    )
+    expect(
+      container.querySelectorAll("tbody tr:first-child td")[2],
+    ).toHaveTextContent(DASH)
+    unmount()
+
+    render(
+      <PerformanceHeatmap
+        holdingGroups={today.holdingGroups}
+        valueIn="PORTFOLIO"
+        portfolio={portfolio}
+      />,
+    )
+    expect(screen.getByTestId("heatmap-tile-assets-PENSION").title).toMatch(
+      /Daily Gain: –/,
+    )
+  })
 
   it("over the cards", () => {
     render(
@@ -497,7 +535,7 @@ describe("a pension restated today: the change on the day leaves it out", () => 
     expect(change()).toHaveTextContent(/\$1\.00.*without PENSION/)
     // Cash says nothing of a change that is not known.
     await userEvent.click(screen.getByRole("button", { name: "Equity" }))
-    expect(change()).toHaveTextContent(/^\$?–/)
+    expect(change()).toHaveTextContent(/^–/)
     await userEvent.click(
       screen.getByRole("button", { name: "Retirement Fund" }),
     )

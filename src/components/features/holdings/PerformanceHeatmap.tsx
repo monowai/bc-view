@@ -25,6 +25,7 @@ import {
 } from "@lib/formatters"
 import { compareKnown, notDrawnNote, partOf } from "@lib/known"
 import {
+  dayPercentOf,
   gainLeftOut,
   knownTotal,
   mergeLeftOut,
@@ -341,7 +342,7 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
           weight: moneyValues.weight,
           unrealisedGain: moneyValues.unrealisedGain,
           irr: moneyValues.irr,
-          changePercent: moneyValues.priceData?.changePercent,
+          changePercent: dayPercentOf(position, valueIn),
           costValue: moneyValues.costValue,
           position,
         })

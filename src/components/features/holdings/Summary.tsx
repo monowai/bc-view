@@ -491,7 +491,7 @@ export function SummaryRowMobile({
               )}
               <LeftOutNote
                 leftOut={valueLeftOut(totals?.leftOut)}
-                className="text-micro md:text-xs text-slate-500"
+                className="block text-micro leading-tight md:text-xs text-slate-500"
               />
             </div>
 
@@ -521,7 +521,7 @@ export function SummaryRowMobile({
               </div>
               <LeftOutNote
                 leftOut={gainLeftOut(totals?.leftOut)}
-                className="text-micro md:text-xs text-slate-500"
+                className="block text-micro leading-tight md:text-xs text-slate-500"
               />
             </div>
 

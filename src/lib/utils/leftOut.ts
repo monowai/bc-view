@@ -124,6 +124,20 @@ export function knownPart(
   return { counted, leftOut, value: sumOfHeld(valueOf), sum, sumOfHeld }
 }
 
+/**
+ * How far a holding moved on the day, as a fraction: what its price did. Not
+ * known for a balance stated again that day, which moves while its price does
+ * not. Undefined when it has no price data.
+ */
+export const dayPercentOf = (
+  {
+    moneyValues,
+    restatedOnDay,
+  }: Pick<Position, "moneyValues" | "restatedOnDay">,
+  view: ValueInOption,
+): number | null | undefined =>
+  restatedOnDay ? null : moneyValues[view].priceData?.changePercent
+
 /** What some holdings gained on the day, and which of them that leaves out. */
 export interface DayChange {
   gainOnDay: number | null

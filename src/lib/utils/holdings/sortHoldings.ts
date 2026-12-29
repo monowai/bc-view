@@ -1,6 +1,8 @@
+import type { ValueInOption } from "types/constants"
 import { HoldingGroup, Position } from "types/beancounter"
 import { isNonTradeable } from "@lib/assets/assetUtils"
 import { compareKnown } from "../known"
+import { dayPercentOf } from "../leftOut"
 
 export type SortConfig = {
   key: string | null
@@ -10,7 +12,7 @@ export type SortConfig = {
 function getValueForSorting(
   position: any,
   sortKey: string,
-  valueIn: string,
+  valueIn: ValueInOption,
 ): number | string | null {
   switch (sortKey) {
     case "assetName":
@@ -18,7 +20,7 @@ function getValueForSorting(
     case "price":
       return position.moneyValues[valueIn].priceData?.close ?? null
     case "changePercent":
-      return position.moneyValues[valueIn].priceData?.changePercent ?? null
+      return dayPercentOf(position, valueIn) ?? null
     case "gainOnDay":
       return position.moneyValues[valueIn].gainOnDay ?? null
     case "quantity":
@@ -60,7 +62,7 @@ function compareCashLast(a: Position, b: Position): number {
 export function sortPositions(
   holdingGroup: HoldingGroup,
   sortConfig: SortConfig,
-  valueIn: string,
+  valueIn: ValueInOption,
 ): HoldingGroup {
   if (!sortConfig.key) return holdingGroup
 

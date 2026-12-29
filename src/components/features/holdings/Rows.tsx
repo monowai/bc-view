@@ -63,7 +63,7 @@ import {
   NO_FIGURE,
 } from "@lib/formatters"
 import { addKnown, timesKnown } from "@lib/known"
-import { missingGainLabel, missingPriceLabel } from "@lib/leftOut"
+import { dayPercentOf, missingGainLabel, missingPriceLabel } from "@lib/leftOut"
 import { COPYABLE_HOLDING_COLUMNS } from "./constants"
 
 export type { CorporateActionsData, SectorWeightingsData }
@@ -88,6 +88,38 @@ interface RowsProps extends HoldingValues {
   onPortfolioBreakdown?: (data: PortfolioBreakdownData) => void
   onEditAsset?: (asset: Asset) => void
   onGoToPortfolio?: (asset: Asset) => void
+}
+
+/** How far a holding moved on the day, with the amount on hover. */
+const DayPercent: React.FC<{
+  percent: number | null | undefined
+  gain: number | null
+  currencySymbol: string
+  isCash?: boolean
+}> = ({ percent, gain, currencySymbol, isCash }) => {
+  if (percent === null && !isCash) return <>{NO_FIGURE}</>
+  if (!percent) return <> </>
+  return (
+    <span
+      className={`relative group tabular-nums ${
+        percent < 0 ? "text-red-600" : "text-emerald-700"
+      }`}
+    >
+      <FormatValue
+        value={Math.abs(percent)}
+        multiplier={100}
+        suffix="%"
+        isPublic
+      />
+      <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
+        Change:{" "}
+        {formatKnown(
+          gain,
+          (known) => `${currencySymbol}${formatCurrency(known)}`,
+        )}
+      </span>
+    </span>
+  )
 }
 
 /**
@@ -271,6 +303,7 @@ export default function Rows({
             dateValues,
             held,
             portfolioBreakdown,
+            restatedOnDay,
           },
           index,
         ) => (
@@ -485,38 +518,12 @@ export default function Rows({
               )}
             </td>
             <td className={getCellClasses(1)}>
-              {!asset.cashLike &&
-              moneyValues[valueIn].priceData?.changePercent === null ? (
-                NO_FIGURE
-              ) : !moneyValues[valueIn].priceData?.changePercent ? (
-                " "
-              ) : (
-                <span
-                  className={`relative group tabular-nums ${
-                    moneyValues[valueIn].priceData.changePercent < 0
-                      ? "text-red-600"
-                      : moneyValues[valueIn].priceData.changePercent > 0
-                        ? "text-emerald-700"
-                        : "text-slate-600"
-                  }`}
-                >
-                  <FormatValue
-                    value={Math.abs(
-                      moneyValues[valueIn].priceData.changePercent,
-                    )}
-                    multiplier={100}
-                    isPublic
-                  />
-                  {"%"}
-                  <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
-                    Change: {effectiveCurrencySymbol}
-                    {formatKnown(
-                      convert(moneyValues[valueIn].gainOnDay),
-                      formatCurrency,
-                    )}
-                  </span>
-                </span>
-              )}
+              <DayPercent
+                percent={dayPercentOf({ moneyValues, restatedOnDay }, valueIn)}
+                gain={convert(moneyValues[valueIn].gainOnDay)}
+                currencySymbol={effectiveCurrencySymbol}
+                isCash={asset.cashLike}
+              />
             </td>
             <td className={getCellClasses(2)}>
               {hideValue(moneyValues[valueIn].priceData) ? (

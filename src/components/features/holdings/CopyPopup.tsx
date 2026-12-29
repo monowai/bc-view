@@ -2,6 +2,7 @@ import React, { useState } from "react"
 import type { ValueInOption } from "types/constants"
 import { Position } from "types/beancounter"
 import { getReportCategory } from "@lib/categoryMapping"
+import { dayPercentOf } from "@lib/leftOut"
 import Dialog from "@components/ui/Dialog"
 
 interface CopyPopupProps {
@@ -45,7 +46,7 @@ const CopyPopup: React.FC<CopyPopupProps> = ({
               case "price":
                 return row.moneyValues[valueIn].priceData?.close || ""
               case "change %":
-                return row.moneyValues[valueIn].priceData?.changePercent || ""
+                return dayPercentOf(row, valueIn) || ""
               case "change on day":
                 return row.moneyValues[valueIn].gainOnDay
               case "quantity":
