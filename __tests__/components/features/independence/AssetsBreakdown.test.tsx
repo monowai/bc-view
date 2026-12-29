@@ -200,6 +200,26 @@ describe("AssetsBreakdown", () => {
     expect(screen.getByText("S$1,000")).toBeInTheDocument() // projected 500 x 2
   })
 
+  it("dashes a payout that could not be projected, and says why", () => {
+    renderIt({
+      pensionProjections: [
+        {
+          assetId: "p1",
+          assetName: "Life Policy",
+          currentValue: 100,
+          projectedValue: null,
+          notProjected: "offline",
+          payoutAge: 65,
+          currency: "SGD",
+          category: "Policy",
+        },
+      ],
+    })
+    expect(screen.getByText("Projected").nextSibling).toHaveTextContent("–")
+    expect(screen.getByText("Not projected: offline")).toBeInTheDocument()
+    expect(screen.getByText("S$200")).toBeInTheDocument() // current 100 x 2
+  })
+
   it("expands CPF sub-accounts under the parent category, hiding MediSave", async () => {
     renderIt({
       categorySlices: [slice("Retirement", 4000)],

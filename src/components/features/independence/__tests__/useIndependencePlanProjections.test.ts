@@ -125,6 +125,34 @@ describe("useIndependencePlanProjections", () => {
     expect(JSON.parse(init.body).monthlyContribution).toBe(100)
   })
 
+  it("does not know a payout that could not be projected, and says why", async () => {
+    ;(global.fetch as jest.Mock).mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: () => Promise.resolve({ message: "The return is too high" }),
+    })
+    const lumpSumAssets = [
+      {
+        config: { assetId: "a1", payoutAge: 65, expectedReturnRate: 0.05 },
+        assetName: "Pension Fund",
+        currentValue: 100000,
+        category: "Policy",
+      },
+    ]
+    const { result } = renderHook(() =>
+      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", 0.03, 60),
+    )
+    await waitFor(() =>
+      expect(result.current.pensionProjections).toMatchObject([
+        {
+          currentValue: 100000,
+          projectedValue: null,
+          notProjected: "The return is too high",
+        },
+      ]),
+    )
+  })
+
   it("handles already-past-payout-age assets", async () => {
     const lumpSumAssets = [
       {

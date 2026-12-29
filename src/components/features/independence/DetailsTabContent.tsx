@@ -22,7 +22,7 @@ import { applyRealReturn } from "@components/features/independence/scenario/scen
 import { isStreamInflationIndexed } from "@lib/independence/valueBasis"
 import type { ScenarioState } from "@components/features/independence/scenario/types"
 import { formatKnown, formatPercent } from "@lib/formatters"
-import { addKnown, timesKnown } from "@lib/known"
+import { addKnown, lessKnown, timesKnown } from "@lib/known"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useIndependencePlans } from "@hooks/useIndependencePlans"
 import {
@@ -46,8 +46,11 @@ interface DetailsTabContentProps {
   currentAge: number | undefined
   retirementAge: number
   effectiveFxRate: number
-  excludedPensionFV: number
-  includedPensionFvDifferential: number
+  /** Null when not known: a policy in it could not be projected. */
+  excludedPensionFV: number | null
+  includedPensionFvDifferential: number | null
+  /** Which policy could not be projected, and why. */
+  pensionNotProjected: string | undefined
 }
 
 export default function DetailsTabContent({
@@ -65,6 +68,7 @@ export default function DetailsTabContent({
   effectiveFxRate,
   excludedPensionFV,
   includedPensionFvDifferential,
+  pensionNotProjected,
 }: DetailsTabContentProps): React.ReactElement {
   const { hideValues } = usePrivacyMode()
   const { plans: journeys } = useIndependencePlans()
@@ -133,8 +137,10 @@ export default function DetailsTabContent({
   // Logic mirrors SpendableAtIndependenceCard.
   const fundsTileValue = projection?.preRetirementAccumulation
     ?.liquidAssetsAtRetirement
-    ? projection.preRetirementAccumulation.liquidAssetsAtRetirement -
-      excludedPensionFV * effectiveFxRate
+    ? lessKnown(
+        projection.preRetirementAccumulation.liquidAssetsAtRetirement,
+        timesKnown(excludedPensionFV, effectiveFxRate),
+      )
     : timesKnown(
         addKnown(liquidAssets, includedPensionFvDifferential),
         effectiveFxRate,
@@ -218,7 +224,7 @@ export default function DetailsTabContent({
                         `${effectiveCurrency}${Math.round(funds).toLocaleString()}`,
                     )
               }
-              sub={fundsSub}
+              sub={(fundsTileValue === null && pensionNotProjected) || fundsSub}
               tone="default"
             />
             {sustainableTileValue != null && (

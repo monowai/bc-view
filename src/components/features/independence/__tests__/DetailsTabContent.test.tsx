@@ -146,6 +146,7 @@ const defaultProps = {
   effectiveFxRate: 1.0,
   excludedPensionFV: 0,
   includedPensionFvDifferential: 0,
+  pensionNotProjected: undefined,
 }
 
 describe("DetailsTabContent", () => {
@@ -322,6 +323,33 @@ describe("DetailsTabContent", () => {
     expect(
       screen.queryByText("Projected funds at retirement"),
     ).not.toBeInTheDocument()
+  })
+
+  it("dashes the funds that need a payout nobody could project, and says why", () => {
+    render(
+      <DetailsTabContent
+        {...defaultProps}
+        excludedPensionFV={null}
+        pensionNotProjected="Pension Fund could not be projected: offline"
+      />,
+    )
+    const tile = screen.getByText("Projected funds at retirement").parentElement
+    expect(tile).toHaveTextContent(
+      "Projected funds at retirement–Pension Fund could not be projected: offline",
+    )
+  })
+
+  it("keeps funds that do not need the payout that could not be projected", () => {
+    render(
+      <DetailsTabContent
+        {...defaultProps}
+        includedPensionFvDifferential={null}
+        pensionNotProjected="Pension Fund could not be projected: offline"
+      />,
+    )
+    const tile = screen.getByText("Projected funds at retirement").parentElement
+    expect(tile).toHaveTextContent("at independence")
+    expect(tile).not.toHaveTextContent("could not be projected")
   })
 
   it("does not show VerdictBanner when there are no findings", () => {

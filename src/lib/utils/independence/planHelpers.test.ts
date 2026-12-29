@@ -2,6 +2,8 @@ import { IndependencePlan, LifeEvent, RetirementPlan } from "types/independence"
 import {
   journeyTargetBalance,
   normalizeAllocation,
+  pensionPayoutTotals,
+  PensionProjection,
   serializeLifeEvents,
   toPlanRequestPayload,
 } from "./planHelpers"
@@ -246,5 +248,44 @@ describe("journeyTargetBalance", () => {
     expect(
       journeyTargetBalance(stage, [{ ...journey, targetBalance: 0 }]),
     ).toBeUndefined()
+  })
+})
+
+describe("pensionPayoutTotals", () => {
+  const policy = (
+    category: string,
+    projectedValue: number | null,
+    notProjected?: string,
+  ): PensionProjection => ({
+    assetId: category,
+    assetName: `${category} plan`,
+    currentValue: 100,
+    projectedValue,
+    notProjected,
+    payoutAge: 65,
+    currency: "NZD",
+    category,
+  })
+
+  it("adds up what the excluded pay and what the spendable gain", () => {
+    expect(
+      pensionPayoutTotals(
+        [policy("Policy", 250), policy("Fund", 400), policy("Bond", 50)],
+        ["Policy"],
+      ),
+    ).toEqual({ excluded: 450, gainOfSpendable: 150, notProjected: undefined })
+  })
+
+  it("does not know a sum with a payout that could not be projected, and names it", () => {
+    expect(
+      pensionPayoutTotals(
+        [policy("Policy", 250), policy("Fund", null, "offline")],
+        ["Policy"],
+      ),
+    ).toEqual({
+      excluded: null,
+      gainOfSpendable: 150,
+      notProjected: "Fund plan could not be projected: offline",
+    })
   })
 })

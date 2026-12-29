@@ -68,6 +68,7 @@ import {
   parseManualAssets,
   hasManualAssets,
   manualAssetsToSlices,
+  pensionPayoutTotals,
 } from "@lib/independence/planHelpers"
 import { buildCpfSubAccountRows } from "@lib/independence/cpfSubAccountTags"
 import {
@@ -584,19 +585,10 @@ function PlanView(): React.ReactElement {
     displayRetirementAge,
   )
 
-  // Calculate FV adjustment for pension/policy assets based on category selection
-  const excludedPensionFV = useMemo(() => {
-    return pensionProjections
-      .filter((p) => !effectiveSpendableCategories.includes(p.category))
-      .reduce((sum, p) => sum + p.projectedValue, 0)
-  }, [pensionProjections, effectiveSpendableCategories])
-
-  // Calculate the FV differential for included pension/policy assets
-  const includedPensionFvDifferential = useMemo(() => {
-    return pensionProjections
-      .filter((p) => effectiveSpendableCategories.includes(p.category))
-      .reduce((sum, p) => sum + (p.projectedValue - p.currentValue), 0)
-  }, [pensionProjections, effectiveSpendableCategories])
+  const pensionPayouts = useMemo(
+    () => pensionPayoutTotals(pensionProjections, effectiveSpendableCategories),
+    [pensionProjections, effectiveSpendableCategories],
+  )
 
   // Display totals: prefer the server's authoritative numbers from the
   // projection echo so composite assets (CPF sub-accounts, future ILP/
@@ -1113,8 +1105,9 @@ function PlanView(): React.ReactElement {
                 currentAge={displayCurrentAge}
                 retirementAge={displayRetirementAge}
                 effectiveFxRate={effectiveFxRate}
-                excludedPensionFV={excludedPensionFV}
-                includedPensionFvDifferential={includedPensionFvDifferential}
+                excludedPensionFV={pensionPayouts.excluded}
+                includedPensionFvDifferential={pensionPayouts.gainOfSpendable}
+                pensionNotProjected={pensionPayouts.notProjected}
               />
 
               {/* The FI target used to be a tab of its own, one across from

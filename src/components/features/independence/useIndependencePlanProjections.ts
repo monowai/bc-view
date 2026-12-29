@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react"
 import type { PensionProjection } from "@lib/independence/planHelpers"
 import { monthlyPremium } from "@lib/independence/policyAssumptions"
+import { toErrorMessage } from "@lib/formatters"
 import { projectLumpSum } from "@utils/api/client/independence"
 import type { PrivateAssetConfig } from "types/beancounter"
 
@@ -99,16 +100,12 @@ export function useIndependencePlanProjections(
             category,
           })
         } catch (err) {
-          console.error(
-            `Failed to fetch projection for ${config.assetId}:`,
-            err,
-          )
-          // Fallback to current value on error
           projections.push({
             assetId: config.assetId,
             assetName,
             currentValue,
-            projectedValue: currentValue,
+            projectedValue: null,
+            notProjected: toErrorMessage(err),
             payoutAge: config.payoutAge,
             currency: config.rentalCurrency || planCurrency,
             category,

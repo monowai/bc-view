@@ -331,6 +331,11 @@ export default function AssetsBreakdown({
                                 : `${effectiveCurrency}${Math.round(proj.monthlyPayout * effectiveFxRate).toLocaleString()}/month`}
                             </div>
                           )}
+                        {proj.notProjected && (
+                          <div className="text-xs text-amber-700 mt-0.5">
+                            {`Not projected: ${proj.notProjected}`}
+                          </div>
+                        )}
                       </div>
                       <div className="text-right">
                         <div className="text-xs text-gray-500">Current</div>
@@ -349,7 +354,11 @@ export default function AssetsBreakdown({
                         >
                           {hideValues
                             ? HIDDEN_VALUE
-                            : `${effectiveCurrency}${Math.round(proj.projectedValue * effectiveFxRate).toLocaleString()}`}
+                            : formatKnown(
+                                proj.projectedValue,
+                                (value) =>
+                                  `${effectiveCurrency}${Math.round(value * effectiveFxRate).toLocaleString()}`,
+                              )}
                         </div>
                       </div>
                     </div>
