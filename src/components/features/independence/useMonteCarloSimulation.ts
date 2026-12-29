@@ -10,17 +10,14 @@ import {
 } from "./scenario/scenarioToPayload"
 import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./scenario/types"
 import { AssetBreakdown } from "./useAssetBreakdown"
-import { RentalIncomeData } from "./useUnifiedProjection"
 import { runMonteCarlo } from "@utils/api/client/independence"
 import { throwIfFailed } from "@utils/api/client/request"
 
 export interface UseMonteCarloSimulationProps {
   plan: RetirementPlan | undefined
   assets: AssetBreakdown
-  monthlyInvestment?: number
   /** Unified scenario state — same shape as useUnifiedProjection. */
   scenario?: ScenarioState
-  rentalIncome?: RentalIncomeData
   displayCurrency?: string
   /**
    * The plan is someone else's: its owner's ages and holdings are left for
@@ -57,9 +54,7 @@ interface UseMonteCarloSimulationResult {
 export function useMonteCarloSimulation({
   plan,
   assets,
-  monthlyInvestment = 0,
   scenario = DEFAULT_SCENARIO_STATE,
-  rentalIncome,
   displayCurrency,
   isSharedPlan = false,
   neverSellIlliquid,
@@ -85,8 +80,6 @@ export function useMonteCarloSimulation({
           plan,
           selectedPortfolioIds: [], // Monte Carlo doesn't filter portfolios
           displayCurrency,
-          monthlyInvestment,
-          rentalIncome,
           derivedLiquidAssets: assets.liquidAssets,
           derivedNonSpendableAssets: assets.nonSpendableAssets,
           isSharedPlan,
@@ -118,8 +111,6 @@ export function useMonteCarloSimulation({
     [
       plan,
       assets,
-      monthlyInvestment,
-      rentalIncome,
       scenario,
       displayCurrency,
       isSharedPlan,

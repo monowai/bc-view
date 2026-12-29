@@ -183,8 +183,6 @@ function renderTab(
       projection={baseProjection}
       scenario={baseScenario}
       assets={baseAssets}
-      monthlyInvestment={1_000}
-      rentalIncome={undefined}
       effectiveCurrency="SGD"
       currentAge={35}
       isCalculating={false}
@@ -399,8 +397,6 @@ describe("Monte Carlo slim panel", () => {
         projection={baseProjection}
         scenario={baseScenario}
         assets={baseAssets}
-        monthlyInvestment={1_000}
-        rentalIncome={undefined}
         effectiveCurrency="SGD"
         currentAge={35}
         isCalculating={false}

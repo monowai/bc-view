@@ -183,9 +183,7 @@ const displayProjection: RetirementProjection = {
 const mockProps = {
   plan: makePlan(),
   assets,
-  monthlyInvestment: 2000,
   scenario,
-  rentalIncome: undefined,
   hideValues: false,
   currency: "S$",
   displayProjection,

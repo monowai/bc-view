@@ -7,7 +7,6 @@ import type { ReportAges } from "@lib/independence/report/buildReport"
 import type { ScenarioState } from "../scenario/types"
 import type { PlanPropertyChoice } from "../usePlanPropertyChoice"
 import type { AssetBreakdown } from "../useAssetBreakdown"
-import type { RentalIncomeData } from "../useUnifiedProjection"
 import { useMonteCarloSimulation } from "../useMonteCarloSimulation"
 import { usePlanExpenses } from "../usePlanExpenses"
 import { useExpenseCategories } from "../useExpenseCategories"
@@ -26,8 +25,6 @@ export interface IndependenceReportContainerProps {
   baselineProjection: RetirementProjection | null
   assets: AssetBreakdown
   scenario: ScenarioState
-  monthlyInvestment?: number
-  rentalIncome?: RentalIncomeData
   effectiveCurrency: string
   planCurrency: string
   ages: ReportAges
@@ -44,8 +41,6 @@ export default function IndependenceReportContainer({
   baselineProjection,
   assets,
   scenario,
-  monthlyInvestment,
-  rentalIncome,
   effectiveCurrency,
   planCurrency,
   ages,
@@ -58,9 +53,7 @@ export default function IndependenceReportContainer({
   const { result, error, runSimulation } = useMonteCarloSimulation({
     plan,
     assets,
-    monthlyInvestment,
     scenario,
-    rentalIncome,
     isSharedPlan,
     neverSellIlliquid: property?.request,
     seed,
@@ -69,14 +62,11 @@ export default function IndependenceReportContainer({
   // identity on any parent re-render that rebuilds assets/scenario, so key
   // the run on the inputs' content: equal inputs never re-post, changed
   // inputs (holdings refresh, scenario edit) re-run with the same seed.
-  // Keys are sorted so a re-fetch that reorders a record (rental income by
-  // currency) does not count as a change.
+  // Keys are sorted, so a record in another order does not count as a change.
   const inputKey = stableStringify({
     seed,
     assets,
     scenario,
-    monthlyInvestment,
-    rentalIncome,
     neverSell,
   })
   const lastRunKey = useRef<string | null>(null)

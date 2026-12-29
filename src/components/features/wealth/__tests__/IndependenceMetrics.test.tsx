@@ -77,6 +77,7 @@ const makePlan = (overrides: Partial<RetirementPlan> = {}): RetirementPlan =>
 const maryPlan = makePlan()
 
 interface JourneyProps {
+  projectionLoading?: boolean
   journey?: IndependencePlan
   journeyProjection?: CompositeProjectionResult | null
   journeyProjectionLoading?: boolean
@@ -166,14 +167,27 @@ describe("IndependenceMetrics — Monthly Investment target", () => {
     expect(screen.getByText("/ $1,880")).toBeInTheDocument()
   })
 
-  it("falls back to the full net-contribution formula (incl. bonus, net of taxes) when no echo", () => {
-    // (2000 + 2350 - 2000 - 0) × 0.8 = 1880 — bonus included, not dropped.
+  it("names no target of its own when svc-retire gave none", () => {
+    // The plan's own pay less spending would come to 1,880.
     render_(null)
-    expect(screen.getByText("/ $1,880")).toBeInTheDocument()
+    expect(screen.getByText("Monthly target unavailable")).toBeInTheDocument()
+    expect(screen.queryByText("/ $1,880")).not.toBeInTheDocument()
+  })
+
+  it("does not call the target unavailable while it is being worked out", () => {
+    render_(null, 0, { projectionLoading: true })
+    expect(
+      screen.queryByText("Monthly target unavailable"),
+    ).not.toBeInTheDocument()
   })
 
   it("keeps the actual (this-month invested) as the headline number", () => {
-    render_(null, 0)
+    render_(
+      {
+        preRetirementAccumulation: { monthlyContribution: 1880 },
+      } as unknown as RetirementProjection,
+      0,
+    )
     // Actual is genuinely 0 (no BUY/SELL this month); target is still 1,880.
     expect(screen.getByText("0% of monthly target")).toBeInTheDocument()
   })

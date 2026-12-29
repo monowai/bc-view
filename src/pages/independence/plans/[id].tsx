@@ -18,7 +18,6 @@ import {
   DEFAULT_NON_SPENDABLE_CATEGORIES,
   INCOME_STREAM_CATEGORIES,
   useUnifiedProjection,
-  RentalIncomeData,
   SaveScenarioDialog,
   EditPlanDetailsModal,
   MonteCarloTab,
@@ -49,7 +48,6 @@ import {
 import { usePrivateAssetConfigs } from "@utils/assets/usePrivateAssetConfigs"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useIndependencePlanData } from "@components/features/independence/useIndependencePlanData"
-import { useExcludedAssetIds } from "@hooks/useExcludedAssetIds"
 import { useIndependencePlanProjections } from "@components/features/independence/useIndependencePlanProjections"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import useSwr from "swr"
@@ -207,12 +205,8 @@ function PlanView(): React.ReactElement {
 
   const planCurrency = plan?.expensesCurrency || "NZD"
 
-  // Fetch rental income from RE asset configs
-  const {
-    configs: assetConfigs,
-    assetNames: assetConfigNames,
-    getNetRentalByCurrency,
-  } = usePrivateAssetConfigs()
+  const { configs: assetConfigs, assetNames: assetConfigNames } =
+    usePrivateAssetConfigs()
 
   // CPF sub-account breakdown rows — empty when the user has no CPF policy,
   // so the panel hides for non-Singaporean plans.
@@ -245,33 +239,6 @@ function PlanView(): React.ReactElement {
     }
     return grouped
   }, [cpfSubAccountRows, holdingsData])
-
-  // Resolve asset IDs belonging to excluded portfolios (for rental income filtering)
-  const excludedAssetIds = useExcludedAssetIds(
-    plan?.excludedPortfolioIds,
-    portfoliosData?.data,
-  )
-
-  // Get rental income by currency, filtering out assets from excluded portfolios
-  const monthlyNetByCurrency = useMemo(() => {
-    if (!assetConfigs || assetConfigs.length === 0) return {}
-    return getNetRentalByCurrency(excludedAssetIds)
-  }, [assetConfigs, getNetRentalByCurrency, excludedAssetIds])
-
-  // Build rental income data for projections (backend fetches and converts from svc-data)
-  // We no longer do FX conversion here - backend handles it
-  const rentalIncome = useMemo((): RentalIncomeData | undefined => {
-    if (Object.keys(monthlyNetByCurrency).length === 0) return undefined
-    // Sum values without FX conversion (backend will fetch the correct values)
-    const total = Object.values(monthlyNetByCurrency).reduce(
-      (sum, val) => sum + val,
-      0,
-    )
-    return {
-      monthlyNetByCurrency,
-      totalMonthlyInPlanCurrency: total, // Approximate - backend fetches accurate converted values
-    }
-  }, [monthlyNetByCurrency])
 
   // Effective plan values: the slider-driven scenario takes precedence over
   // the saved plan. Used by tabs that need a per-field view of the active
@@ -491,18 +458,6 @@ function PlanView(): React.ReactElement {
       .filter((item) => item.currentValue > 0)
   }, [assetConfigs, holdingsData])
 
-  // Calculate pre-retirement contributions (for passing to backend)
-  const effectiveNetIncome =
-    (plan?.workingIncomeMonthly ?? 0) +
-    (plan?.bonusMonthly ?? 0) -
-    (plan?.taxesMonthly ?? 0)
-  const monthlySurplus =
-    effectiveNetIncome - (plan?.workingExpensesMonthly || 0)
-  const monthlyInvestment =
-    monthlySurplus > 0
-      ? monthlySurplus * (plan?.investmentAllocationPercent || 0.8)
-      : 0
-
   const property = usePlanPropertyChoice({ plan, isSharedPlan, mutatePlan })
 
   // Use unified projection hook
@@ -522,10 +477,8 @@ function PlanView(): React.ReactElement {
       isLoaded: true,
     },
     selectedPortfolioIds,
-    monthlyInvestment,
     scenario,
     isAtBaseline: !scenarioIsDirty,
-    rentalIncome,
     isSharedPlan,
     property,
     enabled: isSharedPlanResolved,
@@ -879,8 +832,6 @@ function PlanView(): React.ReactElement {
             baselineProjection={baselineProjection}
             assets={planAssets}
             scenario={scenario}
-            monthlyInvestment={monthlyInvestment}
-            rentalIncome={rentalIncome}
             effectiveCurrency={planCurrency}
             planCurrency={planCurrency}
             ages={{
@@ -1071,7 +1022,6 @@ function PlanView(): React.ReactElement {
                 plan={plan}
                 scenario={scenario}
                 projection={adjustedProjection}
-                rentalIncome={rentalIncome}
                 effectiveCurrency={planCurrency}
                 planCurrency={planCurrency}
                 onEditDetails={() => setShowEditDetailsModal(true)}
@@ -1093,8 +1043,6 @@ function PlanView(): React.ReactElement {
                   projection={adjustedProjection}
                   scenario={scenario}
                   assets={planAssets}
-                  monthlyInvestment={monthlyInvestment}
-                  rentalIncome={rentalIncome}
                   effectiveCurrency={planCurrency}
                   currentAge={displayCurrentAge}
                   isCalculating={isCalculating}
@@ -1182,9 +1130,7 @@ function PlanView(): React.ReactElement {
                   <MonteCarloTab
                     plan={plan}
                     assets={planAssets}
-                    monthlyInvestment={monthlyInvestment}
                     scenario={scenario}
-                    rentalIncome={rentalIncome}
                     hideValues={hideValues}
                     currency={planCurrency}
                     displayProjection={adjustedProjection}

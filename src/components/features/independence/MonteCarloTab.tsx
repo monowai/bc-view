@@ -4,7 +4,6 @@ import ProjectionFailure from "@components/features/independence/ProjectionFailu
 import { RetirementPlan, RetirementProjection } from "types/independence"
 import type { ScenarioState } from "./scenario/types"
 import { AssetBreakdown } from "./useAssetBreakdown"
-import { RentalIncomeData } from "./useUnifiedProjection"
 import { useMonteCarloSimulation } from "./useMonteCarloSimulation"
 import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
 import dynamic from "next/dynamic"
@@ -21,10 +20,8 @@ const MonteCarloResultView = dynamic(
 interface MonteCarloTabProps {
   plan: RetirementPlan
   assets: AssetBreakdown
-  monthlyInvestment?: number
   /** Same scenario state that drives the deterministic projection. */
   scenario: ScenarioState
-  rentalIncome?: RentalIncomeData
   hideValues: boolean
   currency: string
   displayProjection: RetirementProjection | null
@@ -39,9 +36,7 @@ const ITERATION_OPTIONS = [500, 1000, 2000, 5000]
 export default function MonteCarloTab({
   plan,
   assets,
-  monthlyInvestment,
   scenario,
-  rentalIncome,
   hideValues,
   currency,
   displayProjection,
@@ -53,9 +48,7 @@ export default function MonteCarloTab({
   const { result, isRunning, error, runSimulation } = useMonteCarloSimulation({
     plan,
     assets,
-    monthlyInvestment,
     scenario,
-    rentalIncome,
     isSharedPlan,
     neverSellIlliquid: property?.request,
   })

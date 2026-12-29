@@ -83,8 +83,6 @@ function renderTab(hideValues = false): void {
           isLoaded: true,
         } as unknown as AssetBreakdown
       }
-      monthlyInvestment={1_000}
-      rentalIncome={undefined}
       effectiveCurrency="SGD"
       currentAge={35}
       isCalculating={false}

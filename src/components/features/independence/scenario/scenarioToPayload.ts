@@ -4,22 +4,18 @@ import {
   parseExcludedRentalAssetIds,
   toPlanRequestPayload,
 } from "@lib/independence/planHelpers"
-import type { RentalIncomeData } from "../useUnifiedProjection"
 import type { ScenarioState } from "./types"
 
 /**
  * Caller-supplied context the ScenarioState alone can't carry: portfolio
- * filtering, derived asset totals, rental income, etc.
+ * filtering, derived asset totals, etc.
  */
 export interface ScenarioPayloadCtx {
   plan: RetirementPlan
   selectedPortfolioIds: string[]
   displayCurrency?: string
-  /** Monthly investment contribution amount (pre-retirement). */
-  monthlyInvestment: number
   /** Defined contribution override (svc-retire calculates from contributions otherwise). */
   definedContribution?: number
-  rentalIncome?: RentalIncomeData
   /** Liquid assets derived from live holdings (fallback when `scenario.liquidAssets` is null). */
   derivedLiquidAssets: number | null
   /** Non-spendable assets derived from live holdings. */
@@ -68,6 +64,10 @@ export function scenarioPlanFigures(
  * and the Monte Carlo endpoint (`/api/independence/projection/{id}/monte-carlo`).
  * Backend accepts the same shape for both — see ProjectionRequest +
  * MonteCarloRequest in svc-retire.
+ *
+ * The monthly saving and the rent are never stated: svc-retire works them out,
+ * from the plan, the current work scenario and the premiums, and from what the
+ * properties earn, and answers with what it used in `planInputs`.
  */
 export function scenarioToPayload(
   scenario: ScenarioState,
@@ -105,19 +105,11 @@ export function scenarioToPayload(
     payload.equityAllocation = ctx.plan.equityAllocation + movedCash
   }
 
-  // `portfolioIds` and `monthlyContribution` come from the viewer's own
-  // holdings + contributions. On a shared plan svc-retire resolves the
-  // OWNER's portfolios + contributions via the M2M path — sending the
-  // viewer's values overrides that and re-introduces the leak (Mike's
-  // 9 portfolios + his monthly investment land on Ruby's projection).
+  // `portfolioIds` come from the viewer's own holdings. On a shared plan
+  // svc-retire resolves the OWNER's portfolios via the M2M path — sending
+  // the viewer's overrides that and re-introduces the leak.
   if (!ctx.isSharedPlan) {
     payload.portfolioIds = ctx.selectedPortfolioIds
-    // Without pay on the plan a 0 is no figure of its owner's, and would take
-    // the place of what svc-retire finds the work scenario saves.
-    const statesPay = ctx.plan.workingIncomeMonthly || ctx.plan.bonusMonthly
-    if (ctx.monthlyInvestment || statesPay) {
-      payload.monthlyContribution = ctx.monthlyInvestment
-    }
   }
 
   // Age-related inputs come from the viewer's UserIndependenceSettings via
@@ -150,13 +142,6 @@ export function scenarioToPayload(
 
   if (ctx.definedContribution != null) {
     payload.definedContribution = ctx.definedContribution
-  }
-  // `rentalIncome` is computed from the viewer's PrivateAssetConfig
-  // entries. Ruby has none locally — Mike's rental income would override
-  // svc-retire's owner-scoped resolution. Omit on the shared path; server
-  // resolves rental income from plan-owner's configs.
-  if (!ctx.isSharedPlan && ctx.rentalIncome?.totalMonthlyInPlanCurrency) {
-    payload.rentalIncomeMonthly = ctx.rentalIncome.totalMonthlyInPlanCurrency
   }
   if (ctx.neverSellIlliquid !== undefined) {
     payload.neverSellIlliquid = ctx.neverSellIlliquid

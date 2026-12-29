@@ -57,7 +57,6 @@ const ctx: ScenarioPayloadCtx = {
   plan,
   selectedPortfolioIds: [],
   displayCurrency: "SGD",
-  monthlyInvestment: 2000,
   derivedLiquidAssets: 250_000,
   derivedNonSpendableAssets: 600_000,
 }
@@ -90,22 +89,11 @@ describe("scenarioToPayload", () => {
     expect(payload.inflationRate).toBe(0)
   })
 
-  // A work scenario's pay is svc-retire's to know: a 0 would take its place.
-  it("leaves out the saving of a plan that states no pay", () => {
-    const payload = scenarioToPayload(scenario, {
-      ...ctx,
-      monthlyInvestment: 0,
-    })
+  it("never states the saving or the rent, which svc-retire works out", () => {
+    const earning = { ...plan, workingIncomeMonthly: 8000 }
+    const payload = scenarioToPayload(scenario, { ...ctx, plan: earning })
     expect(payload).not.toHaveProperty("monthlyContribution")
-  })
-
-  it("sends a saving of 0 when spending takes all of the pay", () => {
-    const payload = scenarioToPayload(scenario, {
-      ...ctx,
-      plan: { ...plan, workingIncomeMonthly: 4000 },
-      monthlyInvestment: 0,
-    })
-    expect(payload.monthlyContribution).toBe(0)
+    expect(payload).not.toHaveProperty("rentalIncomeMonthly")
   })
 
   it("leaves out assets that are not known, never sending them as 0", () => {
@@ -164,22 +152,10 @@ describe("scenarioToPayload", () => {
     expect(payload.lifeExpectancy).toBeUndefined()
   })
 
-  it("omits portfolioIds / monthlyContribution / rentalIncomeMonthly when isSharedPlan", () => {
-    // Regression: those values come from the VIEWER'S holdings, contributions
-    // and PrivateAssetConfig entries. Sending them on a shared plan made
-    // svc-retire run the projection against Mike's 9 portfolios + Mike's
-    // rental income instead of the owner's M2M-resolved data.
-    const payload = scenarioToPayload(scenario, {
-      ...ctx,
-      isSharedPlan: true,
-      rentalIncome: {
-        monthlyNetByCurrency: { SGD: 1500 },
-        totalMonthlyInPlanCurrency: 1500,
-      },
-    })
+  it("omits portfolioIds when isSharedPlan", () => {
+    // They come from the VIEWER'S holdings: svc-retire reads the owner's.
+    const payload = scenarioToPayload(scenario, { ...ctx, isSharedPlan: true })
     expect("portfolioIds" in payload).toBe(false)
-    expect("monthlyContribution" in payload).toBe(false)
-    expect("rentalIncomeMonthly" in payload).toBe(false)
   })
 
   it("passes plan return rates unchanged when realReturn is null", () => {
@@ -209,28 +185,6 @@ describe("scenarioToPayload", () => {
   it("omits definedContribution when not provided", () => {
     const payload = scenarioToPayload(scenario, ctx)
     expect("definedContribution" in payload).toBe(false)
-  })
-
-  it("includes rentalIncomeMonthly when rentalIncome has a positive total", () => {
-    const payload = scenarioToPayload(scenario, {
-      ...ctx,
-      rentalIncome: {
-        monthlyNetByCurrency: { SGD: 1500 },
-        totalMonthlyInPlanCurrency: 1500,
-      },
-    })
-    expect(payload.rentalIncomeMonthly).toBe(1500)
-  })
-
-  it("omits rentalIncomeMonthly when total is zero", () => {
-    const payload = scenarioToPayload(scenario, {
-      ...ctx,
-      rentalIncome: {
-        monthlyNetByCurrency: {},
-        totalMonthlyInPlanCurrency: 0,
-      },
-    })
-    expect("rentalIncomeMonthly" in payload).toBe(false)
   })
 
   describe("cashToInvestPercent slider", () => {

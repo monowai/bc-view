@@ -165,10 +165,8 @@ export default function IndependenceMetrics({
     if (phaseProjection && isRetired(phaseProjection)) {
       return { kind: "phaseRetired", projection: phaseProjection }
     }
-    return {
-      kind: "working",
-      basis: phaseWorkingBasis(phaseProjection, primaryPlan),
-    }
+    if (phaseProjectionLoading) return { kind: "working", basis: null }
+    return { kind: "working", basis: phaseWorkingBasis(phaseProjection) }
   })()
 
   // Fetch transactions only when modal is open

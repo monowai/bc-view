@@ -7,7 +7,6 @@ import {
   journeyTargetBalance,
 } from "@lib/independence/planHelpers"
 import {
-  RentalIncomeData,
   SetDateOfBirthNotice,
   PlanFindingsCard,
 } from "@components/features/independence"
@@ -38,7 +37,6 @@ interface DetailsTabContentProps {
   /** Active slider-driven scenario. */
   scenario: ScenarioState
   projection: RetirementProjection | null
-  rentalIncome: RentalIncomeData | undefined
   effectiveCurrency: string
   planCurrency: string
   onEditDetails: () => void
@@ -61,7 +59,6 @@ export default function DetailsTabContent({
   plan,
   scenario,
   projection,
-  rentalIncome,
   effectiveCurrency,
   planCurrency,
   onEditDetails,
@@ -108,10 +105,7 @@ export default function DetailsTabContent({
     planInputs?.socialSecurityMonthly ?? figures.socialSecurityMonthly
   const displayOtherIncome =
     planInputs?.otherIncomeMonthly ?? figures.otherIncomeMonthly
-  const displayRentalIncome =
-    planInputs?.rentalIncomeMonthly ??
-    rentalIncome?.totalMonthlyInPlanCurrency ??
-    0
+  const displayRentalIncome = planInputs?.rentalIncomeMonthly ?? 0
   const displayTarget = planInputs?.targetBalance ?? effectiveTarget ?? 0
 
   // Net monthly need: expenses minus all guaranteed income sources.

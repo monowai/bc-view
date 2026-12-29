@@ -5,14 +5,12 @@ import {
   PrivateAssetConfigRequest,
   PrivateAssetConfigResponse,
   PrivateAssetConfigsResponse,
-  TaxRatesResponse,
 } from "types/beancounter"
 import {
   assetConfigsKey,
   deleteAssetConfig,
   saveAssetConfig,
 } from "@utils/api/client/assets"
-import { taxRatesKey } from "@utils/api/client/account"
 
 interface UsePrivateAssetConfigsResult {
   configs: PrivateAssetConfig[]
@@ -26,9 +24,6 @@ interface UsePrivateAssetConfigsResult {
   deleteConfig: (assetId: string) => Promise<void>
   getConfigForAsset: (assetId: string) => PrivateAssetConfig | undefined
   getTotalRentalByCurrency: () => Record<string, number>
-  getNetRentalByCurrency: (
-    excludedAssetIds?: Set<string>,
-  ) => Record<string, number>
   getConfigsByLiquidationOrder: () => PrivateAssetConfig[]
   isComposite: (config: PrivateAssetConfig) => boolean
   getCompositeConfigs: () => PrivateAssetConfig[]
@@ -36,7 +31,6 @@ interface UsePrivateAssetConfigsResult {
 }
 
 const API_URL = assetConfigsKey
-const TAX_RATES_URL = taxRatesKey
 
 /**
  * Hook to fetch and manage private asset configurations.
@@ -51,19 +45,6 @@ export function usePrivateAssetConfigs(): UsePrivateAssetConfigsResult {
     API_URL,
     simpleFetcher(API_URL),
   )
-
-  // Fetch tax rates for income tax deduction on rental properties
-  const { data: taxRatesData } = useSWR<TaxRatesResponse>(
-    TAX_RATES_URL,
-    simpleFetcher(TAX_RATES_URL),
-  )
-
-  const taxRates: Record<string, number> = {}
-  if (taxRatesData?.data) {
-    taxRatesData.data.forEach((tr) => {
-      taxRates[tr.countryCode] = tr.rate || 0
-    })
-  }
 
   /**
    * Save (create or update) a private asset configuration.
@@ -131,56 +112,6 @@ export function usePrivateAssetConfigs(): UsePrivateAssetConfigsResult {
   }
 
   /**
-   * Calculate total monthly net rental income grouped by currency (after income tax).
-   * Net = gross - all expenses - income tax (when deductIncomeTax=true).
-   * Excludes primary residences.
-   */
-  const getNetRentalByCurrency = (
-    excludedAssetIds?: Set<string>,
-  ): Record<string, number> => {
-    if (!data?.data) return {}
-
-    return data.data
-      .filter(
-        (c) =>
-          !c.isPrimaryResidence &&
-          c.monthlyRentalIncome > 0 &&
-          (!excludedAssetIds || !excludedAssetIds.has(c.assetId)),
-      )
-      .reduce(
-        (acc, c) => {
-          const currency = c.rentalCurrency || "NZD"
-          // Management fee: use greater of fixed or percentage
-          const percentFee = c.monthlyRentalIncome * c.managementFeePercent
-          const effectiveMgmtFee = Math.max(c.monthlyManagementFee, percentFee)
-          // Convert annual amounts to monthly
-          const monthlyPropertyTax = (c.annualPropertyTax || 0) / 12
-          const monthlyInsurance = (c.annualInsurance || 0) / 12
-          // Total all expenses
-          const totalExpenses =
-            effectiveMgmtFee +
-            (c.monthlyBodyCorporateFee || 0) +
-            monthlyPropertyTax +
-            monthlyInsurance +
-            (c.monthlyOtherExpenses || 0)
-          const taxableIncome = Math.max(
-            0,
-            c.monthlyRentalIncome - totalExpenses,
-          )
-          // Deduct income tax when enabled and rate is available
-          const incomeTax =
-            c.deductIncomeTax && taxRates[c.countryCode]
-              ? taxableIncome * taxRates[c.countryCode]
-              : 0
-          const netIncome = taxableIncome - incomeTax
-          acc[currency] = (acc[currency] || 0) + netIncome
-          return acc
-        },
-        {} as Record<string, number>,
-      )
-  }
-
-  /**
    * Get configs sorted by liquidation priority (lowest first).
    */
   const getConfigsByLiquidationOrder = (): PrivateAssetConfig[] => {
@@ -222,7 +153,6 @@ export function usePrivateAssetConfigs(): UsePrivateAssetConfigsResult {
     deleteConfig,
     getConfigForAsset,
     getTotalRentalByCurrency,
-    getNetRentalByCurrency,
     getConfigsByLiquidationOrder,
     isComposite,
     getCompositeConfigs,

@@ -1,6 +1,5 @@
 import type {
   CompositeProjectionResult,
-  RetirementPlan,
   RetirementProjection,
 } from "types/independence"
 import {
@@ -48,35 +47,22 @@ export interface WorkingBasis {
   outlook: WorkingOutlook | null
 }
 
-/**
- * The plan's net contribution, by the formula svc-retire uses: the surplus
- * includes bonus and is net of taxes. Stands in only until the phase
- * projection echoes the figure.
- */
-function planContribution(plan: RetirementPlan): number {
-  const surplus =
-    (plan.workingIncomeMonthly ?? 0) +
-    (plan.bonusMonthly ?? 0) -
-    (plan.workingExpensesMonthly ?? 0) -
-    (plan.taxesMonthly ?? 0)
-  return Math.max(surplus * (plan.investmentAllocationPercent ?? 0.8), 0)
-}
-
 /** One phase, projected alone for the whole horizon. */
 export function phaseWorkingBasis(
   projection: RetirementProjection | null,
-  plan: RetirementPlan,
 ): WorkingBasis {
-  const monthlyContribution =
-    projection?.preRetirementAccumulation?.monthlyContribution ??
-    planContribution(plan)
   if (!projection) {
-    return { currency: undefined, monthlyContribution, outlook: null }
+    return {
+      currency: undefined,
+      monthlyContribution: undefined,
+      outlook: null,
+    }
   }
   const fi = projection.fiMetrics
   return {
     currency: projection.currency,
-    monthlyContribution,
+    monthlyContribution:
+      projection.preRetirementAccumulation?.monthlyContribution,
     outlook: {
       headline: pickHeadlineGauge(projection.effectiveHeadlineMetric, fi),
       independent: fi?.isFinanciallyIndependent ?? false,

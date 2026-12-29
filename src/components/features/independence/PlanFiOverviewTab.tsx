@@ -28,7 +28,6 @@ import type { RetirementPlan, RetirementProjection } from "types/independence"
 import type { ScenarioState } from "./scenario/types"
 import { scenarioPlanFigures } from "./scenario/scenarioToPayload"
 import type { AssetBreakdown } from "./useAssetBreakdown"
-import type { RentalIncomeData } from "./useUnifiedProjection"
 import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
 import { useMonteCarloSimulation } from "./useMonteCarloSimulation"
 import KpiCard from "@components/ui/KpiCard"
@@ -101,8 +100,6 @@ interface PlanFiOverviewTabProps {
   projection: RetirementProjection | null
   scenario: ScenarioState
   assets: AssetBreakdown
-  monthlyInvestment: number
-  rentalIncome: RentalIncomeData | undefined
   effectiveCurrency: string
   currentAge: number | undefined
   isCalculating: boolean
@@ -120,8 +117,6 @@ export default function PlanFiOverviewTab({
   projection,
   scenario,
   assets,
-  monthlyInvestment,
-  rentalIncome,
   effectiveCurrency,
   currentAge,
   isCalculating,
@@ -139,9 +134,7 @@ export default function PlanFiOverviewTab({
   } = useMonteCarloSimulation({
     plan,
     assets,
-    monthlyInvestment,
     scenario,
-    rentalIncome,
     isSharedPlan,
     neverSellIlliquid: property?.request,
   })

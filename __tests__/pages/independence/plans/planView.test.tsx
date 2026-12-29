@@ -73,15 +73,11 @@ jest.mock("@hooks/useIndependencePlans", () => ({
 jest.mock("@hooks/usePrivacyMode", () => ({
   usePrivacyMode: () => ({ hideValues: false }),
 }))
-jest.mock("@hooks/useExcludedAssetIds", () => ({
-  useExcludedAssetIds: () => new Set<string>(),
-}))
 let mockAssetConfigs: unknown[] = []
 jest.mock("@utils/assets/usePrivateAssetConfigs", () => ({
   usePrivateAssetConfigs: () => ({
     configs: mockAssetConfigs,
     assetNames: {},
-    getNetRentalByCurrency: () => ({ NZD: 500 }),
   }),
 }))
 

@@ -67,12 +67,6 @@ function createPlanChecksum(plan: RetirementPlan | undefined): number {
   return hashString(key)
 }
 
-// Rental income by currency from RE asset configs
-export interface RentalIncomeData {
-  monthlyNetByCurrency: Record<string, number> // currency -> net monthly rental
-  totalMonthlyInPlanCurrency: number // converted to plan currency
-}
-
 /**
  * Common props for unified projection hook - supports both simple and full modes.
  */
@@ -88,8 +82,6 @@ interface UseUnifiedProjectionProps {
   // ---- Full mode options (for plan detail page) ----
   /** Selected portfolio IDs (full mode only) */
   selectedPortfolioIds?: string[]
-  /** Monthly investment amount (full mode only). */
-  monthlyInvestment?: number
   /**
    * Unified scenario state. When omitted the hook falls back to defaults,
    * useful for the simple/widget mode that doesn't model what-if.
@@ -101,8 +93,6 @@ interface UseUnifiedProjectionProps {
    * can overlay it once the user starts moving sliders.
    */
   isAtBaseline?: boolean
-  /** Optional rental income data (full mode only). */
-  rentalIncome?: RentalIncomeData
   /** Optional defined contribution amount override (full mode only). */
   definedContribution?: number
   /**
@@ -145,7 +135,7 @@ interface UseUnifiedProjectionResult {
  *
  * Supports two modes:
  * 1. **Simple mode**: For widgets (wealth page, PlanCard). Just pass plan and assets.
- * 2. **Full mode**: For plan detail page. Pass the ScenarioState and rental income.
+ * 2. **Full mode**: For plan detail page. Pass the ScenarioState.
  *
  * Key principles:
  * - Assets MUST be provided by the frontend (via useAssetBreakdown)
@@ -168,7 +158,6 @@ interface UseUnifiedProjectionResult {
  *   scenario,
  *   isAtBaseline: !isDirty,
  *   displayCurrency,
- *   monthlyInvestment,
  * })
  * ```
  */
@@ -179,10 +168,8 @@ export function useUnifiedProjection({
   enabled = true,
   // Full mode options
   selectedPortfolioIds = [],
-  monthlyInvestment = 0,
   scenario = DEFAULT_SCENARIO_STATE,
   isAtBaseline = false,
-  rentalIncome,
   definedContribution,
   isSharedPlan = false,
   property,
@@ -246,8 +233,6 @@ export function useUnifiedProjection({
         plan,
         selectedPortfolioIds,
         displayCurrency,
-        monthlyInvestment,
-        rentalIncome,
         derivedLiquidAssets: assets.liquidAssets,
         derivedNonSpendableAssets: assets.nonSpendableAssets,
         isSharedPlan,
@@ -285,8 +270,6 @@ export function useUnifiedProjection({
     plan,
     assets,
     selectedPortfolioIds,
-    monthlyInvestment,
-    rentalIncome,
     scenario,
     isAtBaseline,
     displayCurrency,

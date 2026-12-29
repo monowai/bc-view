@@ -124,7 +124,6 @@ const defaultProps = {
   plan: mockPlan,
   scenario: mockScenario,
   projection: mockProjection,
-  rentalIncome: undefined,
   effectiveCurrency: "SGD",
   planCurrency: "SGD",
   onEditDetails: jest.fn(),
