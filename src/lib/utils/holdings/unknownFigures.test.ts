@@ -330,6 +330,7 @@ describe("weights", () => {
   const inViews = (
     code: string,
     values: Partial<Record<ValueIn, number | null>>,
+    weights: Partial<Record<ValueIn, number | null>> = {},
   ): Position => {
     const made = position(code)
     const moneyValues = Object.fromEntries(
@@ -337,8 +338,7 @@ describe("weights", () => {
         view,
         {
           ...made.moneyValues[view],
-          // svc-position weighs every view by its value in BASE.
-          weight: 0.0625,
+          weight: weights[view] ?? null,
           marketValue: values[view] ?? null,
           currency: view === ValueIn.BASE ? SGD : USD,
         },
@@ -346,10 +346,19 @@ describe("weights", () => {
     ) as Position["moneyValues"]
     return { ...made, moneyValues }
   }
+  // Each view leaves out other holdings, so svc-position weighs it by itself.
   const contract = contractOf([
-    inViews("BOTH", { TRADE: 10, BASE: 20, PORTFOLIO: 30 }),
-    inViews("BASE_ONLY", { TRADE: 100, BASE: 60 }),
-    inViews("PORTFOLIO_ONLY", { TRADE: 1_000, PORTFOLIO: 90 }),
+    inViews(
+      "BOTH",
+      { TRADE: 10, BASE: 20, PORTFOLIO: 30 },
+      { TRADE: 0.25, BASE: 0.25, PORTFOLIO: 0.2 },
+    ),
+    inViews("BASE_ONLY", { TRADE: 100, BASE: 60 }, { TRADE: 0.75, BASE: 0.75 }),
+    inViews(
+      "PORTFOLIO_ONLY",
+      { TRADE: 1_000, PORTFOLIO: 90 },
+      { PORTFOLIO: 0.8 },
+    ),
   ])
   const holdingsIn = (
     valueIn: ValueIn,
@@ -366,33 +375,48 @@ describe("weights", () => {
         .map((p) => [p.asset.code, p.moneyValues[valueIn].weight]),
     )
 
-  it("are of the known total of the view shown, and add up to the whole", () => {
+  it("are those svc-position sends, never worked out here", () => {
     expect(weightsIn(ValueIn.PORTFOLIO)).toEqual({
-      BOTH: 0.25,
+      BOTH: 0.2,
       BASE_ONLY: null,
-      PORTFOLIO_ONLY: 0.75,
+      PORTFOLIO_ONLY: 0.8,
     })
     expect(weightsIn(ValueIn.BASE)).toEqual({
       BOTH: 0.25,
       BASE_ONLY: 0.75,
       PORTFOLIO_ONLY: null,
     })
+  })
+
+  it("add up to those of a group and of the whole", () => {
     for (const view of Object.values(ValueIn)) {
-      expect(holdingsIn(view).viewTotals.weight).toBe(1)
+      const { holdingGroups, viewTotals } = holdingsIn(view)
+      expect(holdingGroups.Equity.subTotals[view].weight).toBe(1)
+      expect(viewTotals.weight).toBe(1)
     }
   })
 
-  it("are of the base values where trade currencies differ, which cannot be added", () => {
-    const mixed = { ...contract, isMixedCurrencies: true }
-    expect(weightsIn(ValueIn.TRADE, mixed)).toEqual({
-      BOTH: 0.25,
-      BASE_ONLY: 0.75,
-      PORTFOLIO_ONLY: null,
-    })
-    expect(holdingsIn(ValueIn.TRADE, mixed).viewTotals.weight).toBe(1)
+  it("are one figure in every view, whatever a view's rates make of the values", () => {
+    const sameWeight = { TRADE: 0.4, BASE: 0.4, PORTFOLIO: 0.4 }
+    const one = contractOf([
+      inViews("A", { TRADE: 5, BASE: 40, PORTFOLIO: 41 }, sameWeight),
+    ])
+    for (const view of Object.values(ValueIn)) {
+      expect(weightsIn(view, one)).toEqual({ A: 0.4 })
+      expect(holdingsIn(view, one).viewTotals.weight).toBe(0.4)
+    }
   })
 
-  it("so are the totals of group and view, in the base currency", () => {
+  it("are not known where only what was sold has one", () => {
+    const sold = inViews("SOLD", { PORTFOLIO: 0 }, { PORTFOLIO: 0 })
+    const held = contractOf([
+      { ...sold, quantityValues: { ...sold.quantityValues, total: 0 } },
+      inViews("UNPRICED", {}),
+    ])
+    expect(holdingsIn(ValueIn.PORTFOLIO, held).viewTotals.weight).toBeNull()
+  })
+
+  it("go with totals in the base currency where trade currencies differ", () => {
     const mixed = {
       ...contract,
       portfolio: makePortfolio({ base: SGD }),
@@ -424,30 +448,6 @@ describe("weights", () => {
     const { viewTotals, totalsIn } = holdingsIn(ValueIn.TRADE)
     expect(totalsIn).toBe(ValueIn.TRADE)
     expect(viewTotals.marketValue).toBe(1_110)
-  })
-
-  it("of a group are those of its holdings", () => {
-    const { holdingGroups } = calculateHoldings(
-      contract,
-      false,
-      ValueIn.PORTFOLIO,
-      GroupBy.ASSET_CLASS,
-    )
-    const [{ subTotals }] = Object.values(holdingGroups)
-    expect(subTotals.PORTFOLIO.weight).toBe(1)
-    expect(subTotals.BASE.weight).toBe(1)
-  })
-
-  it.each([
-    ["zero", 0],
-    ["less than that", -40],
-  ])("are none when the total is %s", (_name, value) => {
-    const nothing = contractOf([
-      inViews("A", { PORTFOLIO: 30 }),
-      inViews("B", { PORTFOLIO: value - 30 }),
-    ])
-    expect(weightsIn(ValueIn.PORTFOLIO, nothing)).toEqual({ A: null, B: null })
-    expect(holdingsIn(ValueIn.PORTFOLIO, nothing).viewTotals.weight).toBeNull()
   })
 })
 
