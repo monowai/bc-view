@@ -13,6 +13,7 @@ import StatementTab from "../StatementTab"
 import { shortDate } from "../statementFormat"
 import type { AccountStatementPreview } from "types/beancounter"
 import type { BankStatementProposal } from "types/independence"
+import { makePortfolio } from "@test-fixtures/beancounter"
 import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 
 const mockHash = "f".repeat(64)
@@ -148,10 +149,13 @@ let listed: unknown[]
 let foodTyped: number | null
 /** The accounts whose statements post every line; svc-retire lists those with a statement or a choice. */
 let settings: unknown[]
+/** The numbers kept, by account; null when they cannot be read. */
+let numbers: Record<string, string> | null
 let calls: Array<{ url: string; body: any }>
 
 beforeEach(() => {
   calls = []
+  numbers = {}
   statementRead = statement
   listed = []
   foodTyped = null
@@ -180,6 +184,8 @@ beforeEach(() => {
         url,
         body: typeof init.body === "string" ? JSON.parse(init.body) : init.body,
       })
+    if (url === "/api/assets/account-numbers")
+      return numbers ? ok({ data: numbers }) : fail("Down")
     if (url === "/api/independence/categories")
       return ok({
         data: [{ id: "food", ownerId: "u", name: "Food", sortOrder: 1 }],
@@ -225,7 +231,9 @@ beforeEach(() => {
       )
     if (url.includes("/positions")) return ok({ data: [] })
     if (url === "/api/portfolios?inactive=true")
-      return ok({ data: [{ id: "p1", code: "MAIN", name: "Main" }] })
+      return ok({
+        data: [makePortfolio({ id: "p1", code: "MAIN", name: "Main" })],
+      })
     if (url === "/api/independence/spend/statements/s1") return ok(recorded)
     return ok({ data: [] })
   }) as unknown as typeof fetch
@@ -295,7 +303,7 @@ const confirmAll = (): void => {
   })
   // Choosing Rent confirmed it.
   for (const group of ["Food", "Salary"])
-    fireEvent.click(button(`Confirm 1 ${group}`))
+    fireEvent.click(button(`Confirm ${group}`))
 }
 
 describe("StatementTab, of a bank account", () => {
@@ -431,6 +439,49 @@ describe("StatementTab, of a bank account", () => {
       },
     ])
     expect(to("/api/cash/statements/commit")).toEqual([])
+  })
+
+  describe("whose number is printed", () => {
+    const NUMBER = "/api/assets/bank1/account-number"
+    const record = async (): Promise<void> => {
+      statementRead = {
+        ...statement,
+        accounts: [
+          { ...statement.accounts[0], accountNumber: "000-123400-01" },
+        ],
+      }
+      await review()
+      await chooseAccount()
+      await waitFor(() => expect(button("Save progress")).toBeEnabled())
+      expect(to(NUMBER)).toEqual([])
+      fireEvent.click(button("Save progress"))
+      await waitFor(() =>
+        expect(to("/api/independence/spend/statements")).toHaveLength(1),
+      )
+      await act(() => jest.advanceTimersByTimeAsync(0))
+    }
+
+    it("keeps it with an account that has none, once recorded, and sends it nowhere else", async () => {
+      await record()
+
+      expect(to(NUMBER)).toEqual([{ accountNumber: "000-123400-01" }])
+      const others = calls.filter((c) => c.url !== NUMBER)
+      expect(JSON.stringify(others)).not.toContain("000-123400-01")
+    })
+
+    it("never replaces one the account has", async () => {
+      numbers = { bank1: "000-999999-9" }
+      await record()
+
+      expect(to(NUMBER)).toEqual([])
+    })
+
+    it("keeps none when it is not known what the account has", async () => {
+      numbers = null
+      await record()
+
+      expect(to(NUMBER)).toEqual([])
+    })
   })
 
   it("posts the lines and settles the payslip once every line is confirmed, then records the spend", async () => {
@@ -582,7 +633,7 @@ describe("StatementTab, of a bank account", () => {
 
     expect(screen.getByLabelText("Category for FAST")).toHaveValue("Rent")
     expect(screen.getByLabelText("Category for GROCER")).toHaveValue("Food")
-    expect(button("Confirm 1 Rent")).toBeVisible()
+    expect(button("Confirm Rent")).toBeVisible()
   })
 
   it("continues where the review was left: its account, each line's purpose, what is confirmed", async () => {
@@ -612,7 +663,7 @@ describe("StatementTab, of a bank account", () => {
     expect(await screen.findByText(/1 line left to confirm/)).toBeVisible()
     expect(screen.getByLabelText("Account")).toHaveValue("bank1")
     expect(screen.getByLabelText("Account")).toBeDisabled()
-    fireEvent.click(button("Confirm 1 Transfer or card payment"))
+    fireEvent.click(button("Confirm Transfer or card payment"))
     await waitFor(() => expect(button("Record statement")).toBeEnabled())
     expect(to("/api/cash/statements/preview")[0].lines).toMatchObject([
       { amount: 40, credit: false, salary: false },
@@ -806,21 +857,48 @@ describe("StatementTab, of a bank account", () => {
     it("asks for the closing balance, starting from the printed one, and records what the user leaves", async () => {
       await review()
       await chooseAccount()
+      expect(screen.queryByLabelText("Closing balance")).toBeNull()
+      expect(button("Save progress")).toBeEnabled()
+
+      confirmAll()
       expect(closing()).toHaveValue(1500)
+      const lines = screen.getByRole("region", { name: "Transactions" })
+      expect(
+        lines.compareDocumentPosition(closing()) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
       expect(screen.queryByText(/Calculated/)).toBeNull()
 
       fireEvent.change(closing(), { target: { value: "" } })
       expect(screen.getByText(/Enter the one on your statement/)).toBeVisible()
-      expect(button("Save progress")).toBeDisabled()
+      expect(button("Record statement")).toBeDisabled()
 
       fireEvent.change(closing(), { target: { value: "-12.5" } })
-      await waitFor(() => expect(button("Save progress")).toBeEnabled())
-      fireEvent.click(button("Save progress"))
+      await waitFor(() => expect(button("Record statement")).toBeEnabled())
+      fireEvent.click(button("Record statement"))
 
       await screen.findByRole("status")
       expect(to("/api/independence/spend/statements")).toMatchObject([
         { account: { cashAssetId: "bank1", closingBalance: -12.5 } },
       ])
+    })
+
+    it.each([
+      ["the printed one", 1500, 1500],
+      ["none when it is only calculated", null, null],
+    ])("saves progress with %s", async (_, printed, saved) => {
+      statementRead = {
+        ...statement,
+        accounts: [{ ...account, closingBalance: printed, read: 1480 }],
+      }
+      await review()
+      await chooseAccount()
+      await waitFor(() => expect(button("Save progress")).toBeEnabled())
+      fireEvent.click(button("Save progress"))
+
+      await screen.findByRole("status")
+      const [request] = to("/api/independence/spend/statements")
+      expect(request.account.closingBalance).toBe(saved)
     })
 
     it("posts only what settles an entry waiting in the account, and says which lines have one", async () => {
@@ -869,6 +947,7 @@ describe("StatementTab, of a bank account", () => {
       }
       await review()
       await chooseAccount()
+      confirmAll()
 
       expect(closing()).toHaveValue(1480)
       expect(screen.getByText(/Calculated balance/)).toBeVisible()
@@ -906,6 +985,7 @@ describe("StatementTab, of a bank account", () => {
       ]
       await review()
       await chooseAccount()
+      confirmAll()
 
       await waitFor(() => expect(closing()).toHaveValue(1460))
     })
@@ -917,12 +997,13 @@ describe("StatementTab, of a bank account", () => {
       }
       await review()
       await chooseAccount()
+      confirmAll()
       expect(closing()).toHaveValue(null)
-      expect(button("Save progress")).toBeDisabled()
+      expect(button("Record statement")).toBeDisabled()
 
       fireEvent.change(closing(), { target: { value: "0" } })
 
-      await waitFor(() => expect(button("Save progress")).toBeEnabled())
+      await waitFor(() => expect(button("Record statement")).toBeEnabled())
     })
 
     it("matches a recorded statement's lines as if those it posted were gone, since its balance replaces them", async () => {
@@ -1010,7 +1091,8 @@ describe("StatementTab, of a bank account", () => {
       preview = comesTo(1500)
       await review()
       await chooseAccount()
-      await waitFor(() => expect(button("Save progress")).toBeEnabled())
+      confirmAll()
+      await waitFor(() => expect(button("Record statement")).toBeEnabled())
     })
 
     it("works it out again once the posted lines are replaced, and holds the save until then", async () => {
@@ -1021,10 +1103,10 @@ describe("StatementTab, of a bank account", () => {
       await replaceLines()
 
       expect(closing()).toHaveValue(null)
-      expect(button("Save progress")).toBeDisabled()
+      expect(button("Record statement")).toBeDisabled()
       await answer()
       await waitFor(() => expect(closing()).toHaveValue(1200))
-      expect(button("Save progress")).toBeEnabled()
+      expect(button("Record statement")).toBeEnabled()
     })
 
     it("does not go back to what it was the last time the account was recorded so", async () => {
@@ -1051,7 +1133,7 @@ describe("StatementTab, of a bank account", () => {
 
       expect(await screen.findByText("Ruled out by svc-data")).toBeVisible()
       expect(closing()).toHaveValue(null)
-      expect(button("Save progress")).toBeDisabled()
+      expect(button("Record statement")).toBeDisabled()
     })
   })
 
