@@ -10,6 +10,7 @@ import {
   makeNetWorth,
   makePortfolio,
   NZD,
+  SGD,
   USD,
 } from "@test-fixtures/beancounter"
 
@@ -69,27 +70,30 @@ const netWorth = makeNetWorth({
   ],
 })
 
-function renderList(
+const list = (
   sent: NetWorth | undefined,
   portfolios: Portfolio[] = [alpha, beta],
-  isTotalPending = false,
+): React.ReactElement => (
+  <PortfoliosList
+    portfolios={portfolios}
+    displayCurrency={USD}
+    currencies={[USD, NZD]}
+    fxRates={{ USD: 1, NZD: 0.6 }}
+    netWorth={sent}
+    onCurrencyChange={jest.fn()}
+    onImportClick={jest.fn()}
+    onShareClick={jest.fn()}
+    onCorporateActions={jest.fn()}
+    onDelete={jest.fn()}
+  />
+)
+
+function renderList(
+  sent: NetWorth | undefined,
+  portfolios?: Portfolio[],
 ): HTMLElement {
   window.localStorage.clear()
-  render(
-    <PortfoliosList
-      portfolios={portfolios}
-      displayCurrency={USD}
-      currencies={[USD, NZD]}
-      fxRates={{ USD: 1, NZD: 0.6 }}
-      netWorth={sent}
-      isTotalPending={isTotalPending}
-      onCurrencyChange={jest.fn()}
-      onImportClick={jest.fn()}
-      onShareClick={jest.fn()}
-      onCorporateActions={jest.fn()}
-      onDelete={jest.fn()}
-    />,
-  )
+  render(list(sent, portfolios))
   return screen.getByTestId("portfolios-summary")
 }
 
@@ -135,18 +139,32 @@ describe("PortfoliosList beside the net worth", () => {
     )
   })
 
-  it("shows the rows while the total is awaited, and no total in its place", () => {
-    const summary = renderList(undefined, undefined, true)
-    expect(screen.getByRole("row", { name: /ALPHA/ })).toHaveTextContent(
-      "10,000.00",
+  it("shows the stored total at once, and holds the line its date is on for the net worth", () => {
+    const { rerender } = render(list(undefined))
+    const summary = screen.getByTestId("portfolios-summary")
+    expect(summary).toHaveTextContent(
+      `22,000.00+0.46%on the day2 portfoliosvalued ${day("2024-03-14")} to ${day("2024-03-20")}`,
     )
-    // No share before the day's change: it would be of the total.
-    expect(screen.getByRole("row", { name: /BETA/ })).toHaveTextContent(
-      /12,000\.00–/,
-    )
-    expect(summary).toHaveTextContent(/^Loading2 portfolios$/)
-    expect(totalRow()).toHaveTextContent(/^Total: USDLoadingLoading$/)
-    expect(document.body).not.toHaveTextContent("22,000.00")
+    expect(totalRow()).toHaveTextContent("22,000.00")
+    const note = screen.getByTestId("portfolios-note")
+    expect(note).toHaveTextContent(/^valued/)
+
+    rerender(list(netWorth))
+    expect(summary).toHaveTextContent(/^\$23,000\.00\+1\.01%today2 portfolios$/)
+    // Empty, and still there: what is below it does not move.
+    expect(note).toBeInTheDocument()
+    expect(note).toBeEmptyDOMElement()
+
+    rerender(list({ ...netWorth, standaloneCompositeValue: 30_000 }))
+    expect(note).toHaveTextContent(/^Not in the total/)
+  })
+
+  it("needs no rate for a portfolio worth nothing", () => {
+    const empty = { ...beta, marketValue: 0, gainOnDay: 0, base: SGD }
+    const summary = renderList(undefined, [alpha, empty])
+    expect(summary).toHaveTextContent(/^\$10,000\.00/)
+    expect(summary).not.toHaveTextContent("without")
+    expect(screen.getByRole("row", { name: /BETA/ })).toHaveTextContent("0.00")
   })
 
   it("names what svc-position leaves out", () => {

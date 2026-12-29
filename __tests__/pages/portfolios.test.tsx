@@ -12,7 +12,7 @@ jest.mock("remark-gfm", () => () => {})
 import Portfolios from "@pages/portfolios"
 import useSWR from "swr"
 import { beforeEach, afterEach, describe, it } from "@jest/globals"
-import { makeNetWorth } from "@test-fixtures/beancounter"
+import { makeNetWorth, USD } from "@test-fixtures/beancounter"
 import { portfolioResult, mockUserProfile } from "../fixtures"
 
 // Cast to any since withPageAuthRequired HOC strips prop types in v4
@@ -54,7 +54,11 @@ describe("Portfolios Page", () => {
     ;(useSWR as jest.Mock).mockImplementation((key: string | null) =>
       key?.startsWith("/api/net-worth")
         ? netWorthAnswer
-        : { data: portfolioResult, error: null, mutate: jest.fn() },
+        : {
+            data: key === "/api/currencies" ? { data: [USD] } : portfolioResult,
+            error: null,
+            mutate: jest.fn(),
+          },
     )
   })
 
@@ -83,7 +87,7 @@ describe("Portfolios Page", () => {
     ).toBeGreaterThan(0)
   })
 
-  it("shows the rows at once, and the total when the net worth is in", async () => {
+  it("shows the stored total at once, and the net worth when it is in", async () => {
     netWorthAnswer = { data: undefined, isLoading: true }
     const { rerender } = render(<PortfoliosPage user={mockUserProfile} />)
     // Let the FX rates arrive: the net worth alone is still awaited.
@@ -94,8 +98,10 @@ describe("Portfolios Page", () => {
     expect(
       screen.getAllByText(portfolioResult.data[0].code).length,
     ).toBeGreaterThan(0)
-    expect(screen.getByTestId("portfolios-summary")).toHaveTextContent(
-      /^Loading/,
+    await waitFor(() =>
+      expect(screen.getByTestId("portfolios-summary")).toHaveTextContent(
+        /10,000.00/,
+      ),
     )
 
     const [first] = makeNetWorth().portfolios

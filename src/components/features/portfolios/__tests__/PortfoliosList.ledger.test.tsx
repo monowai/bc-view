@@ -96,7 +96,7 @@ describe("PortfoliosList ledger", () => {
     ])("totals the others and names it: %s", (_why, figures) => {
       const summary = summaryOf({ ...growth, ...figures })
       expect(summary).toHaveTextContent(
-        /1,000\.00without Growth Fund\+0\.25%today3 portfolios/,
+        /1,000\.00without Growth Fund\+0\.25%.*3 portfolios/,
       )
       const [row] = screen.getAllByRole("row", { name: /Growth/ })
       expect(row).not.toHaveTextContent("0.00")
@@ -217,7 +217,7 @@ describe("PortfoliosList ledger", () => {
       const row = rowOf(/Growth/)
       expect(within(row).getAllByText("without Acme")).toHaveLength(1)
       expect(row).toHaveTextContent("+1.01%without Acme+10.00%")
-      expect(summary()).toHaveTextContent(/2,000\.00\+.*todaywithout Acme/)
+      expect(summary()).toHaveTextContent(/2,000\.00\+.*on the daywithout Acme/)
       // Row, card and total.
       expect(screen.getAllByText("without Acme")).toHaveLength(3)
     })
