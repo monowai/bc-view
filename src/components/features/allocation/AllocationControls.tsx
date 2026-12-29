@@ -32,7 +32,7 @@ const AllocationControls: React.FC<AllocationControlsProps> = ({
 
   return (
     <div className="flex flex-wrap gap-4 mb-6">
-      <div className="flex items-center space-x-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium text-gray-700">{"Group by"}:</span>
         <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
           {groupOptions.map((option) => (
