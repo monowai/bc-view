@@ -426,10 +426,9 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
         )}
 
         {!isOutside && (
-          <LeftOutNote
-            leftOut={leftOut}
-            className="block px-6 pt-2 text-sm text-gray-500"
-          />
+          <p className="px-6 pt-2 empty:hidden">
+            <LeftOutNote leftOut={leftOut} />
+          </p>
         )}
 
         {/* Key metrics row */}

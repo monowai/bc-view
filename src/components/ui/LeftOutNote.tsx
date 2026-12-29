@@ -31,15 +31,22 @@ function noTotalText(debts: LeftOut[]): string {
 }
 
 /** `short`, with `names` on hover; on tap too when `short` only counts them. */
-const Named: React.FC<{ short: string; names: string; isCount: boolean }> = ({
-  short,
-  names,
-  isCount,
-}) => {
+const Named: React.FC<{
+  short: string
+  names: string
+  isCount: boolean
+  className: string
+}> = ({ short, names, isCount, className }) => {
   const [open, setOpen] = useState(false)
-  if (!isCount) return <span title={names}>{short}</span>
+  if (!isCount) {
+    return (
+      <span className={className} title={names}>
+        {short}
+      </span>
+    )
+  }
   return (
-    <>
+    <span className={className}>
       <button
         type="button"
         title={names}
@@ -53,7 +60,7 @@ const Named: React.FC<{ short: string; names: string; isCount: boolean }> = ({
         {short}
       </button>
       {open && <span className="block">{names}</span>}
-    </>
+    </span>
   )
 }
 
@@ -80,7 +87,7 @@ export default function LeftOutNote({
   const shortOf = (items: LeftOut[]): string =>
     items.length > MAX_NAMED ? countOf(items.length, noun) : namesOf(items)
   return (
-    <span className={className}>
+    <>
       {missing.length > 0 && (
         <Named
           short={
@@ -92,16 +99,18 @@ export default function LeftOutNote({
             .map((item) => `${nameOf(item)}: ${reasonOf(item)}`)
             .join(", ")}
           isCount={debts.length === 0 && missing.length > MAX_NAMED}
+          className={className}
         />
       )}
-      {missing.length > 0 && kept.length > 0 && ". "}
+      {missing.length > 0 && kept.length > 0 && " · "}
       {kept.length > 0 && (
         <Named
           short={`${shortOf(kept)} ${kept.length === 1 ? "is" : "are"} kept out of performance`}
           names={namesOf(kept)}
           isCount={kept.length > MAX_NAMED}
+          className={className}
         />
       )}
-    </span>
+    </>
   )
 }

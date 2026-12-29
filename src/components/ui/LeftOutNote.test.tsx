@@ -146,7 +146,7 @@ describe("a holding its owner keeps out of performance", () => {
     [
       "one beside what is missing",
       [kept("House"), leftOut("Acme")],
-      "without Acme. House is kept out of performance",
+      "without Acme · House is kept out of performance",
     ],
   ])("is said to be, and not to be missing: %s", (_what, items, note) => {
     const { container } = render(<LeftOutNote leftOut={items} />)
