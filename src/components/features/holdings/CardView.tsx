@@ -8,7 +8,6 @@ import {
   missingPriceLabel,
   valueLeftOut,
 } from "@lib/leftOut"
-import { subTotalOf } from "@lib/holdings/calculateHoldings"
 import {
   corporateActionsFrom,
   dividendsFrom,
@@ -783,22 +782,14 @@ const CardView: React.FC<CardViewProps> = ({
       portfolio,
     })
 
-  // Calculate totals for summary
-  // When in TRADE mode with mixed currencies, sum BASE values instead
-  const totals = useMemo(() => {
-    const sums = subTotalOf(
-      Object.values(holdings.holdingGroups).flatMap((group) => group.positions),
-      holdings.totalsIn,
-      portfolio.currency,
-    )
-    return {
-      marketValue: convert(sums.marketValue),
-      totalGain: convert(sums.totalGain),
-      gainOnDay: convert(sums.gainOnDay),
-      leftOut: sums.leftOut,
-      gainOnDayLeftOut: sums.gainOnDayLeftOut,
-    }
-  }, [holdings, convert, portfolio.currency])
+  const { viewTotals } = holdings
+  const totals = {
+    marketValue: convert(viewTotals.marketValue),
+    totalGain: convert(viewTotals.totalGain),
+    gainOnDay: convert(viewTotals.gainOnDay),
+    leftOut: viewTotals.leftOut,
+    gainOnDayLeftOut: viewTotals.gainOnDayLeftOut,
+  }
 
   const isPositive = (totals.totalGain ?? 0) >= 0
   const isDayPositive = (totals.gainOnDay ?? 0) >= 0

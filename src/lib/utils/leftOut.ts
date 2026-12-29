@@ -48,10 +48,13 @@ export const missingPriceLabel = (
     : "No exchange rate"
 
 const NO_COST = "NO_COST"
+const NO_CHANGE = "NO_CHANGE"
 
-/** What a value leaves out. A holding with no known cost is still in it. */
+/** What a value leaves out. A holding with no known cost or change is still in it. */
 export const valueLeftOut = (leftOut: SentLeftOut): LeftOut[] =>
-  (leftOut ?? []).filter((item) => item.reason !== NO_COST)
+  (leftOut ?? []).filter(
+    ({ reason }) => reason !== NO_COST && reason !== NO_CHANGE,
+  )
 
 /**
  * The debts a value leaves out. With one there is no value to show: the rest
@@ -71,10 +74,12 @@ export const namedOnly = (leftOut: SentLeftOut): LeftOut[] =>
  * What a gain or a return leaves out, when the note on the value beside it does
  * not say so: it leaves out more, or there is no value.
  */
-export const gainLeftOut = (leftOut: SentLeftOut): LeftOut[] =>
-  leavesOutDebt(leftOut) || leftOut?.some((item) => item.reason === NO_COST)
-    ? namedOnly(leftOut)
+export function gainLeftOut(leftOut: SentLeftOut): LeftOut[] {
+  const items = namedOnly(leftOut).filter(({ reason }) => reason !== NO_CHANGE)
+  return leavesOutDebt(leftOut) || items.some((i) => i.reason === NO_COST)
+    ? items
     : []
+}
 
 /** The value when nothing is left out of it: only then is a share of it one to trade on. */
 export const completeValue = ({
@@ -101,6 +106,34 @@ export function hasKnownGain(
 ): boolean {
   const { totalGain, purchases } = moneyValues[view]
   return totalGain !== null && (purchases !== null || holdsCash(asset))
+}
+
+/** A holding that is counted, and not in the change on the day. */
+const withoutChange = (position: Position, view: ValueInOption): LeftOut => ({
+  ...withoutCost(position),
+  reason: hasKnownGain(position, view) ? NO_CHANGE : NO_COST,
+})
+
+/**
+ * `leftOut` as svc-position sends it with the totals of `positions` in `view`.
+ * It says NO_COST of a holding too that only the change on the day leaves out:
+ * told apart here, so that the gain, which counts it, does not name it.
+ */
+export function readLeftOut(
+  leftOut: LeftOut[] | undefined,
+  positions: Position[],
+  view: ValueInOption,
+): LeftOut[] | undefined {
+  const byId = new Map(positions.map((p) => [p.asset.id, p]))
+  return leftOut?.map((item) => {
+    const holding = byId.get(item.assetId)
+    return item.reason === NO_COST &&
+      holding &&
+      !holdsCash(holding.asset) &&
+      holding.moneyValues[view].gainOnDay === null
+      ? withoutChange(holding, view)
+      : item
+  })
 }
 
 /** Why a holding that has a value has no gain; null when it has one, or no value. */
@@ -184,12 +217,15 @@ export interface DayChange {
 /**
  * What `positions` gained on the day in `view`, as svc-position works it out:
  * cash gains nothing, and a balance stated today changed by an amount of
- * which nobody recorded how much was paid in, so it is left out by name. Not
- * known when a holding that counts has no previous price.
+ * which nobody recorded how much was paid in, so it is left out by name. So is
+ * one without a change that svc-position leaves out of its total: `sent`, as
+ * when its price is too old. Not known when a holding that counts has no
+ * previous price.
  */
 export function dayChangeOf(
   positions: Position[],
   view: ValueIn,
+  sent?: SentLeftOut,
   figure: (
     key: "marketValue" | "gainOnDay",
     position: Position,
@@ -197,27 +233,37 @@ export function dayChangeOf(
 ): DayChange {
   const investments = positions.filter(({ asset }) => !holdsCash(asset))
   const valueOf = (p: Position): number | null => figure("marketValue", p)
-  const isRestated = (p: Position): boolean =>
-    valueOf(p) !== null &&
-    // An older svc-position does not say: its change and its cost are then
-    // both not known.
-    (p.restatedOnDay ??
-      (p.moneyValues[view].gainOnDay === null && !hasKnownGain(p, view)))
+  const sentIds = new Set(sent?.map((item) => item.assetId))
+  const isUnmeasured = (p: Position): boolean => {
+    if (valueOf(p) === null) return false
+    if (p.restatedOnDay) return true
+    if (p.moneyValues[view].gainOnDay !== null) return false
+    // An older svc-position does not say that a balance was restated: its
+    // change and its cost are then both not known.
+    return (
+      sentIds.has(p.asset.id) ||
+      (p.restatedOnDay === undefined && !hasKnownGain(p, view))
+    )
+  }
   const counted = knownPart(investments, view, (p) =>
-    isRestated(p) ? null : valueOf(p),
+    isUnmeasured(p) ? null : valueOf(p),
   )
   const gainOnDay = counted.sumOfHeld((p) => figure("gainOnDay", p))
-  const measured = positions.filter((p) => !isRestated(p))
+  const unvalued = positions.filter((p) => valueOf(p) === null).map(leftOutOf)
+  const unmeasured = investments
+    .filter(isUnmeasured)
+    .map((p) => withoutChange(p, view))
+  const measured = positions.filter((p) => !isUnmeasured(p))
   return {
     gainOnDay,
     changePercent: partOf(
       gainOnDay,
       lessKnown(knownPart(measured, view, valueOf).value, gainOnDay),
     ),
-    gainOnDayLeftOut: gainLeftOut([
-      ...positions.filter((p) => valueOf(p) === null).map(leftOutOf),
-      ...investments.filter(isRestated).map(withoutCost),
-    ]),
+    gainOnDayLeftOut:
+      unmeasured.length > 0 || leavesOutDebt(unvalued)
+        ? namedOnly([...unvalued, ...unmeasured])
+        : [],
   }
 }
 

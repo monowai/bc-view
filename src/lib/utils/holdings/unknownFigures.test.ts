@@ -1,11 +1,14 @@
 import type {
   HoldingContract,
+  Holdings,
   MoneyValues,
   Position,
   SubTotalValues,
+  Total,
 } from "types/beancounter"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { calculateHoldings } from "@lib/holdings/calculateHoldings"
+import { gainLeftOut } from "@lib/leftOut"
 import { sortPositions } from "@lib/holdings/sortHoldings"
 import {
   buildAggregateWeightByAssetId,
@@ -311,6 +314,89 @@ describe("the change on the day", () => {
     const risen = position("SHARES", { marketValue: 1_205, gainOnDay: 5 })
     expect(totalOf(risen, restated).changePercent).toBeCloseTo(5 / 1_200, 10)
     expect(totalOf(restated).changePercent).toBeNull()
+  })
+
+  describe("that svc-position has worked out", () => {
+    // Listed, and its price too old to say anything of today.
+    const old: Position = {
+      ...position("OLD", { marketValue: 300, gainOnDay: null }),
+      restatedOnDay: false,
+    }
+    const sent = (
+      figures: Partial<Total> = {},
+      view: ValueIn = ValueIn.PORTFOLIO,
+      ...positions: Position[]
+    ): Holdings =>
+      calculateHoldings(
+        {
+          ...contractOf([shares, old, ...positions]),
+          totals: {
+            [view]: {
+              currency: USD,
+              marketValue: 1_500,
+              gain: 0,
+              gainOnDay: 708.48,
+              gainOnDayValue: 1_200,
+              gainOnDayPercent: 2.5,
+              leftOut: [
+                {
+                  assetId: "OLD",
+                  code: "OLD",
+                  name: "OLD",
+                  reason: "NO_COST",
+                  debt: false,
+                },
+              ],
+              ...figures,
+            },
+          } as unknown as HoldingContract["totals"],
+        },
+        false,
+        view,
+        GroupBy.ASSET_CLASS,
+      )
+
+    it("is that one, and names the share with an older price", () => {
+      expect(sent().viewTotals).toMatchObject({
+        gainOnDay: 708.48,
+        changePercent: 0.025,
+        gainOnDayLeftOut: [{ assetId: "OLD", reason: "NO_CHANGE" }],
+        // Its value and its gain are known.
+        marketValue: 1_500,
+        leftOut: [],
+      })
+    })
+
+    it("leaves the same share out of its group's", () => {
+      const [group] = Object.values(sent().holdingGroups)
+      expect(group.subTotals.PORTFOLIO).toMatchObject({
+        gainOnDay: 5,
+        gainOnDayLeftOut: [{ assetId: "OLD" }],
+      })
+    })
+
+    it("does not name that share at the gain, which counts it", () => {
+      expect(gainLeftOut(sent().totals.leftOut)).toEqual([])
+    })
+
+    it("is not known when that one is not", () => {
+      expect(
+        sent({ gainOnDay: null, gainOnDayPercent: null }).viewTotals,
+      ).toMatchObject({ gainOnDay: null, changePercent: null })
+    })
+
+    it("is worked out here in trade currency, where it sends none", () => {
+      expect(sent({ gainOnDay: 0 }, ValueIn.TRADE).viewTotals).toMatchObject({
+        gainOnDay: 5,
+        gainOnDayLeftOut: [{ assetId: "OLD" }],
+      })
+    })
+
+    it("is worked out here for an older service, which counts it as 0", () => {
+      expect(
+        sent({ gainOnDay: 0, gainOnDayValue: undefined }).viewTotals.gainOnDay,
+      ).toBe(5)
+    })
   })
 
   it("is not known when nothing else is held", () => {

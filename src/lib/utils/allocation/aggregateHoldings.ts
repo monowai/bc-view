@@ -163,7 +163,12 @@ function groupFigures(
       {
         label,
         value: known.value,
-        gainOnDay: dayChangeOf(positions, valueIn, converted).gainOnDay,
+        gainOnDay: dayChangeOf(
+          positions,
+          valueIn,
+          holdingContract.totals?.[valueIn]?.leftOut,
+          converted,
+        ).gainOnDay,
         leftOut: known.leftOut,
       },
     ]

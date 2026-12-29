@@ -10,11 +10,15 @@ export interface LeftOut {
    * NO_COST: what was paid in is not known. Its value is in the total; its
    * cost, gain and return are not.
    *
+   * NO_CHANGE: its value and its gain are in the total; what it changed on the
+   * day is not known, as its price is too old. bc-view's own: svc-position
+   * sends it as NO_COST.
+   *
    * NO_VALUE: of a portfolio, there is no figure to show. bc-view's own.
    *
    * A later service may send another; read it as NO_PRICE.
    */
-  reason: "NO_PRICE" | "NO_RATE" | "NO_COST" | "NO_VALUE"
+  reason: "NO_PRICE" | "NO_RATE" | "NO_COST" | "NO_CHANGE" | "NO_VALUE"
   /**
    * Whether it is a debt, as an overdrawn account is. A value that leaves one
    * out is not shown at all. Missing when an older service does not say.

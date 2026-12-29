@@ -261,20 +261,23 @@ const SummaryView: React.FC<SummaryViewProps> = ({
   const drawn = drawable(converted)
   const notDrawn = notDrawnNote(converted)
 
+  const isFiltered = excludedCategories.size > 0
   // Of the holdings, not the groups: a group of cash alone has no change to
   // stand for one that is not known.
   const filteredChange = useMemo(
     () =>
-      dayChangeOf(
-        Object.entries(holdings.holdingGroups)
-          .filter(([key]) => !excludedCategories.has(key))
-          .flatMap(([, group]) => group.positions),
-        holdings.totalsIn,
-      ),
-    [holdings, excludedCategories],
+      isFiltered
+        ? dayChangeOf(
+            Object.entries(holdings.holdingGroups)
+              .filter(([key]) => !excludedCategories.has(key))
+              .flatMap(([, group]) => group.positions),
+            holdings.totalsIn,
+            holdings.totals.leftOut,
+          )
+        : holdings.viewTotals,
+    [holdings, excludedCategories, isFiltered],
   )
   const filteredGainOnDay = convert(filteredChange.gainOnDay)
-  const isFiltered = excludedCategories.size > 0
 
   // The stacked bar chart is a single row with a figure per category.
   const barData = [

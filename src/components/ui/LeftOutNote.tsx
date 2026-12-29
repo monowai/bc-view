@@ -9,6 +9,7 @@ const REASON: Record<LeftOut["reason"], string> = {
   NO_PRICE: "no price",
   NO_RATE: "no exchange rate",
   NO_COST: "what was paid in is not known",
+  NO_CHANGE: "what it changed on the day is not known",
   NO_VALUE: "no value to show",
 }
 

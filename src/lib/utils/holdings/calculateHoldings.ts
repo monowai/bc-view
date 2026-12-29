@@ -4,6 +4,7 @@ import {
   HoldingContract,
   HoldingGroup,
   Holdings,
+  LeftOut,
   Position,
   SubTotalValues,
   Total,
@@ -11,12 +12,15 @@ import {
 import { holdsCash, isCash } from "@lib/assets/assetUtils"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { propertyPathToApiValue } from "types/constants"
+import { timesKnown } from "../known"
 import { getReportCategory } from "../categoryMapping"
 import {
+  type DayChange,
   dayChangeOf,
   hasKnownGain,
   knownPart,
   knownTotal,
+  readLeftOut,
   withoutCost,
 } from "../leftOut"
 
@@ -79,12 +83,14 @@ type MoneyFigures = Omit<
  * holding without a value is in none of it; one whose cost or gain is not
  * known is in the value only. Cash gains nothing, so it never makes the gain of
  * the other holdings known; nor their income, unless it earned interest. The
- * IRR is svc-position's to give, so it is none here.
+ * IRR is svc-position's to give, so it is none here. `sent` is what its total
+ * leaves out.
  */
 export function subTotalOf(
   positions: Position[],
   valueIn: ValueIn,
   currency: Currency,
+  sent?: LeftOut[],
 ): SubTotalValues {
   const known = knownPart(positions, valueIn)
   const valued = new Set(known.counted)
@@ -104,7 +110,7 @@ export function subTotalOf(
     currency,
     marketValue: known.value,
     weight: knownPart(positions, valueIn, figure("weight")).value,
-    ...dayChangeOf(positions, valueIn),
+    ...dayChangeOf(positions, valueIn, sent),
     dividends: total(
       "dividends",
       valued,
@@ -164,6 +170,26 @@ export const totalsViewOf = (
 ): ValueIn =>
   view === ValueIn.TRADE && isMixedCurrencies ? ValueIn.BASE : view
 
+/**
+ * The change on the day of all that is held: svc-position's total, and what it
+ * leaves out by name. Worked out here in trade currency, where it sends none,
+ * and for an older one, which counts what is not known as 0.
+ */
+function dayChangeOfAll(
+  { positions, totals }: HoldingContract,
+  view: ValueIn,
+): DayChange {
+  const total = totals[view]
+  const change = dayChangeOf(Object.values(positions), view, total?.leftOut)
+  if (view === ValueIn.TRADE || total?.gainOnDayValue === undefined)
+    return change
+  return {
+    ...change,
+    gainOnDay: total.gainOnDay ?? null,
+    changePercent: timesKnown(total.gainOnDayPercent ?? null, 0.01),
+  }
+}
+
 export function calculateHoldings(
   contract: HoldingContract,
   hideEmpty: boolean,
@@ -189,7 +215,12 @@ export function calculateHoldings(
     const subTotalIn = (view: ValueIn): SubTotalValues => {
       const from = totalsViewOf(contract, view)
       return {
-        ...subTotalOf(positions, from, positions[0].moneyValues[from].currency),
+        ...subTotalOf(
+          positions,
+          from,
+          positions[0].moneyValues[from].currency,
+          contract.totals[from]?.leftOut,
+        ),
         irr: groupIrr(contract.groupReturns, groupBy, groupKey, from),
       }
     }
@@ -210,9 +241,17 @@ export function calculateHoldings(
     valueIn,
     totalsIn,
     currency: totalsCurrency,
-    totals,
+    totals: {
+      ...totals,
+      leftOut: readLeftOut(
+        totals.leftOut,
+        Object.values(contract.positions),
+        totalsIn,
+      ),
+    },
     viewTotals: {
       ...subTotalOf(held, totalsIn, totalsCurrency),
+      ...dayChangeOfAll(contract, totalsIn),
       irr: totals.irr,
     },
   }

@@ -3,6 +3,7 @@ import {
   Currency,
   GroupReturns,
   HoldingGroup,
+  LeftOut,
   Portfolio,
   Position,
   SubTotalValues,
@@ -37,6 +38,8 @@ interface PerformanceHeatmapProps {
   holdingGroups: Record<string, HoldingGroup>
   /** svc-position's IRR of each sector, for Groups mode. */
   groupReturns?: GroupReturns
+  /** What the total of the holdings leaves out. */
+  leftOut?: LeftOut[]
   valueIn: ValueInOption
   portfolio: Portfolio
   viewByGroup?: boolean // When true, show groups as cells instead of positions
@@ -268,6 +271,7 @@ export function HeatTile({
 export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
   holdingGroups,
   groupReturns,
+  leftOut: sentLeftOut,
   valueIn,
   portfolio,
   viewByGroup = false,
@@ -378,10 +382,11 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
           positions,
           valueIn,
           positions[0].moneyValues[valueIn].currency,
+          sentLeftOut,
         )
         return { groupKey, cells, totals }
       })
-  }, [assetCells, valueIn])
+  }, [assetCells, valueIn, sentLeftOut])
 
   // Build group-level (classification) cells for Groups mode, aggregating
   // from the member asset cells since the page's holdingGroups.subTotals no

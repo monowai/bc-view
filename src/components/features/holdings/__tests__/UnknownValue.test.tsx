@@ -544,6 +544,86 @@ describe("a pension restated today: the change on the day leaves it out", () => 
   })
 })
 
+describe("a listed share with an older price: svc-position's change on the day", () => {
+  const old = {
+    ...position("OLD", "Tech", { marketValue: 300, gainOnDay: null }),
+    restatedOnDay: false,
+  }
+  const today = calculateHoldings(
+    {
+      portfolio,
+      positions: { PRICED: priced, OLD: old },
+      totals: {
+        PORTFOLIO: {
+          currency: USD,
+          marketValue: 400,
+          gainOnDay: 708.48,
+          gainOnDayValue: 100,
+          leftOut: [
+            { assetId: "OLD", code: "OLD", name: "OLD", reason: "NO_COST" },
+          ],
+        },
+      },
+    } as unknown as Parameters<typeof calculateHoldings>[0],
+    false,
+    ValueIn.PORTFOLIO,
+    GroupBy.SECTOR,
+  )
+
+  it("is shown over the cards, naming the share", () => {
+    render(
+      <CardView holdings={today} portfolio={portfolio} valueIn="PORTFOLIO" />,
+    )
+    const change = screen.getByTitle("Today's change")
+    expect(change).toHaveTextContent("$708.48")
+    expect(change.nextElementSibling).toHaveTextContent("without OLD")
+  })
+
+  it("is shown in the grand total of the table", () => {
+    const cells = renderGrandTotal({
+      holdings: today,
+    }).container.querySelectorAll("tfoot tr:last-child td")
+    expect(cells[3]).toHaveTextContent(/708\.48.*without OLD/)
+  })
+
+  it("is shown twice in the summary: on top and under all the groups", () => {
+    render(
+      <SummaryView
+        holdings={today}
+        allocationData={transformHoldingsToAllocationSlices(
+          today,
+          ValueIn.PORTFOLIO,
+        )}
+        groupBy={GroupBy.SECTOR as never}
+      />,
+    )
+    expect(
+      screen.getByText("Gain on Day", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent(/\$708\.48.*without OLD/)
+    expect(
+      within(screen.getByRole("row", { name: /Total/ })).getAllByRole(
+        "cell",
+      )[2],
+    ).toHaveTextContent(/\$708\.48.*without OLD/)
+  })
+
+  it("leaves the share out of its group on the heat map", () => {
+    render(
+      <PerformanceHeatmap
+        holdingGroups={today.holdingGroups}
+        leftOut={today.totals.leftOut}
+        valueIn="PORTFOLIO"
+        portfolio={portfolio}
+        viewByGroup
+      />,
+    )
+    // 1 of the 99 before it.
+    expect(screen.getByTestId("heatmap-chip-groups-Tech")).toHaveTextContent(
+      /1\.0/,
+    )
+  })
+})
+
 describe("trade values in several currencies are never added up", () => {
   // Worth 100 and 100 of its own currency; in Singapore dollars 130 and 90.
   const held = (code: string, base: number): ReturnType<typeof position> => {

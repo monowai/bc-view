@@ -58,7 +58,13 @@ export interface Total {
   gain: number | null
   irr: number | null
   currency: Currency
-  /** Holdings none of the figures count. Absent from an older svc-position. */
+  /** Change on the day; 0 in the TRADE view, where svc-position gives none. */
+  gainOnDay?: number | null
+  /** What is worth now what gainOnDay is the change of. Absent from an older svc-position. */
+  gainOnDayValue?: number | null
+  /** gainOnDay in percentage points of the value before it. */
+  gainOnDayPercent?: number | null
+  /** Holdings that some of the figures do not count. Absent from an older svc-position. */
   leftOut?: LeftOut[]
 }
 
