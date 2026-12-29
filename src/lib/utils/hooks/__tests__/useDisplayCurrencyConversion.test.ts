@@ -136,6 +136,8 @@ describe("useDisplayCurrencyConversion", () => {
     )
 
     await waitFor(() => expect(result.current.convert(100)).toBeNull())
+    // Nothing is nothing in any currency.
+    expect(result.current.convert(0)).toBe(0)
   })
 
   it("fetches FX rate when source and target currencies differ", async () => {
