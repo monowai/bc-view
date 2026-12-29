@@ -171,6 +171,8 @@ export interface TrnUpdatePayload {
    * none keeps the stored one.
    */
   costDate?: string
+  /** The portfolio whose cash this moves. Sending none keeps the stored one. */
+  cashPortfolioId?: string
 }
 
 export function updateTrn(
