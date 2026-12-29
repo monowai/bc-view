@@ -272,6 +272,7 @@ describe("a holding without a value: totals show the rest and name it", () => {
       <PerformanceHeatmap
         holdingGroups={holdings.holdingGroups}
         valueIn="PORTFOLIO"
+        totals={holdings.viewTotals}
         portfolio={portfolio}
       />,
     )
@@ -461,6 +462,7 @@ describe("a pension with no contributions recorded: the gain leaves it out", () 
       <PerformanceHeatmap
         holdingGroups={withPension.holdingGroups}
         valueIn="PORTFOLIO"
+        totals={withPension.viewTotals}
         portfolio={portfolio}
       />,
     )
@@ -536,6 +538,7 @@ describe("a pension restated today: the change on the day leaves it out", () => 
       <PerformanceHeatmap
         holdingGroups={today.holdingGroups}
         valueIn="PORTFOLIO"
+        totals={today.viewTotals}
         portfolio={portfolio}
       />,
     )
@@ -671,8 +674,8 @@ describe("a listed share with an older price: svc-position's change on the day",
     render(
       <PerformanceHeatmap
         holdingGroups={today.holdingGroups}
-        leftOut={today.totals.leftOut}
         valueIn="PORTFOLIO"
+        totals={today.viewTotals}
         portfolio={portfolio}
         viewByGroup
       />,
@@ -772,6 +775,7 @@ describe("trade values in several currencies are never added up", () => {
       <PerformanceHeatmap
         holdingGroups={mixed.holdingGroups}
         valueIn={mixed.totalsIn}
+        totals={mixed.viewTotals}
         portfolio={inBase}
       />,
     )

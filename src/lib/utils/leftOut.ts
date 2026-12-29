@@ -31,13 +31,15 @@ export function leftOutOf(position: Position): LeftOut {
   }
 }
 
-/** The names of what is left out, as they read in a sentence. */
-export function namesOf(leftOut: LeftOut[]): string {
-  const names = leftOut.map(nameOf)
-  return names.length < 2
+/** `names` as they read in a sentence. */
+export const inWords = (names: string[]): string =>
+  names.length < 2
     ? names.join()
     : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
-}
+
+/** The names of what is left out, as they read in a sentence. */
+export const namesOf = (leftOut: LeftOut[]): string =>
+  inWords(leftOut.map(nameOf))
 
 /** What a holding says where its price should be. */
 export const missingPriceLabel = (

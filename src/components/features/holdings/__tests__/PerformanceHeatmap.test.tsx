@@ -12,10 +12,13 @@ import {
   makePortfolio,
   makePosition,
 } from "@test-fixtures/beancounter"
+import { leftOutOf } from "@lib/leftOut"
 import { HoldingGroup } from "types/beancounter"
 
 const VALUE_IN = "PORTFOLIO"
 const PORTFOLIO = makePortfolio()
+// Not what the holdings below come to, by a cent of rounding.
+const TOTALS = { marketValue: 107000.01, currency: PORTFOLIO.currency }
 
 // Page-groupBy keys are deliberately unrelated to sector names ("Group
 // Alpha"/"Group Beta" vs. "Technology"/"Healthcare") to prove Groups mode
@@ -149,11 +152,40 @@ function buildHoldingGroups(): Record<string, HoldingGroup> {
 }
 
 describe("PerformanceHeatmap", () => {
+  it("shows svc-position's total, and what of it the tiles leave out", () => {
+    render(
+      <PerformanceHeatmap
+        holdingGroups={buildHoldingGroups()}
+        valueIn={VALUE_IN}
+        totals={TOTALS}
+        portfolio={PORTFOLIO}
+      />,
+    )
+    expect(screen.getByText(/^Total:/)).toHaveTextContent("107,000.01")
+    expect(screen.getByText(/^Not on the map:/)).toHaveTextContent(
+      "Not on the map: Cash 5,000.00",
+    )
+  })
+
+  it("says nothing of cash when none is held", () => {
+    const { "Group Beta": bonds } = buildHoldingGroups()
+    render(
+      <PerformanceHeatmap
+        holdingGroups={{ bonds }}
+        valueIn={VALUE_IN}
+        totals={TOTALS}
+        portfolio={PORTFOLIO}
+      />,
+    )
+    expect(screen.queryByText(/Not on the map/)).not.toBeInTheDocument()
+  })
+
   it("renders ticker codes of positions in Assets mode", () => {
     render(
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
         valueIn={VALUE_IN}
+        totals={TOTALS}
         portfolio={PORTFOLIO}
         viewByGroup={false}
       />,
@@ -172,6 +204,7 @@ describe("PerformanceHeatmap", () => {
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
         valueIn={VALUE_IN}
+        totals={TOTALS}
         portfolio={PORTFOLIO}
         viewByGroup={false}
       />,
@@ -196,6 +229,7 @@ describe("PerformanceHeatmap", () => {
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
         valueIn={VALUE_IN}
+        totals={TOTALS}
         portfolio={PORTFOLIO}
         viewByGroup={true}
       />,
@@ -228,6 +262,11 @@ describe("PerformanceHeatmap", () => {
           Short: makeHoldingGroup({ positions: [short] }),
         }}
         valueIn={VALUE_IN}
+        totals={{
+          ...TOTALS,
+          marketValue: null,
+          leftOut: [leftOutOf(short)],
+        }}
         portfolio={PORTFOLIO}
         viewByGroup={false}
       />,
@@ -242,6 +281,7 @@ describe("PerformanceHeatmap", () => {
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
         valueIn={VALUE_IN}
+        totals={TOTALS}
         portfolio={PORTFOLIO}
         viewByGroup={true}
       />,
@@ -265,6 +305,7 @@ describe("PerformanceHeatmap", () => {
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
         valueIn={VALUE_IN}
+        totals={TOTALS}
         portfolio={PORTFOLIO}
         viewByGroup={false}
       />,
@@ -285,6 +326,7 @@ describe("PerformanceHeatmap", () => {
         holdingGroups={buildHoldingGroups()}
         groupReturns={{ SECTOR: { Technology: { [VALUE_IN]: 0.31 } } }}
         valueIn={VALUE_IN}
+        totals={TOTALS}
         portfolio={PORTFOLIO}
         viewByGroup={true}
       />,
@@ -304,6 +346,7 @@ describe("PerformanceHeatmap", () => {
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
         valueIn={VALUE_IN}
+        totals={TOTALS}
         portfolio={PORTFOLIO}
         viewByGroup={true}
       />,
@@ -318,6 +361,7 @@ describe("PerformanceHeatmap", () => {
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
         valueIn={VALUE_IN}
+        totals={TOTALS}
         portfolio={PORTFOLIO}
         viewByGroup={false}
       />,

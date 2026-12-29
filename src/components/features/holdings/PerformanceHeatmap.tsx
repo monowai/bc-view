@@ -3,16 +3,16 @@ import {
   Currency,
   GroupReturns,
   HoldingGroup,
-  LeftOut,
   Portfolio,
   Position,
   SubTotalValues,
+  Total,
 } from "types/beancounter"
 import { GROUP_BY_OPTIONS, type ValueInOption } from "types/constants"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
-import { isCash, isNonTradeable } from "@lib/assets/assetUtils"
-import { getGroupComparator } from "@lib/categoryMapping"
+import { isNonTradeable } from "@lib/assets/assetUtils"
+import { getGroupComparator, getReportCategory } from "@lib/categoryMapping"
 import { ProgressBar } from "@components/ui/ProgressBar"
 import Dialog from "@components/ui/Dialog"
 import { PositionCard } from "@components/features/holdings/CardView"
@@ -24,11 +24,11 @@ import {
   gainLossClass,
   NO_FIGURE,
 } from "@lib/formatters"
-import { compareKnown, notDrawnNote, partOf } from "@lib/known"
+import { compareKnown, notDrawnNote, partOf, sumKnown } from "@lib/known"
 import {
   dayPercentOf,
   gainLeftOut,
-  knownTotal,
+  inWords,
   mergeLeftOut,
   valueLeftOut,
 } from "@lib/leftOut"
@@ -38,8 +38,8 @@ interface PerformanceHeatmapProps {
   holdingGroups: Record<string, HoldingGroup>
   /** svc-position's IRR of each sector, for Groups mode. */
   groupReturns?: GroupReturns
-  /** What the total of the holdings leaves out. */
-  leftOut?: LeftOut[]
+  /** svc-position's total of all holdings, also those that have no tile. */
+  totals: Pick<Total, "marketValue" | "currency" | "leftOut">
   valueIn: ValueInOption
   portfolio: Portfolio
   viewByGroup?: boolean // When true, show groups as cells instead of positions
@@ -271,7 +271,7 @@ export function HeatTile({
 export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
   holdingGroups,
   groupReturns,
-  leftOut: sentLeftOut,
+  totals,
   valueIn,
   portfolio,
   viewByGroup = false,
@@ -329,7 +329,7 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
 
     Object.values(holdingGroups).forEach((group) => {
       group.positions.forEach((position) => {
-        if (isCash(position.asset) || isNonTradeable(position.asset)) return
+        if (isNonTradeable(position.asset)) return
 
         const moneyValues = position.moneyValues[valueIn]
         const totalGainPercent = partOf(
@@ -378,15 +378,15 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
       .map(([groupKey, groupMembers]) => {
         const cells = largestFirst(groupMembers)
         const positions = cells.flatMap((cell) => cell.position ?? [])
-        const totals = subTotalOf(
+        const groupTotals = subTotalOf(
           positions,
           valueIn,
           positions[0].moneyValues[valueIn].currency,
-          sentLeftOut,
+          totals.leftOut,
         )
-        return { groupKey, cells, totals }
+        return { groupKey, cells, totals: groupTotals }
       })
-  }, [assetCells, valueIn, sentLeftOut])
+  }, [assetCells, valueIn, totals.leftOut])
 
   // Build group-level (classification) cells for Groups mode, aggregating
   // from the member asset cells since the page's holdingGroups.subTotals no
@@ -417,14 +417,16 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
       }
     })
   }, [classificationGroups, groupReturns, valueIn])
-  const leftOut = mergeLeftOut(
-    classificationGroups.map((g) => g.totals.leftOut),
+  const gainNote = gainLeftOut(
+    mergeLeftOut(classificationGroups.map((g) => g.totals.leftOut)),
   )
-  const gainNote = gainLeftOut(leftOut)
-  const totalMarketValue = knownTotal(
-    assetCells.map((cell) => cell.marketValue),
-    leftOut,
-  )
+  // The total counts these too, so the tiles come to less by their value.
+  const offMap = Object.values(holdingGroups)
+    .flatMap((group) => group.positions)
+    .filter(
+      ({ asset, moneyValues }) =>
+        isNonTradeable(asset) && moneyValues[valueIn].marketValue,
+    )
 
   const activeCells = viewMode === "groups" ? groupCells : assetCells
 
@@ -573,11 +575,28 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
           </div>
 
           <div className="text-gray-600 dark:text-gray-400">
-            Total: {classificationGroups[0]?.totals.currency.code}{" "}
-            <FormatValue value={totalMarketValue} />{" "}
-            <LeftOutNote leftOut={valueLeftOut(leftOut)} className="text-xs" />
+            Total: {totals.currency.code}{" "}
+            <FormatValue value={totals.marketValue} />{" "}
+            <LeftOutNote
+              leftOut={valueLeftOut(totals.leftOut)}
+              className="text-xs"
+            />
           </div>
         </div>
+
+        {offMap.length > 0 && (
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Not on the map:{" "}
+            {inWords([
+              ...new Set(offMap.map(({ asset }) => getReportCategory(asset))),
+            ])}{" "}
+            <FormatValue
+              value={sumKnown(
+                offMap.map((p) => p.moneyValues[valueIn].marketValue),
+              )}
+            />
+          </p>
+        )}
 
         {gainNote.length > 0 && (
           <p className="text-sm text-gray-600 dark:text-gray-400">
