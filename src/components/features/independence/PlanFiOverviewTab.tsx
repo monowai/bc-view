@@ -24,6 +24,7 @@ import { deriveFiStack } from "@lib/independence/fiStack"
 import Spinner from "@components/ui/Spinner"
 import type { RetirementPlan, RetirementProjection } from "types/independence"
 import type { ScenarioState } from "./scenario/types"
+import { scenarioPlanFigures } from "./scenario/scenarioToPayload"
 import type { AssetBreakdown } from "./useAssetBreakdown"
 import type { RentalIncomeData } from "./useUnifiedProjection"
 import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
@@ -320,7 +321,10 @@ export default function PlanFiOverviewTab({
               <span className="tabular-nums font-medium text-sm text-gray-700">
                 {hideValues
                   ? HIDDEN_VALUE
-                  : fmtFull(scenario.monthlyExpenses, effectiveCurrency)}
+                  : fmtFull(
+                      scenarioPlanFigures(scenario, plan).monthlyExpenses,
+                      effectiveCurrency,
+                    )}
               </span>
             </div>
             {fiMetrics.totalMonthlyIncome > 0 && (

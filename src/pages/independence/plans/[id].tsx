@@ -33,6 +33,7 @@ import { holdsAssets } from "@components/features/independence/useAssetBreakdown
 import { useScenario } from "@components/features/independence/scenario/useScenario"
 import {
   applyRealReturn,
+  scenarioPlanFigures,
   scenarioToPlanUpdatePayload,
   type PendingPlanExclusions,
 } from "@components/features/independence/scenario/scenarioToPayload"
@@ -281,14 +282,10 @@ function PlanView(): React.ReactElement {
     if (!plan) return null
     const rates = applyRealReturn(scenario, plan)
     return {
-      monthlyExpenses: scenario.monthlyExpenses,
+      ...scenarioPlanFigures(scenario, plan),
       cashReturnRate: rates.cashReturnRate,
       equityReturnRate: rates.equityReturnRate,
       housingReturnRate: rates.housingReturnRate,
-      inflationRate: scenario.inflation,
-      pensionMonthly: scenario.pensionMonthly,
-      socialSecurityMonthly: scenario.socialSecurityMonthly,
-      otherIncomeMonthly: scenario.otherIncomeMonthly,
       targetBalance: plan.targetBalance,
       cashAllocation: plan.cashAllocation,
       equityAllocation: plan.equityAllocation,

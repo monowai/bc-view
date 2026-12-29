@@ -38,6 +38,31 @@ export interface ScenarioPayloadCtx {
 }
 
 /**
+ * The plan's own figures as the scenario has them; one the scenario does not
+ * state is the plan's.
+ */
+export function scenarioPlanFigures(
+  scenario: ScenarioState,
+  plan: RetirementPlan,
+): Pick<
+  RetirementPlan,
+  | "monthlyExpenses"
+  | "pensionMonthly"
+  | "socialSecurityMonthly"
+  | "otherIncomeMonthly"
+  | "inflationRate"
+> {
+  return {
+    monthlyExpenses: scenario.monthlyExpenses ?? plan.monthlyExpenses,
+    pensionMonthly: scenario.pensionMonthly ?? plan.pensionMonthly,
+    socialSecurityMonthly:
+      scenario.socialSecurityMonthly ?? plan.socialSecurityMonthly,
+    otherIncomeMonthly: scenario.otherIncomeMonthly ?? plan.otherIncomeMonthly,
+    inflationRate: scenario.inflation ?? plan.inflationRate,
+  }
+}
+
+/**
  * Translates a ScenarioState + context into the JSON body posted to the
  * deterministic projection endpoint (`/api/independence/projection/{id}`)
  * and the Monte Carlo endpoint (`/api/independence/projection/{id}/monte-carlo`).
@@ -54,14 +79,15 @@ export function scenarioToPayload(
   const payload: Record<string, unknown> = {
     currency: ctx.plan.expensesCurrency,
     displayCurrency: ctx.displayCurrency,
-    monthlyExpenses: scenario.monthlyExpenses,
+    // A figure the scenario does not state is left out, never sent as 0.
+    monthlyExpenses: scenario.monthlyExpenses ?? undefined,
     cashReturnRate,
     equityReturnRate,
     housingReturnRate,
-    inflationRate: scenario.inflation,
-    pensionMonthly: scenario.pensionMonthly,
-    socialSecurityMonthly: scenario.socialSecurityMonthly,
-    otherIncomeMonthly: scenario.otherIncomeMonthly,
+    inflationRate: scenario.inflation ?? undefined,
+    pensionMonthly: scenario.pensionMonthly ?? undefined,
+    socialSecurityMonthly: scenario.socialSecurityMonthly ?? undefined,
+    otherIncomeMonthly: scenario.otherIncomeMonthly ?? undefined,
     targetBalance: ctx.plan.targetBalance,
   }
 
@@ -98,9 +124,9 @@ export function scenarioToPayload(
   // svc-retire resolves them from plan-owner settings. Per-field dirty
   // tracking for legitimate what-if overrides is a follow-up.
   if (!ctx.isSharedPlan) {
-    payload.currentAge = scenario.currentAge
-    payload.retirementAge = scenario.retirementAge
-    payload.lifeExpectancy = scenario.lifeExpectancy
+    payload.currentAge = scenario.currentAge ?? undefined
+    payload.retirementAge = scenario.retirementAge ?? undefined
+    payload.lifeExpectancy = scenario.lifeExpectancy ?? undefined
   }
 
   // For owned plans the viewer's holdings are correct projection inputs;
@@ -214,11 +240,7 @@ export function scenarioToPlanUpdatePayload(
   return {
     ...toPlanRequestPayload(plan),
     name: plan.name,
-    monthlyExpenses: scenario.monthlyExpenses,
-    pensionMonthly: scenario.pensionMonthly,
-    socialSecurityMonthly: scenario.socialSecurityMonthly,
-    otherIncomeMonthly: scenario.otherIncomeMonthly,
-    inflationRate: scenario.inflation,
+    ...scenarioPlanFigures(scenario, plan),
     equityReturnRate: rates.equityReturnRate,
     cashReturnRate: rates.cashReturnRate,
     housingReturnRate: rates.housingReturnRate,

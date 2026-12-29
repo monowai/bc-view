@@ -36,6 +36,18 @@ describe("WhatIfSlider", () => {
     expect(slider).toHaveValue("50")
   })
 
+  it("says a value is not set, and reports one only once it is moved", () => {
+    render(<WhatIfSlider {...defaultProps} value={null} />)
+
+    expect(screen.getByText("Not set")).toBeInTheDocument()
+    const slider = screen.getByRole("slider")
+    expect(slider).toHaveAttribute("aria-valuetext", "Not set")
+    expect(defaultProps.onChange).not.toHaveBeenCalled()
+
+    fireEvent.change(slider, { target: { value: "70" } })
+    expect(defaultProps.onChange).toHaveBeenCalledWith(70)
+  })
+
   it("calls onChange when slider value changes", () => {
     render(<WhatIfSlider {...defaultProps} />)
 

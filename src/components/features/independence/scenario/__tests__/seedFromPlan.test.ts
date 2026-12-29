@@ -81,9 +81,9 @@ describe("seedFromPlan", () => {
     expect(seed.lifeExpectancy).toBe(90)
   })
 
-  it("zeroes currentAge when yearOfBirth is missing", () => {
+  it("does not know currentAge when yearOfBirth is missing", () => {
     const seed = seedFromPlan(plan, { ...settings, yearOfBirth: undefined })
-    expect(seed.currentAge).toBe(0)
+    expect(seed.currentAge).toBeNull()
   })
 
   it("seeds pension, social security and other income as separate fields", () => {

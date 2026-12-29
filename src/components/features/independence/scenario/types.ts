@@ -3,9 +3,9 @@
  * questions across the projection, Stress Test (Monte Carlo) and Wealth-tab
  * views.
  *
- * All values are absolute (playground-style). Two fields use `null` to
- * signal "use the value derived from plan / holdings rather than an
- * explicit override":
+ * All values are absolute (playground-style). `null` is never 0: it means the
+ * scenario states no figure, so a request leaves the field out and svc-retire
+ * uses what is stored. For two fields it is the normal state:
  *
  *   - `liquidAssets: null` — keep the live holdings-derived figure.
  *   - `realReturn: null` — keep the plan's per-asset return rates as-is.
@@ -16,24 +16,24 @@
  */
 export interface ScenarioState {
   /** Absolute current age. Seeded from `settings.yearOfBirth`. */
-  currentAge: number
+  currentAge: number | null
   /** Absolute target retirement age. Seeded from `settings.targetIndependenceAge`. */
-  retirementAge: number
+  retirementAge: number | null
   /** Absolute life expectancy. Seeded from `settings.lifeExpectancy`. */
-  lifeExpectancy: number
+  lifeExpectancy: number | null
   /**
    * Liquid (spendable) assets override in plan currency. `null` means use
    * the value derived from live holdings via `useAssetBreakdown`.
    */
   liquidAssets: number | null
   /** Absolute monthly expenses in plan currency. */
-  monthlyExpenses: number
+  monthlyExpenses: number | null
   /** Absolute monthly pension income (plan.pensionMonthly). */
-  pensionMonthly: number
+  pensionMonthly: number | null
   /** Absolute monthly government benefits (plan.socialSecurityMonthly). */
-  socialSecurityMonthly: number
+  socialSecurityMonthly: number | null
   /** Absolute monthly other income (plan.otherIncomeMonthly). */
-  otherIncomeMonthly: number
+  otherIncomeMonthly: number | null
   /**
    * Target blended real return as a decimal (e.g. 0.04 for 4%). `null` keeps
    * the plan's per-asset rates untouched. When set, the payload builder
@@ -42,7 +42,7 @@ export interface ScenarioState {
    */
   realReturn: number | null
   /** Absolute inflation rate as a decimal (e.g. 0.025 for 2.5%). */
-  inflation: number
+  inflation: number | null
   /**
    * Wealth Transfer slider: how much of the plan's CASH allocation gets
    * shifted into EQUITY for this scenario. 0 = leave allocations at the
@@ -56,16 +56,17 @@ export interface ScenarioState {
   cashToInvestPercent: number
 }
 
+/** A scenario not filled in from a plan yet: it states nothing. */
 export const DEFAULT_SCENARIO_STATE: ScenarioState = {
-  currentAge: 0,
-  retirementAge: 65,
-  lifeExpectancy: 90,
+  currentAge: null,
+  retirementAge: null,
+  lifeExpectancy: null,
   liquidAssets: null,
-  monthlyExpenses: 0,
-  pensionMonthly: 0,
-  socialSecurityMonthly: 0,
-  otherIncomeMonthly: 0,
+  monthlyExpenses: null,
+  pensionMonthly: null,
+  socialSecurityMonthly: null,
+  otherIncomeMonthly: null,
   realReturn: null,
-  inflation: 0.025,
+  inflation: null,
   cashToInvestPercent: 0,
 }

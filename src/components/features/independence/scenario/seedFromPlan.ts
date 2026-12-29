@@ -25,17 +25,17 @@ export function seedFromPlan(
 
   const yearOfBirth = settings?.yearOfBirth
   const currentAge =
-    yearOfBirth != null ? Math.max(0, currentYear - yearOfBirth) : 0
+    yearOfBirth != null ? Math.max(0, currentYear - yearOfBirth) : null
 
   return {
     currentAge,
     retirementAge: planRetirementAge(settings) ?? DEFAULT_RETIREMENT_AGE,
-    lifeExpectancy: settings?.lifeExpectancy ?? plan.lifeExpectancy ?? 90,
+    lifeExpectancy: settings?.lifeExpectancy ?? plan.lifeExpectancy ?? null,
     liquidAssets: null,
     monthlyExpenses: plan.monthlyExpenses,
-    pensionMonthly: plan.pensionMonthly ?? 0,
-    socialSecurityMonthly: plan.socialSecurityMonthly ?? 0,
-    otherIncomeMonthly: plan.otherIncomeMonthly ?? 0,
+    pensionMonthly: plan.pensionMonthly ?? null,
+    socialSecurityMonthly: plan.socialSecurityMonthly ?? null,
+    otherIncomeMonthly: plan.otherIncomeMonthly ?? null,
     realReturn: null,
     inflation: plan.inflationRate,
     cashToInvestPercent: 0,

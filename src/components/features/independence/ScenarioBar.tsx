@@ -10,8 +10,22 @@ import StrategyGaugesStrip from "./StrategyGaugesStrip"
 import { STRATEGY_VIEW_LABELS, type StrategyView } from "./strategyView"
 import WhatIfSlider from "./WhatIfSlider"
 
-/** Lowest age the Retirement Age slider offers. */
+/** The ages the Retirement Age slider offers. */
 const MIN_RETIREMENT_AGE = 40
+const MAX_RETIREMENT_AGE = 75
+
+/** Lowest retirement age on offer: next year's, or 40 when that is later. */
+function lowestRetirementAge(
+  { currentAge, retirementAge }: ScenarioState,
+  retired: boolean,
+): number {
+  const nextAge = (currentAge ?? 0) + 1
+  // Retired: keep the age they retired at reachable.
+  if (retired || (retirementAge !== null && retirementAge < nextAge)) {
+    return Math.min(retirementAge ?? MIN_RETIREMENT_AGE, MIN_RETIREMENT_AGE)
+  }
+  return Math.min(Math.max(nextAge, MIN_RETIREMENT_AGE), MAX_RETIREMENT_AGE)
+}
 
 export interface ScenarioBarProps {
   scenario: ScenarioState
@@ -215,13 +229,8 @@ export default function ScenarioBar({
               label="Retirement Age"
               value={scenario.retirementAge}
               onChange={(retirementAge) => onScenarioChange({ retirementAge })}
-              min={
-                retired || scenario.retirementAge <= scenario.currentAge
-                  ? // Retired: keep the age they retired at reachable.
-                    Math.min(scenario.retirementAge, MIN_RETIREMENT_AGE)
-                  : Math.max(scenario.currentAge + 1, MIN_RETIREMENT_AGE)
-              }
-              max={75}
+              min={lowestRetirementAge(scenario, retired)}
+              max={MAX_RETIREMENT_AGE}
               step={1}
               unit="y"
               formatValue={(v) => `${v}y`}
@@ -232,7 +241,7 @@ export default function ScenarioBar({
               onChange={(lifeExpectancy) =>
                 onScenarioChange({ lifeExpectancy })
               }
-              min={Math.max(scenario.retirementAge + 1, 75)}
+              min={Math.max((scenario.retirementAge ?? 0) + 1, 75)}
               max={105}
               step={1}
               unit="y"

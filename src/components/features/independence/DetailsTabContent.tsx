@@ -18,7 +18,10 @@ import { usePlanExpenses } from "./usePlanExpenses"
 import { useExpenseCategories } from "./useExpenseCategories"
 import { useLifestyleCatalog } from "./useLifestyleCatalog"
 import { buildLifestyleSummary } from "@lib/independence/lifestyleSummary"
-import { applyRealReturn } from "@components/features/independence/scenario/scenarioToPayload"
+import {
+  applyRealReturn,
+  scenarioPlanFigures,
+} from "@components/features/independence/scenario/scenarioToPayload"
 import { isStreamInflationIndexed } from "@lib/independence/valueBasis"
 import type { ScenarioState } from "@components/features/independence/scenario/types"
 import { formatKnown, formatPercent } from "@lib/formatters"
@@ -90,11 +93,7 @@ export default function DetailsTabContent({
   // Pull effective values from the unified scenario state. realReturn is
   // distributed across cash + equity rates via applyRealReturn.
   const rates = applyRealReturn(scenario, plan)
-  const effectiveExpenses = Math.round(scenario.monthlyExpenses)
-  const effectivePension = scenario.pensionMonthly
-  const effectiveSocialSecurity = scenario.socialSecurityMonthly
-  const effectiveOtherIncome = scenario.otherIncomeMonthly
-  const effectiveInflation = scenario.inflation
+  const figures = scenarioPlanFigures(scenario, plan)
   const effectiveTarget = plan.targetBalance
   const effectiveEquityReturn = rates.equityReturnRate
   const effectiveCashReturn = rates.cashReturnRate
@@ -103,12 +102,12 @@ export default function DetailsTabContent({
   // Display values - always use backend planInputs (already FX-converted)
   const planInputs = projection?.planInputs
   const detailsCurrency = projection?.currency || planCurrency
-  const displayExpenses = planInputs?.monthlyExpenses ?? effectiveExpenses
-  const displayPension = planInputs?.pensionMonthly ?? effectivePension
+  const displayExpenses = planInputs?.monthlyExpenses ?? figures.monthlyExpenses
+  const displayPension = planInputs?.pensionMonthly ?? figures.pensionMonthly
   const displaySocialSecurity =
-    planInputs?.socialSecurityMonthly ?? effectiveSocialSecurity
+    planInputs?.socialSecurityMonthly ?? figures.socialSecurityMonthly
   const displayOtherIncome =
-    planInputs?.otherIncomeMonthly ?? effectiveOtherIncome
+    planInputs?.otherIncomeMonthly ?? figures.otherIncomeMonthly
   const displayRentalIncome =
     planInputs?.rentalIncomeMonthly ??
     rentalIncome?.totalMonthlyInPlanCurrency ??
@@ -365,7 +364,7 @@ export default function DetailsTabContent({
                 <span className="text-gray-500">{"Inflation"}</span>
               </InfoTooltip>
               <span className="font-medium">
-                {(effectiveInflation * 100).toFixed(1)}%
+                {(figures.inflationRate * 100).toFixed(1)}%
               </span>
             </div>
             <div className="flex justify-between">

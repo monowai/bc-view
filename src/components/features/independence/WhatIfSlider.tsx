@@ -2,7 +2,8 @@ import React from "react"
 
 interface WhatIfSliderProps {
   label: string
-  value: number
+  /** Null when not set: shown so, and nothing is reported until it is moved. */
+  value: number | null
   onChange: (value: number) => void
   min: number
   max: number
@@ -21,11 +22,10 @@ export default function WhatIfSlider({
   unit,
   formatValue,
 }: WhatIfSliderProps): React.ReactElement {
-  const displayValue = formatValue
-    ? formatValue(value)
-    : `${value > 0 ? "+" : ""}${value}${unit}`
-  const isPositive = value > 0
-  const isNegative = value < 0
+  const show = formatValue ?? ((v: number) => `${v > 0 ? "+" : ""}${v}${unit}`)
+  const displayValue = value === null ? "Not set" : show(value)
+  const isPositive = value !== null && value > 0
+  const isNegative = value !== null && value < 0
 
   return (
     <div className="space-y-2">
@@ -48,17 +48,15 @@ export default function WhatIfSlider({
         min={min}
         max={max}
         step={step}
-        value={value}
+        // The thumb has to rest somewhere; unset, it rests at the start.
+        value={value ?? min}
+        aria-valuetext={displayValue}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-orange-500"
+        className={`w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-orange-500 ${value === null ? "opacity-50" : ""}`}
       />
       <div className="flex justify-between text-xs text-gray-500">
         <span>{formatValue ? formatValue(min) : `${min}${unit}`}</span>
-        <span>
-          {formatValue
-            ? formatValue(max)
-            : `${max > 0 ? "+" : ""}${max}${unit}`}
-        </span>
+        <span>{show(max)}</span>
       </div>
     </div>
   )

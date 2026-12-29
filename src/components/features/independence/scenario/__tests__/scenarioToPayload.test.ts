@@ -6,7 +6,7 @@ import {
   scenarioToPlanUpdatePayload,
   type ScenarioPayloadCtx,
 } from "../scenarioToPayload"
-import type { ScenarioState } from "../types"
+import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "../types"
 
 const plan: RetirementPlan = {
   id: "p1",
@@ -63,6 +63,33 @@ const ctx: ScenarioPayloadCtx = {
 }
 
 describe("scenarioToPayload", () => {
+  it("leaves out every figure of a scenario not filled in yet", () => {
+    const body = JSON.parse(
+      JSON.stringify(scenarioToPayload(DEFAULT_SCENARIO_STATE, ctx)),
+    )
+    for (const field of [
+      "monthlyExpenses",
+      "pensionMonthly",
+      "socialSecurityMonthly",
+      "otherIncomeMonthly",
+      "inflationRate",
+      "currentAge",
+      "retirementAge",
+      "lifeExpectancy",
+    ]) {
+      expect(body).not.toHaveProperty(field)
+    }
+  })
+
+  it("sends a 0 the user chose", () => {
+    const payload = scenarioToPayload(
+      { ...scenario, monthlyExpenses: 0, inflation: 0 },
+      ctx,
+    )
+    expect(payload.monthlyExpenses).toBe(0)
+    expect(payload.inflationRate).toBe(0)
+  })
+
   it("leaves out assets that are not known, never sending them as 0", () => {
     const body = JSON.parse(
       JSON.stringify(
@@ -264,6 +291,17 @@ describe("applyRealReturn", () => {
 })
 
 describe("scenarioToPlanUpdatePayload", () => {
+  it("keeps the plan's own figures where the scenario has none", () => {
+    const payload = scenarioToPlanUpdatePayload(DEFAULT_SCENARIO_STATE, plan)
+    expect(payload).toMatchObject({
+      monthlyExpenses: 5000,
+      pensionMonthly: 800,
+      socialSecurityMonthly: 200,
+      otherIncomeMonthly: 100,
+      inflationRate: 0.025,
+    })
+  })
+
   // Regression #1118: svc-retire's PATCH /plans/{id} consumes a full
   // PlanRequest — any field absent from the body falls back to backend
   // defaults (planningHorizonYears 25, expensesCurrency "USD", feeRate 0,

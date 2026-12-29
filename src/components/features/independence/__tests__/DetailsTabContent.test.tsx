@@ -17,17 +17,6 @@ jest.mock("@hooks/useIndependencePlans", () => ({
   useIndependencePlans: () => ({ plans: mockJourneys }),
 }))
 
-jest.mock(
-  "@components/features/independence/scenario/scenarioToPayload",
-  () => ({
-    applyRealReturn: () => ({
-      equityReturnRate: 0.07,
-      cashReturnRate: 0.03,
-      housingReturnRate: 0.04,
-    }),
-  }),
-)
-
 jest.mock("@lib/independence/valueBasis", () => ({
   isStreamInflationIndexed: () => true,
 }))
