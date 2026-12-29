@@ -12,11 +12,20 @@ interface SelectableBroker {
 }
 
 /** What becomes of trades sent with no broker. */
-export type WithoutBroker = "NO_ACCOUNT" | "PORTFOLIO_DEFAULT"
+export type WithoutBroker = "NO_ACCOUNT" | "PORTFOLIO_DEFAULT" | "NOT_KNOWN"
 
 const WITHOUT_BROKER_LABEL: Record<WithoutBroker, string> = {
   NO_ACCOUNT: "-- No account --",
   PORTFOLIO_DEFAULT: "-- The portfolio's default --",
+  NOT_KNOWN: "-- None chosen --",
+}
+
+/** What to ask first when none is chosen, unless the default stands in. */
+const WITHOUT_BROKER_QUESTION: Partial<Record<WithoutBroker, string>> = {
+  NO_ACCOUNT:
+    "Your proposed transactions won't be tagged with a brokerage account. Continue anyway?",
+  NOT_KNOWN:
+    "The portfolio could not be read, so it may have no default brokerage account. Your proposed transactions would then not be tagged with one. Continue anyway?",
 }
 
 interface BrokerSelectProps {
@@ -68,11 +77,12 @@ export default BrokerSelect
 
 /**
  * Shared "no broker tagged" confirm gate used before committing proposed
- * transactions when more than one broker exists and none was picked.
+ * transactions when there is a broker to pick and none was picked.
  * Resolves true when it's fine to proceed — a broker is selected, the
- * portfolio's default stands in for it, there's
- * one broker or none at all, or the user confirmed anyway. `confirm` is the
- * function from `useConfirm()`.
+ * portfolio's default stands in for it, there is nothing to choose from, or
+ * the user confirmed anyway. The only broker there is gets picked by itself,
+ * but not before the portfolio is known. `confirm` is the function from
+ * `useConfirm()`.
  */
 export function confirmBrokerSelection(
   brokerCount: number,
@@ -80,11 +90,12 @@ export function confirmBrokerSelection(
   confirm: (options: ConfirmOptions) => Promise<boolean>,
   withoutBroker: WithoutBroker | undefined = "NO_ACCOUNT",
 ): Promise<boolean> {
-  if (withoutBroker === "NO_ACCOUNT" && brokerCount > 1 && !selectedBrokerId) {
+  const question = WITHOUT_BROKER_QUESTION[withoutBroker]
+  const toChooseFrom = withoutBroker === "NOT_KNOWN" ? 1 : 2
+  if (question && brokerCount >= toChooseFrom && !selectedBrokerId) {
     return confirm({
       title: "No brokerage account selected",
-      message:
-        "Your proposed transactions won't be tagged with a brokerage account. Continue anyway?",
+      message: question,
       confirmLabel: "Continue",
       variant: "amber",
     })

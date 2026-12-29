@@ -6,7 +6,6 @@ import { mutate } from "swr"
 import { Transaction } from "types/beancounter"
 import { convert } from "@lib/trns/tradeUtils"
 import { postData } from "@components/ui/DropZone"
-import { trnKey } from "@utils/api/fetchHelper"
 import {
   TrnDateField,
   TrnMathField,
@@ -217,7 +216,9 @@ export default function FxEditModal({
 
   const onSubmit = async (data: FxEditFormData): Promise<void> => {
     await dialogHandleSubmit(async () => {
-      // FX transactions: Delete old + Add new via CSV import
+      // FX transactions: Delete old + Add new via CSV import. The old one is
+      // gone after this, so it is not read again: the page would show an error
+      // in place of this form and its warnings.
       const deleteResponse = await deleteTrn(trn.id)
       if (!deleteResponse.ok) {
         throw new Error("Failed to delete transaction")
@@ -225,7 +226,6 @@ export default function FxEditModal({
 
       const row = convert(buildFxFormData(data))
       await postData(trn.portfolio, false, row.split(","))
-      await mutate(trnKey(trn.id))
       mutate(isProposedTrnsKey)
       refreshHoldingsSoon(mutate)
       const said = await parseWarnings(deleteResponse)

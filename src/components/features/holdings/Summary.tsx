@@ -516,9 +516,15 @@ export function SummaryRowMobile({
               >
                 {currencyTotals ? (
                   <>
-                    {totals.irr === null
-                      ? NO_FIGURE
-                      : formatPercent(totals.irr)}
+                    <FormatValue
+                      value={totals.irr}
+                      defaultValue={NO_FIGURE}
+                      multiplier={100}
+                      scale={2}
+                    />
+                    {totals.irr !== null && (
+                      <span className="text-sm md:text-lg ml-0.5">%</span>
+                    )}
                   </>
                 ) : (
                   "-"
