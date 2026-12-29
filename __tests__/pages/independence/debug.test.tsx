@@ -274,6 +274,16 @@ describe("independence debug page", () => {
     expect(body).not.toHaveProperty("lifeExpectancy")
   })
 
+  it("takes the age an unset slider rests on when it is clicked", async () => {
+    mockSettings = undefined
+    renderWithPlansArriving()
+    await screen.findByRole("combobox")
+    const age = screen.getAllByRole("slider")[1]
+    expect(age).toHaveAttribute("aria-valuetext", "Not set")
+    fireEvent.click(age)
+    expect(age).toHaveAttribute("aria-valuetext", "40")
+  })
+
   it("sends the retirement age the owner set", async () => {
     mockSettings = { ...mockSettings, targetIndependenceAge: 60 }
     renderWithPlansArriving()

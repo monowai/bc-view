@@ -16,6 +16,7 @@ import { useIndependenceSettings } from "@components/features/independence/useIn
 import Spinner from "@components/ui/Spinner"
 import Alert from "@components/ui/Alert"
 import ProjectionFailure from "@components/features/independence/ProjectionFailure"
+import { restingSlider } from "@components/features/independence/restingSlider"
 import { plansKey, projectionKey } from "@utils/api/client/independence"
 import { throwIfFailed } from "@utils/api/client/request"
 import { planRetirementAge } from "@lib/independence/age"
@@ -287,9 +288,8 @@ function SliderField({
         min={min}
         max={max}
         step={step}
-        value={value ?? min}
+        {...restingSlider(value, min, onChange)}
         aria-valuetext={display}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
         className="w-full accent-independence-600"
       />
     </div>

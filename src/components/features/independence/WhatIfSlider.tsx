@@ -1,8 +1,9 @@
 import React from "react"
+import { restingSlider } from "./restingSlider"
 
 interface WhatIfSliderProps {
   label: string
-  /** Null when not set: shown so, and nothing is reported until it is moved. */
+  /** Null when not set: shown so, and nothing is reported until it is chosen. */
   value: number | null
   onChange: (value: number) => void
   min: number
@@ -48,10 +49,8 @@ export default function WhatIfSlider({
         min={min}
         max={max}
         step={step}
-        // The thumb has to rest somewhere; unset, it rests at the start.
-        value={value ?? min}
+        {...restingSlider(value, min, onChange)}
         aria-valuetext={displayValue}
-        onChange={(e) => onChange(Number(e.target.value))}
         className={`w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-orange-500 ${value === null ? "opacity-50" : ""}`}
       />
       <div className="flex justify-between text-xs text-gray-500">
