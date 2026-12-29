@@ -138,9 +138,11 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const [institutionId, setInstitutionId] = useState(asset.institutionId ?? "")
   const [active, setActive] = useState(isActive(asset))
   const activeId = useId()
-  const { numbers, save: saveNumber } = useAccountNumbers(
-    category === ACCOUNT_CATEGORY,
-  )
+  const {
+    numbers,
+    failed: numbersFailed,
+    save: saveNumber,
+  } = useAccountNumbers(category === ACCOUNT_CATEGORY)
   const numberId = useId()
   /** As typed; null until the user changes it. */
   const [typedNumber, setTypedNumber] = useState<string | null>(null)
@@ -551,6 +553,10 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     setIsSubmitting(true)
     setError(null)
     try {
+      // First, so that one refused leaves nothing half saved.
+      if (category === ACCOUNT_CATEGORY && accountNumber !== keptNumber)
+        await saveNumber(asset.id, accountNumber)
+
       // Convert percentage to decimal (e.g., 3.0 -> 0.03)
       const returnRate = expectedReturnRate
         ? parseFloat(expectedReturnRate) / 100
@@ -564,9 +570,6 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
         expectedReturnRate: returnRate,
         ...userValuedEdits(category, institutionId, asset, active),
       })
-
-      if (category === ACCOUNT_CATEGORY && accountNumber !== keptNumber)
-        await saveNumber(asset.id, accountNumber)
 
       // Save private asset config for RE and POLICY categories
       if (category === "RE" || category === "POLICY") {
@@ -777,6 +780,11 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                   onChange={(e) => setTypedNumber(e.target.value)}
                   className={ASSET_FORM_INPUT_CLASS}
                 />
+                {numbersFailed && !numbers && (
+                  <p role="alert" className="mt-1 text-sm text-loss">
+                    The account number could not be loaded. Try again later.
+                  </p>
+                )}
               </div>
             )}
 

@@ -18,9 +18,14 @@ jest.mock("@hooks/useCountries", () => ({
 }))
 
 let mockNumbers: Record<string, string> | undefined
+let mockNumbersFailed = false
 const mockSaveNumber = jest.fn()
 jest.mock("@hooks/useAccountNumbers", () => ({
-  useAccountNumbers: () => ({ numbers: mockNumbers, save: mockSaveNumber }),
+  useAccountNumbers: () => ({
+    numbers: mockNumbers,
+    failed: mockNumbersFailed,
+    save: mockSaveNumber,
+  }),
 }))
 
 const mockGetAssetConfig = jest.fn()
@@ -367,6 +372,7 @@ describe("EditAccountDialog", () => {
     describe("the account number", () => {
       beforeEach(() => {
         mockNumbers = { a1: "000-123456-7" }
+        mockNumbersFailed = false
         mockSaveNumber.mockReset().mockResolvedValue(undefined)
       })
       const field = (): HTMLElement => screen.getByLabelText("Account number")
@@ -399,6 +405,17 @@ describe("EditAccountDialog", () => {
         expect(field()).toBeDisabled()
       })
 
+      it("says when it could not be loaded", () => {
+        mockNumbers = undefined
+        mockNumbersFailed = true
+        renderDialog()
+
+        expect(field()).toBeDisabled()
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "The account number could not be loaded.",
+        )
+      })
+
       it("is asked only of a bank account", () => {
         renderDialog(reAsset)
 
@@ -407,11 +424,12 @@ describe("EditAccountDialog", () => {
 
       it("says why it was not saved", async () => {
         mockSaveNumber.mockRejectedValue(new Error("Not an account number"))
-        const { user, onClose } = renderDialog()
+        const { user, onSave, onClose } = renderDialog()
         await typeInto(user, field(), "?")
         await user.click(screen.getByRole("button", { name: /save/i }))
 
         expect(await screen.findByText("Not an account number")).toBeVisible()
+        expect(onSave).not.toHaveBeenCalled()
         expect(onClose).not.toHaveBeenCalled()
       })
     })
