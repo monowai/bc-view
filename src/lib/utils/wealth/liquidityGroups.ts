@@ -43,6 +43,7 @@ export type TodayChange = Pick<
   | "flowsInOnDay"
   | "flowsOutOnDay"
   | "leftOut"
+  | "standaloneCompositeValue"
 >
 
 export interface WealthSummary {

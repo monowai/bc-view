@@ -106,15 +106,19 @@ const NetWorthToday: React.FC<{ change: TodayChange; symbol: string }> = ({
     flowsInOnDay,
     flowsOutOnDay,
     leftOut,
+    standaloneCompositeValue,
   } = change
   const { hideValues } = usePrivacyMode()
   const notCounted = changeLeftOut(leftOut)
   const isStill = gain === 0 && flows === 0 && notCounted.length === 0
   if (isStill || hideValues) return null
   const fraction = gainFraction(change)
+  // The portfolio list measures its percent without the outside accounts.
+  const percentIsOf = standaloneCompositeValue === 0 ? "" : " of net worth"
   const gainPercent = fraction !== null && (
     <span className="ml-1.5 font-normal">
-      ({formatSignedPercent(fraction)})
+      ({formatSignedPercent(fraction)}
+      {percentIsOf})
     </span>
   )
 

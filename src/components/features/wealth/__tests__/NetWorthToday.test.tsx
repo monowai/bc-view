@@ -16,6 +16,7 @@ const change = (overrides: Partial<TodayChange> = {}): TodayChange => ({
   flowsOnDay: 0,
   flowsInOnDay: 0,
   flowsOutOnDay: 0,
+  standaloneCompositeValue: 0,
   ...overrides,
 })
 
@@ -30,6 +31,16 @@ describe("NetWorthToday", () => {
     renderToday(change())
     expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
       /^Today\s*\+\$260\s*\(\+0\.26%\)$/,
+    )
+  })
+
+  it.each([
+    ["accounts outside the portfolios", 30_000],
+    ["such accounts of no known value", null],
+  ])("says what the percent is of with %s", (_label, value) => {
+    renderToday(change({ standaloneCompositeValue: value }))
+    expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
+      /^Today\s*\+\$260\s*\(\+0\.26% of net worth\)$/,
     )
   })
 

@@ -87,6 +87,7 @@ export function toTodayChange({
   flowsInOnDay = 0,
   flowsOutOnDay = 0,
   leftOut,
+  standaloneCompositeValue,
 }: NetWorth): TodayChange {
   return {
     totalValue,
@@ -96,6 +97,7 @@ export function toTodayChange({
     flowsOnDay,
     flowsInOnDay,
     flowsOutOnDay,
+    standaloneCompositeValue,
     leftOut,
   }
 }
@@ -124,7 +126,6 @@ export function toWealthSummary(
     ...toTodayChange(netWorth),
     portfolioCount: netWorth.portfolioCount,
     healthcareReserve: netWorth.healthcareReserve,
-    standaloneCompositeValue: netWorth.standaloneCompositeValue,
     classificationBreakdown: netWorth.classificationBreakdown,
     portfolioBreakdown,
   }
