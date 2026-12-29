@@ -66,6 +66,20 @@ describe("WealthHeroSection — a holding without a price", () => {
     expect(screen.getByText("96,380")).toBeInTheDocument()
     expect(screen.getByText("without Acme").closest("a")).toBeNull()
   })
+
+  it("names a pension restated today beside the change only, as its value counts", () => {
+    renderHero(
+      makeSummary({
+        totalGainOnDay: 2_500,
+        leftOut: [
+          { assetId: "p", code: "PEN", name: "Pension", reason: "NO_COST" },
+        ],
+      }),
+    )
+    expect(
+      screen.getByText("without Pension").closest("[data-testid]"),
+    ).toHaveAttribute("data-testid", "net-worth-today")
+  })
 })
 
 describe("WealthHeroSection — today's gain percent", () => {

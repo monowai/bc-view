@@ -1,5 +1,6 @@
 import React from "react"
 import { render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import type { LeftOut, MoneyValues, PriceData, Total } from "types/beancounter"
 import CardView, { PositionCard } from "../CardView"
@@ -407,5 +408,100 @@ describe("a pension with no contributions recorded: the gain leaves it out", () 
     expect(screen.getByText(NOTE).parentElement).toHaveTextContent(
       "Gain and return without PENSION",
     )
+  })
+})
+
+describe("a pension restated today: the change on the day leaves it out", () => {
+  const NOTE = "without PENSION"
+  const cash = makePosition({
+    asset: makeAsset({
+      id: "CASH",
+      code: "CASH",
+      name: "CASH",
+      sector: "Cash",
+      assetCategory: { id: "CASH", name: "Cash" },
+    }),
+    moneyValues: { marketValue: 50, gainOnDay: 0 },
+    buckets: Object.values(ValueIn),
+  })
+  const restated = {
+    ...pension,
+    moneyValues: Object.fromEntries(
+      Object.values(ValueIn).map((view) => [
+        view,
+        { ...pension.moneyValues[view], gainOnDay: null },
+      ]),
+    ) as typeof pension.moneyValues,
+  }
+  const grouped = (groupBy: GroupBy): ReturnType<typeof calculateHoldings> =>
+    calculateHoldings(
+      {
+        portfolio,
+        positions: { PRICED: priced, PENSION: restated, CASH: cash },
+        totals: {},
+      } as unknown as Parameters<typeof calculateHoldings>[0],
+      false,
+      ValueIn.PORTFOLIO,
+      groupBy,
+    )
+  const today = grouped(GroupBy.SECTOR)
+
+  it("over the cards", () => {
+    render(
+      <CardView holdings={today} portfolio={portfolio} valueIn="PORTFOLIO" />,
+    )
+    const change = screen.getByTitle("Today's change")
+    expect(change).toHaveTextContent("$1.00")
+    expect(change.nextElementSibling).toHaveTextContent(NOTE)
+  })
+
+  it("in the subtotal and the grand total of the table", () => {
+    const { container } = render(
+      <table>
+        <SubTotal
+          groupBy="Tech"
+          subTotals={today.holdingGroups.Tech.subTotals}
+          valueIn={ValueIn.PORTFOLIO}
+          positionCount={2}
+        />
+      </table>,
+    )
+    // The change is the second figure on a phone and the third elsewhere.
+    const cells = container.querySelectorAll(".holding-footer td")
+    const total = renderGrandTotal({
+      holdings: today,
+    }).container.querySelectorAll("tfoot tr:last-child td")
+    for (const cell of [cells[2], cells[3], total[2], total[3]]) {
+      expect(cell).toHaveTextContent(/1.*without PENSION/)
+    }
+  })
+
+  it("in the summary, and in its total of the groups chosen", async () => {
+    const byClass = grouped(GroupBy.ASSET_CLASS)
+    render(
+      <SummaryView
+        holdings={byClass}
+        allocationData={transformHoldingsToAllocationSlices(
+          byClass,
+          ValueIn.PORTFOLIO,
+        )}
+        groupBy={GroupBy.ASSET_CLASS as never}
+      />,
+    )
+    expect(
+      screen.getByText("Gain on Day", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent(/\$1\.00.*without PENSION/)
+
+    const change = (): HTMLElement =>
+      within(screen.getByRole("row", { name: /Total/ })).getAllByRole("cell")[2]
+    expect(change()).toHaveTextContent(/\$1\.00.*without PENSION/)
+    // Cash says nothing of a change that is not known.
+    await userEvent.click(screen.getByRole("button", { name: "Equity" }))
+    expect(change()).toHaveTextContent(/^\$?–/)
+    await userEvent.click(
+      screen.getByRole("button", { name: "Retirement Fund" }),
+    )
+    expect(change()).toHaveTextContent("$0.00")
+    expect(change()).not.toHaveTextContent("without")
   })
 })

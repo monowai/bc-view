@@ -8,11 +8,17 @@ import {
   SubTotalValues,
   Total,
 } from "types/beancounter"
-import { isNonTradeable, isCash } from "@lib/assets/assetUtils"
+import { holdsCash, isCash } from "@lib/assets/assetUtils"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { propertyPathToApiValue } from "types/constants"
 import { getReportCategory } from "../categoryMapping"
-import { hasKnownGain, knownPart, knownTotal, withoutCost } from "../leftOut"
+import {
+  dayChangeOf,
+  hasKnownGain,
+  knownPart,
+  knownTotal,
+  withoutCost,
+} from "../leftOut"
 
 function getPath(path: string, position: Position): string {
   return path
@@ -56,22 +62,23 @@ export function getGroupKey(groupBy: GroupBy, position: Position): string {
     )
   }
   if (groupBy === GroupBy.MARKET) {
-    if (
-      position.asset.cashLike ||
-      position.asset.assetCategory.id === "TRADE"
-    ) {
+    if (holdsCash(position.asset)) {
       return "CASH"
     }
   }
   return getPath(groupBy, position)
 }
 
-type MoneyFigures = Omit<SubTotalValues, "currency" | "irr" | "leftOut">
+type MoneyFigures = Omit<
+  SubTotalValues,
+  "currency" | "irr" | "leftOut" | "gainOnDayLeftOut"
+>
 
 /**
  * What `positions` come to in one view: the known part, naming the rest. A
  * holding without a value is in none of it; one whose cost or gain is not
- * known is in the value only. The IRR is svc-position's to give, so it is none
+ * known is in the value only. Cash gains nothing and earns no income, so it
+ * never makes those of the other holdings known. The IRR is svc-position's to give, so it is none
  * here.
  */
 export function subTotalOf(
@@ -82,7 +89,7 @@ export function subTotalOf(
   const known = knownPart(positions, valueIn)
   const valued = new Set(known.counted)
   const gained = new Set(known.counted.filter((p) => hasKnownGain(p, valueIn)))
-  const traded = positions.filter((p) => !isNonTradeable(p.asset))
+  const investments = positions.filter((p) => !holdsCash(p.asset))
   const figure =
     (key: keyof MoneyFigures) =>
     (p: Position): number | null =>
@@ -90,23 +97,18 @@ export function subTotalOf(
   const total = (
     key: keyof MoneyFigures,
     counted: Set<Position>,
-    of = positions,
+    of = investments,
   ): number | null =>
     knownTotal(of.map((p) => (counted.has(p) ? figure(key)(p) : null)))
   return {
     currency,
     marketValue: known.value,
     weight: known.sum(figure("weight")),
-    // The change on the day counts at an unchanged price too: units bought
-    // that day gain or lose against what was paid for them.
-    gainOnDay: known.sum(
-      figure("gainOnDay"),
-      traded.filter((p) => valued.has(p)),
-    ),
+    ...dayChangeOf(positions, valueIn),
     dividends: total("dividends", valued),
-    sales: total("sales", valued, traded),
-    purchases: total("purchases", gained, traded),
-    costValue: total("costValue", gained),
+    sales: total("sales", valued),
+    purchases: total("purchases", gained),
+    costValue: total("costValue", gained, positions),
     realisedGain: total("realisedGain", gained),
     unrealisedGain: total("unrealisedGain", gained),
     totalGain: total("totalGain", gained),

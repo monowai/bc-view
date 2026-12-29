@@ -25,8 +25,9 @@ import {
   NO_FIGURE,
   signOf,
 } from "@lib/formatters"
-import { drawable, notDrawnNote, percentOf, sumKnown } from "@lib/known"
+import { drawable, notDrawnNote, percentOf } from "@lib/known"
 import {
+  dayChangeOf,
   gainLeftOut,
   knownTotal,
   mergeLeftOut,
@@ -257,15 +258,19 @@ const SummaryView: React.FC<SummaryViewProps> = ({
   const drawn = drawable(converted)
   const notDrawn = notDrawnNote(converted)
 
-  const filteredGainOnDay = useMemo(
+  // Of the holdings, not the groups: a group of cash alone has no change to
+  // stand for one that is not known.
+  const filteredChange = useMemo(
     () =>
-      sumKnown(
-        filteredAllocation
-          .filter((slice) => slice.value !== null)
-          .map((slice) => convert(slice.gainOnDay)),
+      dayChangeOf(
+        Object.entries(holdings.holdingGroups)
+          .filter(([key]) => !excludedCategories.has(key))
+          .flatMap(([, group]) => group.positions),
+        holdings.valueIn,
       ),
-    [filteredAllocation, convert],
+    [holdings, excludedCategories],
   )
+  const filteredGainOnDay = convert(filteredChange.gainOnDay)
   const isFiltered = excludedCategories.size > 0
 
   // The stacked bar chart is a single row with a figure per category.
@@ -318,6 +323,10 @@ const SummaryView: React.FC<SummaryViewProps> = ({
               value={convert(viewTotals.gainOnDay)}
               currencySymbol={effectiveCurrencySymbol}
               signed
+            />
+            <LeftOutNote
+              leftOut={viewTotals.gainOnDayLeftOut}
+              className="block whitespace-normal font-sans text-xs font-normal text-gray-500"
             />
           </Figure>
           <Figure
@@ -635,6 +644,10 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                     value={filteredGainOnDay}
                     currencySymbol={effectiveCurrencySymbol}
                     signed
+                  />
+                  <LeftOutNote
+                    leftOut={filteredChange.gainOnDayLeftOut}
+                    className="block font-sans text-xs font-normal text-gray-500"
                   />
                 </td>
                 {/* The IRR is the whole portfolio's; it says nothing about

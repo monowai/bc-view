@@ -14,6 +14,7 @@ import HomePanel, {
 } from "./HomePanel"
 import { useHomeWealth } from "./useHomeWealth"
 import NetWorthToday from "@components/features/wealth/NetWorthToday"
+import { valueLeftOut } from "@lib/leftOut"
 import { toTodayChange } from "@lib/wealth/wealthSummary"
 
 /** "What do I have?": the total, its moves today and over 30 days, and how it is split. */
@@ -49,7 +50,7 @@ export default function HomeWealthPanel({
               <FormatValue value={answer.total} scale={0} />
             </Link>
           </p>
-          <LeftOutNote leftOut={netWorth?.leftOut} />
+          <LeftOutNote leftOut={valueLeftOut(netWorth?.leftOut)} />
           {netWorth && (
             <NetWorthToday change={toTodayChange(netWorth)} symbol={symbol} />
           )}

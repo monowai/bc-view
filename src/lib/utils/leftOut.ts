@@ -1,6 +1,6 @@
 import type { LeftOut, Position, Total } from "types/beancounter"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
-import { isPolicy } from "@lib/assets/assetUtils"
+import { holdsCash, isPolicy } from "@lib/assets/assetUtils"
 import { sumKnown } from "@lib/known"
 import type { ValueInOption } from "types/constants"
 
@@ -95,10 +95,9 @@ export interface KnownPart {
    * so of the same holdings. Null when one of those is not known, or none
    * counts.
    */
-  sum: (
-    figure: (position: Position) => number | null,
-    of?: Position[],
-  ) => number | null
+  sum: (figure: (position: Position) => number | null) => number | null
+  /** {@link sum} of a figure only what is held has: null when that is all left out. */
+  sumOfHeld: KnownPart["sum"]
 }
 
 /**
@@ -114,17 +113,54 @@ export function knownPart(
   const counted = positions.filter((p) => valueOf(p) !== null)
   const leftOut = positions.filter((p) => valueOf(p) === null).map(leftOutOf)
   const isComplete = leftOut.length === 0
-  const sum: KnownPart["sum"] = (figure, of = counted) =>
-    isComplete || counted.length > 0 ? sumKnown(of.map(figure)) : null
+  const sum: KnownPart["sum"] = (figure) =>
+    isComplete || counted.length > 0 ? sumKnown(counted.map(figure)) : null
   // What was sold is worth 0, which says nothing of what is still held.
   const holdsKnown = counted.some(
     (p) => p.quantityValues.total !== 0 || valueOf(p) !== 0,
   )
+  const sumOfHeld: KnownPart["sum"] = (figure) =>
+    isComplete || holdsKnown ? sum(figure) : null
+  return { counted, leftOut, value: sumOfHeld(valueOf), sum, sumOfHeld }
+}
+
+/** What some holdings gained on the day, and which of them that leaves out. */
+export interface DayChange {
+  gainOnDay: number | null
+  /** Why it is of fewer holdings than the value beside it; empty when it is not. */
+  gainOnDayLeftOut: LeftOut[]
+}
+
+/**
+ * What `positions` gained on the day in `view`, as svc-position works it out:
+ * cash gains nothing, and a balance stated today changed by an amount of
+ * which nobody recorded how much was paid in, so it is left out by name. Not
+ * known when a holding that counts has no previous price. A holding restated
+ * today is one with a value whose change and cost are both not known.
+ */
+export function dayChangeOf(
+  positions: Position[],
+  view: ValueIn,
+  figure: (
+    key: "marketValue" | "gainOnDay",
+    position: Position,
+  ) => number | null = (key, { moneyValues }) => moneyValues[view][key],
+): DayChange {
+  const investments = positions.filter(({ asset }) => !holdsCash(asset))
+  const valueOf = (p: Position): number | null => figure("marketValue", p)
+  const isRestated = (p: Position): boolean =>
+    valueOf(p) !== null &&
+    p.moneyValues[view].gainOnDay === null &&
+    !hasKnownGain(p, view)
+  const counted = knownPart(investments, view, (p) =>
+    isRestated(p) ? null : valueOf(p),
+  )
   return {
-    counted,
-    leftOut,
-    value: isComplete || holdsKnown ? sum(valueOf) : null,
-    sum,
+    gainOnDay: counted.sumOfHeld((p) => figure("gainOnDay", p)),
+    gainOnDayLeftOut: gainLeftOut([
+      ...positions.filter((p) => valueOf(p) === null).map(leftOutOf),
+      ...investments.filter(isRestated).map(withoutCost),
+    ]),
   }
 }
 

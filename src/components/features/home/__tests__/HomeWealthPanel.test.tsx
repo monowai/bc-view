@@ -21,6 +21,7 @@ jest.mock("../useHomeWealth", () => ({
       monthChange: 18420,
       leftOut: [
         { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+        { assetId: "p", code: "PEN", name: "Pension", reason: "NO_COST" },
       ],
     }),
     failed: false,
@@ -34,7 +35,9 @@ describe("HomeWealthPanel", () => {
     render(<HomeWealthPanel items={[]} onOpen={jest.fn()} />)
 
     const today = screen.getByTestId("net-worth-today")
-    expect(today).toHaveTextContent(/^Today\s*\+\$260\s*\(\+0\.26%\)$/)
+    expect(today).toHaveTextContent(
+      /^Today\s*\+\$260\s*\(\+0\.26%\)without Acme and Pension$/,
+    )
     expect(screen.getByTestId("home-change")).toHaveTextContent(/Up.*\$18,420/)
     expect(
       today.compareDocumentPosition(screen.getByTestId("home-change")) &

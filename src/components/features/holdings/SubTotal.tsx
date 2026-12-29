@@ -28,12 +28,17 @@ export function buildSubTotalCells({
   const gainOnDayElement = isCashGroup ? (
     "-"
   ) : (
-    <span
-      key="gainOnDay"
-      className={`tabular-nums ${signClass(gainOnDay, "text-slate-600")}`}
-    >
-      <ResponsiveFormatValue value={gainOnDay} />
-    </span>
+    <React.Fragment key="gainOnDay">
+      <span
+        className={`tabular-nums ${signClass(gainOnDay, "text-slate-600")}`}
+      >
+        <ResponsiveFormatValue value={gainOnDay} />
+      </span>
+      <LeftOutNote
+        leftOut={subTotals[valueIn].gainOnDayLeftOut}
+        className="block text-xs font-normal"
+      />
+    </React.Fragment>
   )
 
   return [

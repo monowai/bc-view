@@ -8,7 +8,7 @@ import {
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { getGroupKey, groupIrr } from "../holdings/calculateHoldings"
 import { compareKnown, percentOf } from "../known"
-import { knownPart, knownTotal, valueLeftOut } from "../leftOut"
+import { dayChangeOf, knownPart, knownTotal, valueLeftOut } from "../leftOut"
 import { convertAt } from "../currency"
 
 export type GroupingMode = "category" | "asset" | "market" | "sector"
@@ -130,18 +130,21 @@ function groupFigures(
     group.positions.push(position)
     groups.set(key, group)
   }
-  const converted =
-    (figure: "marketValue" | "gainOnDay") =>
-    ({ moneyValues }: Position): number | null =>
-      convertAt(moneyValues[valueIn][figure], rateOf(moneyValues[valueIn]))
+  const converted = (
+    figure: "marketValue" | "gainOnDay",
+    { moneyValues }: Position,
+  ): number | null =>
+    convertAt(moneyValues[valueIn][figure], rateOf(moneyValues[valueIn]))
   return Array.from(groups, ([key, { label, positions }]) => {
-    const known = knownPart(positions, valueIn, converted("marketValue"))
+    const known = knownPart(positions, valueIn, (p) =>
+      converted("marketValue", p),
+    )
     return [
       key,
       {
         label,
         value: known.value,
-        gainOnDay: known.sum(converted("gainOnDay")),
+        gainOnDay: dayChangeOf(positions, valueIn, converted).gainOnDay,
         leftOut: known.leftOut,
       },
     ]

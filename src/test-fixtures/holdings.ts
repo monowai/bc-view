@@ -66,6 +66,7 @@ function makeSubTotalValues(
     unrealisedGain: 5000,
     totalGain: 5000,
     gainOnDay: 100,
+    gainOnDayLeftOut: [],
     weight: 0.25,
     irr: 0.05,
     leftOut: [],

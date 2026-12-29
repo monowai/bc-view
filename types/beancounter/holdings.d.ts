@@ -119,6 +119,8 @@ export interface SubTotalValues {
   /** Null when the gain of one of the holdings is not known */
   totalGain: number | null
   gainOnDay: number | null
+  /** The holdings `gainOnDay` leaves out, when they are more than the value does. */
+  gainOnDayLeftOut: LeftOut[]
   weight: number | null
   /**
    * IRR of the group's holdings taken together, in the bucket (`valueIn`)

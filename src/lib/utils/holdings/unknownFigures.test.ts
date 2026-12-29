@@ -142,6 +142,144 @@ describe("totals with a pension whose contributions were not recorded", () => {
   })
 })
 
+describe("totals of cash beside a holding that has no figures", () => {
+  const inCategory = (id: string, money: Partial<MoneyValues>): Position => ({
+    ...position(id, money),
+    asset: makeAsset({ id, code: id, assetCategory: { id, name: id } }),
+  })
+  const cash = (id: string): Position =>
+    inCategory(id, {
+      marketValue: 500,
+      costValue: 500,
+      purchases: 700,
+      sales: -200,
+      dividends: 0,
+      unrealisedGain: 0,
+      realisedGain: 0,
+      totalGain: 0,
+      gainOnDay: 0,
+    })
+  const totalOf = (...positions: Position[]): SubTotalValues =>
+    calculateHoldings(
+      contractOf(positions),
+      false,
+      ValueIn.PORTFOLIO,
+      GroupBy.ASSET_CLASS,
+    ).viewTotals
+
+  it.each(["CASH", "ACCOUNT", "TRADE"])(
+    "have no gain, income or change: a %s balance has none to stand for them",
+    (category) => {
+      const unpriced = position("UNPRICED", { ...NO_PRICE, dividends: 30 })
+      expect(totalOf(cash(category), unpriced)).toMatchObject({
+        marketValue: 500,
+        costValue: 500,
+        totalGain: null,
+        unrealisedGain: null,
+        realisedGain: null,
+        dividends: null,
+        purchases: null,
+        sales: null,
+        gainOnDay: null,
+      })
+    },
+  )
+
+  it("have no gain beside one whose cost is not known, whose income counts", () => {
+    const uncosted = position("UNCOSTED", {
+      marketValue: 100,
+      gainOnDay: 3,
+      dividends: 30,
+      purchases: null,
+      unrealisedGain: null,
+      totalGain: null,
+    })
+    expect(totalOf(cash("CASH"), uncosted)).toMatchObject({
+      marketValue: 600,
+      totalGain: null,
+      unrealisedGain: null,
+      realisedGain: null,
+      purchases: null,
+      dividends: 30,
+      gainOnDay: 3,
+    })
+  })
+
+  it("have a gain of nothing when cash is all there is", () => {
+    expect(totalOf(cash("CASH"))).toMatchObject({
+      totalGain: 0,
+      dividends: 0,
+      purchases: 0,
+      gainOnDay: 0,
+    })
+  })
+
+  it("count a home valued again today in the change, as it is not cash", () => {
+    const home = inCategory("RE", { marketValue: 900, gainOnDay: 40 })
+    expect(totalOf(cash("CASH"), home).gainOnDay).toBe(40)
+  })
+})
+
+describe("the change on the day", () => {
+  const totalOf = (...positions: Position[]): SubTotalValues =>
+    calculateHoldings(
+      contractOf(positions),
+      false,
+      ValueIn.PORTFOLIO,
+      GroupBy.ASSET_CLASS,
+    ).viewTotals
+  const shares = position("SHARES", { marketValue: 1_200, gainOnDay: 5 })
+  // Its balance was stated today: what of the change was paid in is not known.
+  const restated = position("PENSION", {
+    marketValue: 200_000,
+    gainOnDay: null,
+    costValue: null,
+    purchases: null,
+    unrealisedGain: null,
+    totalGain: null,
+  })
+
+  it("leaves out a pension restated today, and names it", () => {
+    expect(totalOf(shares, restated)).toMatchObject({
+      marketValue: 201_200,
+      gainOnDay: 5,
+      gainOnDayLeftOut: [{ assetId: "PENSION", reason: "NO_COST" }],
+    })
+  })
+
+  it("is not known when nothing else is held", () => {
+    expect(totalOf(restated).gainOnDay).toBeNull()
+  })
+
+  it("is not known from shares sold out of alone", () => {
+    const sold = {
+      ...position("SOLD", { marketValue: 0, gainOnDay: 0 }),
+      quantityValues: { ...shares.quantityValues, total: 0 },
+    }
+    expect(totalOf(sold, restated).gainOnDay).toBeNull()
+  })
+
+  it("is not known when a holding that counts has no previous price", () => {
+    const listed = position("LISTED", { marketValue: 50, gainOnDay: null })
+    expect(totalOf(shares, listed)).toMatchObject({
+      gainOnDay: null,
+      gainOnDayLeftOut: [],
+    })
+  })
+
+  it("names a pension not restated today in the gain only", () => {
+    const pension = position("PENSION", {
+      ...restated.moneyValues.PORTFOLIO,
+      gainOnDay: 0,
+    })
+    expect(totalOf(shares, pension)).toMatchObject({
+      gainOnDay: 5,
+      gainOnDayLeftOut: [],
+      leftOut: [{ assetId: "PENSION" }],
+    })
+  })
+})
+
 describe("sorting holdings by a figure one of them does not have", () => {
   const group = makeHoldingGroup({
     positions: [

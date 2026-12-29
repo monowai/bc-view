@@ -16,6 +16,7 @@ import {
   liquidityColor,
 } from "@lib/wealth/liquidityGroups"
 import { formatPercentValue } from "@lib/formatters"
+import { valueLeftOut } from "@lib/leftOut"
 import NetWorthToday from "./NetWorthToday"
 
 interface WealthHeroSectionProps {
@@ -149,7 +150,7 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
             ))}
           </select>
         )}
-        <LeftOutNote leftOut={summary.leftOut} />
+        <LeftOutNote leftOut={valueLeftOut(summary.leftOut)} />
       </div>
       <NetWorthToday change={summary} symbol={displayCurrency?.symbol ?? ""} />
       {summary.healthcareReserve !== 0 && (

@@ -52,6 +52,16 @@ export function isAccount(asset: Asset): boolean {
   return asset.assetCategory.id === ACCOUNT_CATEGORY
 }
 
+/** A cash balance, wherever it is kept. It gains nothing, whatever is paid in. */
+export function holdsCash(asset: Asset): boolean {
+  return (
+    asset.cashLike ||
+    isCash(asset) ||
+    isAccount(asset) ||
+    asset.assetCategory.id === "TRADE"
+  )
+}
+
 export function isPolicy(asset: Asset): boolean {
   return asset.assetCategory.id === "POLICY"
 }

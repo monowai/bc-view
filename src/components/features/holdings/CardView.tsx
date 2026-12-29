@@ -802,6 +802,7 @@ const CardView: React.FC<CardViewProps> = ({
       totalGain: convert(sums.totalGain),
       gainOnDay: convert(sums.gainOnDay),
       leftOut: sums.leftOut,
+      gainOnDayLeftOut: sums.gainOnDayLeftOut,
     }
   }, [holdings, convert, valueIn, isMixedCurrencies, portfolio.currency])
 
@@ -869,6 +870,10 @@ const CardView: React.FC<CardViewProps> = ({
               {currencySymbol}
               <FormatValue value={totals.gainOnDay} />
             </span>
+            <LeftOutNote
+              leftOut={totals.gainOnDayLeftOut}
+              className="text-xs"
+            />
           </div>
         </div>
       </div>

@@ -184,6 +184,13 @@ export default function GrandTotal({
               ) : (
                 ""
               )}
+              {(headerIndex === HEADER_INDICES.CHANGE ||
+                headerIndex === HEADER_INDICES.GAIN_ON_DAY) && (
+                <LeftOutNote
+                  leftOut={holdings.viewTotals.gainOnDayLeftOut}
+                  className="block text-xs font-normal"
+                />
+              )}
               {headerIndex === HEADER_INDICES.TOTAL_GAIN && (
                 <LeftOutNote
                   leftOut={gainLeftOut(holdings.viewTotals.leftOut)}

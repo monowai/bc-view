@@ -1,6 +1,7 @@
 import React from "react"
 import { render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
+import type { LeftOut } from "types/beancounter"
 import type { TodayChange } from "@lib/wealth/liquidityGroups"
 import NetWorthToday from "../NetWorthToday"
 
@@ -74,5 +75,37 @@ describe("NetWorthToday — not known", () => {
     expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
       /^Today\s*\+\$260$/,
     )
+  })
+
+  describe("on a day a pension was restated", () => {
+    const leftOut: LeftOut[] = [
+      { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+      { assetId: "p", code: "PEN", name: "Pension", reason: "NO_COST" },
+    ]
+
+    it("names it beside the change, which leaves it out", () => {
+      renderToday(change({ leftOut }))
+      expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
+        /260.*without Acme and Pension$/,
+      )
+    })
+
+    it("still says so when nothing else moved", () => {
+      renderToday(change({ totalGainOnDay: 0, leftOut }))
+      expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
+        /^Today\s*\$0.*without Acme and Pension$/,
+      )
+    })
+  })
+
+  it("does not repeat what the value beside it leaves out too", () => {
+    renderToday(
+      change({
+        leftOut: [
+          { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+        ],
+      }),
+    )
+    expect(screen.queryByText(/without/)).not.toBeInTheDocument()
   })
 })

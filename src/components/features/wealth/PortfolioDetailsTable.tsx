@@ -4,6 +4,7 @@ import { useRouter } from "next/router"
 import { Currency } from "types/beancounter"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
+import { valueLeftOut } from "@lib/leftOut"
 import { WealthSummary } from "@lib/wealth/liquidityGroups"
 import { getSortIcon, SortConfig } from "@lib/sortIcon"
 import {
@@ -136,7 +137,7 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                     {displayCurrency?.symbol}
                     <FormatValue value={portfolio.value} />
                     <LeftOutNote
-                      leftOut={portfolio.leftOut}
+                      leftOut={valueLeftOut(portfolio.leftOut)}
                       className="block text-xs font-normal text-gray-500"
                     />
                   </td>
@@ -162,7 +163,7 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                   {displayCurrency?.symbol}
                   <FormatValue value={summary.totalValue} />
                   <LeftOutNote
-                    leftOut={summary.leftOut}
+                    leftOut={valueLeftOut(summary.leftOut)}
                     className="block text-xs font-normal text-gray-500"
                   />
                 </td>

@@ -1,5 +1,6 @@
 import React from "react"
 import { FormatValue } from "@components/ui/MoneyUtils"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import {
   formatKnown,
@@ -10,6 +11,7 @@ import {
   signOf,
 } from "@lib/formatters"
 import { addKnown, lessKnown, partOf } from "@lib/known"
+import { gainLeftOut } from "@lib/leftOut"
 import type { TodayChange } from "@lib/wealth/liquidityGroups"
 
 /** "+$1,235" as plain text, for a tooltip: the symbol goes after the sign. */
@@ -74,8 +76,9 @@ const Term: React.FC<{
 /**
  * Today's change of the net worth, as the wealth page and the home page show
  * it: the market's move with its percent, and when cash moved, Markets + Cash
- * flow = Net. Nothing shows on a day nothing moved, or in hide-values mode; a
- * move that is not known shows a dash.
+ * flow = Net. A holding restated today is not in it, and is named. Nothing
+ * shows on a day nothing moved, or in hide-values mode; a move that is not
+ * known shows a dash.
  */
 const NetWorthToday: React.FC<{ change: TodayChange; symbol: string }> = ({
   change: {
@@ -84,11 +87,14 @@ const NetWorthToday: React.FC<{ change: TodayChange; symbol: string }> = ({
     flowsOnDay: flows,
     flowsInOnDay,
     flowsOutOnDay,
+    leftOut,
   },
   symbol,
 }) => {
   const { hideValues } = usePrivacyMode()
-  if ((gain === 0 && flows === 0) || hideValues) return null
+  const changeLeftOut = gainLeftOut(leftOut)
+  const isStill = gain === 0 && flows === 0 && changeLeftOut.length === 0
+  if (isStill || hideValues) return null
   // Today's change = market movement (gain, cash excluded) + external cash
   // flows (deposits, income, withdrawals, spending). Yesterday's net worth backs
   // both out, so the market percent is not distorted by today's spending.
@@ -137,6 +143,7 @@ const NetWorthToday: React.FC<{ change: TodayChange; symbol: string }> = ({
           )}
         </>
       )}
+      <LeftOutNote leftOut={changeLeftOut} />
     </p>
   )
 }
