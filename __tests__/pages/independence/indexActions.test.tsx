@@ -53,12 +53,14 @@ jest.mock("@components/features/independence/useIndependenceSettings", () => ({
 }))
 
 let mockProjection: Record<string, unknown> | undefined
+let mockFiError: Error | undefined
 let mockFiLoading = false
 jest.mock("@components/features/independence", () => ({
   useAssetBreakdown: () => ({}),
   useFiProjectionSimple: () => ({
     projection: mockProjection,
     isLoading: mockFiLoading,
+    error: mockFiError,
   }),
 }))
 jest.mock("@components/features/independence/CompositeTab", () => ({
@@ -188,6 +190,7 @@ beforeEach(() => {
   }
   mockProjection = undefined
   mockFiLoading = false
+  mockFiError = undefined
   mockPlans = [stageA, stageB]
   mockSharedIds = []
   mockManagedShares = []
@@ -213,6 +216,15 @@ describe("independence page — stage cards", () => {
       "/independence/plans/a",
     )
     expect(screen.getAllByText("Not yet projected").length).toBe(2)
+  })
+
+  it("says why a stage could not be projected", () => {
+    mockFiError = new Error("No FX rate available for AUD->USD")
+    render(<Page />)
+    expect(
+      screen.getAllByText("No FX rate available for AUD->USD").length,
+    ).toBe(2)
+    expect(screen.queryByText("Not yet projected")).not.toBeInTheDocument()
   })
 
   it("shows the headline gauge once projected, including rental income", () => {

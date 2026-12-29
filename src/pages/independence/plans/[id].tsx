@@ -1001,6 +1001,14 @@ function PlanView(): React.ReactElement {
             </div>
           )}
 
+          {projectionError && (
+            <div className="mb-4">
+              <Alert>
+                {`The projection could not be calculated: ${projectionError.message}`}
+              </Alert>
+            </div>
+          )}
+
           {/* Loading Overlay - shown during initial projection calculation */}
           {isCalculating && !adjustedProjection && (
             <div className="fixed inset-0 bg-white/80 z-40 flex items-center justify-center">

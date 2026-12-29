@@ -227,12 +227,15 @@ export function independenceAnswer({
   projection,
   neverSell,
   failed,
+  reason,
   hidden,
 }: {
   projection: CompositeProjectionResult | null
   /** The owner's choice never to sell property for want of money. */
   neverSell: boolean
   failed: boolean
+  /** Why it failed, where the service said. */
+  reason?: string
   hidden: boolean
 }): IndependenceAnswer {
   if (projection && lacksValuation(projection))
@@ -249,7 +252,9 @@ export function independenceAnswer({
       ? {
           kind: "unavailable",
           question: WORKING_QUESTION,
-          message: "Your plan could not be worked out just now.",
+          message: reason
+            ? `Your plan could not be worked out: ${reason}`
+            : "Your plan could not be worked out just now.",
         }
       : { kind: "loading" }
   const retired = isJourneyRetired(projection)

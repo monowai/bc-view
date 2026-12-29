@@ -43,6 +43,21 @@ function ok(body: unknown): Response {
   return { ok: true, json: () => Promise.resolve(body) } as unknown as Response
 }
 
+/** A refusal as the BFF forwards it; without a message, one that isn't JSON. */
+function refused(message?: string): Response {
+  return {
+    ok: false,
+    status: 422,
+    json: () =>
+      message
+        ? Promise.resolve({ error: "refused", message })
+        : Promise.reject(new SyntaxError("not JSON")),
+  } as unknown as Response
+}
+
+const NO_RATE =
+  "No FX rate available for AUD->USD; cannot value ACME (Acme) in USD"
+
 function bodyOf(call: number): Record<string, unknown> {
   return JSON.parse(mockFetch.mock.calls[call][1].body)
 }
@@ -109,11 +124,17 @@ describe("useUnifiedProjection", () => {
   })
 
   it("surfaces a refused projection as an error", async () => {
-    mockFetch.mockResolvedValue({ ok: false } as Response)
+    mockFetch.mockResolvedValue(refused())
     const { result } = renderHook(() => useUnifiedProjection({ plan, assets }))
     await waitFor(() => expect(result.current.error).not.toBeNull())
     expect(result.current.error?.message).toBe("Failed to fetch projection")
     expect(result.current.projection).toBeNull()
+  })
+
+  it("gives the server's reason for refusing", async () => {
+    mockFetch.mockResolvedValue(refused(NO_RATE))
+    const { result } = renderHook(() => useUnifiedProjection({ plan, assets }))
+    await waitFor(() => expect(result.current.error?.message).toBe(NO_RATE))
   })
 
   it("surfaces a thrown failure, wrapping non-Error values", async () => {
@@ -202,7 +223,7 @@ describe("useUnifiedProjection", () => {
   })
 
   it("clears state on reset", async () => {
-    mockFetch.mockResolvedValue({ ok: false } as Response)
+    mockFetch.mockResolvedValue(refused())
     const { result } = renderHook(() => useUnifiedProjection({ plan, assets }))
     await waitFor(() => expect(result.current.error).not.toBeNull())
     mockFetch.mockImplementation(() => new Promise(() => {}))
@@ -269,10 +290,19 @@ describe("useFiProjectionSimple", () => {
   it("rejects a failed projection fetch", async () => {
     swrMock.mockReturnValue({ data: undefined, isLoading: false })
     renderHook(() => useFiProjectionSimple({ plan, assets }))
-    mockFetch.mockResolvedValue({ ok: false } as Response)
+    mockFetch.mockResolvedValue(refused())
     await expect(
       swrMock.mock.calls[0][1](swrMock.mock.calls[0][0]),
     ).rejects.toThrow("Failed to fetch projection")
+  })
+
+  it("rejects with the server's reason for refusing", async () => {
+    swrMock.mockReturnValue({ data: undefined, isLoading: false })
+    renderHook(() => useFiProjectionSimple({ plan, assets }))
+    mockFetch.mockResolvedValue(refused(NO_RATE))
+    await expect(
+      swrMock.mock.calls[0][1](swrMock.mock.calls[0][0]),
+    ).rejects.toThrow(NO_RATE)
   })
 
   it("reports loading while holdings have not loaded, but not for an empty portfolio", () => {

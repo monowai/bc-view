@@ -48,8 +48,10 @@ interface IndependenceMetricsProps {
   /** The journey's projection; null while loading, on failure, or with no journey. */
   journeyProjection?: CompositeProjectionResult | null
   journeyProjectionLoading?: boolean
-  /** The journey's projection could not be had; the phase stands in for it. */
-  journeyProjectionFailed?: boolean
+  /** Why the phase's projection could not be had. */
+  projectionError?: Error
+  /** Why the journey's could not; the phase stands in for it. */
+  journeyProjectionError?: Error
   monthlyInvestmentData: MonthlyInvestmentData | undefined
   displayCurrency: Currency | null
   collapsed: boolean
@@ -122,7 +124,8 @@ export default function IndependenceMetrics({
   journey,
   journeyProjection = null,
   journeyProjectionLoading = false,
-  journeyProjectionFailed = false,
+  projectionError,
+  journeyProjectionError,
   monthlyInvestmentData,
   displayCurrency,
   collapsed,
@@ -144,8 +147,12 @@ export default function IndependenceMetrics({
   const phaseStandsIn =
     journey !== undefined &&
     journeyShown === undefined &&
-    journeyProjectionFailed &&
+    journeyProjectionError !== undefined &&
     !projectionLoading
+  // Why the figures wanted are not there.
+  const failure =
+    (phaseStandsIn && journeyProjectionError) ||
+    (journeyShown || projectionLoading ? undefined : projectionError)
   const view = ((): MetricsView => {
     if (journeyProjectionLoading) return { kind: "working", basis: null }
     if (journey && journeyProjection) {
@@ -228,6 +235,7 @@ export default function IndependenceMetrics({
           </Link>
         }
       >
+        {failure && <p className="text-xs text-loss mb-3">{failure.message}</p>}
         {phaseStandsIn && (
           <p className="text-xs text-gray-500 mb-3">
             Journey projection unavailable — figures are for the current phase

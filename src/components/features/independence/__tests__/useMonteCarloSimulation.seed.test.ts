@@ -88,4 +88,23 @@ describe("useMonteCarloSimulation seed", () => {
     expect(result.current.result?.iterations).toBe(222)
     expect(result.current.isRunning).toBe(false)
   })
+
+  it("should give the server's reason for refusing", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {})
+    const message =
+      "No FX rate available for AUD->USD; cannot value ACME (Acme) in USD"
+    ;(global.fetch as jest.Mock).mockResolvedValue({
+      ok: false,
+      status: 422,
+      json: () => Promise.resolve({ message }),
+    })
+    const { result } = renderHook(() =>
+      useMonteCarloSimulation({ plan, assets }),
+    )
+    await act(async () => {
+      await result.current.runSimulation()
+    })
+    expect(result.current.error?.message).toBe(message)
+    expect(result.current.isRunning).toBe(false)
+  })
 })

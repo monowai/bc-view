@@ -5,6 +5,7 @@ import type {
   RetirementPlan,
 } from "types/independence"
 import { runCompositeProjection } from "@utils/api/client/independence"
+import { dataOrThrow } from "@utils/api/client/request"
 import { savedJourneyProjection } from "@lib/independence/journeyRequest"
 
 /**
@@ -26,9 +27,10 @@ export function useJourneyProjection(
     async () => {
       if (!saved) throw new Error("No journey to project")
       const res = await runCompositeProjection(saved.request)
-      if (!res.ok) throw new Error(`Journey projection failed (${res.status})`)
-      const body: { data: CompositeProjectionResult } = await res.json()
-      return body.data
+      return dataOrThrow<CompositeProjectionResult>(
+        res,
+        "The journey could not be projected",
+      )
     },
     { revalidateOnFocus: false },
   )

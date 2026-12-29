@@ -65,13 +65,13 @@ jest.mock("@components/features/wealth/IndependenceMetrics", () => ({
     journey,
     journeyProjection,
     journeyProjectionLoading,
-    journeyProjectionFailed,
+    journeyProjectionError,
   }: {
     primaryPlan: RetirementPlan
     journey?: IndependencePlan
     journeyProjection: CompositeProjectionResult | null
     journeyProjectionLoading: boolean
-    journeyProjectionFailed: boolean
+    journeyProjectionError?: Error
   }) => (
     <div data-testid="independence-metrics">
       {primaryPlan.name}
@@ -83,7 +83,7 @@ jest.mock("@components/features/wealth/IndependenceMetrics", () => ({
         {String(journeyProjectionLoading)}
       </span>
       <span data-testid="journey-failed">
-        {String(journeyProjectionFailed)}
+        {journeyProjectionError?.message}
       </span>
     </div>
   ),
@@ -406,7 +406,7 @@ describe("/wealth — retired tiles are fed by the primary journey", () => {
 
     render(<WealthPage />)
 
-    expect(screen.getByTestId("journey-failed")).toHaveTextContent("true")
+    expect(screen.getByTestId("journey-failed")).toHaveTextContent("HTTP 500")
     expect(screen.getByTestId("journey-draw")).toBeEmptyDOMElement()
   })
 

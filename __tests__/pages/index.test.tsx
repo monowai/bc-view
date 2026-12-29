@@ -1026,7 +1026,7 @@ describe("/ — two questions, once set up", () => {
         plan.getByRole("heading", { level: 2, name: "Can I stop working?" }),
       ).toBeInTheDocument()
       expect(
-        plan.getByText("Your plan could not be worked out just now."),
+        plan.getByText("Your plan could not be worked out: down"),
       ).toBeInTheDocument()
       expect(plan.getByRole("link", { name: /Your path/ })).toHaveAttribute(
         "href",

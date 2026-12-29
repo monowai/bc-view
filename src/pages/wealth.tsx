@@ -193,12 +193,15 @@ function WealthDashboard(): React.ReactElement {
 
   // Fetch FI projection using shared hook
   // Uses PORTFOLIO currency values (default) for asset breakdown
-  const { projection: projectionData, isLoading: projectionLoading } =
-    useFiProjectionSimple({
-      plan: primaryPlan,
-      assets,
-      neverSellIlliquid: unlinkedPlanChoice(primaryPlan, journey),
-    })
+  const {
+    projection: projectionData,
+    isLoading: projectionLoading,
+    error: projectionError,
+  } = useFiProjectionSimple({
+    plan: primaryPlan,
+    assets,
+    neverSellIlliquid: unlinkedPlanChoice(primaryPlan, journey),
+  })
 
   // The independence tiles report on the journey, not on one phase of it.
   const {
@@ -346,7 +349,8 @@ function WealthDashboard(): React.ReactElement {
               journeyProjectionLoading={
                 journeysLoading || journeyProjectionLoading
               }
-              journeyProjectionFailed={journeyProjectionError !== undefined}
+              projectionError={projectionError}
+              journeyProjectionError={journeyProjectionError}
               monthlyInvestmentData={monthlyInvestmentData}
               displayCurrency={displayCurrency}
               collapsed={collapsedSections.independence}

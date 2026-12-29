@@ -227,6 +227,21 @@ describe("independenceAnswer", () => {
     })
   })
 
+  it("says why when the service gave a reason", () => {
+    expect(
+      independenceAnswer({
+        projection: null,
+        neverSell: false,
+        failed: true,
+        reason: "No FX rate available for AUD->USD",
+        hidden: false,
+      }),
+    ).toMatchObject({
+      message:
+        "Your plan could not be worked out: No FX rate available for AUD->USD",
+    })
+  })
+
   it("gives no verdict on a plan worked out without what is held", () => {
     expect(
       independenceAnswer({

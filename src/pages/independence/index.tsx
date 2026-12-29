@@ -225,7 +225,11 @@ function PlanCard({
   // has to carry the reader's current location so the wizard can hand it back.
   const router = useRouter()
   // Use unified projection hook with shared assets
-  const { projection, isLoading: fiLoading } = useFiProjectionSimple({
+  const {
+    projection,
+    isLoading: fiLoading,
+    error: projectionError,
+  } = useFiProjectionSimple({
     plan,
     assets,
     neverSellIlliquid: unlinkedPlanChoice(plan, planJourney(plan, journeys)),
@@ -364,7 +368,9 @@ function PlanCard({
               <i className="fas fa-bullseye text-independence-700 mr-1"></i>
               {fallbackGauge.label}
             </span>
-            <span className="text-xs text-gray-500">Not yet projected</span>
+            <span className="text-xs text-gray-500">
+              {projectionError?.message ?? "Not yet projected"}
+            </span>
           </div>
         )}
       </div>

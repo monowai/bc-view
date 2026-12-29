@@ -96,12 +96,13 @@ describe("useJourneyProjection", () => {
     expect(result.current.projection).toBeNull()
   })
 
-  it("reports an error, and no projection, when the request fails", async () => {
+  it("reports the server's reason, and no projection, when the request fails", async () => {
     answer({ message: "boom" }, false)
     const { result } = renderHook(() => useJourneyProjection(phased()), {
       wrapper,
     })
     await waitFor(() => expect(result.current.error).toBeDefined())
+    expect(result.current.error?.message).toBe("boom")
     expect(result.current.projection).toBeNull()
     expect(result.current.isLoading).toBe(false)
   })

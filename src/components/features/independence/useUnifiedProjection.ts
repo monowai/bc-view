@@ -13,6 +13,7 @@ import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./scenario/types"
 import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
 import { AssetBreakdown } from "./useAssetBreakdown"
 import { projectionKey, runProjection } from "@utils/api/client/independence"
+import { throwIfFailed } from "@utils/api/client/request"
 
 /**
  * Simple hash function to create a numeric checksum from a string.
@@ -260,12 +261,7 @@ export function useUnifiedProjection({
 
       const response = await runProjection(plan.id, requestBody)
 
-      if (!response.ok) {
-        const errorMsg = "Failed to fetch projection"
-        console.error(errorMsg)
-        setError(new Error(errorMsg))
-        return
-      }
+      await throwIfFailed(response, "Failed to fetch projection")
 
       const result: ProjectionResponse = await response.json()
       setProjection(result.data)
@@ -418,7 +414,7 @@ export function useFiProjectionSimple({
           neverSellIlliquid,
         }),
       })
-      if (!res.ok) throw new Error("Failed to fetch projection")
+      await throwIfFailed(res, "Failed to fetch projection")
       return res.json()
     },
     {

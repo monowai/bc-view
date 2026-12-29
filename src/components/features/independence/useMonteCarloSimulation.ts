@@ -12,6 +12,7 @@ import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./scenario/types"
 import { AssetBreakdown } from "./useAssetBreakdown"
 import { RentalIncomeData } from "./useUnifiedProjection"
 import { runMonteCarlo } from "@utils/api/client/independence"
+import { throwIfFailed } from "@utils/api/client/request"
 
 export interface UseMonteCarloSimulationProps {
   plan: RetirementPlan | undefined
@@ -94,13 +95,7 @@ export function useMonteCarloSimulation({
 
         const response = await runMonteCarlo(plan.id, requestBody)
 
-        if (run !== latestRun.current) return
-        if (!response.ok) {
-          const errorMsg = "Failed to run Monte Carlo simulation"
-          console.error(errorMsg)
-          setError(new Error(errorMsg))
-          return
-        }
+        await throwIfFailed(response, "Failed to run Monte Carlo simulation")
 
         const data: MonteCarloResponse = await response.json()
         if (run !== latestRun.current) return

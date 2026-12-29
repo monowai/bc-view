@@ -84,7 +84,8 @@ interface JourneyProps {
   journey?: IndependencePlan
   journeyProjection?: CompositeProjectionResult | null
   journeyProjectionLoading?: boolean
-  journeyProjectionFailed?: boolean
+  journeyProjectionError?: Error
+  projectionError?: Error
 }
 
 const render_ = (
@@ -278,9 +279,10 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
     render_(phase, 0, {
       journey,
       journeyProjection: null,
-      journeyProjectionFailed: true,
+      journeyProjectionError: new Error("No rate"),
     })
     expect(screen.getByText(PHASE_ONLY)).toBeInTheDocument()
+    expect(screen.getByText("No rate")).toBeInTheDocument()
     expect(screen.getByText(NEEDS_JOURNEY)).toBeInTheDocument()
   })
 
@@ -290,9 +292,14 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
   })
 
   it("says nothing of a journey projection on an account with no journey", () => {
-    render_(phase, 0, { journeyProjectionFailed: true })
+    render_(phase, 0, { journeyProjectionError: new Error("No rate") })
     expect(screen.queryByText(PHASE_ONLY)).not.toBeInTheDocument()
     expect(screen.getByText(NEEDS_JOURNEY)).toBeInTheDocument()
+  })
+
+  it("says why the only plan there is could not be projected", () => {
+    render_(null, 0, { projectionError: new Error("No rate") })
+    expect(screen.getByText("No rate")).toBeInTheDocument()
   })
 
   it("does not call the figures the phase's while the journey is still loading", () => {
@@ -300,7 +307,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
       journey,
       journeyProjection: null,
       journeyProjectionLoading: true,
-      journeyProjectionFailed: true,
+      journeyProjectionError: new Error("No rate"),
     })
     expect(screen.getByText("Calculating...")).toBeInTheDocument()
     expect(screen.queryByText(PHASE_ONLY)).not.toBeInTheDocument()
@@ -310,7 +317,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
     render_(phase, 0, {
       journey,
       journeyProjection,
-      journeyProjectionFailed: true,
+      journeyProjectionError: new Error("No rate"),
     })
     expect(screen.getByText("Over plan")).toBeInTheDocument()
     expect(screen.queryByText(PHASE_ONLY)).not.toBeInTheDocument()

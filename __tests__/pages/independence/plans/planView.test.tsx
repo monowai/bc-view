@@ -402,7 +402,18 @@ beforeEach(() => {
   setup()
 })
 
+const NO_RATE =
+  "No FX rate available for AUD->USD; cannot value ACME (Acme) in USD"
+
 describe("plan view page", () => {
+  it("says why the plan could not be projected", () => {
+    setup({}, {}, { adjustedProjection: undefined, error: new Error(NO_RATE) })
+    render(<Page />)
+    expect(
+      screen.getByText(`The projection could not be calculated: ${NO_RATE}`),
+    ).toBeInTheDocument()
+  })
+
   it("shows an error alert when the plan fails to load", () => {
     setup({}, { planError: new Error("boom") })
     render(<Page />)
