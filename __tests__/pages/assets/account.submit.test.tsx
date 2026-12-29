@@ -220,19 +220,22 @@ describe("Create Account page submission", () => {
     expect(mockPush).not.toHaveBeenCalled()
   })
 
-  it("stays on the page when the server rejects the asset", async () => {
-    mockCreateAssets.mockResolvedValue({ ok: false, status: 409 })
+  it("stays on the page and says why when the server rejects the asset", async () => {
+    const inUse = "You already have an asset with the code SAVINGS1."
+    mockCreateAssets.mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({ message: inUse }),
+    })
     const user = userEvent.setup()
     render(<CreateAccount />)
     await fillBasics(user, "Bank Account")
     await user.click(screen.getByRole("button", { name: "Submit" }))
-    await waitFor(() =>
-      expect(console.error).toHaveBeenCalledWith("HTTP error! status: 409"),
-    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(inUse)
     expect(mockPush).not.toHaveBeenCalled()
   })
 
-  it("logs a network failure without navigating", async () => {
+  it("says that the asset was not created on a network failure", async () => {
     mockCreateAssets.mockRejectedValue(new Error("offline"))
     const user = userEvent.setup()
     render(<CreateAccount />)
@@ -242,6 +245,9 @@ describe("Create Account page submission", () => {
       expect(console.error).toHaveBeenCalledWith(
         "Error creating asset: offline",
       ),
+    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The asset could not be created.",
     )
     expect(mockPush).not.toHaveBeenCalled()
   })

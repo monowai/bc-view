@@ -110,14 +110,8 @@ export default function BankAccountPicker({
   React.useEffect(() => chooseKnown(), [knownId, value.cashAssetId])
 
   const createAccount = async (name: string, ccy: string): Promise<void> => {
-    const res = await createAssets(newBankAccountRequest(name, ccy))
-    // svc-data refuses a code in use without saying so.
-    if (res.status >= 400 && res.status < 500)
-      throw new Error(
-        "The account could not be created. If you already have one with this name, use another.",
-      )
     const made = await dataOrThrow<Record<string, Asset>>(
-      res,
+      await createAssets(newBankAccountRequest(name, ccy)),
       "The account could not be created.",
     )
     const [{ id }] = Object.values(made)
