@@ -83,15 +83,20 @@ describe("Portfolios Page", () => {
     ).toBeGreaterThan(0)
   })
 
-  it("waits for the net worth, then shows its total", async () => {
+  it("shows the rows at once, and the total when the net worth is in", async () => {
     netWorthAnswer = { data: undefined, isLoading: true }
     const { rerender } = render(<PortfoliosPage user={mockUserProfile} />)
     // Let the FX rates arrive: the net worth alone is still awaited.
     await act(async () => {
       await Promise.resolve()
     })
-    expect(screen.getByTestId("loading")).toBeInTheDocument()
-    expect(screen.queryByTestId("portfolios-summary")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("loading")).not.toBeInTheDocument()
+    expect(
+      screen.getAllByText(portfolioResult.data[0].code).length,
+    ).toBeGreaterThan(0)
+    expect(screen.getByTestId("portfolios-summary")).toHaveTextContent(
+      /^Loading/,
+    )
 
     const [first] = makeNetWorth().portfolios
     netWorthAnswer = {

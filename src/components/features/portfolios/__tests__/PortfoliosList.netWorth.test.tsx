@@ -72,6 +72,7 @@ const netWorth = makeNetWorth({
 function renderList(
   sent: NetWorth | undefined,
   portfolios: Portfolio[] = [alpha, beta],
+  isTotalPending = false,
 ): HTMLElement {
   window.localStorage.clear()
   render(
@@ -81,6 +82,7 @@ function renderList(
       currencies={[USD, NZD]}
       fxRates={{ USD: 1, NZD: 0.6 }}
       netWorth={sent}
+      isTotalPending={isTotalPending}
       onCurrencyChange={jest.fn()}
       onImportClick={jest.fn()}
       onShareClick={jest.fn()}
@@ -124,10 +126,27 @@ describe("PortfoliosList beside the net worth", () => {
       gainOnDayPercent: 0.44,
     })
     // 230 of the 22,770 before it.
-    expect(summary).toHaveTextContent(/^\$23,000\.00\+1\.01%/)
+    expect(summary).toHaveTextContent(
+      /^\$23,000\.00\+1\.01%of portfolios today/,
+    )
+    expect(totalRow()).toHaveTextContent("+1.01%of portfolios")
     expect(screen.getByText(/^Not in the total/)).toHaveTextContent(
       "Not in the total: $30,000 in accounts outside your portfolios",
     )
+  })
+
+  it("shows the rows while the total is awaited, and no total in its place", () => {
+    const summary = renderList(undefined, undefined, true)
+    expect(screen.getByRole("row", { name: /ALPHA/ })).toHaveTextContent(
+      "10,000.00",
+    )
+    // No share before the day's change: it would be of the total.
+    expect(screen.getByRole("row", { name: /BETA/ })).toHaveTextContent(
+      /12,000\.00–/,
+    )
+    expect(summary).toHaveTextContent(/^Loading2 portfolios$/)
+    expect(totalRow()).toHaveTextContent(/^Total: USDLoadingLoading$/)
+    expect(document.body).not.toHaveTextContent("22,000.00")
   })
 
   it("names what svc-position leaves out", () => {

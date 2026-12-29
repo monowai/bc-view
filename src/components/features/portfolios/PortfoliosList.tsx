@@ -33,6 +33,8 @@ interface PortfoliosListProps {
   fxRates: Record<string, number>
   /** svc-position's figures of today. Shown when they are of these portfolios exactly. */
   netWorth?: NetWorth
+  /** The net worth is still to come: the rows show, their total loads. */
+  isTotalPending?: boolean
   onCurrencyChange: (currency: Currency) => void
   onImportClick: () => void
   onShareClick: (portfolioId?: string) => void
@@ -177,6 +179,15 @@ const DayMove: React.FC<{
   )
 }
 
+/** The place of a figure that is still to come. */
+const LoadingFigure: React.FC<{ className: string }> = ({ className }) => (
+  <span
+    className={`inline-block h-[0.8em] animate-pulse rounded bg-gray-200 ${className}`}
+  >
+    <span className="sr-only">{"Loading"}</span>
+  </span>
+)
+
 /** Share of the book: a figure, with a hairline bar for reading concentration. */
 const ShareOfTotal: React.FC<{
   share: number | null
@@ -309,6 +320,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
   currencies,
   fxRates,
   netWorth,
+  isTotalPending = false,
   onCurrencyChange,
   onImportClick,
   onShareClick,
@@ -452,7 +464,12 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
   const stored = portfolios.map((p) => storedRow(p, rateFor(p)))
   const isLive = netWorth !== undefined && coversExactly(netWorth, portfolios)
   const unsorted = isLive ? sentRows(stored, netWorth) : stored
-  const total = isLive ? sentTotal(unsorted, netWorth) : addUp(stored)
+  const sentOrStored = isLive ? sentTotal(unsorted, netWorth) : addUp(stored)
+  const total = isTotalPending ? null : sentOrStored
+  // Where the net worth differs from the portfolios, the wealth page's percent
+  // for the day is another one: each says what it is of.
+  const percentIsOf =
+    isLive && netWorth.standaloneCompositeValue !== 0 ? "of portfolios" : null
   const isSelected = ({ portfolio }: PortfolioRow): boolean =>
     effectiveSelected.has(portfolio.code)
   const rows = sortRows(unsorted, sortConfig)
@@ -469,7 +486,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
   }
 
   const shareOf = (value: number | null): number | null =>
-    percentOf(value, total.value)
+    percentOf(value, sentOrStored.value)
 
   const allSelected =
     portfolios.length > 0 && effectiveSelected.size === portfolios.length
@@ -553,13 +570,24 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
               className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1"
             >
               <span className="text-3xl font-bold tracking-tight tabular-nums text-gray-900">
-                <FormatValue symbol={mark} value={total.value} />
+                {total ? (
+                  <FormatValue symbol={mark} value={total.value} />
+                ) : (
+                  <LoadingFigure className="w-52" />
+                )}
               </span>
-              <LeftOutOfTotal portfolios={portfolios} leftOut={total.leftOut} />
-              {total.value ? (
+              {total && (
+                <LeftOutOfTotal
+                  portfolios={portfolios}
+                  leftOut={total.leftOut}
+                />
+              )}
+              {total?.value ? (
                 <span className="flex items-baseline gap-1.5 text-sm">
                   <SignedPercent value={total.gainPercent} />
-                  <span className="text-gray-500">{"today"}</span>
+                  <span className="text-gray-500">
+                    {[percentIsOf, "today"].filter(Boolean).join(" ")}
+                  </span>
                   <LeftOutOfTotal
                     portfolios={portfolios}
                     leftOut={total.gainLeftOut}
@@ -570,7 +598,9 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                 {portfolios.length}{" "}
                 {portfolios.length === 1 ? "portfolio" : "portfolios"}
               </span>
-              <span className="text-sm text-gray-500">{dateOf(rows)}</span>
+              {total && (
+                <span className="text-sm text-gray-500">{dateOf(rows)}</span>
+              )}
             </div>
             {isLive && (
               <OutsideAccountsNote
@@ -665,7 +695,9 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                           {portfolio.base.symbol}
                           {portfolio.base.code}
                         </span>
-                        <ShareOfTotal share={shareOf(value)} compact />
+                        {total && (
+                          <ShareOfTotal share={shareOf(value)} compact />
+                        )}
                         {isStale(portfolio.valuedAt) && (
                           <span
                             className="text-amber-700"
@@ -827,7 +859,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                         />
                       </td>
                       <td className="px-4 py-2.5 text-right">
-                        <ShareOfTotal share={shareOf(value)} />
+                        {total && <ShareOfTotal share={shareOf(value)} />}
                       </td>
                       <td className="px-4 py-2.5 text-right text-sm">
                         <DayMove move={row} displayCurrency={displayCurrency} />
@@ -866,11 +898,22 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     {"Total"}: {displayCurrency?.code}
                   </td>
                   <td className="px-4 py-2.5 text-right text-sm font-semibold tabular-nums text-gray-900">
-                    <FormatValue symbol={mark} value={total.value} />
+                    {total ? (
+                      <FormatValue symbol={mark} value={total.value} />
+                    ) : (
+                      <LoadingFigure className="w-24" />
+                    )}
                   </td>
                   <td></td>
                   <td className="px-4 py-2.5 text-right text-sm">
-                    <DayMove move={total} displayCurrency={displayCurrency} />
+                    {total ? (
+                      <DayMove move={total} displayCurrency={displayCurrency} />
+                    ) : (
+                      <LoadingFigure className="w-12" />
+                    )}
+                    {total && percentIsOf && (
+                      <span className={ROW_NOTE_CLS}>{percentIsOf}</span>
+                    )}
                   </td>
                   <td colSpan={3}></td>
                 </tr>

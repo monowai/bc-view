@@ -191,8 +191,7 @@ export default withPageAuthRequired(function Portfolios({
     return rootLoader("Loading...")
   }
 
-  const valuesPending =
-    isLoading || netWorthPending || (portfolios.length > 0 && !fxRatesReady)
+  const valuesPending = isLoading || (portfolios.length > 0 && !fxRatesReady)
 
   return (
     <>
@@ -244,6 +243,7 @@ export default withPageAuthRequired(function Portfolios({
             currencies={currencies}
             fxRates={fxRates}
             netWorth={netWorth}
+            isTotalPending={netWorthPending}
             onCurrencyChange={setDisplayCurrency}
             onImportClick={handleImportClick}
             onShareClick={handleShareClick}
