@@ -885,6 +885,71 @@ describe("EditAccountDialog", () => {
       })
     })
 
+    describe("with a balance in the policy today", () => {
+      beforeEach(() => {
+        const actual = jest.requireActual("swr").default
+        ;(useSWR as jest.Mock).mockImplementation((key, ...rest) =>
+          Array.isArray(key)
+            ? actual(key, ...rest)
+            : { data: { data: [{ balance: 20000 }] } },
+        )
+      })
+
+      it("sends it, so the card pays what the table below ends on", async () => {
+        mockProjectLumpSum.mockResolvedValue({
+          projectedPayout: 317726.99,
+          totalContributions: 150000,
+          interestEarned: 147726.99,
+          yearsToMaturity: 25,
+        })
+        await openProjections()
+        expect(await screen.findByText("$317,727")).toBeInTheDocument()
+        expect(screen.getByText("In it today:")).toBeInTheDocument()
+        expect(screen.getByText("$20,000")).toBeInTheDocument()
+        expect(
+          screen.queryByText(/leaves out today's balance/i),
+        ).not.toBeInTheDocument()
+        expect(mockProjectLumpSum).toHaveBeenCalledWith(
+          expect.objectContaining({ startingBalance: 20000 }),
+        )
+      })
+
+      it("says when an older service left it out", async () => {
+        await openProjections()
+        expect(await screen.findByText("$250,000")).toBeInTheDocument()
+        expect(
+          screen.getByText("Leaves out today's balance of $20,000."),
+        ).toBeInTheDocument()
+        expect(screen.queryByText("In it today:")).not.toBeInTheDocument()
+      })
+
+      it("projects a policy that takes no more premiums", async () => {
+        mockGetAssetConfig.mockResolvedValue(
+          ok({ data: { ...policyConfig, monthlyContribution: 0 } }),
+        )
+        mockProjectLumpSum.mockResolvedValue({
+          projectedPayout: 67727.1,
+          totalContributions: 0,
+          interestEarned: 47727.1,
+          yearsToMaturity: 25,
+        })
+        await openProjections()
+        expect(await screen.findByText("$67,727")).toBeInTheDocument()
+      })
+    })
+
+    it("says that today's balance is left out while it is not known", async () => {
+      await openProjections()
+      expect(
+        await screen.findByText(
+          "Leaves out today's balance, which is not known.",
+        ),
+      ).toBeInTheDocument()
+      expect(mockProjectLumpSum.mock.calls[0][0]).not.toHaveProperty(
+        "startingBalance",
+      )
+    })
+
     it("divides an annual contribution by twelve for the projection", async () => {
       mockGetAssetConfig.mockResolvedValue(
         ok({

@@ -640,6 +640,8 @@ export interface LumpSumProjectionRequest {
   inflationRate?: number
   /** Premiums stop at this age; svc-retire takes them until the payout without it. */
   retirementAge?: number
+  /** What is in the policy today; an older svc-retire leaves it out of the payout. */
+  startingBalance?: number
 }
 
 /** What those premiums come to when the policy pays. */

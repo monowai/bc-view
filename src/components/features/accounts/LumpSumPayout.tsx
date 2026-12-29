@@ -2,15 +2,26 @@ import React from "react"
 import Spinner from "@components/ui/Spinner"
 import { useLumpSumPayout } from "@components/features/independence/useLumpSumPayout"
 import { usePolicyAssumptions } from "@components/features/independence/usePolicyAssumptions"
+import type { LumpSumProjection } from "types/independence"
 
 const amount = (value: number): string =>
   `$${Math.round(value).toLocaleString()}`
+
+/**
+ * Whether `payout` grew from the balance in the policy today: then its parts
+ * leave that balance over. An older svc-retire counts only the premiums.
+ */
+const countsBalance = (payout: LumpSumProjection, balance: number): boolean =>
+  payout.projectedPayout - payout.totalContributions - payout.interestEarned >
+  balance / 2
 
 interface LumpSumPayoutProps {
   /** Undefined while the profile has no year of birth. */
   currentAge: number | undefined
   payoutAge: number
   monthlyContribution: number
+  /** What is in the policy today; null when not known. */
+  currentBalance: number | null
   /** Decimal fraction. */
   expectedReturnRate: number
   /** How often the premium is entered, to ask for it in those words. */
@@ -22,11 +33,18 @@ export default function LumpSumPayout({
   currentAge,
   payoutAge,
   monthlyContribution,
+  currentBalance,
   expectedReturnRate,
   contributionFrequency,
 }: LumpSumPayoutProps): React.ReactElement {
   const { payout, isLoading, error } = useLumpSumPayout(
-    { currentAge, payoutAge, monthlyContribution, expectedReturnRate },
+    {
+      currentAge,
+      payoutAge,
+      monthlyContribution,
+      expectedReturnRate,
+      ...(currentBalance !== null && { startingBalance: currentBalance }),
+    },
     usePolicyAssumptions(),
   )
 
@@ -48,6 +66,8 @@ export default function LumpSumPayout({
       )
     }
     if (payout) {
+      const counted =
+        currentBalance !== null && countsBalance(payout, currentBalance)
       return (
         <div className="space-y-2">
           <div className="flex justify-between items-center">
@@ -61,6 +81,12 @@ export default function LumpSumPayout({
               <span>{"Years to maturity:"}</span>
               <span>{payout.yearsToMaturity}</span>
             </div>
+            {counted && (
+              <div className="flex justify-between">
+                <span>{"In it today:"}</span>
+                <span>{amount(currentBalance)}</span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span>{"Total contributions:"}</span>
               <span>{amount(payout.totalContributions)}</span>
@@ -70,6 +96,12 @@ export default function LumpSumPayout({
                 <span>{"Interest earned:"}</span>
                 <span>{amount(payout.interestEarned)}</span>
               </div>
+            )}
+            {currentBalance === null && (
+              <p>{"Leaves out today's balance, which is not known."}</p>
+            )}
+            {!!currentBalance && !counted && (
+              <p>{`Leaves out today's balance of ${amount(currentBalance)}.`}</p>
             )}
           </div>
         </div>

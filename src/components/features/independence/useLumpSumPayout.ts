@@ -10,9 +10,9 @@ import type {
 } from "types/independence"
 
 /**
- * What the premiums of a lump sum policy come to when it pays, worked out by
- * svc-retire as a plan does. Nothing is asked for a policy that takes no
- * premium, has no payout age still to come, or while the assumptions are not
+ * What a lump sum policy comes to when it pays, worked out by svc-retire as a
+ * plan does, from its premiums and any `startingBalance` in it today. Nothing
+ * is asked for a policy with neither, that has no payout age still to come, or while the assumptions are not
  * known yet.
  */
 export function useLumpSumPayout(
@@ -21,6 +21,7 @@ export function useLumpSumPayout(
     expectedReturnRate: number
     currentAge: number | undefined
     payoutAge: number | undefined
+    startingBalance?: number
   },
   assumptions: PolicyAssumptions | undefined,
 ): {
@@ -33,7 +34,7 @@ export function useLumpSumPayout(
     currentAge !== undefined &&
     payoutAge !== undefined &&
     payoutAge > currentAge &&
-    premiums.monthlyContribution > 0
+    (premiums.monthlyContribution > 0 || (premiums.startingBalance ?? 0) > 0)
   const { data, isLoading, error } = useSwr<LumpSumProjection, Error>(
     paysLater && assumptions
       ? [

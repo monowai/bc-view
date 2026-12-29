@@ -1306,6 +1306,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 currentAge={currentAge}
                 payoutAge={payoutAge}
                 monthlyContribution={monthlyContribution}
+                currentBalance={assetCurrentBalance}
                 expectedReturnRate={policyReturnRate}
                 contributionFrequency={config.contributionFrequency}
               />
