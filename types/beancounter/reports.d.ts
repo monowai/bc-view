@@ -52,7 +52,10 @@ export interface PerformanceDataPoint {
   marketValue: number | null
   netContributions: number | null
   cumulativeReturn: number | null
+  /** Dividends alone. */
   cumulativeDividends: number | null
+  /** Dividends, other income of a holding and interest on cash. Absent from an older svc-position. */
+  cumulativeIncome?: number | null
 }
 
 export interface PerformanceData {

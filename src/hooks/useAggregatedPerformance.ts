@@ -17,7 +17,10 @@ export interface AggregatedDataPoint {
   marketValue: number | null
   netContributions: number | null
   lifetimeContributions: number | null
+  /** Dividends alone. */
   cumulativeDividends: number | null
+  /** Dividends, other income of a holding and interest on cash. Absent from an older svc-position. */
+  cumulativeIncome?: number | null
   investmentGain: number | null
   growthOf1000: number | null
   cumulativeReturn: number | null
