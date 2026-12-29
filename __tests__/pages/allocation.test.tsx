@@ -1,8 +1,9 @@
 import React from "react"
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import useSwr from "swr"
 import Allocation from "@pages/allocation"
+import { forgetFxRates } from "@hooks/useFxRate"
 
 const Page = Allocation as React.ComponentType<any>
 
@@ -73,6 +74,7 @@ const holdings = {
 
 describe("Allocation page", () => {
   beforeEach(() => {
+    forgetFxRates()
     jest.clearAllMocks()
     routerState.query = {}
     mockTransform.mockReturnValue([
@@ -164,6 +166,29 @@ describe("Allocation page", () => {
       rateDate: "today",
       pairs: [{ from: "USD", to: "SGD" }],
     })
+  })
+
+  it("charts nothing under the new currency until the rate is in", async () => {
+    let answer: (value: unknown) => void = () => {}
+    mockPostFx.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    const user = userEvent.setup()
+    render(<Page />)
+    await user.selectOptions(screen.getByTitle("Display Currency"), "SGD")
+    expect(screen.queryByText(/chart:/)).not.toBeInTheDocument()
+    expect(screen.getByText("Loading...")).toBeInTheDocument()
+    await act(async () =>
+      answer({
+        json: () =>
+          Promise.resolve({ data: { rates: { "USD:SGD": { rate: 2 } } } }),
+      }),
+    )
+    expect(
+      screen.getByText("chart:S$:300:Equity=200,Cash=100"),
+    ).toBeInTheDocument()
   })
 
   it("converts trade values from the currency they are in", async () => {

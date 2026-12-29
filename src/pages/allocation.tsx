@@ -5,7 +5,8 @@ import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import { ccyKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { errorOut } from "@components/errors/ErrorOut"
 import { rootLoader } from "@components/ui/PageLoader"
-import { Currency, FxResponse, HoldingContract } from "types/beancounter"
+import Spinner from "@components/ui/Spinner"
+import { Currency, HoldingContract } from "types/beancounter"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
 import {
   slicesTotal,
@@ -14,9 +15,9 @@ import {
 } from "@lib/allocation/aggregateHoldings"
 import AllocationChart from "@components/features/allocation/AllocationChart"
 import AllocationControls from "@components/features/allocation/AllocationControls"
+import { useFxRate } from "@hooks/useFxRate"
 import { convertAt } from "@lib/currency"
 import { totalsViewOf } from "@lib/holdings/calculateHoldings"
-import { postFxRates } from "@utils/api/client/fx"
 import { aggregatedHoldingsCodesKey } from "@utils/api/client/holdings"
 
 export default withPageAuthRequired(function Allocation(): React.ReactElement {
@@ -34,7 +35,6 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
 
   // Currency display state (same pattern as portfolios)
   const [displayCurrency, setDisplayCurrency] = useState<Currency | null>(null)
-  const [fxRate, setFxRate] = useState<number | null>(1)
 
   const { data, error, isLoading } = useSwr<{ data: HoldingContract }>(
     aggregatedHoldingsKey,
@@ -61,30 +61,10 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
   const total = data?.data?.totals[totalsViewOf(data.data, valueIn)]
   const baseCurrency = total?.currency ?? data?.data?.portfolio.currency
 
-  // Fetch FX rate when display currency changes
-  useEffect(() => {
-    if (!baseCurrency || !displayCurrency) return
-    if (baseCurrency.code === displayCurrency.code) {
-      setFxRate(1)
-      return
-    }
-
-    postFxRates({
-      rateDate: "today",
-      pairs: [{ from: baseCurrency.code, to: displayCurrency.code }],
-    })
-      .then((res) => res.json())
-      .then((fxResponse: FxResponse) => {
-        const pairKey = `${baseCurrency.code}:${displayCurrency.code}`
-        // A pair without a rate leaves the values not known, never at the
-        // rate of the currency shown before.
-        setFxRate(fxResponse.data?.rates?.[pairKey]?.rate ?? null)
-      })
-      .catch((err) => {
-        console.error(err)
-        setFxRate(null)
-      })
-  }, [baseCurrency, displayCurrency])
+  const { rate: fxRate, isPending: ratePending } = useFxRate(
+    baseCurrency?.code,
+    displayCurrency?.code,
+  )
 
   const allocationData = useMemo(() => {
     if (!data?.data) return []
@@ -161,11 +141,17 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
           onValueInChange={setValueIn}
         />
 
-        <AllocationChart
-          data={allocationData}
-          totalValue={totalValue}
-          currencySymbol={currencySymbol}
-        />
+        {ratePending ? (
+          <div className="py-16 text-center">
+            <Spinner label="Loading..." size="lg" />
+          </div>
+        ) : (
+          <AllocationChart
+            data={allocationData}
+            totalValue={totalValue}
+            currencySymbol={currencySymbol}
+          />
+        )}
       </div>
     </div>
   )

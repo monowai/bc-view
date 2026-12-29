@@ -5,6 +5,7 @@ import {
   useDisplayCurrencyConversion,
   useCurrencies,
 } from "../useDisplayCurrencyConversion"
+import { forgetFxRates } from "@hooks/useFxRate"
 import { Currency, Portfolio } from "types/beancounter"
 
 // Isolated SWR cache so a malformed /api/currencies payload in one test does
@@ -64,6 +65,7 @@ function withDisplay(mode: DisplayMode, customCode?: string): void {
 
 describe("useDisplayCurrencyConversion", () => {
   beforeEach(() => {
+    forgetFxRates()
     mockUseHoldingState.mockReset()
     mockFetch.mockReset()
   })
@@ -157,6 +159,29 @@ describe("useDisplayCurrencyConversion", () => {
       "/api/fx",
       expect.objectContaining({ method: "POST" }),
     )
+  })
+
+  it("keeps the amount in its own currency, so labelled, until it is converted", async () => {
+    withDisplay("PORTFOLIO")
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({ data: { rates: { "NZD:USD": { rate: 0.6 } } } }),
+    })
+    const seen: string[] = []
+
+    renderHook(() => {
+      const shown = useDisplayCurrencyConversion({
+        sourceCurrency: NZD,
+        portfolio,
+      })
+      seen.push(
+        `${shown.currencySymbol}${shown.convert(100)} ${shown.currencyCode}`,
+      )
+    })
+
+    await waitFor(() => expect(seen).toContain("$60 USD"))
+    expect([...new Set(seen)]).toEqual(["NZ$100 NZD", "$60 USD"])
   })
 
   it("CUSTOM mode fetches currencies list and uses matching code", async () => {
