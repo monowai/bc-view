@@ -49,6 +49,7 @@ const props = {
   displayCurrency: { code: "USD", symbol: "$" } as any,
   collapsed: false,
   onToggle: jest.fn(),
+  onLogSpend: jest.fn(),
 }
 
 describe("IndependenceMetrics", () => {

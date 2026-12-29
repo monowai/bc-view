@@ -54,6 +54,7 @@ export const bankReadsOf = (bank: BankStatementProposal): BankRead[] =>
         cards: [
           {
             lastFour: account.lastFour,
+            accountNumber: account.accountNumber,
             subTotal: null,
             total: account.closingBalance,
             read: account.read,

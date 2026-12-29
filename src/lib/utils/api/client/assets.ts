@@ -22,6 +22,8 @@ const assetsImportUrl = `${assetsKey}/import`
 export const assetConfigKey = (assetId: string): string =>
   `${assetConfigsKey}/${assetId}`
 
+export const accountNumbersKey = `${assetsKey}/account-numbers`
+
 export const assetPositionsKey = (assetId: string): string =>
   `${assetsKey}/${assetId}/positions?date=today`
 
@@ -105,6 +107,16 @@ export function saveAssetConfig(
 
 export function deleteAssetConfig(assetId: string): Promise<Response> {
   return fetch(assetConfigKey(assetId), { method: "DELETE" })
+}
+
+export function saveAccountNumber(
+  assetId: string,
+  accountNumber: string,
+): Promise<Response> {
+  return fetch(
+    `${assetKey(assetId)}/account-number`,
+    jsonInit("PUT", { accountNumber }),
+  )
 }
 
 export function getAssetPositions(assetId: string): Promise<Response> {
