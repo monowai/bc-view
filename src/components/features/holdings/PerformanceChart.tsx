@@ -32,6 +32,7 @@ import {
   NO_FIGURE,
   signClass,
 } from "@lib/formatters"
+import { namedOnly } from "@lib/leftOut"
 import { lessKnown, percentOf, timesKnown } from "@lib/known"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import Alert from "@components/ui/Alert"
@@ -280,6 +281,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
     }
   }, [series])
 
+  const incomeLeftOut = namedOnly(data?.data?.incomeLeftOut)
   const hasDividends = (gainStats?.windowDividends ?? 0) > 0
 
   // Annualized dividend yield: (windowDividends / marketValue) * (12 / months)
@@ -467,11 +469,15 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
                 {privateCompact(gainStats.gain)}
               </div>
               <div className="text-xs text-gray-500 font-mono mt-0.5">
-                {hasDividends && dividendYield
-                  ? `incl. ${privateCompact(gainStats.windowDividends)} dividends (${dividendYield.toFixed(2)}% yield)`
+                {(hasDividends && dividendYield) || incomeLeftOut.length > 0
+                  ? `incl. ${privateCompact(gainStats.windowDividends)} dividends${dividendYield ? ` (${dividendYield.toFixed(2)}% yield)` : ""}`
                   : gainStats.contributed !== 0
                     ? `${percentOfCost(gainStats.gain, gainStats.contributed)} on cost`
                     : "\u00A0"}
+                <LeftOutNote
+                  leftOut={incomeLeftOut}
+                  className="block font-sans"
+                />
               </div>
             </div>
           </div>

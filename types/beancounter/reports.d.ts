@@ -64,6 +64,11 @@ export interface PerformanceData {
   firstTradeDate?: string // ISO date, null on cache hits
   /** Holdings that are in none of the figures. Absent from an older svc-position. */
   leftOut?: LeftOut[]
+  /**
+   * Holdings whose income alone is not counted, on every date; the other
+   * figures count them. Absent from an older svc-position.
+   */
+  incomeLeftOut?: LeftOut[]
 }
 
 export interface PerformanceResponse {

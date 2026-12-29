@@ -297,6 +297,57 @@ describe("PerformanceChart", () => {
     ).toBeInTheDocument()
   })
 
+  describe("with holdings left out of the income", () => {
+    const [first, , last] = mockPerformanceData.data.series
+    const renderWith = (
+      cumulativeDividends: number | null,
+      data: Partial<PerformanceResponse["data"]>,
+    ): HTMLElement => {
+      mockUseSwr.mockReturnValue({
+        data: {
+          data: {
+            ...mockPerformanceData.data,
+            series: [first, { ...last, cumulativeDividends }],
+            ...data,
+          },
+        },
+        isLoading: false,
+        error: undefined,
+      } as ReturnType<typeof useSwr>)
+      return render(<PerformanceChart portfolioCode="TEST" />).container
+    }
+    const savings = {
+      assetId: "s",
+      code: "S",
+      name: "Savings",
+      reason: "NO_RATE" as const,
+    }
+
+    it("names them at the income line alone", () => {
+      const container = renderWith(1200, { incomeLeftOut: [savings] })
+      expect(container).toHaveTextContent(
+        "incl. $1K dividends (1.85% yield)without Savings",
+      )
+      expect(screen.getAllByText(/without/)).toHaveLength(1)
+    })
+
+    it("says the income is not known when none of it is", () => {
+      expect(renderWith(null, { incomeLeftOut: [savings] })).toHaveTextContent(
+        "incl. – dividendswithout Savings",
+      )
+    })
+
+    it("names an overdrawn account like any other", () => {
+      expect(
+        renderWith(1200, { incomeLeftOut: [{ ...savings, debt: true }] }),
+      ).toHaveTextContent("yield)without Savings")
+    })
+
+    it("says nothing when an older service sends no list", () => {
+      expect(renderWith(1200, {})).not.toHaveTextContent("without")
+    })
+  })
+
   it("renders time range selector buttons", () => {
     mockUseSwr.mockReturnValue({
       data: mockPerformanceData,
