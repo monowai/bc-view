@@ -89,7 +89,13 @@ export function useFxRates(
         setAsyncRates(rates)
         setAsyncFetchKey(expectedKey)
       })
-      .catch(console.error)
+      .catch((err) => {
+        console.error("Failed to fetch FX rates:", err)
+        if (cancelled) return
+        // Known by now: there are none but the display currency's own.
+        setAsyncRates({ [displayCurrency.code]: 1 })
+        setAsyncFetchKey(expectedKey)
+      })
 
     return () => {
       cancelled = true

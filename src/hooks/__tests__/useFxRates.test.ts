@@ -202,6 +202,18 @@ describe("useFxRates", () => {
       )
     })
 
+    it("is ready without the rates when the lookup fails", async () => {
+      withPreferences("USD")
+      const logged = jest.spyOn(console, "error").mockImplementation(() => {})
+      mockFetch.mockRejectedValueOnce(new Error("down"))
+
+      const { result } = renderHook(() => useFxRates(CCY_USD_NZD, CODES_NZD))
+
+      await waitFor(() => expect(result.current.fxReady).toBe(true))
+      expect(result.current.fxRates).toEqual({ USD: 1 })
+      logged.mockRestore()
+    })
+
     it("deduplicates source currencies before requesting pairs", async () => {
       withPreferences("USD")
       mockFetch.mockResolvedValueOnce({
