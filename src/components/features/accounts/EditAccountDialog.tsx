@@ -436,10 +436,12 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     setIsSubmitting(true)
     setError(null)
     try {
-      // Convert percentage to decimal (e.g., 3.0 -> 0.03)
+      // Null clears the stored rate. A box that was empty all along leaves it:
+      // the asset may have come here without its rate.
+      const noRate = asset.expectedReturnRate == null ? undefined : null
       const returnRate = expectedReturnRate
         ? parseFloat(expectedReturnRate) / 100
-        : undefined
+        : noRate
       await onSave(asset.id, {
         code,
         name,
