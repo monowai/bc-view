@@ -62,16 +62,29 @@ const MarkerLabel: React.FC<{
  */
 export default function AgeMarkers({
   markers,
+  crossingAge,
   domain: [from, to],
 }: {
   markers: AgeMarker[]
+  /** The age the balance reaches the target, named above the others. */
+  crossingAge?: number | null
   domain: [number, number]
 }): React.ReactElement {
+  const all = crossingAge
+    ? [
+        {
+          age: crossingAge,
+          label: `Age ${crossingAge}`,
+          color: GRAY[500],
+        },
+        ...markers,
+      ]
+    : markers
   const linesAbove = (index: number): number =>
-    markers.slice(0, index).flatMap(({ label }) => linesOf(label)).length
+    all.slice(0, index).flatMap(({ label }) => linesOf(label)).length
   return (
     <>
-      {markers.map(({ age, label, color }, index) => {
+      {all.map(({ age, label, color }, index) => {
         const isRight = age - from < to - age
         return (
           <ReferenceLine
@@ -98,13 +111,6 @@ export default function AgeMarkers({
     </>
   )
 }
-
-/** The age the balance reaches the target. */
-export const crossingMarker = (age: number): AgeMarker => ({
-  age,
-  label: `Age ${age}`,
-  color: GRAY[500],
-})
 
 /** The years a projection sells property in. */
 export const saleMarkers = (projection: PropertyProjection): AgeMarker[] =>

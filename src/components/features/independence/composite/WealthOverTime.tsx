@@ -11,7 +11,6 @@ import {
   ReferenceArea,
 } from "recharts"
 import AgeMarkers, {
-  crossingMarker,
   saleMarkers,
 } from "@components/features/independence/AgeMarkers"
 import LegendSwatch from "@components/features/independence/LegendSwatch"
@@ -341,12 +340,8 @@ export default function WealthOverTime(): React.ReactElement | null {
             ))}
 
             <AgeMarkers
-              markers={[
-                ...(lens === "lasts" && crossingAge != null
-                  ? [crossingMarker(crossingAge)]
-                  : []),
-                ...saleMarkers(projection),
-              ]}
+              crossingAge={lens === "lasts" ? crossingAge : null}
+              markers={saleMarkers(projection)}
               domain={ageAxis.domain}
             />
 

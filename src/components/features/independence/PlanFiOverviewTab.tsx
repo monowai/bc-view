@@ -10,7 +10,6 @@ import {
   ReferenceArea,
 } from "recharts"
 import AgeMarkers, {
-  crossingMarker,
   saleMarkers,
 } from "@components/features/independence/AgeMarkers"
 import ChartFrame from "@components/features/independence/ChartFrame"
@@ -537,10 +536,8 @@ export default function PlanFiOverviewTab({
             )}
 
             <AgeMarkers
-              markers={[
-                ...(fiCrossingAge ? [crossingMarker(fiCrossingAge)] : []),
-                ...(projection ? saleMarkers(projection) : []),
-              ]}
+              crossingAge={fiCrossingAge}
+              markers={projection ? saleMarkers(projection) : []}
               domain={ageAxis.domain}
             />
 
