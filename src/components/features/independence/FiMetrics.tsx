@@ -13,13 +13,7 @@ import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import PensionGauge from "./PensionGauge"
 import {
   fiStanding,
-  calculateCoastFiNumber,
-  calculateCoastFiProgress,
-  isCoastFireAchieved,
   calculateYearsToTarget,
-  calculateSavingsRate,
-  calculateBlendedReturnRate,
-  calculateRealReturnRate,
 } from "@utils/independence/fiCalculations"
 import {
   getProgressBgColor,
@@ -38,29 +32,22 @@ const inYears = (years: number): string =>
   years <= 1 ? "< 1 year" : `~${Math.round(years)} years`
 
 interface FiMetricsProps {
-  /** Monthly expenses in retirement */
-  monthlyExpenses: number
   /** Liquid (spendable) assets */
   liquidAssets: number
   /** Currency code (e.g., "NZD") */
   currency: string
   /** Monthly income during working years */
   workingIncomeMonthly?: number
-  /** Monthly investment amount (pre-calculated from plan) */
+  /** The monthly saving svc-retire worked with */
   monthlyInvestment?: number
-  /** Expected annual return rate (as decimal, e.g., 0.07 for 7%) */
-  expectedReturnRate?: number
+  /** The annual return svc-retire worked with, after inflation (as decimal) */
+  realReturnRate?: number
   /** Current age (for Coast FIRE calculation) */
   currentAge?: number
   /** Target retirement age (for Coast FIRE calculation) */
   retirementAge?: number
-  /**
-   * Backend-calculated FI metrics. Overrides local calculations field-by-field
-   * when present; falls back to local computation per field when fiMetrics is
-   * absent or a particular field is missing. Single grouped prop instead of
-   * dozens of backendX scalars.
-   */
-  backendFiMetrics?: FiMetricsType
+  /** The FI figures as svc-retire worked them out; one it left out is not shown. */
+  backendFiMetrics: FiMetricsType
   /**
    * Effective primary strategy ("FIRE" | "PENSION" | "HYBRID") used to
    * highlight the relevant section of the panel. When omitted no section is
@@ -72,16 +59,6 @@ interface FiMetricsProps {
    * FIRE / Pension / Self-funded focus on one; ALL shows every section.
    */
   view?: StrategyView
-  /** Current inflation rate from plan (as decimal) */
-  inflationRate?: number
-  /** Current equity return rate from plan (as decimal) */
-  equityReturnRate?: number
-  /** Current cash return rate from plan (as decimal) */
-  cashReturnRate?: number
-  /** Current equity allocation from plan (as decimal) */
-  equityAllocation?: number
-  /** Current cash allocation from plan (as decimal) */
-  cashAllocation?: number
   /**
    * Off-track diagnostic from the backend: present ONLY when the plan's money
    * runs out before life expectancy. Drives the off-track header + contribution
@@ -92,7 +69,7 @@ interface FiMetricsProps {
 }
 
 /**
- * Calculates and displays FIRE (Financial Independence, Retire Early) metrics:
+ * Displays FIRE (Financial Independence, Retire Early) metrics:
  * - FI Number: 25× annual expenses (based on 4% safe withdrawal rate)
  * - Savings Rate: percentage of income saved during working years
  * - FI Progress: percentage towards financial independence
@@ -100,32 +77,26 @@ interface FiMetricsProps {
  * - Coast FIRE Number: amount needed now to reach FI by retirement through growth alone
  */
 export default function FiMetrics({
-  monthlyExpenses,
   liquidAssets,
   currency,
   workingIncomeMonthly,
   monthlyInvestment,
-  expectedReturnRate = 0.07,
+  realReturnRate,
   currentAge,
   retirementAge,
   backendFiMetrics,
   effectiveStrategy,
   view = "ALL",
-  inflationRate = 0.025,
-  equityReturnRate = 0.08,
-  cashReturnRate = 0.03,
-  equityAllocation = 0.8,
-  cashAllocation = 0.2,
   pathToHorizon,
 }: FiMetricsProps): React.ReactElement {
-  // Per-field aliases keep the rendering code below readable. All fall back
-  // to undefined when the backend hasn't computed a value; the render path
-  // already handles that with local-calculation fallbacks where it matters.
+  // Per-field aliases keep the rendering code below readable.
   const {
-    netMonthlyExpenses: backendNetMonthlyExpenses,
-    coastFiNumber: backendCoastFiNumber,
-    coastFiProgress: backendCoastFiProgress,
-    isCoastFire: backendIsCoastFire,
+    netMonthlyExpenses,
+    savingsRate,
+    yearsToFi,
+    coastFiNumber,
+    coastFiProgress,
+    isCoastFire,
     realYearsToFi: backendRealYearsToFi,
     realReturnBelowSwr: backendRealReturnBelowSwr,
     retirementAgeFiProgress: backendRetirementAgeFiProgress,
@@ -133,7 +104,7 @@ export default function FiMetrics({
     bridgeYearsNeeded: backendBridgeYearsNeeded,
     bridgeProgress: backendBridgeProgress,
     incomeCoverageAtRetirement: backendIncomeCoverageAtRetirement,
-  } = backendFiMetrics ?? {}
+  } = backendFiMetrics
   const { hideValues } = usePrivacyMode()
 
   const {
@@ -143,7 +114,7 @@ export default function FiMetrics({
     isAchieved: isFi,
   } = fiStanding(backendFiMetrics, {
     liquidAssets,
-    netMonthlyExpenses: monthlyExpenses,
+    netMonthlyExpenses,
   })
   const gapColors = getGapColorScheme(gapToFi)
 
@@ -155,44 +126,7 @@ export default function FiMetrics({
     retirementAgeFiProgress: backendRetirementAgeFiProgress,
   })
 
-  // Savings Rate
-  const savingsRate =
-    backendFiMetrics?.savingsRate ??
-    calculateSavingsRate(monthlyInvestment ?? 0, workingIncomeMonthly ?? 0)
-
-  // Calculate estimated years to FI using compound interest formula
-  const yearsToFi =
-    backendFiMetrics?.yearsToFi ??
-    calculateYearsToFiLocal(
-      liquidAssets,
-      (monthlyInvestment || 0) * 12,
-      fiNumber,
-      expectedReturnRate,
-    )
-
-  // Coast FIRE calculations
   const yearsToRetirement = calculateYearsToTarget(currentAge, retirementAge)
-  const localCoastFiNumber = calculateCoastFiNumber(
-    fiNumber,
-    yearsToRetirement ?? 0,
-    expectedReturnRate,
-  )
-  const coastFiNumber = backendCoastFiNumber ?? localCoastFiNumber
-  const localCoastFiProgress = calculateCoastFiProgress(
-    liquidAssets,
-    coastFiNumber,
-  )
-  const coastFiProgress = backendCoastFiProgress ?? localCoastFiProgress
-  const isCoastFire = backendIsCoastFire ?? isCoastFireAchieved(coastFiProgress)
-
-  // Calculate real return rate for FI Age Explorer
-  const blendedReturn = calculateBlendedReturnRate(
-    cashReturnRate,
-    equityReturnRate,
-    cashAllocation,
-    equityAllocation,
-  )
-  const realReturnRate = calculateRealReturnRate(blendedReturn, inflationRate)
 
   // Auto-detected strategy visibility — each user pursues one or a mix of
   // these. Hide a section when its strategy doesn't apply to this plan.
@@ -263,9 +197,7 @@ export default function FiMetrics({
                 ) : (
                   <>
                     {currency}
-                    {Math.round(
-                      backendNetMonthlyExpenses ?? monthlyExpenses,
-                    ).toLocaleString()}
+                    {Math.round(netMonthlyExpenses).toLocaleString()}
                     /mo × 12 × 25
                   </>
                 )}
@@ -381,7 +313,7 @@ export default function FiMetrics({
             </div>
 
             {/* Years to FI */}
-            {yearsToFi !== null && yearsToFi > 0 && !isFi && (
+            {yearsToFi != null && yearsToFi > 0 && !isFi && (
               <div className="py-2 border-t border-gray-100">
                 <div className="flex justify-between items-center">
                   <InfoTooltip text="Estimated years until you reach your FI Number using nominal returns. The 'real' value uses inflation-adjusted returns (matches online FIRE calculators).">
@@ -414,7 +346,7 @@ export default function FiMetrics({
             )}
 
             {/* Coast FIRE */}
-            {coastFiNumber !== null &&
+            {coastFiNumber != null &&
               !isFi &&
               retirementAge &&
               yearsToRetirement &&
@@ -504,7 +436,7 @@ export default function FiMetrics({
             )}
 
             {/* Savings Rate - informational, doesn't affect FIRE calculations */}
-            {savingsRate !== null && (
+            {savingsRate != null && (
               <div className="flex justify-between items-center py-2 border-t border-gray-100">
                 <InfoTooltip text="The percentage of your working income that goes towards savings/investments. Higher savings rates lead to faster FI.">
                   <span className="text-gray-600 flex items-center gap-2">
@@ -537,14 +469,17 @@ export default function FiMetrics({
             {/* FI Age Explorer */}
             {!isFi &&
               currentAge &&
-              workingIncomeMonthly &&
+              workingIncomeMonthly !== undefined &&
               workingIncomeMonthly > 0 &&
+              monthlyInvestment !== undefined &&
+              realReturnRate !== undefined &&
               !hideValues && (
                 <FiAgeExplorer
                   liquidAssets={liquidAssets}
                   fiNumber={fiNumber}
                   currentAge={currentAge}
-                  monthlyInvestment={monthlyInvestment || 0}
+                  monthlyInvestment={monthlyInvestment}
+                  currentSavingsRate={savingsRate ?? 0}
                   workingIncomeMonthly={workingIncomeMonthly}
                   realReturnRate={realReturnRate}
                   currency={currency}
@@ -827,66 +762,3 @@ function BridgeStrategySection({
 // PensionGauge moved to ./PensionGauge.tsx — shared with StrategyGaugesStrip
 // so the ScenarioBar uses the same primitive without code duplication.
 type PensionGaugeProps = import("./PensionGauge").PensionGaugeProps
-
-/**
- * Calculate years to reach FI using binary search with compound interest.
- * FV = PV(1+r)^n + PMT × ((1+r)^n - 1) / r
- * Returns null if FI is not achievable.
- */
-function calculateYearsToFiLocal(
-  currentAssets: number,
-  annualContribution: number,
-  targetAmount: number,
-  annualReturnRate: number,
-): number | null {
-  if (currentAssets >= targetAmount) return 0
-  if (annualContribution <= 0 && currentAssets <= 0) return null
-
-  if (annualReturnRate <= 0) {
-    if (annualContribution <= 0) return null
-    return (targetAmount - currentAssets) / annualContribution
-  }
-
-  // Binary search for years to reach target
-  let low = 0
-  let high = 100
-  const tolerance = 0.1
-
-  while (high - low > tolerance) {
-    const mid = (low + high) / 2
-    const fv = calculateFutureValue(
-      currentAssets,
-      annualContribution,
-      annualReturnRate,
-      mid,
-    )
-
-    if (fv < targetAmount) {
-      low = mid
-    } else {
-      high = mid
-    }
-  }
-
-  if (low >= 99.9) return null
-  return (low + high) / 2
-}
-
-/**
- * Calculate future value with compound interest and regular contributions.
- */
-function calculateFutureValue(
-  presentValue: number,
-  annualContribution: number,
-  annualRate: number,
-  years: number,
-): number {
-  const compoundFactor = Math.pow(1 + annualRate, years)
-  const fvPresent = presentValue * compoundFactor
-  const fvContributions =
-    annualRate > 0
-      ? annualContribution * ((compoundFactor - 1) / annualRate)
-      : annualContribution * years
-
-  return fvPresent + fvContributions
-}

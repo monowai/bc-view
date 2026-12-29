@@ -80,46 +80,6 @@ export function fiStanding(
 }
 
 /**
- * Calculate Coast FI Number.
- * The amount needed now such that compound growth alone reaches FI by target date.
- * @param fiNumber Target FI Number
- * @param yearsToTarget Years until target (FI achievement or retirement)
- * @param expectedReturnRate Annual return rate (as decimal, e.g., 0.07 for 7%)
- * @returns Coast FI Number, or null if not calculable
- */
-export function calculateCoastFiNumber(
-  fiNumber: number,
-  yearsToTarget: number,
-  expectedReturnRate: number,
-): number | null {
-  if (yearsToTarget <= 0 || expectedReturnRate <= 0) return null
-  return fiNumber / Math.pow(1 + expectedReturnRate, yearsToTarget)
-}
-
-/**
- * Calculate Coast FI Progress.
- * @param liquidAssets Current liquid assets
- * @param coastFiNumber Coast FI Number
- * @returns Progress percentage, or null if Coast FI not calculable
- */
-export function calculateCoastFiProgress(
-  liquidAssets: number,
-  coastFiNumber: number | null,
-): number | null {
-  if (coastFiNumber === null || coastFiNumber <= 0) return null
-  return (liquidAssets / coastFiNumber) * 100
-}
-
-/**
- * Check if Coast FIRE is achieved.
- * @param coastFiProgress Coast FI progress percentage
- * @returns true if Coast FI Progress >= 100%
- */
-export function isCoastFireAchieved(coastFiProgress: number | null): boolean {
-  return coastFiProgress !== null && coastFiProgress >= 100
-}
-
-/**
  * Calculate years to target age.
  * @param currentAge Current age
  * @param targetAge Target age (retirement or FI achievement)
@@ -137,54 +97,4 @@ export function calculateYearsToTarget(
     return null
   }
   return targetAge - currentAge
-}
-
-/**
- * Calculate savings rate.
- * @param monthlyInvestment Monthly investment amount
- * @param workingIncomeMonthly Monthly working income
- * @returns Savings rate as percentage, or null if income is zero
- */
-export function calculateSavingsRate(
-  monthlyInvestment: number,
-  workingIncomeMonthly: number,
-): number | null {
-  if (workingIncomeMonthly <= 0 || monthlyInvestment <= 0) return null
-  return (monthlyInvestment / workingIncomeMonthly) * 100
-}
-
-/**
- * Calculate blended return rate from allocation weights.
- * @param cashReturnRate Cash return rate (as decimal)
- * @param equityReturnRate Equity return rate (as decimal)
- * @param cashAllocation Cash allocation (as decimal, e.g., 0.2 for 20%)
- * @param equityAllocation Equity allocation (as decimal)
- * @returns Blended return rate (as decimal)
- */
-export function calculateBlendedReturnRate(
-  cashReturnRate: number,
-  equityReturnRate: number,
-  cashAllocation: number,
-  equityAllocation: number,
-): number {
-  const investableTotal = cashAllocation + equityAllocation
-  if (investableTotal <= 0) return 0
-
-  const cashWeight = cashAllocation / investableTotal
-  const equityWeight = equityAllocation / investableTotal
-
-  return cashWeight * cashReturnRate + equityWeight * equityReturnRate
-}
-
-/**
- * Calculate real return rate (nominal minus inflation).
- * @param nominalRate Nominal return rate (as decimal)
- * @param inflationRate Inflation rate (as decimal)
- * @returns Real return rate (as decimal)
- */
-export function calculateRealReturnRate(
-  nominalRate: number,
-  inflationRate: number,
-): number {
-  return nominalRate - inflationRate
 }

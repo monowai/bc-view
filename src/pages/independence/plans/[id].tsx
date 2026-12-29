@@ -1069,8 +1069,6 @@ function PlanView(): React.ReactElement {
                 <div className="border-t border-gray-100 px-4 py-4 sm:px-6">
                   <AssetsTabContent
                     projection={adjustedProjection}
-                    effectivePlanValues={effectivePlanValues}
-                    blendedReturnRate={blendedReturnRate}
                     currentAge={displayCurrentAge}
                     retirementAge={displayRetirementAge}
                     effectiveCurrency={planCurrency}
