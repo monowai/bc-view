@@ -103,7 +103,6 @@ interface PlanFiOverviewTabProps {
   assets: AssetBreakdown
   monthlyInvestment: number
   rentalIncome: RentalIncomeData | undefined
-  displayCurrency: string | undefined
   effectiveCurrency: string
   currentAge: number | undefined
   isCalculating: boolean
@@ -123,7 +122,6 @@ export default function PlanFiOverviewTab({
   assets,
   monthlyInvestment,
   rentalIncome,
-  displayCurrency,
   effectiveCurrency,
   currentAge,
   isCalculating,
@@ -144,7 +142,6 @@ export default function PlanFiOverviewTab({
     monthlyInvestment,
     scenario,
     rentalIncome,
-    displayCurrency,
     isSharedPlan,
     neverSellIlliquid: property?.request,
   })

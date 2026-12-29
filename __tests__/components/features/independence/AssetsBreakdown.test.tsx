@@ -59,7 +59,6 @@ function renderIt(
       totalAssets={11000}
       liquidAssets={3000}
       effectiveCurrency="S$"
-      effectiveFxRate={2}
       isPending={false}
       isCalculating={false}
       holdingsLoaded
@@ -179,7 +178,7 @@ describe("AssetsBreakdown", () => {
     })
     expect(screen.queryByText("S$2,000")).not.toBeInTheDocument()
     expect(screen.queryByText("S$22,000")).not.toBeInTheDocument()
-    expect(screen.queryByText("S$100/month")).not.toBeInTheDocument()
+    expect(screen.queryByText("S$50/month")).not.toBeInTheDocument()
   })
 
   it("lists pension projections with payout details", () => {
@@ -208,12 +207,12 @@ describe("AssetsBreakdown", () => {
       ],
     })
     expect(screen.getByText("Payout at age 65")).toBeInTheDocument()
-    expect(screen.getByText("S$100/month")).toBeInTheDocument()
+    expect(screen.getByText("S$50/month")).toBeInTheDocument()
     expect(
       screen.getByText("CPF LIFE (Escalating) from age 67"),
     ).toBeInTheDocument()
-    // projected 500 x 2, beside the 1,000 in cash
-    expect(screen.getAllByText("S$1,000")).toHaveLength(2)
+    // projected
+    expect(screen.getByText("S$500")).toBeInTheDocument()
   })
 
   it("dashes a payout that could not be projected, and says why", () => {
@@ -233,7 +232,7 @@ describe("AssetsBreakdown", () => {
     })
     expect(screen.getByText("Projected").nextSibling).toHaveTextContent("–")
     expect(screen.getByText("Not projected: offline")).toBeInTheDocument()
-    expect(screen.getByText("S$200")).toBeInTheDocument() // current 100 x 2
+    expect(screen.getByText("S$100")).toBeInTheDocument() // current
   })
 
   it("expands CPF sub-accounts under the parent category, hiding MediSave", async () => {
@@ -248,7 +247,7 @@ describe("AssetsBreakdown", () => {
     expect(screen.queryByText("OA account")).not.toBeInTheDocument()
     await userEvent.click(screen.getByLabelText("Show breakdown"))
     expect(screen.getByText("OA account")).toBeInTheDocument()
-    expect(screen.getByText("S$2,000")).toBeInTheDocument()
+    expect(screen.getByText("S$1,000")).toBeInTheDocument()
     expect(screen.queryByText("MA account")).not.toBeInTheDocument()
     await userEvent.click(screen.getByLabelText("Hide breakdown"))
     expect(screen.queryByText("OA account")).not.toBeInTheDocument()
@@ -261,7 +260,7 @@ describe("AssetsBreakdown", () => {
     expect(screen.queryByText(/Healthcare Reserve/)).not.toBeInTheDocument()
     await userEvent.click(screen.getByLabelText("Show non-spendable breakdown"))
     expect(screen.getByText(/Healthcare Reserve/)).toBeInTheDocument()
-    expect(screen.getByText("S$1,400")).toBeInTheDocument()
+    expect(screen.getByText("S$700")).toBeInTheDocument()
     await userEvent.click(screen.getByLabelText("Hide non-spendable breakdown"))
     expect(screen.queryByText(/Healthcare Reserve/)).not.toBeInTheDocument()
   })

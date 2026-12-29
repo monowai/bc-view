@@ -25,7 +25,6 @@ interface MonteCarloTabProps {
   /** Same scenario state that drives the deterministic projection. */
   scenario: ScenarioState
   rentalIncome?: RentalIncomeData
-  displayCurrency?: string
   hideValues: boolean
   currency: string
   displayProjection: RetirementProjection | null
@@ -43,7 +42,6 @@ export default function MonteCarloTab({
   monthlyInvestment,
   scenario,
   rentalIncome,
-  displayCurrency,
   hideValues,
   currency,
   displayProjection,
@@ -58,7 +56,6 @@ export default function MonteCarloTab({
     monthlyInvestment,
     scenario,
     rentalIncome,
-    displayCurrency,
     isSharedPlan,
     neverSellIlliquid: property?.request,
   })

@@ -85,7 +85,6 @@ function renderTab(hideValues = false): void {
       }
       monthlyInvestment={1_000}
       rentalIncome={undefined}
-      displayCurrency={undefined}
       effectiveCurrency="SGD"
       currentAge={35}
       isCalculating={false}

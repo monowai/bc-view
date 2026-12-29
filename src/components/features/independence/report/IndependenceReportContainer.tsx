@@ -28,7 +28,6 @@ export interface IndependenceReportContainerProps {
   scenario: ScenarioState
   monthlyInvestment?: number
   rentalIncome?: RentalIncomeData
-  displayCurrency?: string
   effectiveCurrency: string
   planCurrency: string
   ages: ReportAges
@@ -47,7 +46,6 @@ export default function IndependenceReportContainer({
   scenario,
   monthlyInvestment,
   rentalIncome,
-  displayCurrency,
   effectiveCurrency,
   planCurrency,
   ages,
@@ -63,7 +61,6 @@ export default function IndependenceReportContainer({
     monthlyInvestment,
     scenario,
     rentalIncome,
-    displayCurrency,
     isSharedPlan,
     neverSellIlliquid: property?.request,
     seed,
@@ -80,7 +77,6 @@ export default function IndependenceReportContainer({
     scenario,
     monthlyInvestment,
     rentalIncome,
-    displayCurrency,
     neverSell,
   })
   const lastRunKey = useRef<string | null>(null)

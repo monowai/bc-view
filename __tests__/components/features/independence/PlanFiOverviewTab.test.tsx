@@ -185,7 +185,6 @@ function renderTab(
       assets={baseAssets}
       monthlyInvestment={1_000}
       rentalIncome={undefined}
-      displayCurrency={undefined}
       effectiveCurrency="SGD"
       currentAge={35}
       isCalculating={false}
@@ -402,7 +401,6 @@ describe("Monte Carlo slim panel", () => {
         assets={baseAssets}
         monthlyInvestment={1_000}
         rentalIncome={undefined}
-        displayCurrency={undefined}
         effectiveCurrency="SGD"
         currentAge={35}
         isCalculating={false}

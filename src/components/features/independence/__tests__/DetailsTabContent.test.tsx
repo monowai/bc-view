@@ -131,7 +131,6 @@ const defaultProps = {
   blendedReturnRate: 0.055,
   currentAge: 42,
   retirementAge: 60,
-  effectiveFxRate: 1.0,
   excludedPensionFV: 0,
   includedPensionFvDifferential: 0,
   pensionNotProjected: undefined,
@@ -365,19 +364,18 @@ describe("DetailsTabContent", () => {
     expect(tile).not.toHaveTextContent("could not be projected")
   })
 
-  it("shows the funds of today as the service gives them, already converted", () => {
+  it("adds what a pension grows by to the funds of today", () => {
     render(
       <DetailsTabContent
         {...defaultProps}
         projection={{ ...mockProjection, preRetirementAccumulation: undefined }}
-        effectiveFxRate={0.5}
         includedPensionFvDifferential={20000}
       />,
     )
-    // 500,000 as sent, and 20,000 in the plan's currency at 0.5
+    // 500,000 as sent, and 20,000
     expect(
       screen.getByText("Projected funds at retirement").parentElement,
-    ).toHaveTextContent("510,000")
+    ).toHaveTextContent("520,000")
   })
 
   it("does not show VerdictBanner when there are no findings", () => {

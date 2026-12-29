@@ -3,11 +3,6 @@ import Link from "next/link"
 import { useRouter } from "next/router"
 import { editPhaseHref } from "@lib/independence/editPhase"
 
-interface CurrencyOption {
-  code: string
-  label?: string
-}
-
 interface PlanViewHeaderProps {
   /** Plan name to display */
   planName: string
@@ -15,20 +10,12 @@ interface PlanViewHeaderProps {
   planId: string
   /** Planning horizon in years */
   planningHorizonYears: number
-  /** Plan's base currency */
-  planCurrency: string
-  /** Currently selected display currency (null = use plan currency) */
-  displayCurrency: string | null
-  /** Available currencies for display */
-  availableCurrencies: CurrencyOption[]
-  /** Callback when display currency changes */
-  onCurrencyChange: (currency: string | null) => void
   /** Callback when export is clicked */
   onExport: () => void
 }
 
 /**
- * Compact header for plan view with navigation, currency selector, and actions.
+ * Compact header for plan view with navigation and actions.
  */
 export default function PlanViewHeader({
   planName,

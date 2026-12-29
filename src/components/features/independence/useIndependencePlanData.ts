@@ -34,7 +34,6 @@ export interface UseIndependencePlanDataResult {
   refreshHoldings: () => void
   isRefreshingHoldings: boolean
   quickScenarios: QuickScenario[]
-  availableCurrencies: { code: string; name: string; symbol: string }[]
   mutatePlan: KeyedMutator<PlanResponse>
 }
 
@@ -197,12 +196,6 @@ export function useIndependencePlanData(
     [scenariosData?.data],
   )
 
-  // Fetch available currencies
-  const { data: currenciesData } = useSwr<{
-    data: { code: string; name: string; symbol: string }[]
-  }>("/api/currencies", simpleFetcher("/api/currencies"))
-  const availableCurrencies = currenciesData?.data || []
-
   return {
     plan: planData?.data,
     planError,
@@ -213,7 +206,6 @@ export function useIndependencePlanData(
     refreshHoldings: () => refreshHoldings(),
     isRefreshingHoldings,
     quickScenarios,
-    availableCurrencies,
     mutatePlan,
   }
 }

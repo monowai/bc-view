@@ -186,7 +186,6 @@ const mockProps = {
   monthlyInvestment: 2000,
   scenario,
   rentalIncome: undefined,
-  displayCurrency: "SGD",
   hideValues: false,
   currency: "S$",
   displayProjection,

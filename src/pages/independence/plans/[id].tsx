@@ -49,7 +49,6 @@ import {
 import { usePrivateAssetConfigs } from "@utils/assets/usePrivateAssetConfigs"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useIndependencePlanData } from "@components/features/independence/useIndependencePlanData"
-import { useIndependencePlanCurrency } from "@components/features/independence/useIndependencePlanCurrency"
 import { useExcludedAssetIds } from "@hooks/useExcludedAssetIds"
 import { useIndependencePlanProjections } from "@components/features/independence/useIndependencePlanProjections"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
@@ -180,7 +179,6 @@ function PlanView(): React.ReactElement {
     holdingsData,
     refreshHoldings,
     isRefreshingHoldings,
-    availableCurrencies,
     mutatePlan,
   } = useIndependencePlanData(id, sharedPlanOwnerSystemUserId)
 
@@ -253,14 +251,6 @@ function PlanView(): React.ReactElement {
     plan?.excludedPortfolioIds,
     portfoliosData?.data,
   )
-
-  // Display currency conversion
-  const {
-    displayCurrency,
-    setDisplayCurrency,
-    effectiveCurrency,
-    effectiveFxRate,
-  } = useIndependencePlanCurrency(planCurrency)
 
   // Get rental income by currency, filtering out assets from excluded portfolios
   const monthlyNetByCurrency = useMemo(() => {
@@ -536,7 +526,6 @@ function PlanView(): React.ReactElement {
     scenario,
     isAtBaseline: !scenarioIsDirty,
     rentalIncome,
-    displayCurrency: displayCurrency ?? undefined,
     isSharedPlan,
     property,
     enabled: isSharedPlanResolved,
@@ -892,8 +881,7 @@ function PlanView(): React.ReactElement {
             scenario={scenario}
             monthlyInvestment={monthlyInvestment}
             rentalIncome={rentalIncome}
-            displayCurrency={displayCurrency ?? undefined}
-            effectiveCurrency={effectiveCurrency}
+            effectiveCurrency={planCurrency}
             planCurrency={planCurrency}
             ages={{
               currentAge: displayCurrentAge,
@@ -947,10 +935,6 @@ function PlanView(): React.ReactElement {
             planName={plan.name}
             planId={plan.id}
             planningHorizonYears={plan.planningHorizonYears}
-            planCurrency={planCurrency}
-            displayCurrency={displayCurrency}
-            availableCurrencies={availableCurrencies}
-            onCurrencyChange={setDisplayCurrency}
             onExport={handleExport}
           />
 
@@ -1088,13 +1072,12 @@ function PlanView(): React.ReactElement {
                 scenario={scenario}
                 projection={adjustedProjection}
                 rentalIncome={rentalIncome}
-                effectiveCurrency={effectiveCurrency}
+                effectiveCurrency={planCurrency}
                 planCurrency={planCurrency}
                 onEditDetails={() => setShowEditDetailsModal(true)}
                 blendedReturnRate={blendedReturnRate}
                 currentAge={displayCurrentAge}
                 retirementAge={displayRetirementAge}
-                effectiveFxRate={effectiveFxRate}
                 excludedPensionFV={pensionPayouts.excluded}
                 includedPensionFvDifferential={pensionPayouts.gainOfSpendable}
                 pensionNotProjected={pensionPayouts.notProjected}
@@ -1112,8 +1095,7 @@ function PlanView(): React.ReactElement {
                   assets={planAssets}
                   monthlyInvestment={monthlyInvestment}
                   rentalIncome={rentalIncome}
-                  displayCurrency={displayCurrency ?? undefined}
-                  effectiveCurrency={effectiveCurrency}
+                  effectiveCurrency={planCurrency}
                   currentAge={displayCurrentAge}
                   isCalculating={isCalculating}
                   hideValues={hideValues}
@@ -1143,7 +1125,7 @@ function PlanView(): React.ReactElement {
                     blendedReturnRate={blendedReturnRate}
                     currentAge={displayCurrentAge}
                     retirementAge={displayRetirementAge}
-                    effectiveCurrency={effectiveCurrency}
+                    effectiveCurrency={planCurrency}
                     fireDataReady={fireDataReady}
                     view={
                       strategyView ??
@@ -1165,7 +1147,7 @@ function PlanView(): React.ReactElement {
                 lifeExpectancy={displayLifeExpectancy}
                 hideValues={hideValues}
                 isCalculating={isCalculating}
-                effectiveCurrency={effectiveCurrency}
+                effectiveCurrency={planCurrency}
               />
 
               {property &&
@@ -1203,9 +1185,8 @@ function PlanView(): React.ReactElement {
                     monthlyInvestment={monthlyInvestment}
                     scenario={scenario}
                     rentalIncome={rentalIncome}
-                    displayCurrency={displayCurrency ?? undefined}
                     hideValues={hideValues}
-                    currency={effectiveCurrency}
+                    currency={planCurrency}
                     displayProjection={adjustedProjection}
                     property={property}
                     isSharedPlan={isSharedPlan}
@@ -1245,8 +1226,7 @@ function PlanView(): React.ReactElement {
                   (hasAssets || isSharedPlan)
                 }
                 failure={failure}
-                effectiveCurrency={effectiveCurrency}
-                effectiveFxRate={effectiveFxRate}
+                effectiveCurrency={planCurrency}
                 isCalculating={isCalculating}
                 holdingsLoaded={!!holdingsData}
                 usingManualAssets={usingManualAssets}

@@ -53,17 +53,6 @@ jest.mock("@components/features/independence/useIndependencePlanData", () => ({
   },
 }))
 jest.mock(
-  "@components/features/independence/useIndependencePlanCurrency",
-  () => ({
-    useIndependencePlanCurrency: () => ({
-      displayCurrency: null,
-      setDisplayCurrency: jest.fn(),
-      effectiveCurrency: "NZD",
-      effectiveFxRate: 1,
-    }),
-  }),
-)
-jest.mock(
   "@components/features/independence/useIndependencePlanProjections",
   () => ({
     useIndependencePlanProjections: () => ({ pensionProjections: [] }),
@@ -440,7 +429,6 @@ function setup(
     holdingsData: holdings,
     refreshHoldings: mockRefreshHoldings,
     isRefreshingHoldings: false,
-    availableCurrencies: ["NZD"],
     mutatePlan: mockMutatePlan,
     ...data,
   }

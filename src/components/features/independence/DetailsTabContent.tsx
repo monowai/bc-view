@@ -48,7 +48,6 @@ interface DetailsTabContentProps {
   currentAge: number | undefined
   /** Undefined when the owner has not set one. */
   retirementAge: number | undefined
-  effectiveFxRate: number
   /** Null when not known: a policy in it could not be projected. */
   excludedPensionFV: number | null
   includedPensionFvDifferential: number | null
@@ -69,7 +68,6 @@ export default function DetailsTabContent({
   blendedReturnRate,
   currentAge,
   retirementAge,
-  effectiveFxRate,
   excludedPensionFV,
   includedPensionFvDifferential,
   pensionNotProjected,
@@ -142,11 +140,8 @@ export default function DetailsTabContent({
     const atRetirement =
       projection.preRetirementAccumulation?.liquidAssetsAtRetirement
     return atRetirement
-      ? lessKnown(atRetirement, timesKnown(excludedPensionFV, effectiveFxRate))
-      : addKnown(
-          projection.liquidAssets,
-          timesKnown(includedPensionFvDifferential, effectiveFxRate),
-        )
+      ? lessKnown(atRetirement, excludedPensionFV)
+      : addKnown(projection.liquidAssets, includedPensionFvDifferential)
   })()
 
   const fundsSub = ((): string | undefined => {

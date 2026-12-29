@@ -25,7 +25,6 @@ interface AssetsBreakdownProps {
   /** What the totals do not count. */
   leftOut?: LeftOut[]
   effectiveCurrency: string
-  effectiveFxRate: number
   /** The projection that values all this has not arrived yet. */
   isPending: boolean
   /** Why the projection gives no figures. */
@@ -57,7 +56,6 @@ export default function AssetsBreakdown({
   liquidAssets,
   leftOut,
   effectiveCurrency,
-  effectiveFxRate,
   isPending,
   failure,
   isCalculating,
@@ -259,7 +257,7 @@ export default function AssetsBreakdown({
                               >
                                 {hideValues
                                   ? HIDDEN_VALUE
-                                  : `${effectiveCurrency}${Math.round(row.balance * effectiveFxRate).toLocaleString()}`}
+                                  : `${effectiveCurrency}${Math.round(row.balance).toLocaleString()}`}
                               </span>
                             </div>
                           )
@@ -339,7 +337,7 @@ export default function AssetsBreakdown({
                             <div className="text-xs text-green-700 mt-0.5">
                               {hideValues
                                 ? HIDDEN_VALUE
-                                : `${effectiveCurrency}${Math.round(proj.monthlyPayout * effectiveFxRate).toLocaleString()}/month`}
+                                : `${effectiveCurrency}${Math.round(proj.monthlyPayout).toLocaleString()}/month`}
                             </div>
                           )}
                         {proj.notProjected && (
@@ -355,7 +353,7 @@ export default function AssetsBreakdown({
                         >
                           {hideValues
                             ? HIDDEN_VALUE
-                            : `${effectiveCurrency}${Math.round(proj.currentValue * effectiveFxRate).toLocaleString()}`}
+                            : `${effectiveCurrency}${Math.round(proj.currentValue).toLocaleString()}`}
                         </div>
                         <div className="text-xs text-purple-600 mt-2">
                           Projected
@@ -368,7 +366,7 @@ export default function AssetsBreakdown({
                             : formatKnown(
                                 proj.projectedValue,
                                 (value) =>
-                                  `${effectiveCurrency}${Math.round(value * effectiveFxRate).toLocaleString()}`,
+                                  `${effectiveCurrency}${Math.round(value).toLocaleString()}`,
                               )}
                         </div>
                       </div>
@@ -445,7 +443,7 @@ export default function AssetsBreakdown({
                         >
                           {hideValues
                             ? HIDDEN_VALUE
-                            : `${effectiveCurrency}${Math.round(healthcareReserve * effectiveFxRate).toLocaleString()}`}
+                            : `${effectiveCurrency}${Math.round(healthcareReserve).toLocaleString()}`}
                         </span>
                       </div>
                     </div>
