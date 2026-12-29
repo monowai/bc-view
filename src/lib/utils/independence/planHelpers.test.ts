@@ -2,7 +2,6 @@ import { IndependencePlan, LifeEvent, RetirementPlan } from "types/independence"
 import {
   journeyTargetBalance,
   normalizeAllocation,
-  PensionProjection,
   serializeLifeEvents,
   toPlanRequestPayload,
 } from "./planHelpers"
