@@ -1,6 +1,6 @@
 import React from "react"
 import { ReferenceLine } from "recharts"
-import { INDEPENDENCE } from "@lib/chartPalette"
+import { GRAY, INDEPENDENCE } from "@lib/chartPalette"
 import {
   type PropertyProjection,
   propertySaleLabel,
@@ -98,6 +98,13 @@ export default function AgeMarkers({
     </>
   )
 }
+
+/** The age the balance reaches the target. */
+export const crossingMarker = (age: number): AgeMarker => ({
+  age,
+  label: `Age ${age}`,
+  color: GRAY[500],
+})
 
 /** The years a projection sells property in. */
 export const saleMarkers = (projection: PropertyProjection): AgeMarker[] =>

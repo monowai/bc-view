@@ -9,6 +9,10 @@ import {
   ReferenceLine,
   ReferenceArea,
 } from "recharts"
+import AgeMarkers, {
+  crossingMarker,
+  saleMarkers,
+} from "@components/features/independence/AgeMarkers"
 import ChartFrame from "@components/features/independence/ChartFrame"
 import {
   WEALTH_AGE_AXIS_PROPS,
@@ -532,21 +536,13 @@ export default function PlanFiOverviewTab({
               />
             )}
 
-            {fiCrossingAge && (
-              <ReferenceLine
-                x={fiCrossingAge}
-                stroke={CHART_PALETTE.strokeMuted}
-                strokeDasharray="4 3"
-                strokeWidth={1}
-                label={{
-                  value: `Age ${fiCrossingAge}`,
-                  position: "insideTopLeft",
-                  fontSize: 11,
-                  fill: CHART_PALETTE.text,
-                  fontWeight: 500,
-                }}
-              />
-            )}
+            <AgeMarkers
+              markers={[
+                ...(fiCrossingAge ? [crossingMarker(fiCrossingAge)] : []),
+                ...(projection ? saleMarkers(projection) : []),
+              ]}
+              domain={ageAxis.domain}
+            />
 
             <Line
               type="monotone"

@@ -27,7 +27,9 @@ jest.mock("recharts", () => ({
   YAxis: () => null,
   CartesianGrid: () => null,
   Tooltip: () => null,
-  ReferenceLine: () => null,
+  ReferenceLine: ({ label }: { label?: { value?: string } }) => (
+    <div>{label?.value}</div>
+  ),
   ReferenceArea: () => null,
 }))
 
@@ -429,6 +431,24 @@ describe("Monte Carlo slim panel", () => {
     expect(
       screen.queryByRole("button", { name: "Full stress test →" }),
     ).not.toBeInTheDocument()
+  })
+
+  it("marks on the chart when the home is sold, where the line jumps", () => {
+    renderTab({
+      projection: {
+        ...baseProjection,
+        yearlyProjections: [
+          makeDrawdownRow(),
+          makeDrawdownRow({
+            age: 70,
+            propertySales: [
+              { assetId: "home", reason: "OUT_OF_MONEY", proceeds: 500_000 },
+            ] as unknown as YearlyProjection["propertySales"],
+          }),
+        ],
+      },
+    })
+    expect(screen.getByText("Home sold at 70")).toBeInTheDocument()
   })
 
   describe("stacked FI progress (portfolio + guaranteed income)", () => {
