@@ -216,6 +216,29 @@ describe("EditAccountDialog", () => {
       expect(screen.queryByRole("tab", { name: "Details" })).toBeNull()
     })
 
+    it.each([
+      ["a rate of 0 as 0", 0, 0],
+      ["a rate without rounding noise", 0.07, 7],
+      ["no rate as an empty box", undefined, null],
+    ])("shows and saves %s", async (_what, rate, shown) => {
+      const { user, onSave } = renderDialog(
+        makeAsset({ id: "a1", name: "Savings", expectedReturnRate: rate }),
+      )
+      expect(screen.getByPlaceholderText("3.0")).toHaveValue(shown)
+      await user.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(onSave).toHaveBeenCalled())
+      expect(onSave.mock.calls[0][1].expectedReturnRate).toBe(rate)
+    })
+
+    it("says what an empty return means", () => {
+      renderDialog()
+      expect(
+        screen.getByText(
+          "Annual return for retirement projections. Empty: 3%. 0: it earns nothing.",
+        ),
+      ).toBeInTheDocument()
+    })
+
     it("saves edited values, upper-casing the code and converting the rate", async () => {
       const { user, onSave } = renderDialog()
       const [code, name] = screen.getAllByRole("textbox")
@@ -1094,6 +1117,36 @@ describe("EditAccountDialog", () => {
       expect(mockSaveAssetConfig.mock.calls[0][1]).not.toHaveProperty(
         "policyType",
       )
+    })
+
+    it.each([
+      ["0 as 0", 0, 0],
+      ["an odd rate in full", 0.0425, 4.25],
+      ["no rate as an empty box", null, null],
+    ])("shows and saves %s", async (_what, rate, shown) => {
+      mockGetAssetConfig.mockResolvedValue(
+        ok({ data: { ...policyConfig, expectedReturnRate: rate } }),
+      )
+      const user = await openPlanning()
+      expect(screen.getByPlaceholderText("3.0")).toHaveValue(shown)
+      await user.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(mockSaveAssetConfig).toHaveBeenCalled())
+      expect(mockSaveAssetConfig.mock.calls[0][1].expectedReturnRate).toBe(rate)
+    })
+
+    it.each([
+      [
+        "US_401K",
+        "Annual return. Empty: your plan's average return, before and after retirement. 0: it earns nothing.",
+      ],
+      ["GENERIC", "Annual return. Empty or 0: it earns nothing."],
+      ["CPF", "Annual growth rate"],
+    ])("says what an empty return means for %s", async (policyType, text) => {
+      mockGetAssetConfig.mockResolvedValue(
+        ok({ data: { ...policyConfig, policyType } }),
+      )
+      await openPlanning()
+      expect(screen.getByText(text)).toBeInTheDocument()
     })
 
     it("saves composite CPF settings chosen in the editor", async () => {

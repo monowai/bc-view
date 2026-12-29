@@ -33,6 +33,24 @@ import TabBar from "@components/ui/TabBar"
 import CountrySelect from "@components/features/countries/CountrySelect"
 import { useCountries } from "@hooks/useCountries"
 
+/** A stored rate as the percentage to edit: 0 is a rate, empty is none. */
+const percentText = (rate: number | null | undefined): string =>
+  rate == null ? "" : String(Math.round(rate * 1e6) / 1e4)
+
+/** What svc-retire makes of a policy whose return is left empty. */
+function policyReturnHint(policyType: PolicyType | undefined): string {
+  switch (policyType) {
+    case "US_401K":
+    case "US_IRA":
+    case "UK_ISA":
+      return "Annual return. Empty: your plan's average return, before and after retirement. 0: it earns nothing."
+    case "CPF":
+      return "Annual growth rate"
+    default:
+      return "Annual return. Empty or 0: it earns nothing."
+  }
+}
+
 // Private Asset Config state interface
 interface AssetConfigState {
   monthlyRentalIncome: string
@@ -135,7 +153,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const activeId = useId()
   // Expected return rate as percentage (e.g., 3.0 for 3%)
   const [expectedReturnRate, setExpectedReturnRate] = useState(
-    asset.expectedReturnRate ? (asset.expectedReturnRate * 100).toString() : "",
+    percentText(asset.expectedReturnRate),
   )
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -325,10 +343,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                   ? "ANNUAL"
                   : "MONTHLY",
               lumpSum: data.data.lumpSum || false,
-              // Round to 1 decimal place for percentage display (e.g., 3.0%, 5.5%)
-              expectedReturnRate: data.data.expectedReturnRate
-                ? String(Math.round(data.data.expectedReturnRate * 1000) / 10)
-                : "",
+              expectedReturnRate: percentText(data.data.expectedReturnRate),
               // Composite policy support
               policyType: data.data.policyType || undefined,
               lockedUntilDate: data.data.lockedUntilDate || "",
@@ -396,9 +411,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
         sector: loadedSector,
         institutionId: asset.institutionId ?? "",
         active: isActive(asset),
-        expectedReturnRate: asset.expectedReturnRate
-          ? (asset.expectedReturnRate * 100).toString()
-          : "",
+        expectedReturnRate: percentText(asset.expectedReturnRate),
         config: loadedConfig,
       },
       {
@@ -694,7 +707,9 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                {"Annual return rate for retirement projections (default 3%)"}
+                {
+                  "Annual return for retirement projections. Empty: 3%. 0: it earns nothing."
+                }
               </p>
             </div>
           </div>
@@ -872,7 +887,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                           </span>
                         </div>
                         <p className="text-xs text-gray-500 mt-1">
-                          {"Annual growth rate"}
+                          {policyReturnHint(config.policyType)}
                         </p>
                       </div>
                     </div>
