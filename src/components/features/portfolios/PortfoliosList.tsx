@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useCallback, useEffect } from "react"
 import { useRouter } from "next/router"
 import Link from "next/link"
-import { Portfolio, Currency, LeftOut } from "types/beancounter"
+import { Portfolio, Currency, LeftOut, NetWorth } from "types/beancounter"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { QuickTooltip } from "@components/ui/Tooltip"
@@ -11,25 +11,19 @@ import { getSortIcon, SortConfig } from "@lib/sortIcon"
 import { usePermissions } from "@hooks/usePermissions"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { usePortfolioReview } from "@components/features/portfolios/usePortfolioReview"
-import { convertAt } from "@lib/currency"
-import { compareKnown, lessKnown, percentOf, timesKnown } from "@lib/known"
+import { compareKnown, percentOf, timesKnown } from "@lib/known"
 import {
-  portfolioChange,
-  portfolioChangedValue,
-  portfolioIrr,
-  portfolioValue,
-} from "@lib/portfolio/portfolioFigures"
-import {
-  changeLeftOut,
-  gainLeftOut,
-  leavesOutDebt,
-  knownTotal,
-  mergeLeftOut,
-  namedOnly,
-  valueLeftOut,
-  withoutKnownCost,
-} from "@lib/leftOut"
-import { NO_FIGURE, todayIso } from "@lib/formatters"
+  addUp,
+  coversExactly,
+  type PortfolioRow,
+  rowChangeLeftOut,
+  sentRows,
+  sentTotal,
+  storedRow,
+} from "@lib/portfolio/portfolioRows"
+import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
+import OutsideAccountsNote from "@components/features/wealth/OutsideAccountsNote"
+import { formatDate, NO_FIGURE, todayIso } from "@lib/formatters"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
 interface PortfoliosListProps {
@@ -37,6 +31,8 @@ interface PortfoliosListProps {
   displayCurrency: Currency | null
   currencies: Currency[]
   fxRates: Record<string, number>
+  /** svc-position's figures of today. Shown when they are of these portfolios exactly. */
+  netWorth?: NetWorth
   onCurrencyChange: (currency: Currency) => void
   onImportClick: () => void
   onShareClick: (portfolioId?: string) => void
@@ -81,14 +77,26 @@ function isStale(valuedAt: string | undefined): boolean {
   return valuedAt !== todayIso()
 }
 
-// Format the valued at date for display
-function formatValuedAt(valuedAt: string | undefined): string {
-  if (!valuedAt) return "-"
-  const date = new Date(valuedAt)
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  })
+const formatValuedAt = (valuedAt: string | undefined): string =>
+  valuedAt
+    ? formatDate(valuedAt, {
+        month: "short",
+        day: "numeric",
+        year:
+          valuedAt.slice(0, 4) === todayIso().slice(0, 4)
+            ? undefined
+            : "numeric",
+      })
+    : "-"
+
+/** The day, or the days, of the valuations that `portfolios` are added up from. */
+function valuedNote(portfolios: Portfolio[]): string | null {
+  const days = portfolios.flatMap(({ valuedAt }) => valuedAt ?? []).sort()
+  if (days.length === 0) return null
+  const [first, last] = [days[0], days[days.length - 1]].map((day) =>
+    isStale(day) ? formatValuedAt(day) : "today",
+  )
+  return first === last ? `valued ${first}` : `valued ${first} to ${last}`
 }
 
 // Format the lastUpdated timestamp for tooltip
@@ -115,12 +123,6 @@ function gainOnDayText(
   return `${gainOnDay >= 0 ? "+" : ""}${displayCurrency?.code || ""} ${amount}`
 }
 
-/** The change on the day in percent of what it is measured on, before it. */
-const gainOnDayPercent = (
-  gainOnDay: number | null,
-  changedValue: number | null,
-): number | null => percentOf(gainOnDay, lessKnown(changedValue, gainOnDay))
-
 function signedPercent(value: number): string {
   return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`
 }
@@ -146,40 +148,30 @@ const SignedPercent: React.FC<{ value: number | null }> = ({ value }) =>
   )
 
 /** The return, naming what it does not count. */
-const PortfolioReturn: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
-  const irr = portfolioIrr(portfolio)
-  return (
-    <>
-      <SignedPercent value={timesKnown(irr, 100)} />
-      {irr !== null && (
-        <LeftOutNote
-          leftOut={gainLeftOut(portfolio.leftOut)}
-          className={ROW_NOTE_CLS}
-        />
-      )}
-    </>
-  )
-}
-
-/** What a portfolio's change on the day leaves out, and its value does not. */
-const portfolioChangeLeftOut = ({ leftOut }: Portfolio): LeftOut[] =>
-  leavesOutDebt(leftOut) ? [] : changeLeftOut(withoutKnownCost(leftOut))
+const PortfolioReturn: React.FC<{ row: PortfolioRow }> = ({
+  row: { irr, leftOut },
+}) => (
+  <>
+    <SignedPercent value={timesKnown(irr, 100)} />
+    {irr !== null && (
+      <LeftOutNote leftOut={gainLeftOut(leftOut)} className={ROW_NOTE_CLS} />
+    )}
+  </>
+)
 
 /** Move on the day: the percent, with the amount on hover unless values are hidden. */
 const DayMove: React.FC<{
-  gain: number | null
-  convertedGain: number | null
-  changedValue: number | null
+  move: Pick<PortfolioRow, "gain" | "gainPercent">
   displayCurrency: Currency | null
-}> = ({ gain, convertedGain, changedValue, displayCurrency }) => {
+}> = ({ move: { gain, gainPercent }, displayCurrency }) => {
   const { hideValues } = usePrivacyMode()
-  if (!gain) {
+  if (!gain && !gainPercent) {
     return <span className="text-gray-500">{NO_FIGURE}</span>
   }
-  const percent = <SignedPercent value={gainOnDayPercent(gain, changedValue)} />
+  const percent = <SignedPercent value={gainPercent} />
   if (hideValues) return percent
   return (
-    <QuickTooltip text={gainOnDayText(convertedGain, displayCurrency)}>
+    <QuickTooltip text={gainOnDayText(gain, displayCurrency)}>
       {percent}
     </QuickTooltip>
   )
@@ -254,17 +246,19 @@ const SortHeader: React.FC<{
   )
 }
 
-function sortPortfolios(
-  portfolios: Portfolio[],
+function sortRows(
+  rows: PortfolioRow[],
   sortConfig: SortConfig,
-): Portfolio[] {
-  if (!sortConfig.key) return portfolios
+): PortfolioRow[] {
+  if (!sortConfig.key) return rows
 
-  return [...portfolios].sort((a, b) => {
+  return [...rows].sort((rowA, rowB) => {
+    const { portfolio: a } = rowA
+    const { portfolio: b } = rowB
     let aValue = ""
     let bValue = ""
-    const byFigure = (figure: (p: Portfolio) => number | null): number =>
-      compareKnown(figure(a), figure(b), sortConfig.direction)
+    const byFigure = (figure: (row: PortfolioRow) => number | null): number =>
+      compareKnown(figure(rowA), figure(rowB), sortConfig.direction)
 
     switch (sortConfig.key) {
       case "code":
@@ -275,24 +269,12 @@ function sortPortfolios(
         aValue = a.name.toLowerCase()
         bValue = b.name.toLowerCase()
         break
-      case "currency":
-        aValue = a.currency.code.toLowerCase()
-        bValue = b.currency.code.toLowerCase()
-        break
-      case "base":
-        aValue = a.base.code.toLowerCase()
-        bValue = b.base.code.toLowerCase()
-        break
       case "marketValue":
-        return byFigure(portfolioValue)
+        return byFigure((row) => row.value)
       case "irr":
-        return byFigure(portfolioIrr)
-      case "gainOnDay":
-        return byFigure(portfolioChange)
+        return byFigure((row) => row.irr)
       case "gainOnDayPercent":
-        return byFigure((p) =>
-          gainOnDayPercent(portfolioChange(p), portfolioChangedValue(p)),
-        )
+        return byFigure((row) => row.gainPercent)
       case "valuedAt":
         aValue = a.valuedAt || ""
         bValue = b.valuedAt || ""
@@ -305,18 +287,6 @@ function sortPortfolios(
     return sortConfig.direction === "asc" ? result : -result
   })
 }
-
-/** A portfolio with no figure to show, as what a total leaves out. */
-const asLeftOut = (
-  portfolio: Portfolio,
-  reason: LeftOut["reason"],
-): LeftOut => ({
-  assetId: portfolio.id,
-  code: portfolio.code,
-  name: portfolio.name,
-  reason,
-  debt: (portfolioValue(portfolio) ?? 0) < 0,
-})
 
 /**
  * What a total of `portfolios` leaves out: a portfolio without a value, or the
@@ -338,6 +308,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
   displayCurrency,
   currencies,
   fxRates,
+  netWorth,
   onCurrencyChange,
   onImportClick,
   onShareClick,
@@ -357,11 +328,6 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
 
   const [selectedPortfolios, setSelectedPortfolios] = useState<Set<string>>(
     () => new Set(loadSelectedCodes()),
-  )
-
-  const sortedPortfolios = useMemo(
-    () => sortPortfolios(portfolios, sortConfig),
-    [portfolios, sortConfig],
   )
 
   // Effective selection intersects stored state with currently-visible
@@ -483,76 +449,27 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
       ? 1
       : fxRates[portfolio.base.code]
 
-  // What the row's value takes out of a total. Without a value, the holdings
-  // it lacks say why; without a rate, or a reason, the portfolio is named.
-  const outOfTotal = (
-    portfolio: Portfolio,
-    value: number | null,
-  ): LeftOut[] => {
-    const holdings = valueLeftOut(portfolio.leftOut)
-    if (value !== null) return holdings
-    if (portfolioValue(portfolio) !== null)
-      return [asLeftOut(portfolio, "NO_RATE")]
-    return holdings.length > 0 ? holdings : [asLeftOut(portfolio, "NO_VALUE")]
-  }
+  const stored = portfolios.map((p) => storedRow(p, rateFor(p)))
+  const isLive = netWorth !== undefined && coversExactly(netWorth, portfolios)
+  const unsorted = isLive ? sentRows(stored, netWorth) : stored
+  const total = isLive ? sentTotal(unsorted, netWorth) : addUp(stored)
+  const isSelected = ({ portfolio }: PortfolioRow): boolean =>
+    effectiveSelected.has(portfolio.code)
+  const rows = sortRows(unsorted, sortConfig)
+  const selectedRows = rows.filter(isSelected)
+  const selectedTotal = addUp(selectedRows)
+  const dateOf = (of: PortfolioRow[]): string | null =>
+    isLive ? null : valuedNote(of.map((row) => row.portfolio))
 
-  const rows = sortedPortfolios.map((portfolio) => {
-    const value = convertAt(portfolioValue(portfolio), rateFor(portfolio))
-    return {
-      portfolio,
-      value,
-      outOfTotal: outOfTotal(portfolio, value),
-      gain: convertAt(portfolioChange(portfolio), rateFor(portfolio)),
-      changedValue: convertAt(
-        portfolioChangedValue(portfolio),
-        rateFor(portfolio),
-      ),
-      selected: effectiveSelected.has(portfolio.code),
-    }
-  })
-
-  const leftOutOf = (of: typeof rows): LeftOut[] =>
-    mergeLeftOut(of.map((row) => row.outOfTotal))
-  const totalLeftOut = leftOutOf(rows)
-  // What has no value is named beside the value; the change names it again
-  // only when it leaves out more.
-  const outOfChange = ({
-    portfolio,
-    value,
-    gain,
-    outOfTotal,
-  }: (typeof rows)[number]): LeftOut[] => {
-    if (value === null) return outOfTotal
-    return gain === null
-      ? [asLeftOut(portfolio, "NO_VALUE")]
-      : withoutKnownCost(portfolio.leftOut)
+  // Live, only the change on the day and the return are of the last valuation.
+  const valuedTitle = ({ valuedAt, lastUpdated }: Portfolio): string => {
+    if (!valuedAt) return "Not yet valued"
+    const updated = formatLastUpdated(lastUpdated)
+    return `${isLive ? "Day % and IRR valued" : "Valued"}: ${valuedAt}${updated && ` (Updated: ${updated})`}`
   }
-  const isChangeShort = rows.some(
-    (row) =>
-      row.value !== null &&
-      (row.gain === null || portfolioChangeLeftOut(row.portfolio).length > 0),
-  )
-  const totalChangeLeftOut = mergeLeftOut([
-    namedOnly(rows.flatMap(outOfChange)),
-  ])
-  const totalMarketValue = knownTotal(
-    rows.map((row) => row.value),
-    totalLeftOut,
-  )
-  const totalGainOnDay = knownTotal(rows.map((row) => row.gain))
-  const changedValue = knownTotal(
-    rows.map((row) => row.changedValue),
-    totalLeftOut,
-  )
-  const selectedRows = rows.filter((row) => row.selected)
-  const selectedLeftOut = leftOutOf(selectedRows)
-  const selectedValue = knownTotal(
-    selectedRows.map((row) => row.value),
-    selectedLeftOut,
-  )
 
   const shareOf = (value: number | null): number | null =>
-    percentOf(value, totalMarketValue)
+    percentOf(value, total.value)
 
   const allSelected =
     portfolios.length > 0 && effectiveSelected.size === portfolios.length
@@ -636,28 +553,33 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
               className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1"
             >
               <span className="text-3xl font-bold tracking-tight tabular-nums text-gray-900">
-                <FormatValue symbol={mark} value={totalMarketValue} />
+                <FormatValue symbol={mark} value={total.value} />
               </span>
-              <LeftOutOfTotal portfolios={portfolios} leftOut={totalLeftOut} />
-              {totalMarketValue ? (
+              <LeftOutOfTotal portfolios={portfolios} leftOut={total.leftOut} />
+              {total.value ? (
                 <span className="flex items-baseline gap-1.5 text-sm">
-                  <SignedPercent
-                    value={gainOnDayPercent(totalGainOnDay, changedValue)}
-                  />
+                  <SignedPercent value={total.gainPercent} />
                   <span className="text-gray-500">{"today"}</span>
-                  {isChangeShort && (
-                    <LeftOutOfTotal
-                      portfolios={portfolios}
-                      leftOut={totalChangeLeftOut}
-                    />
-                  )}
+                  <LeftOutOfTotal
+                    portfolios={portfolios}
+                    leftOut={total.gainLeftOut}
+                  />
                 </span>
               ) : null}
               <span className="text-sm text-gray-500">
                 {portfolios.length}{" "}
                 {portfolios.length === 1 ? "portfolio" : "portfolios"}
               </span>
+              <span className="text-sm text-gray-500">{dateOf(rows)}</span>
             </div>
+            {isLive && (
+              <OutsideAccountsNote
+                value={netWorth.standaloneCompositeValue}
+                symbol={mark}
+                where="total"
+                className="mt-1"
+              />
+            )}
           </div>
         </div>
 
@@ -683,106 +605,105 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
             </span>
           </div>
 
-          {rows.map(({ portfolio, value, gain, selected }) => (
-            <div
-              key={portfolio.id}
-              className={`rounded-lg border overflow-hidden flex ${
-                selected
-                  ? "border-wealth-500 bg-wealth-50"
-                  : "border-gray-200 bg-white"
-              }`}
-            >
-              {/* Dedicated checkbox tap zone — outside the navigate region.
+          {rows.map((row) => {
+            const { portfolio, value, leftOut } = row
+            const selected = isSelected(row)
+            return (
+              <div
+                key={portfolio.id}
+                className={`rounded-lg border overflow-hidden flex ${
+                  selected
+                    ? "border-wealth-500 bg-wealth-50"
+                    : "border-gray-200 bg-white"
+                }`}
+              >
+                {/* Dedicated checkbox tap zone — outside the navigate region.
                   Wide enough to clear the 44px iOS HIG minimum so users
                   can toggle without accidentally opening the portfolio.
                   Uses `button` not `label` — a label wrapping a checkbox
                   re-dispatches click to the input, firing the handler
                   twice (toggle then toggle = no-op). The inner checkbox
                   is purely visual (aria-hidden, no handlers). */}
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={selected}
-                aria-label={`Select ${portfolio.code}`}
-                className="flex items-start justify-center px-4 py-4 cursor-pointer select-none"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  togglePortfolioSelection(portfolio.code)
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={selected}
-                  readOnly
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  className="w-5 h-5 text-wealth-600 rounded border-gray-300 focus:ring-wealth-500 pointer-events-none"
-                />
-              </button>
-              <div
-                className="flex-1 min-w-0 py-3 pr-2 cursor-pointer"
-                onClick={() => router.push(`/holdings/${portfolio.code}`)}
-              >
-                <div className="flex justify-between items-start gap-3 pr-2">
-                  <div className="min-w-0">
-                    <Link
-                      href={`/holdings/${portfolio.code}`}
-                      className="text-sm font-semibold text-wealth-600"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {portfolio.code}
-                    </Link>
-                    <div className="truncate text-sm text-gray-900">
-                      {portfolio.name}
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-xs tabular-nums text-gray-500">
-                      <span>
-                        {portfolio.base.symbol}
-                        {portfolio.base.code}
-                      </span>
-                      <ShareOfTotal share={shareOf(value)} compact />
-                      {isStale(portfolio.valuedAt) && (
-                        <span
-                          className="text-amber-700"
-                          title={`Valued: ${formatValuedAt(portfolio.valuedAt)}${portfolio.lastUpdated ? ` (Updated: ${formatLastUpdated(portfolio.lastUpdated)})` : ""}`}
-                        >
-                          <i className="fas fa-clock mr-1 text-xs"></i>
-                          {formatValuedAt(portfolio.valuedAt)}
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={selected}
+                  aria-label={`Select ${portfolio.code}`}
+                  className="flex items-start justify-center px-4 py-4 cursor-pointer select-none"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    togglePortfolioSelection(portfolio.code)
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    readOnly
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="w-5 h-5 text-wealth-600 rounded border-gray-300 focus:ring-wealth-500 pointer-events-none"
+                  />
+                </button>
+                <div
+                  className="flex-1 min-w-0 py-3 pr-2 cursor-pointer"
+                  onClick={() => router.push(`/holdings/${portfolio.code}`)}
+                >
+                  <div className="flex justify-between items-start gap-3 pr-2">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/holdings/${portfolio.code}`}
+                        className="text-sm font-semibold text-wealth-600"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {portfolio.code}
+                      </Link>
+                      <div className="truncate text-sm text-gray-900">
+                        {portfolio.name}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 text-xs tabular-nums text-gray-500">
+                        <span>
+                          {portfolio.base.symbol}
+                          {portfolio.base.code}
                         </span>
-                      )}
+                        <ShareOfTotal share={shareOf(value)} compact />
+                        {isStale(portfolio.valuedAt) && (
+                          <span
+                            className="text-amber-700"
+                            title={valuedTitle(portfolio)}
+                          >
+                            <i className="fas fa-clock mr-1 text-xs"></i>
+                            {formatValuedAt(portfolio.valuedAt)}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <div className="max-w-[55%] text-right shrink-0">
-                    <div className="text-base font-semibold tabular-nums text-gray-900">
-                      <FormatValue symbol={mark} value={value} />
-                    </div>
-                    <LeftOutNote
-                      leftOut={valueLeftOut(portfolio.leftOut)}
-                      className={ROW_NOTE_CLS}
-                    />
-                    <div className="text-sm">
-                      <DayMove
-                        gain={portfolioChange(portfolio)}
-                        convertedGain={gain}
-                        changedValue={portfolioChangedValue(portfolio)}
-                        displayCurrency={displayCurrency}
-                      />
+                    <div className="max-w-[55%] text-right shrink-0">
+                      <div className="text-base font-semibold tabular-nums text-gray-900">
+                        <FormatValue symbol={mark} value={value} />
+                      </div>
                       <LeftOutNote
-                        leftOut={portfolioChangeLeftOut(portfolio)}
+                        leftOut={valueLeftOut(leftOut)}
                         className={ROW_NOTE_CLS}
                       />
-                    </div>
-                    <div className="text-sm">
-                      <PortfolioReturn portfolio={portfolio} />
+                      <div className="text-sm">
+                        <DayMove move={row} displayCurrency={displayCurrency} />
+                        <LeftOutNote
+                          leftOut={rowChangeLeftOut(leftOut)}
+                          className={ROW_NOTE_CLS}
+                        />
+                      </div>
+                      <div className="text-sm">
+                        <PortfolioReturn row={row} />
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="mt-1 -mb-1">
-                  {rowActions(portfolio, "touch")}
+                  <div className="mt-1 -mb-1">
+                    {rowActions(portfolio, "touch")}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
 
         {/* Desktop: Table layout */}
@@ -854,94 +775,87 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {rows.map(({ portfolio, value, gain, selected }) => (
-                  <tr
-                    key={portfolio.id}
-                    className={`group cursor-pointer ${
-                      selected
-                        ? "bg-wealth-50 hover:bg-wealth-100"
-                        : "hover:bg-gray-50"
-                    }`}
-                    onClick={(e) => {
-                      if (
-                        !(e.target as HTMLElement).closest(
-                          ".action-buttons, .selection-checkbox, a",
-                        )
-                      ) {
-                        router.push(`/holdings/${portfolio.code}`)
-                      }
-                    }}
-                  >
-                    <td className="px-4 py-2.5 text-center selection-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={selected}
-                        onChange={() =>
-                          togglePortfolioSelection(portfolio.code)
+                {rows.map((row) => {
+                  const { portfolio, value, leftOut } = row
+                  const selected = isSelected(row)
+                  return (
+                    <tr
+                      key={portfolio.id}
+                      className={`group cursor-pointer ${
+                        selected
+                          ? "bg-wealth-50 hover:bg-wealth-100"
+                          : "hover:bg-gray-50"
+                      }`}
+                      onClick={(e) => {
+                        if (
+                          !(e.target as HTMLElement).closest(
+                            ".action-buttons, .selection-checkbox, a",
+                          )
+                        ) {
+                          router.push(`/holdings/${portfolio.code}`)
                         }
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label={`Select ${portfolio.code}`}
-                        className="w-4 h-4 text-wealth-600 rounded border-gray-300 focus:ring-wealth-500 cursor-pointer"
-                      />
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <Link
-                        href={`/holdings/${portfolio.code}`}
-                        className="text-sm font-semibold text-wealth-600 rounded-sm hover:underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-wealth-500"
-                      >
-                        {portfolio.code}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-2.5 text-sm text-gray-900">
-                      {portfolio.name}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-sm font-medium tabular-nums text-gray-900">
-                      <FormatValue value={value} />
-                      <LeftOutNote
-                        leftOut={valueLeftOut(portfolio.leftOut)}
-                        className={ROW_NOTE_CLS}
-                      />
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <ShareOfTotal share={shareOf(value)} />
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-sm">
-                      <DayMove
-                        gain={portfolioChange(portfolio)}
-                        convertedGain={gain}
-                        changedValue={portfolioChangedValue(portfolio)}
-                        displayCurrency={displayCurrency}
-                      />
-                      <LeftOutNote
-                        leftOut={portfolioChangeLeftOut(portfolio)}
-                        className={ROW_NOTE_CLS}
-                      />
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-sm">
-                      <PortfolioReturn portfolio={portfolio} />
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-sm text-gray-500 whitespace-nowrap hidden xl:table-cell">
-                      <span
-                        title={
-                          portfolio.valuedAt
-                            ? `Valued: ${portfolio.valuedAt}${portfolio.lastUpdated ? ` (Updated: ${formatLastUpdated(portfolio.lastUpdated)})` : ""}`
-                            : "Not yet valued"
-                        }
-                      >
-                        {isStale(portfolio.valuedAt) && (
-                          <i className="fas fa-clock mr-1.5 text-xs text-amber-700"></i>
-                        )}
-                        {formatValuedAt(portfolio.valuedAt)}
-                      </span>
-                    </td>
-                    <td className="py-1 pl-2 pr-3 whitespace-nowrap">
-                      {/* Faint until the row is in play, so the column never reads as an empty band; full for touch and keyboard. */}
-                      <div className="transition-opacity [@media(hover:hover)]:opacity-40 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
-                        {rowActions(portfolio, "compact")}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      }}
+                    >
+                      <td className="px-4 py-2.5 text-center selection-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          onChange={() =>
+                            togglePortfolioSelection(portfolio.code)
+                          }
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={`Select ${portfolio.code}`}
+                          className="w-4 h-4 text-wealth-600 rounded border-gray-300 focus:ring-wealth-500 cursor-pointer"
+                        />
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Link
+                          href={`/holdings/${portfolio.code}`}
+                          className="text-sm font-semibold text-wealth-600 rounded-sm hover:underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-wealth-500"
+                        >
+                          {portfolio.code}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-2.5 text-sm text-gray-900">
+                        {portfolio.name}
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-sm font-medium tabular-nums text-gray-900">
+                        <FormatValue value={value} />
+                        <LeftOutNote
+                          leftOut={valueLeftOut(leftOut)}
+                          className={ROW_NOTE_CLS}
+                        />
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <ShareOfTotal share={shareOf(value)} />
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-sm">
+                        <DayMove move={row} displayCurrency={displayCurrency} />
+                        <LeftOutNote
+                          leftOut={rowChangeLeftOut(leftOut)}
+                          className={ROW_NOTE_CLS}
+                        />
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-sm">
+                        <PortfolioReturn row={row} />
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-sm text-gray-500 whitespace-nowrap hidden xl:table-cell">
+                        <span title={valuedTitle(portfolio)}>
+                          {isStale(portfolio.valuedAt) && (
+                            <i className="fas fa-clock mr-1.5 text-xs text-amber-700"></i>
+                          )}
+                          {formatValuedAt(portfolio.valuedAt)}
+                        </span>
+                      </td>
+                      <td className="py-1 pl-2 pr-3 whitespace-nowrap">
+                        {/* Faint until the row is in play, so the column never reads as an empty band; full for touch and keyboard. */}
+                        <div className="transition-opacity [@media(hover:hover)]:opacity-40 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
+                          {rowActions(portfolio, "compact")}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
               <tfoot className="border-t border-gray-200 bg-gray-50">
                 <tr>
@@ -952,16 +866,11 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     {"Total"}: {displayCurrency?.code}
                   </td>
                   <td className="px-4 py-2.5 text-right text-sm font-semibold tabular-nums text-gray-900">
-                    <FormatValue symbol={mark} value={totalMarketValue} />
+                    <FormatValue symbol={mark} value={total.value} />
                   </td>
                   <td></td>
                   <td className="px-4 py-2.5 text-right text-sm">
-                    <DayMove
-                      gain={totalGainOnDay}
-                      convertedGain={totalGainOnDay}
-                      changedValue={changedValue}
-                      displayCurrency={displayCurrency}
-                    />
+                    <DayMove move={total} displayCurrency={displayCurrency} />
                   </td>
                   <td colSpan={3}></td>
                 </tr>
@@ -981,9 +890,13 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
             {effectiveSelected.size} {"selected"}
           </span>
           <span className="hidden sm:inline text-sm tabular-nums text-gray-600">
-            <FormatValue symbol={mark} value={selectedValue} />
+            <FormatValue symbol={mark} value={selectedTotal.value} />{" "}
+            <span className="text-gray-500">{dateOf(selectedRows)}</span>
           </span>
-          <LeftOutOfTotal portfolios={portfolios} leftOut={selectedLeftOut} />
+          <LeftOutOfTotal
+            portfolios={portfolios}
+            leftOut={selectedTotal.leftOut}
+          />
           <button
             type="button"
             onClick={clearSelection}

@@ -20,6 +20,8 @@ import ConsolidatePortfoliosDialog from "@components/features/portfolios/Consoli
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import TabBar from "@components/ui/TabBar"
 import { usePortfolios } from "@hooks/usePortfolios"
+import { useNetWorth } from "@components/features/wealth/useNetWorth"
+import { coversExactly } from "@lib/portfolio/portfolioRows"
 import { sharesManagedKey, simpleFetcher } from "@utils/api/fetchHelper"
 
 type PortfolioTabId = "my" | "inactive" | "managed"
@@ -112,6 +114,21 @@ export default withPageAuthRequired(function Portfolios({
   const activePortfolios = portfolios.filter((p) => p.active !== false)
   const inactivePortfolios = portfolios.filter((p) => p.active === false)
 
+  // The total of all active portfolios is svc-position's, as the wealth page
+  // shows it. When it cannot be had, the list adds up the last valuations.
+  const {
+    netWorth,
+    isLoading: netWorthLoading,
+    isValidating: netWorthRefreshing,
+  } = useNetWorth(
+    activeTab === "my" && activePortfolios.length > 0 ? displayCurrency : null,
+  )
+  const netWorthPending =
+    netWorthLoading ||
+    (netWorthRefreshing &&
+      netWorth !== undefined &&
+      !coversExactly(netWorth, activePortfolios))
+
   // Hide the Managed tab when the user has nothing shared with them.
   // Cheap GET — same endpoint ManagedPortfolios uses; SWR will dedupe.
   const { data: managedSharesData } = useSwr<{ data: unknown[] }>(
@@ -174,7 +191,8 @@ export default withPageAuthRequired(function Portfolios({
     return rootLoader("Loading...")
   }
 
-  const valuesPending = isLoading || (portfolios.length > 0 && !fxRatesReady)
+  const valuesPending =
+    isLoading || netWorthPending || (portfolios.length > 0 && !fxRatesReady)
 
   return (
     <>
@@ -225,6 +243,7 @@ export default withPageAuthRequired(function Portfolios({
             displayCurrency={displayCurrency}
             currencies={currencies}
             fxRates={fxRates}
+            netWorth={netWorth}
             onCurrencyChange={setDisplayCurrency}
             onImportClick={handleImportClick}
             onShareClick={handleShareClick}

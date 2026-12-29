@@ -11,6 +11,8 @@ import { netWorthUrl } from "@utils/api/client/holdings"
 export interface UseNetWorthResult {
   netWorth: NetWorth | undefined
   isLoading: boolean
+  /** Whether a request is under way, `netWorth` being that of an earlier one. */
+  isValidating: boolean
   /** Set when the request failed; `netWorth` is then undefined and not loading. */
   error: Error | undefined
 }
@@ -63,15 +65,14 @@ export function useNetWorth(
   const query = wealthQuery(displayCurrency, excludedPortfolioIds, portfolios)
   const key = query && netWorthUrl(query)
 
-  const { data, isLoading, error } = useSwr<NetWorthResponse, Error>(
-    key,
-    key ? simpleFetcher(key) : null,
-    {
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-      dedupingInterval: 60000,
-    },
-  )
+  const { data, isLoading, isValidating, error } = useSwr<
+    NetWorthResponse,
+    Error
+  >(key, key ? simpleFetcher(key) : null, {
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    dedupingInterval: 60000,
+  })
 
-  return { netWorth: data?.data, isLoading, error }
+  return { netWorth: data?.data, isLoading, isValidating, error }
 }

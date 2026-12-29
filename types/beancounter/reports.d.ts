@@ -95,6 +95,10 @@ export interface NetWorthPortfolio {
   irr: number | null
   /** What `value` does not count. Absent from an older svc-position. */
   leftOut?: LeftOut[]
+  /** Its change on the day of its last valuation, which `value` is not of. Absent from an older svc-position. */
+  gainOnDay?: number | null
+  /** What gainOnDay is measured on, as in {@link NetWorth}. */
+  gainOnDayValue?: number | null
 }
 
 export interface NetWorth {

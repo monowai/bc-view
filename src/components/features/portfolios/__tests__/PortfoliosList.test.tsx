@@ -2,6 +2,7 @@ import React from "react"
 import { render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import PortfoliosList from "../PortfoliosList"
+import { formatDate } from "@lib/formatters"
 import { makePortfolio, NZD, USD } from "@test-fixtures/beancounter"
 
 let mockPermissions = {
@@ -99,11 +100,7 @@ describe("PortfoliosList with a value of an earlier day", () => {
   it("shows the day of the value in the card as in the table", () => {
     renderList({ USD: 1 }, [{ ...usdPortfolio, valuedAt: "2024-03-14" }])
 
-    const day = new Date("2024-03-14").toLocaleDateString(undefined, {
-      month: "short",
-      day: "numeric",
-    })
-    expect(screen.getAllByText(day)).toHaveLength(2)
+    expect(screen.getAllByText(formatDate("2024-03-14"))).toHaveLength(2)
   })
 })
 

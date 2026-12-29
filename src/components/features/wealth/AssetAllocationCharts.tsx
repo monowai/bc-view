@@ -22,6 +22,7 @@ import {
 } from "@lib/allocation/aggregateHoldings"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import LeftOutNote from "@components/ui/LeftOutNote"
+import OutsideAccountsNote from "@components/features/wealth/OutsideAccountsNote"
 import WealthSection from "@components/features/wealth/WealthSection"
 import AllocationControls from "@components/features/allocation/AllocationControls"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
@@ -312,17 +313,12 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
             </div>
           </div>
         </div>
-        {!!summary.standaloneCompositeValue && (
-          <p className="mt-4 text-sm text-gray-500">
-            Not in the charts:{" "}
-            <FormatValue
-              symbol={displayCurrency?.symbol}
-              value={summary.standaloneCompositeValue}
-              scale={0}
-            />{" "}
-            in accounts outside your portfolios
-          </p>
-        )}
+        <OutsideAccountsNote
+          value={summary.standaloneCompositeValue}
+          symbol={displayCurrency?.symbol}
+          where="charts"
+          className="mt-4"
+        />
       </>
     </WealthSection>
   )
