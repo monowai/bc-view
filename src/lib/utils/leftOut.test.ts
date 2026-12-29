@@ -106,6 +106,11 @@ describe("why a holding is left out", () => {
 })
 
 describe("putting parts together", () => {
+  it("one that is a debt in any of the lists is a debt", () => {
+    const debt = { ...acme, debt: true }
+    expect(mergeLeftOut([[debt], null, [acme]])).toEqual([debt])
+  })
+
   it("adds up those with a known part", () => {
     expect(knownTotal([100, null, -20])).toBe(80)
     expect(knownTotal([])).toBe(0)

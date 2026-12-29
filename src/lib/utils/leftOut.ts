@@ -4,6 +4,9 @@ import { holdsCash, isPolicy } from "@lib/assets/assetUtils"
 import { lessKnown, partOf, sumKnown } from "@lib/known"
 import type { ValueInOption } from "types/constants"
 
+/** What a service leaves out: null or absent when it is nothing, or an older one does not say. */
+export type SentLeftOut = LeftOut[] | null | undefined
+
 export const nameOf = ({ name, code }: LeftOut): string => name || code
 
 /** Whether something is owed on it: it is worth less than nothing in its own currency or, without a value there, by its units. */
@@ -47,34 +50,37 @@ export const missingPriceLabel = (
 const NO_COST = "NO_COST"
 
 /** What a value leaves out. A holding with no known cost is still in it. */
-export const valueLeftOut = (leftOut: LeftOut[] = []): LeftOut[] =>
-  leftOut.filter((item) => item.reason !== NO_COST)
+export const valueLeftOut = (leftOut: SentLeftOut): LeftOut[] =>
+  (leftOut ?? []).filter((item) => item.reason !== NO_COST)
 
 /**
  * The debts a value leaves out. With one there is no value to show: the rest
  * alone would overstate what is held.
  */
-export const debtsLeftOut = (leftOut: LeftOut[] = []): LeftOut[] =>
+export const debtsLeftOut = (leftOut: SentLeftOut): LeftOut[] =>
   valueLeftOut(leftOut).filter((item) => item.debt)
 
-export const leavesOutDebt = (leftOut: LeftOut[] | undefined): boolean =>
+export const leavesOutDebt = (leftOut: SentLeftOut): boolean =>
   debtsLeftOut(leftOut).length > 0
+
+/** `leftOut` beside a figure that is shown without a debt too: there that is left out like any other. */
+export const namedOnly = (leftOut: SentLeftOut): LeftOut[] =>
+  (leftOut ?? []).map((item) => ({ ...item, debt: false }))
 
 /**
  * What a gain or a return leaves out, when the note on the value beside it does
- * not say so: it leaves out more, or there is no value. A gain is shown without
- * a debt too, so there that is left out like any other.
+ * not say so: it leaves out more, or there is no value.
  */
-export const gainLeftOut = (leftOut: LeftOut[] = []): LeftOut[] =>
-  leavesOutDebt(leftOut) || leftOut.some((item) => item.reason === NO_COST)
-    ? leftOut.map((item) => ({ ...item, debt: false }))
+export const gainLeftOut = (leftOut: SentLeftOut): LeftOut[] =>
+  leavesOutDebt(leftOut) || leftOut?.some((item) => item.reason === NO_COST)
+    ? namedOnly(leftOut)
     : []
 
 /** The value when nothing is left out of it: only then is a share of it one to trade on. */
 export const completeValue = ({
   marketValue,
   leftOut,
-}: Pick<Total, "marketValue" | "leftOut">): number | null =>
+}: Pick<Total, "marketValue"> & { leftOut?: SentLeftOut }): number | null =>
   valueLeftOut(leftOut).length === 0 ? marketValue : null
 
 /** A holding that is counted by value, and not in the gain. */
@@ -228,10 +234,12 @@ export function knownTotal(
   return known.length === 0 && parts.length > 0 ? null : sumKnown(known)
 }
 
-/** The assets of several lists, each once. A list never sent leaves out none. */
-export function mergeLeftOut(lists: (LeftOut[] | undefined)[]): LeftOut[] {
+/** The assets of several lists, each once: as a debt when it is one in any of them. */
+export function mergeLeftOut(lists: SentLeftOut[]): LeftOut[] {
+  const items = lists.flatMap((list) => list ?? [])
+  const debts = items.filter((item) => item.debt)
   const byAsset = new Map(
-    lists.flatMap((list) => list ?? []).map((item) => [item.assetId, item]),
+    [...items, ...debts].map((item) => [item.assetId, item]),
   )
   return [...byAsset.values()]
 }

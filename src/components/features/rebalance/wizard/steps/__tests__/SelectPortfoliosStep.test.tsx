@@ -47,6 +47,23 @@ describe("SelectPortfoliosStep — mixed-currency guard (#1156)", () => {
     jest.clearAllMocks()
   })
 
+  it("names what a portfolio's value does not count", () => {
+    mockPortfolios([
+      {
+        ...usdPortfolio,
+        leftOut: [
+          { assetId: "acme", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+        ],
+      },
+      usdPortfolio2,
+    ])
+    render(
+      <SelectPortfoliosStep selectedPortfolioIds={[]} onChange={onChange} />,
+    )
+
+    expect(screen.getByText("without Acme")).toBeInTheDocument()
+  })
+
   it("shows no currency warning when only one portfolio is selected", () => {
     mockPortfolios([nzdPortfolio, usdPortfolio])
     render(

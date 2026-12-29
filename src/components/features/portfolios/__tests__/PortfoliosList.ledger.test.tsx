@@ -1,7 +1,7 @@
 import React from "react"
 import { render, screen, within, fireEvent } from "@testing-library/react"
 import "@testing-library/jest-dom"
-import { Currency, Portfolio } from "types/beancounter"
+import { Currency, LeftOut, Portfolio } from "types/beancounter"
 import PortfoliosList from "../PortfoliosList"
 import NetWorthToday from "@components/features/wealth/NetWorthToday"
 import { toTodayChange } from "@lib/wealth/wealthSummary"
@@ -121,6 +121,17 @@ describe("PortfoliosList ledger", () => {
       )
     })
 
+    it("names an overdrawn one there like any other", () => {
+      const summary = summaryOf({
+        ...growth,
+        marketValue: -500,
+        gainOnDay: null,
+      })
+      expect(summary).toHaveTextContent(
+        /500\.00\+0\.25%todaywithout Growth Fund/,
+      )
+    })
+
     it("says the change is not known when none is", () => {
       renderList([{ ...growth, marketValue: 1_000, gainOnDay: null }])
       expect(screen.getByTestId("portfolios-summary")).toHaveTextContent(
@@ -150,6 +161,97 @@ describe("PortfoliosList ledger", () => {
       fireEvent.click(button)
       expect(order().at(-1)).toBe("Growth")
     })
+  })
+
+  describe("with a portfolio valued by its known part", () => {
+    const missing = (
+      name: string,
+      reason: LeftOut["reason"] = "NO_PRICE",
+      debt = false,
+    ): LeftOut => ({ assetId: name, code: name, name, reason, debt })
+    const partial = (
+      code: string,
+      marketValue: number | null,
+      ...leftOut: LeftOut[]
+    ): Portfolio => ({
+      ...portfolio(code, 0, 0, 0.1),
+      marketValue,
+      valuedAt: "2024-03-14",
+      leftOut,
+    })
+    const rowOf = (name: RegExp): HTMLElement =>
+      screen.getAllByRole("row", { name })[0]
+    const summary = (): HTMLElement => screen.getByTestId("portfolios-summary")
+
+    it("names what is missing in its row, its card and the total", () => {
+      renderList([...book, partial("Growth", 1_000, missing("Acme"))])
+      expect(rowOf(/Growth/)).toHaveTextContent("1,000.00without Acme")
+      expect(summary()).toHaveTextContent("2,000.00without Acme")
+      // Row, card and total.
+      expect(screen.getAllByText("without Acme")).toHaveLength(3)
+      expect(rowOf(/AAA/)).not.toHaveTextContent("without")
+    })
+
+    it("names an asset missing from two of them once in the total", () => {
+      renderList([
+        partial("Growth", 1_000, missing("Acme")),
+        partial("Income", 500, missing("Acme"), missing("Beta")),
+      ])
+      expect(summary()).toHaveTextContent("1,500.00without Acme and Beta")
+    })
+
+    it("names a holding with no known cost at the return alone", () => {
+      renderList([partial("Growth", 1_000, missing("Pension", "NO_COST"))])
+      expect(rowOf(/Growth/)).toHaveTextContent("+10.00%without Pension")
+      expect(summary()).not.toHaveTextContent("without")
+    })
+
+    it("says why one that leaves out a debt has no value, nor the total", () => {
+      renderList([
+        ...book,
+        partial("Growth", null, missing("Everyday", "NO_RATE", true)),
+      ])
+      const why = "–No total: overdrawn Everyday has no exchange rate"
+      expect(rowOf(/Growth/)).toHaveTextContent(why)
+      expect(summary()).toHaveTextContent(why)
+      // There is no return either, so nothing to say of it.
+      expect(rowOf(/Growth/)).not.toHaveTextContent("without")
+    })
+
+    it("names the portfolio, not its holdings, when all of it is missing", () => {
+      const eur = { code: "EUR", symbol: "E" } as Currency
+      renderList([
+        ...book,
+        {
+          ...partial("Growth", 500, missing("Acme")),
+          currency: eur,
+          base: eur,
+        },
+      ])
+      expect(summary()).toHaveTextContent("1,000.00without Growth Fund")
+      expect(summary()).not.toHaveTextContent("Acme")
+    })
+
+    it("counts holdings and portfolios together as items", () => {
+      const four = ["Acme", "Beta", "Gamma", "Delta"].map((n) => missing(n))
+      renderList([partial("Growth", 1_000, ...four)])
+      expect(summary()).toHaveTextContent("without 4 holdings")
+      renderList([
+        partial("Growth", 1_000, ...four.slice(1)),
+        partial("Income", null),
+      ])
+      expect(screen.getAllByTestId("portfolios-summary")[1]).toHaveTextContent(
+        "without 4 items",
+      )
+    })
+
+    it.each([null, undefined, []])(
+      "says nothing when none is: %p",
+      (leftOut) => {
+        renderList([{ ...book[0], leftOut }])
+        expect(document.body).not.toHaveTextContent("without")
+      },
+    )
   })
 
   describe("with a balance stated again on the day", () => {

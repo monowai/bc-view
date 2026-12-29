@@ -12,6 +12,8 @@ import PortfolioDetailsTable from "@components/features/wealth/PortfolioDetailsT
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import { formatKnown, toErrorMessage } from "@lib/formatters"
+import LeftOutNote from "@components/ui/LeftOutNote"
+import { valueLeftOut } from "@lib/leftOut"
 import { portfolioValue } from "@lib/portfolio/portfolioFigures"
 
 type SortConfig = {
@@ -462,6 +464,10 @@ export default function NetWorthTab(): React.ReactElement {
                         Math.round(value).toLocaleString(),
                       )}
                     </span>
+                    <LeftOutNote
+                      leftOut={valueLeftOut(portfolio.leftOut)}
+                      className="text-xs text-gray-500 dark:text-gray-400"
+                    />
                     {/* Buttons carrying the radio role, not labels wrapping
                         inputs — the wrapped form double-fires. Roving
                         tabindex: Tab reaches the group once, landing on the

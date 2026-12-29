@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react"
+import { completeValue } from "@lib/leftOut"
 import { Asset, Portfolio, RebalanceData } from "types/beancounter"
 import MathInput from "@components/ui/MathInput"
 import Dialog from "@components/ui/Dialog"
@@ -41,8 +42,8 @@ const TargetWeightDialog: React.FC<TargetWeightDialogProps> = ({
   // target-weight sizing (#1156). Without it, a foreign-currency asset's
   // required-share count is silently wrong by the fx ratio.
   const calculation = useMemo(() => {
-    const portfolioValue = portfolio.marketValue
-    // Nothing can be sized against a value that is not known.
+    const portfolioValue = completeValue(portfolio)
+    // Nothing can be sized against a value that is not all known.
     if (portfolioValue === null || portfolioValue <= 0 || currentPrice <= 0) {
       return { shares: 0, type: "BUY" as const }
     }
@@ -67,7 +68,7 @@ const TargetWeightDialog: React.FC<TargetWeightDialogProps> = ({
   }, [
     targetWeight,
     currentWeight,
-    portfolio.marketValue,
+    portfolio,
     currentPrice,
     currentQuantity,
     fxRate,

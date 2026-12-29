@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from "react"
+import { completeValue } from "@lib/leftOut"
 import { Controller, useForm } from "react-hook-form"
 import { yupResolver } from "@hookform/resolvers/yup"
 import { Portfolio, QuickSellData, BrokerWithAccounts } from "types/beancounter"
@@ -393,7 +394,7 @@ const TradeInputForm: React.FC<{
   // not fall back to the portfolio's own, which is a different valuation.
   const weightBasis =
     (weightBasisMarketValue === undefined
-      ? portfolio.marketValue
+      ? completeValue(portfolio)
       : weightBasisMarketValue) ?? 0
   // `price` is the asset's trade currency but `weightBasis` is base currency.
   // fxRate (trade->base) reconciles them so weights/target-sizing are correct

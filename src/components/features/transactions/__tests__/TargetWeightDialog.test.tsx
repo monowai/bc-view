@@ -301,6 +301,38 @@ describe("TargetWeightDialog Component", () => {
   })
 
   describe("Edge Cases", () => {
+    it("sizes nothing against the known part of a portfolio", async () => {
+      render(
+        <TargetWeightDialog
+          modalOpen={true}
+          onClose={mockOnClose}
+          onConfirm={mockOnConfirm}
+          asset={mockAsset}
+          portfolio={{
+            ...mockPortfolio,
+            leftOut: [
+              {
+                assetId: "acme",
+                code: "ACME",
+                name: "Acme",
+                reason: "NO_PRICE",
+              },
+            ],
+          }}
+          currentWeight={5}
+          currentQuantity={100}
+          currentPrice={150}
+        />,
+      )
+
+      const input = screen.getByRole("textbox")
+      fireEvent.change(input, { target: { value: "10" } })
+      fireEvent.blur(input)
+
+      await waitFor(() => expect(input).toHaveValue("10"))
+      expect(screen.getByText("Proceed")).toBeDisabled()
+    })
+
     it("should handle target weight of 0 (sell all)", async () => {
       render(
         <TargetWeightDialog

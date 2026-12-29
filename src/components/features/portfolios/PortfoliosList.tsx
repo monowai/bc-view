@@ -19,7 +19,13 @@ import {
   portfolioIrr,
   portfolioValue,
 } from "@lib/portfolio/portfolioFigures"
-import { knownTotal } from "@lib/leftOut"
+import {
+  gainLeftOut,
+  knownTotal,
+  mergeLeftOut,
+  namedOnly,
+  valueLeftOut,
+} from "@lib/leftOut"
 import { NO_FIGURE, todayIso } from "@lib/formatters"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
@@ -39,6 +45,8 @@ interface PortfoliosListProps {
 
 const SECONDARY_BUTTON_CLS =
   "inline-flex items-center rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-wealth-500"
+
+const ROW_NOTE_CLS = "block text-xs font-normal text-gray-500"
 
 const SELECTED_STORAGE_KEY = "bc-portfolios-selected"
 
@@ -133,6 +141,22 @@ const SignedPercent: React.FC<{ value: number | null }> = ({ value }) =>
       {signedPercent(value)}
     </span>
   )
+
+/** The return, naming what it does not count. */
+const PortfolioReturn: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
+  const irr = portfolioIrr(portfolio)
+  return (
+    <>
+      <SignedPercent value={timesKnown(irr, 100)} />
+      {irr !== null && (
+        <LeftOutNote
+          leftOut={gainLeftOut(portfolio.leftOut)}
+          className={ROW_NOTE_CLS}
+        />
+      )}
+    </>
+  )
+}
 
 /** Move on the day: the percent, with the amount on hover unless values are hidden. */
 const DayMove: React.FC<{
@@ -273,6 +297,33 @@ function sortPortfolios(
     const result = aValue.localeCompare(bValue)
     return sortConfig.direction === "asc" ? result : -result
   })
+}
+
+/** A portfolio with no figure to show, as what a total leaves out. */
+const asLeftOut = (
+  portfolio: Portfolio,
+  reason: LeftOut["reason"],
+): LeftOut => ({
+  assetId: portfolio.id,
+  code: portfolio.code,
+  name: portfolio.name,
+  reason,
+  debt: (portfolioValue(portfolio) ?? 0) < 0,
+})
+
+/**
+ * What a total of `portfolios` leaves out: a portfolio without a value, or the
+ * holdings its value does not count.
+ */
+const LeftOutOfTotal: React.FC<{
+  portfolios: Portfolio[]
+  leftOut: LeftOut[]
+}> = ({ portfolios, leftOut }) => {
+  const ids = new Set(portfolios.map((p) => p.id))
+  const whole = leftOut.filter((item) => ids.has(item.assetId)).length
+  const noun =
+    whole === 0 ? "holding" : whole === leftOut.length ? "portfolio" : "item"
+  return <LeftOutNote leftOut={leftOut} noun={noun} />
 }
 
 const PortfoliosList: React.FC<PortfoliosListProps> = ({
@@ -425,43 +476,60 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
       ? 1
       : fxRates[portfolio.base.code]
 
-  const rows = sortedPortfolios.map((portfolio) => ({
-    portfolio,
-    value: convertAt(portfolioValue(portfolio), rateFor(portfolio)),
-    gain: convertAt(portfolioChange(portfolio), rateFor(portfolio)),
-    changedValue: convertAt(
-      portfolioChangedValue(portfolio),
-      rateFor(portfolio),
-    ),
-    selected: effectiveSelected.has(portfolio.code),
-  }))
+  // What the row's value takes out of a total. Without a value, the holdings
+  // it lacks say why; without a rate, or a reason, the portfolio is named.
+  const outOfTotal = (
+    portfolio: Portfolio,
+    value: number | null,
+  ): LeftOut[] => {
+    const holdings = valueLeftOut(portfolio.leftOut)
+    if (value !== null) return holdings
+    if (portfolioValue(portfolio) !== null)
+      return [asLeftOut(portfolio, "NO_RATE")]
+    return holdings.length > 0 ? holdings : [asLeftOut(portfolio, "NO_VALUE")]
+  }
 
-  const without = (of: typeof rows, figure: "value" | "gain"): LeftOut[] =>
-    of
-      .filter((row) => row[figure] === null)
-      .map(({ portfolio, value }) => ({
-        assetId: portfolio.id,
-        code: portfolio.code,
-        name: portfolio.name,
-        reason:
-          value === null && portfolioValue(portfolio) !== null
-            ? "NO_RATE"
-            : "NO_VALUE",
-        debt: (portfolioValue(portfolio) ?? 0) < 0,
-      }))
-  const valueLeftOut = without(rows, "value")
-  const changeLeftOut = without(rows, "gain")
+  const rows = sortedPortfolios.map((portfolio) => {
+    const value = convertAt(portfolioValue(portfolio), rateFor(portfolio))
+    return {
+      portfolio,
+      value,
+      outOfTotal: outOfTotal(portfolio, value),
+      gain: convertAt(portfolioChange(portfolio), rateFor(portfolio)),
+      changedValue: convertAt(
+        portfolioChangedValue(portfolio),
+        rateFor(portfolio),
+      ),
+      selected: effectiveSelected.has(portfolio.code),
+    }
+  })
+
+  const leftOutOf = (of: typeof rows): LeftOut[] =>
+    mergeLeftOut(of.map((row) => row.outOfTotal))
+  const totalLeftOut = leftOutOf(rows)
+  // What has no value is named beside the value; the change names it again
+  // only when it leaves out more.
+  const isChangeShort = rows.some(
+    (row) => row.gain === null && row.value !== null,
+  )
+  const changeLeftOut = namedOnly(
+    rows
+      .filter((row) => row.gain === null)
+      .flatMap(({ portfolio, value, outOfTotal }) =>
+        value === null ? outOfTotal : [asLeftOut(portfolio, "NO_VALUE")],
+      ),
+  )
   const totalMarketValue = knownTotal(
     rows.map((row) => row.value),
-    valueLeftOut,
+    totalLeftOut,
   )
   const totalGainOnDay = knownTotal(rows.map((row) => row.gain))
   const changedValue = knownTotal(
     rows.map((row) => row.changedValue),
-    valueLeftOut,
+    totalLeftOut,
   )
   const selectedRows = rows.filter((row) => row.selected)
-  const selectedLeftOut = without(selectedRows, "value")
+  const selectedLeftOut = leftOutOf(selectedRows)
   const selectedValue = knownTotal(
     selectedRows.map((row) => row.value),
     selectedLeftOut,
@@ -554,16 +622,18 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
               <span className="text-3xl font-bold tracking-tight tabular-nums text-gray-900">
                 <FormatValue symbol={mark} value={totalMarketValue} />
               </span>
-              <LeftOutNote leftOut={valueLeftOut} noun="portfolio" />
+              <LeftOutOfTotal portfolios={portfolios} leftOut={totalLeftOut} />
               {totalMarketValue ? (
                 <span className="flex items-baseline gap-1.5 text-sm">
                   <SignedPercent
                     value={gainOnDayPercent(totalGainOnDay, changedValue)}
                   />
                   <span className="text-gray-500">{"today"}</span>
-                  {/* One without a value is named beside the value. */}
-                  {changeLeftOut.length > valueLeftOut.length && (
-                    <LeftOutNote leftOut={changeLeftOut} noun="portfolio" />
+                  {isChangeShort && (
+                    <LeftOutOfTotal
+                      portfolios={portfolios}
+                      leftOut={changeLeftOut}
+                    />
                   )}
                 </span>
               ) : null}
@@ -666,10 +736,14 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                       )}
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
+                  <div className="max-w-[55%] text-right shrink-0">
                     <div className="text-base font-semibold tabular-nums text-gray-900">
                       <FormatValue symbol={mark} value={value} />
                     </div>
+                    <LeftOutNote
+                      leftOut={valueLeftOut(portfolio.leftOut)}
+                      className={ROW_NOTE_CLS}
+                    />
                     <div className="text-sm">
                       <DayMove
                         gain={portfolioChange(portfolio)}
@@ -679,9 +753,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                       />
                     </div>
                     <div className="text-sm">
-                      <SignedPercent
-                        value={timesKnown(portfolioIrr(portfolio), 100)}
-                      />
+                      <PortfolioReturn portfolio={portfolio} />
                     </div>
                   </div>
                 </div>
@@ -805,6 +877,10 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm font-medium tabular-nums text-gray-900">
                       <FormatValue value={value} />
+                      <LeftOutNote
+                        leftOut={valueLeftOut(portfolio.leftOut)}
+                        className={ROW_NOTE_CLS}
+                      />
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       <ShareOfTotal share={shareOf(value)} />
@@ -818,9 +894,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                       />
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm">
-                      <SignedPercent
-                        value={timesKnown(portfolioIrr(portfolio), 100)}
-                      />
+                      <PortfolioReturn portfolio={portfolio} />
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm text-gray-500 whitespace-nowrap hidden xl:table-cell">
                       <span
@@ -885,7 +959,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
           <span className="hidden sm:inline text-sm tabular-nums text-gray-600">
             <FormatValue symbol={mark} value={selectedValue} />
           </span>
-          <LeftOutNote leftOut={selectedLeftOut} noun="portfolio" />
+          <LeftOutOfTotal portfolios={portfolios} leftOut={selectedLeftOut} />
           <button
             type="button"
             onClick={clearSelection}
