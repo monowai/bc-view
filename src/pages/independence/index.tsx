@@ -15,6 +15,7 @@ import {
   resourceSharesManagedKey,
 } from "@utils/api/fetchHelper"
 import {
+  IndependencePlan,
   PlansResponse,
   RetirementPlan,
   PlanExport,
@@ -34,6 +35,8 @@ import {
   isJourneyPhased,
   journeyPhasePlans,
   landingPlan,
+  planJourney,
+  unlinkedPlanChoice,
 } from "@lib/independence/journeyPhases"
 import { pickHeadlineGauge } from "@utils/independence/headlineGauge"
 import {
@@ -202,8 +205,11 @@ function PlanCard({
   onSetPrimary,
   isSharedPlan = false,
   onLeaveShare,
+  journeys = [],
 }: {
   plan: RetirementPlan
+  /** The owner's journeys: a plan shown under one follows its choices. */
+  journeys?: IndependencePlan[]
   assets: AssetBreakdown
   hideValues: boolean
   onDelete: (planId: string) => void
@@ -222,6 +228,7 @@ function PlanCard({
   const { projection, isLoading: fiLoading } = useFiProjectionSimple({
     plan,
     assets,
+    neverSellIlliquid: unlinkedPlanChoice(plan, planJourney(plan, journeys)),
   })
 
   const currency = plan.expensesCurrency || "$"
@@ -431,6 +438,7 @@ function RetirementPlanning(): React.ReactElement {
   // The journey being viewed — `?plan=<id>`, else the default, else the
   // first by name. Owns the composite config the Plan tab reads and writes.
   const {
+    plans: journeys,
     activePlan: activeJourney,
     activePlanId,
     isLoading: journeysLoading,
@@ -1218,6 +1226,7 @@ function RetirementPlanning(): React.ReactElement {
                             <PlanCard
                               key={plan.id}
                               plan={plan}
+                              journeys={journeys}
                               assets={assets}
                               hideValues={hideValues}
                               onDelete={setDeletePlanId}

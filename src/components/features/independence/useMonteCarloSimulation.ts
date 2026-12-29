@@ -22,9 +22,8 @@ export interface UseMonteCarloSimulationProps {
   rentalIncome?: RentalIncomeData
   displayCurrency?: string
   /**
-   * When true the simulation keeps illiquid assets (property, real-estate)
-   * in place and models spending from liquid savings only. Sent to the
-   * backend as-is; omitted from the request body when false/undefined.
+   * True keeps property from being sold for want of money, false lets it be
+   * sold. Left out, svc-retire uses the stored choice.
    */
   neverSellIlliquid?: boolean
   /**
@@ -83,13 +82,11 @@ export function useMonteCarloSimulation({
           rentalIncome,
           derivedLiquidAssets: assets.liquidAssets,
           derivedNonSpendableAssets: assets.nonSpendableAssets,
+          neverSellIlliquid,
         }
         const requestBody: Record<string, unknown> = {
           ...scenarioToPayload(scenario, ctx),
           iterations,
-        }
-        if (neverSellIlliquid) {
-          requestBody.neverSellIlliquid = true
         }
         if (seed !== undefined) {
           requestBody.seed = seed

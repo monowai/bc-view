@@ -33,6 +33,20 @@ describe("useMonteCarloSimulation seed", () => {
     expect(body.iterations).toBe(500)
   })
 
+  it.each([true, false, undefined])(
+    "should say whether property may be sold only when told: %s",
+    async (neverSellIlliquid) => {
+      const { result } = renderHook(() =>
+        useMonteCarloSimulation({ plan, assets, neverSellIlliquid }),
+      )
+      await act(async () => {
+        await result.current.runSimulation()
+      })
+      const [, init] = (global.fetch as jest.Mock).mock.calls[0]
+      expect(JSON.parse(init.body).neverSellIlliquid).toBe(neverSellIlliquid)
+    },
+  )
+
   it("should omit seed from the request body when none is given", async () => {
     const { result } = renderHook(() =>
       useMonteCarloSimulation({ plan, assets }),

@@ -31,6 +31,8 @@ export interface ScenarioPayloadCtx {
    * instead of accepting the viewer's caller-scoped totals.
    */
   isSharedPlan?: boolean
+  /** Whether property is kept from sale for want of money; left out, as stored. */
+  neverSellIlliquid?: boolean
   /** Request the optional ProjectionDebug block in the response. */
   includeDebug?: boolean
 }
@@ -124,6 +126,9 @@ export function scenarioToPayload(
   // resolves rental income from plan-owner's configs.
   if (!ctx.isSharedPlan && ctx.rentalIncome?.totalMonthlyInPlanCurrency) {
     payload.rentalIncomeMonthly = ctx.rentalIncome.totalMonthlyInPlanCurrency
+  }
+  if (ctx.neverSellIlliquid !== undefined) {
+    payload.neverSellIlliquid = ctx.neverSellIlliquid
   }
   if (ctx.includeDebug) {
     payload.includeDebug = true

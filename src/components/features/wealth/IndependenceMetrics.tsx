@@ -4,6 +4,7 @@ import useSwr from "swr"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import Dialog from "@components/ui/Dialog"
 import { Currency, Transaction } from "types/beancounter"
+import { unlinkedPlanChoice } from "@lib/independence/journeyPhases"
 import type {
   CompositeProjectionResult,
   IndependencePlan,
@@ -183,7 +184,10 @@ export default function IndependenceMetrics({
     if (view.kind === "phaseRetired") {
       return (
         <RetiredMetricsSection
-          basis={phaseRetiredBasis(view.projection)}
+          basis={phaseRetiredBasis(
+            view.projection,
+            unlinkedPlanChoice(primaryPlan, journey),
+          )}
           displayCurrency={displayCurrency}
         />
       )

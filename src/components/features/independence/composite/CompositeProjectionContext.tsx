@@ -12,6 +12,7 @@ import type {
   MonteCarloResult,
   RetirementPlan,
 } from "types/independence"
+import type { PropertyChoice } from "@components/features/independence/usePropertyChoice"
 import type { CompositeMonteCarloRunArgs } from "@components/features/independence/useCompositeMonteCarloSimulation"
 
 /**
@@ -53,6 +54,11 @@ export interface CompositeProjectionValue {
   /** Work scenario ID selected for composite projections. */
   compositeWorkScenarioId: string | undefined
   setCompositeWorkScenarioId: (id: string | undefined) => void
+  /**
+   * Whether property may be sold for want of money. A change re-runs the
+   * projection, and a stress test already on the page.
+   */
+  property: PropertyChoice
   /**
    * Re-run the projection for the same request. For levers that change a
    * stage plan in place (its rates, its inheritance) — the request the

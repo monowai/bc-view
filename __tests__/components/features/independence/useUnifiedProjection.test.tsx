@@ -167,6 +167,32 @@ describe("useUnifiedProjection", () => {
     expect(JSON.stringify(bodyOf(0))).toContain("750")
   })
 
+  it("states the property choice when told to, and projects again when it changes", async () => {
+    mockFetch.mockResolvedValue(ok(projectionA))
+    const { result, rerender } = renderHook(
+      ({ property }) => useUnifiedProjection({ plan, assets, property }),
+      {
+        initialProps: {
+          property: { neverSell: false, request: undefined } as {
+            neverSell: boolean
+            request: boolean | undefined
+          },
+        },
+      },
+    )
+    await waitFor(() => expect(result.current.projection).not.toBeNull())
+    expect(bodyOf(0)).not.toHaveProperty("neverSellIlliquid")
+
+    rerender({ property: { neverSell: true, request: true } })
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+    expect(bodyOf(1).neverSellIlliquid).toBe(true)
+
+    // Stored now: the same answer, so nothing is asked again.
+    rerender({ property: { neverSell: true, request: undefined } })
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+
   it("recalculates from scratch on request", async () => {
     const { result } = renderHook(() => useUnifiedProjection({ plan, assets }))
     await waitFor(() => expect(result.current.projection).not.toBeNull())
@@ -212,7 +238,12 @@ describe("useFiProjectionSimple", () => {
     )
     expect(result.current.projection).toEqual(projectionA.data)
     const [key, fetcher] = swrMock.mock.calls[0]
-    expect(key).toEqual(["/api/independence/projection/p1", 100000, 5000])
+    expect(key).toEqual([
+      "/api/independence/projection/p1",
+      100000,
+      5000,
+      undefined,
+    ])
     mockFetch.mockResolvedValue(ok(projectionB))
     await expect(fetcher(key)).resolves.toEqual(projectionB)
     expect(bodyOf(0)).toEqual({
@@ -221,6 +252,18 @@ describe("useFiProjectionSimple", () => {
       liquidAssets: 100000,
       nonSpendableAssets: 5000,
     })
+  })
+
+  it("keys the request on the property choice it is told to state", async () => {
+    swrMock.mockReturnValue({ data: projectionA, isLoading: false })
+    renderHook(() =>
+      useFiProjectionSimple({ plan, assets, neverSellIlliquid: true }),
+    )
+    const [key, fetcher] = swrMock.mock.calls[0]
+    expect(key).toContain(true)
+    mockFetch.mockResolvedValue(ok(projectionB))
+    await fetcher(key)
+    expect(bodyOf(0).neverSellIlliquid).toBe(true)
   })
 
   it("rejects a failed projection fetch", async () => {

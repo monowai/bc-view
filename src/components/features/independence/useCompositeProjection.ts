@@ -20,6 +20,10 @@ import { currentAgeFromSettings } from "@lib/independence/age"
 import { startFirstPhaseNowIfRetired } from "@lib/independence/phaseEdits"
 import { landingPlan } from "@lib/independence/journeyPhases"
 import {
+  usePropertyChoice,
+  type PropertyChoice,
+} from "@components/features/independence/usePropertyChoice"
+import {
   compositeRequest,
   journeyDisplayCurrency,
 } from "@lib/independence/journeyRequest"
@@ -41,6 +45,8 @@ export interface UseCompositeProjectionResult {
   /** Work scenario ID to use for composite projections. */
   compositeWorkScenarioId: string | undefined
   setCompositeWorkScenarioId: (id: string | undefined) => void
+  /** Whether property may be sold for want of money, stored on the journey. */
+  property: PropertyChoice
   /** Re-run the projection for the same request; see CompositeProjectionValue. */
   refreshProjection: () => void
   /**
@@ -186,6 +192,18 @@ export function useCompositeProjection(
   )
   const seedKey = activePlanId ?? NO_JOURNEY
 
+  const saveNeverSell = useCallback(
+    (neverSellIlliquid: boolean) =>
+      updateJourney(seedKey, { neverSellIlliquid }),
+    [seedKey, updateJourney],
+  )
+  const property = usePropertyChoice({
+    owner: seedKey,
+    stored: activeJourney?.neverSellIlliquid,
+    save: activePlanId ? saveNeverSell : undefined,
+  })
+  const { neverSell } = property
+
   const [excludedPlanIds, setExcludedPlanIds] = useState<Set<string>>(new Set())
   const [phases, setPhases] = useState<CompositePhase[]>([])
   const [displayCurrency, setDisplayCurrency] = useState(defaultCurrency)
@@ -328,7 +346,7 @@ export function useCompositeProjection(
     [plans, phaseSeedAge, lifeExpectancy],
   )
 
-  // Fetch projection when phases or currency change (debounced)
+  // Fetch projection when phases, currency or the property choice change (debounced)
   useEffect(() => {
     if (phases.length === 0) {
       return undefined
@@ -346,6 +364,7 @@ export function useCompositeProjection(
         displayCurrency,
         phases,
         compositeWorkScenarioId,
+        neverSell,
       )
 
       // Reset result state to an error with the given message. Used for
@@ -398,7 +417,13 @@ export function useCompositeProjection(
         clearTimeout(debounceTimer.current)
       }
     }
-  }, [phases, displayCurrency, compositeWorkScenarioId, projectionRun])
+  }, [
+    phases,
+    displayCurrency,
+    compositeWorkScenarioId,
+    neverSell,
+    projectionRun,
+  ])
 
   const refreshProjection = useCallback((): void => {
     setProjectionRun((n) => n + 1)
@@ -419,6 +444,7 @@ export function useCompositeProjection(
     toggleExclusion,
     compositeWorkScenarioId,
     setCompositeWorkScenarioId,
+    property,
     refreshProjection,
     currentAge,
     projection,

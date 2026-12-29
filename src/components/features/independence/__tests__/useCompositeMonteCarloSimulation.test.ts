@@ -145,7 +145,7 @@ describe("useCompositeMonteCarloSimulation", () => {
     expect(body).not.toHaveProperty("neverSellIlliquid")
   })
 
-  it("omits neverSellIlliquid from body when explicitly false", async () => {
+  it("sends neverSellIlliquid: false, as nothing means the stored choice", async () => {
     ;(global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve({ data: fixtureMonteCarloResult }),
@@ -163,7 +163,7 @@ describe("useCompositeMonteCarloSimulation", () => {
     })
 
     const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body)
-    expect(body).not.toHaveProperty("neverSellIlliquid")
+    expect(body.neverSellIlliquid).toBe(false)
   })
 
   it("toggles isRunning around the call", async () => {

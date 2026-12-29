@@ -17,6 +17,7 @@ import {
 import ShareInviteDialog from "@components/features/portfolios/ShareInviteDialog"
 import { errorOut } from "@components/errors/ErrorOut"
 import { useFxRates } from "@hooks/useFxRates"
+import { unlinkedPlanChoice } from "@lib/independence/journeyPhases"
 import { usePrimaryPlan } from "@components/features/independence/usePrimaryPlan"
 import { useJourneyProjection } from "@components/features/wealth/useJourneyProjection"
 import WealthHeroSection from "@components/features/wealth/WealthHeroSection"
@@ -196,6 +197,7 @@ function WealthDashboard(): React.ReactElement {
     useFiProjectionSimple({
       plan: primaryPlan,
       assets,
+      neverSellIlliquid: unlinkedPlanChoice(primaryPlan, journey),
     })
 
   // The independence tiles report on the journey, not on one phase of it.

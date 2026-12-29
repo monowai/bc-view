@@ -331,6 +331,37 @@ describe("useCompositeProjection — composite config lives on the journey", () 
     expect(fetchedUrls).not.toContain("/api/independence/settings")
   })
 
+  it("saves the property choice on the journey and projects with it", async () => {
+    mockJourneys = [{ ...mockJourneys[0], neverSellIlliquid: true }]
+    const { result } = renderHook(() =>
+      useCompositeProjection(plans, settings, "j1"),
+    )
+    const settle = (): Promise<void> =>
+      act(async () => {
+        jest.advanceTimersByTime(600)
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+    await settle()
+    const bodies = (): Record<string, unknown>[] =>
+      (global.fetch as jest.Mock).mock.calls.map((call) =>
+        JSON.parse(call[1].body),
+      )
+    expect(result.current.property.neverSell).toBe(true)
+    const sent = (): unknown[] => bodies().map((b) => b.neverSellIlliquid)
+    // Said outright: the request names plans, not the journey that chose.
+    expect(sent()).toEqual([true, true])
+
+    act(() => result.current.property.setNeverSell(false))
+    await settle()
+
+    expect(mockUpdateJourney).toHaveBeenCalledWith("j1", {
+      neverSellIlliquid: false,
+    })
+    // The projection and its scenarios, both told of the change.
+    expect(sent()).toEqual([true, true, false, false])
+  })
+
   it("writes nothing when there is no journey to write to", async () => {
     mockJourneys = []
     const { result } = renderHook(() =>

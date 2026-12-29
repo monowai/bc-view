@@ -16,6 +16,7 @@ import type {
   UserIndependenceSettings,
   WorkScenario,
 } from "types/independence"
+import type { PropertyChoice } from "@components/features/independence/usePropertyChoice"
 import type { CompositeProjectionValue } from "@components/features/independence/composite/CompositeProjectionContext"
 
 /** A complete RetirementPlan (phase) as svc-retire returns it. */
@@ -75,6 +76,7 @@ export function makeCompositeCtx(
     isLoading: false,
     isSettled: true,
     error: null,
+    property: makePropertyChoice(),
     mc: {
       result: null,
       neverSellIlliquid: false,
@@ -82,6 +84,19 @@ export function makeCompositeCtx(
       error: null,
       run: jest.fn(),
     },
+    ...overrides,
+  }
+}
+
+/** The owner's choice about selling property, stored as "may be sold". */
+export function makePropertyChoice(
+  overrides: Partial<PropertyChoice> = {},
+): PropertyChoice {
+  return {
+    neverSell: false,
+    isSaving: false,
+    saveFailed: false,
+    setNeverSell: jest.fn(),
     ...overrides,
   }
 }

@@ -37,6 +37,17 @@ describe("journeyMonteCarlo", () => {
     })
   })
 
+  it("tests with the journey's property choice", async () => {
+    const journey = makeJourney({
+      phases: JSON.stringify(phases),
+      neverSellIlliquid: false,
+    })
+    await journeyMonteCarlo(journey, projection).run(7)
+
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0]
+    expect(JSON.parse(init.body).neverSellIlliquid).toBe(false)
+  })
+
   it("names no work scenario for a journey without one", async () => {
     const journey = makeJourney({ phases: JSON.stringify(phases) })
 
@@ -51,7 +62,11 @@ describe("journeyMonteCarlo", () => {
   })
 
   it("keys the run on what the request is built from", () => {
-    const journey = makeJourney({ id: "j-1", phases: JSON.stringify(phases) })
+    const journey = makeJourney({
+      id: "j-1",
+      phases: JSON.stringify(phases),
+      neverSellIlliquid: true,
+    })
 
     expect(journeyMonteCarlo(journey, projection).key).toEqual([
       compositeMonteCarloUrl,
@@ -59,6 +74,7 @@ describe("journeyMonteCarlo", () => {
       journey.phases,
       "SGD",
       undefined,
+      true,
       500_000,
     ])
   })

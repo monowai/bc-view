@@ -10,6 +10,7 @@ import {
   type ScenarioPayloadCtx,
 } from "./scenario/scenarioToPayload"
 import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./scenario/types"
+import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
 import { AssetBreakdown } from "./useAssetBreakdown"
 import { projectionKey, runProjection } from "@utils/api/client/independence"
 
@@ -24,6 +25,8 @@ function hashString(str: string): number {
   }
   return hash >>> 0 // Convert to unsigned 32-bit integer
 }
+
+const NEVER_SELL_CHECKSUM = hashString("never sell property")
 
 /**
  * Creates a checksum from the scenario state for change detection. Drives
@@ -109,6 +112,8 @@ interface UseUnifiedProjectionProps {
    * loaded to project someone else's plan.
    */
   isSharedPlan?: boolean
+  /** Whether property may be sold for want of money. A change re-projects. */
+  property?: Pick<PlanPropertyChoice, "neverSell" | "request">
   /** Request the optional ProjectionDebug block in the response. */
   includeDebug?: boolean
 }
@@ -179,6 +184,7 @@ export function useUnifiedProjection({
   rentalIncome,
   definedContribution,
   isSharedPlan = false,
+  property,
   includeDebug = false,
 }: UseUnifiedProjectionProps): UseUnifiedProjectionResult {
   const [projection, setProjection] = useState<RetirementProjection | null>(
@@ -203,6 +209,8 @@ export function useUnifiedProjection({
     [scenario],
   )
 
+  const neverSell = property?.neverSell ?? false
+  const neverSellIlliquid = property?.request
   const projectionChecksum = useMemo(() => {
     const assetChecksum =
       assets.liquidAssets === null ? -1 : Math.round(assets.liquidAssets)
@@ -211,9 +219,16 @@ export function useUnifiedProjection({
       ((planChecksum << 16) | (planChecksum >>> 16)) ^
       scenarioChecksum ^
       assetChecksum ^
-      currencyChecksum
+      currencyChecksum ^
+      (neverSell ? NEVER_SELL_CHECKSUM : 0)
     )
-  }, [planChecksum, scenarioChecksum, assets.liquidAssets, displayCurrency])
+  }, [
+    planChecksum,
+    scenarioChecksum,
+    assets.liquidAssets,
+    displayCurrency,
+    neverSell,
+  ])
 
   // Track previous checksum to detect changes
   const prevChecksumRef = useRef<number>(0)
@@ -235,6 +250,7 @@ export function useUnifiedProjection({
         derivedLiquidAssets: assets.liquidAssets,
         derivedNonSpendableAssets: assets.nonSpendableAssets,
         isSharedPlan,
+        neverSellIlliquid,
         includeDebug,
       }
       if (definedContribution != null) {
@@ -278,6 +294,7 @@ export function useUnifiedProjection({
     displayCurrency,
     definedContribution,
     isSharedPlan,
+    neverSellIlliquid,
     includeDebug,
   ])
 
@@ -348,10 +365,13 @@ export function useFiProjectionSimple({
   plan,
   assets,
   displayCurrency,
+  neverSellIlliquid,
 }: {
   plan: RetirementPlan | { id: string; expensesCurrency: string } | undefined
   assets: AssetBreakdown
   displayCurrency?: string
+  /** Left out, svc-retire uses the stored choice; see `unlinkedPlanChoice`. */
+  neverSellIlliquid?: boolean
 }): {
   projection: RetirementProjection | null
   isLoading: boolean
@@ -373,7 +393,12 @@ export function useFiProjectionSimple({
   } = useSwr<ProjectionResponse>(
     // Include assets in cache key so projection updates when assets change
     projectionUrl && assets.hasAssets
-      ? [projectionUrl, assets.liquidAssets, assets.nonSpendableAssets]
+      ? [
+          projectionUrl,
+          assets.liquidAssets,
+          assets.nonSpendableAssets,
+          neverSellIlliquid,
+        ]
       : null,
     // Fetcher receives key array - use values from key to avoid stale closure issues
     async ([url, liquidAssets, nonSpendableAssets]: [
@@ -390,6 +415,7 @@ export function useFiProjectionSimple({
           displayCurrency,
           liquidAssets,
           nonSpendableAssets,
+          neverSellIlliquid,
         }),
       })
       if (!res.ok) throw new Error("Failed to fetch projection")

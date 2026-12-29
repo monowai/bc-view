@@ -42,6 +42,20 @@ describe("compositeRequest", () => {
   })
 })
 
+describe("compositeRequest property choice", () => {
+  it("says it either way, and says nothing when it is not known", () => {
+    expect(
+      compositeRequest("NZD", phases, undefined, true).neverSellIlliquid,
+    ).toBe(true)
+    expect(
+      compositeRequest("NZD", phases, undefined, false).neverSellIlliquid,
+    ).toBe(false)
+    expect(compositeRequest("NZD", phases, undefined)).not.toHaveProperty(
+      "neverSellIlliquid",
+    )
+  })
+})
+
 describe("savedJourneyProjection", () => {
   const journey = makeJourney({
     id: "jrn-1",
@@ -53,9 +67,28 @@ describe("savedJourneyProjection", () => {
   it("builds the request and its key from the journey as saved", () => {
     expect(savedJourneyProjection(journey, undefined)).toEqual({
       request: { displayCurrency: "NZD", phases, workScenarioId: "ws-1" },
-      key: [compositeProjectionUrl, "jrn-1", journey.phases, "NZD", "ws-1"],
+      key: [
+        compositeProjectionUrl,
+        "jrn-1",
+        journey.phases,
+        "NZD",
+        "ws-1",
+        undefined,
+      ],
     })
   })
+
+  it.each([true, false])(
+    "says the journey's property choice and asks again when it changes: %s",
+    (neverSellIlliquid) => {
+      const saved = savedJourneyProjection(
+        { ...journey, neverSellIlliquid },
+        undefined,
+      )
+      expect(saved?.request.neverSellIlliquid).toBe(neverSellIlliquid)
+      expect(saved?.key).toContain(neverSellIlliquid)
+    },
+  )
 
   it("projects in the landing plan's currency when the journey saved none", () => {
     const saved = savedJourneyProjection(
