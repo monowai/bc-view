@@ -155,13 +155,19 @@ describe("investment gain chart", () => {
     resetCapture()
     render(<PerformanceChart portfolioCode="TEST" />)
     expectGainChart("url(#gainFill)", "gainFill")
-    expect(last("Tooltip").formatter(1234.5)).toEqual(["$1,234.50", "Gain"])
+    expect(last("Tooltip").formatter(1234.5)).toEqual([
+      "$1,234.50",
+      "Value less contributions",
+    ])
   })
 
   it("masks the holdings tooltip in privacy mode", () => {
     resetCapture(true)
     render(<PerformanceChart portfolioCode="TEST" />)
-    expect(last("Tooltip").formatter(1234.5)).toEqual(["****", "Gain"])
+    expect(last("Tooltip").formatter(1234.5)).toEqual([
+      "****",
+      "Value less contributions",
+    ])
   })
 
   it("renders the wealth gain chart with its own gradient id", () => {
@@ -175,7 +181,10 @@ describe("investment gain chart", () => {
       />,
     )
     expectGainChart("url(#wealthGainFill)", "wealthGainFill")
-    expect(last("Tooltip").formatter(1234.5)).toEqual(["$1,234.50", "Gain"])
+    expect(last("Tooltip").formatter(1234.5)).toEqual([
+      "$1,234.50",
+      "Value change less contributions",
+    ])
   })
 
   it("renders the benchmark chart on the same axes, at the 1000 start line", () => {

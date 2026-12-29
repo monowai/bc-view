@@ -177,7 +177,10 @@ describe("WealthPerformanceChart", () => {
 
     render(<WealthPerformanceChart {...defaultProps} />)
 
-    expect(screen.getByText("+$15K")).toBeInTheDocument()
+    expect(screen.getByText("+$15K").parentElement).toHaveTextContent(
+      "Value change less contributions",
+    )
+    expect(screen.queryByText(/Gain/)).not.toBeInTheDocument()
   })
 
   it("renders time range buttons", () => {

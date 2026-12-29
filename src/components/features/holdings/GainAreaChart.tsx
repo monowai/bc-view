@@ -19,6 +19,8 @@ import {
 } from "@lib/chart/performanceConstants"
 
 interface GainAreaChartProps {
+  /** What the figure is called where it is shown. */
+  label: string
   data: Array<{ date: string; investmentGain: number | null }>
   /** SVG gradient id; unique per chart, both can share a page. */
   gradientId: string
@@ -27,10 +29,11 @@ interface GainAreaChartProps {
 }
 
 /**
- * Investment gain over time, drawn from each row's `investmentGain`. A day it
+ * Value less contributions over time, drawn from each row's `investmentGain`. A day it
  * is not known on is a gap in the line.
  */
 const GainAreaChart: React.FC<GainAreaChartProps> = ({
+  label,
   data,
   gradientId,
   formatTick,
@@ -58,7 +61,7 @@ const GainAreaChart: React.FC<GainAreaChartProps> = ({
         <Tooltip
           contentStyle={TOOLTIP_STYLE}
           labelFormatter={(label) => formatTooltipDate(String(label))}
-          formatter={(value) => [formatTooltipValue(Number(value)), "Gain"]}
+          formatter={(value) => [formatTooltipValue(Number(value)), label]}
         />
         <ReferenceLine {...referenceLineProps(0, "Break-even")} />
         <Area

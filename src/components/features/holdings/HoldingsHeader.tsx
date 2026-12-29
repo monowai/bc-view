@@ -25,7 +25,7 @@ interface HoldingsHeaderProps {
  * Renders the appropriate header layout based on screen size and view mode.
  *
  * In chart view, summary totals are hidden since the PerformanceChart
- * displays its own metrics (TWR, portfolio value, investment gain).
+ * displays its own metrics (TWR, portfolio value, value less contributions).
  */
 const HoldingsHeader: React.FC<HoldingsHeaderProps> = ({
   portfolio,

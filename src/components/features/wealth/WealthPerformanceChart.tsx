@@ -21,6 +21,9 @@ import { isLiquidPortfolio } from "@lib/wealth/liquidityGroups"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
 
+/** svc-position's `investmentGain`: over the period shown, not since the start. */
+const VALUE_CHANGE_LESS_CONTRIBUTIONS = "Value change less contributions"
+
 const GainAreaChart = dynamic(
   () => import("@components/features/holdings/GainAreaChart"),
   { ssr: false, loading: () => <ChartPlaceholder heightClass="h-72" /> },
@@ -204,10 +207,10 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
                 </div>
               </div>
 
-              {/* Investment Gain */}
+              {/* How the value moved in the period, less the money put in */}
               <div className="px-4 py-3 sm:py-0">
                 <div className="text-xs font-medium text-gray-500 mb-1">
-                  Investment Gain
+                  {VALUE_CHANGE_LESS_CONTRIBUTIONS}
                 </div>
                 <div
                   className={`text-2xl font-bold tracking-tight tabular-nums ${gainLossClass(stats.gain)}`}
@@ -217,7 +220,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
                 </div>
                 <div className="text-xs tabular-nums text-gray-500 mt-0.5">
                   {stats.lifetimeContributed !== 0
-                    ? `${percentOfCost(stats.gain, stats.lifetimeContributed)} on cost`
+                    ? `${percentOfCost(stats.gain, stats.lifetimeContributed)} of contributions`
                     : "\u00A0"}
                 </div>
               </div>
@@ -225,6 +228,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
 
             {/* Chart */}
             <GainAreaChart
+              label={VALUE_CHANGE_LESS_CONTRIBUTIONS}
               data={series}
               gradientId="wealthGainFill"
               formatTick={fmtCompact}

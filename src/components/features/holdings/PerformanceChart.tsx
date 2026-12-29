@@ -48,10 +48,16 @@ import { backfillPrices } from "@utils/api/client/prices"
 import GainAreaChart from "./GainAreaChart"
 import TabBar, { type TabItem } from "@components/ui/TabBar"
 
+/**
+ * What is there now less the money put in. Not the "Net Gain" of the header,
+ * which svc-position adds up from the holdings.
+ */
+const VALUE_LESS_CONTRIBUTIONS = "Value less contributions"
+
 type ChartTab = "gain" | "benchmark" | "guide"
 
 const CHART_TABS: readonly TabItem<ChartTab>[] = [
-  { id: "gain", label: "Investment Gain" },
+  { id: "gain", label: VALUE_LESS_CONTRIBUTIONS },
   { id: "benchmark", label: "vs Benchmark" },
   { id: "guide", label: "Guide" },
 ]
@@ -244,7 +250,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
     return { firstTradeDate, months: diffMonths }
   }, [firstTradeDate, months])
 
-  // Compute investment gain and in-window dividends for each data point
+  // Compute value less contributions and in-window dividends for each data point
   const gainSeries = useMemo(() => {
     if (series.length === 0) return []
     const baseDividends = series[0].cumulativeDividends
@@ -262,7 +268,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
     return { current: last.growthOf1000, returnRate: last.cumulativeReturn }
   }, [series])
 
-  // Stats for Investment Gain and dividends
+  // Stats for value less contributions and dividends
   // Use in-window dividends (last - first) since cumulativeDividends is since inception
   const gainStats = useMemo(() => {
     if (series.length === 0) return null
@@ -457,10 +463,10 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
               </div>
             </div>
 
-            {/* Investment Gain */}
+            {/* Value less contributions */}
             <div className="px-4">
               <div className="text-micro font-medium text-gray-500 uppercase tracking-wider mb-1">
-                Investment Gain
+                {VALUE_LESS_CONTRIBUTIONS}
               </div>
               <div
                 className={`text-2xl font-mono font-bold tracking-tight ${gainLossClass(gainStats.gain)}`}
@@ -472,7 +478,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
                 {(hasDividends && dividendYield) || incomeLeftOut.length > 0
                   ? `incl. ${privateCompact(gainStats.windowDividends)} dividends${dividendYield ? ` (${dividendYield.toFixed(2)}% yield)` : ""}`
                   : gainStats.contributed !== 0
-                    ? `${percentOfCost(gainStats.gain, gainStats.contributed)} on cost`
+                    ? `${percentOfCost(gainStats.gain, gainStats.contributed)} of contributions`
                     : "\u00A0"}
                 <LeftOutNote
                   leftOut={incomeLeftOut}
@@ -587,6 +593,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
             </div>
           ) : activeChart === "gain" ? (
             <GainAreaChart
+              label={VALUE_LESS_CONTRIBUTIONS}
               data={gainSeries}
               gradientId="gainFill"
               formatTick={formatCompact}
@@ -633,16 +640,17 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
               </div>
               <div>
                 <h4 className="font-semibold text-gray-800 mb-1">
-                  Investment Gain
+                  {VALUE_LESS_CONTRIBUTIONS}
                 </h4>
                 <p>
-                  The difference between the current market value and your net
-                  contributions (total invested minus any withdrawals). This is
-                  the simple profit or loss in dollar terms.
+                  The current market value minus your net contributions (total
+                  invested minus any withdrawals). It is not the Net Gain above
+                  the holdings, which adds up the gains and income of each
+                  holding.
                 </p>
                 <p className="mt-1.5 text-gray-500">
                   The chart above plots this value over time so you can see how
-                  your gain has trended.
+                  it has trended.
                 </p>
               </div>
               <div>
@@ -653,7 +661,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
                   <strong>Net contributions</strong> are the total you&apos;ve
                   put in minus anything you&apos;ve taken out.{" "}
                   <strong>Dividends</strong> are cash payments from your
-                  holdings and are included in the gain calculation. The
+                  holdings and are included in value less contributions. The
                   annualised yield shown is based on dividends received during
                   the selected period.
                 </p>

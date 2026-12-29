@@ -218,7 +218,9 @@ describe("PerformanceChart", () => {
     render(<PerformanceChart portfolioCode="TEST" />)
 
     fireEvent.click(screen.getByRole("tab", { name: "Guide" }))
-    fireEvent.click(screen.getByRole("tab", { name: "Investment Gain" }))
+    fireEvent.click(
+      screen.getByRole("tab", { name: "Value less contributions" }),
+    )
 
     expect(screen.getByTestId("area-investmentGain")).toBeInTheDocument()
     expect(screen.queryByTestId("performance-guide")).not.toBeInTheDocument()
@@ -268,7 +270,11 @@ describe("PerformanceChart", () => {
 
     render(<PerformanceChart portfolioCode="TEST" />)
 
-    expect(screen.getByText("+$10K")).toBeInTheDocument()
+    // Not the "Net Gain" of the header, which svc-position works out otherwise.
+    expect(screen.getByText("+$10K").parentElement).toHaveTextContent(
+      "Value less contributions",
+    )
+    expect(screen.queryByText(/Gain/)).not.toBeInTheDocument()
   })
 
   it("displays portfolio value in stats header", () => {
