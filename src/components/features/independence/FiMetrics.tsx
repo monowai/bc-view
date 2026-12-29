@@ -31,7 +31,9 @@ import { deriveFiStack } from "@utils/independence/fiStack"
 import FiAgeExplorer from "./FiAgeExplorer"
 
 const inYears = (years: number): string =>
-  years <= 1 ? "< 1 year" : `~${Math.round(years)} years`
+  years < 1
+    ? "< 1 year"
+    : `~${Math.round(years)} year${Math.round(years) === 1 ? "" : "s"}`
 
 interface FiMetricsProps {
   /** Liquid (spendable) assets */
@@ -326,7 +328,7 @@ export default function FiMetrics({
             {yearsToFi != null && yearsToFi > 0 && !isFi && (
               <div className="py-2 border-t border-gray-100">
                 <div className="flex justify-between items-center gap-3">
-                  <InfoTooltip text="Estimated years until you reach your FI Number using nominal returns. The 'real' value uses inflation-adjusted returns (matches online FIRE calculators).">
+                  <InfoTooltip text="Years until your liquid assets reach your FI Number, which rises with prices.">
                     <span className="text-gray-600 flex flex-wrap items-center gap-x-2">
                       <i className="fas fa-calendar-alt text-blue-600"></i>
                       Years to FI
@@ -343,14 +345,6 @@ export default function FiMetrics({
                       : formatKnown(yearsUntilFi, inYears)}
                   </span>
                 </div>
-                {backendRealYearsToFi != null &&
-                  yearsUntilFi !== null &&
-                  !hideValues && (
-                    <p className="text-xs text-gray-500 mt-1">
-                      Using inflation-adjusted returns (nominal: ~
-                      {Math.round(yearsToFi)} years)
-                    </p>
-                  )}
               </div>
             )}
 

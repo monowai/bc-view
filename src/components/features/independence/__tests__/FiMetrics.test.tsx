@@ -139,7 +139,20 @@ describe("FiMetrics", () => {
     )
     const row = screen.getByText("Years to FI").closest("div")
     expect(row).toHaveTextContent("~14 years")
-    expect(screen.getByText(/nominal: ~11 years/)).toBeInTheDocument()
+    expect(row).not.toHaveTextContent("11")
+  })
+
+  it("names one year as the other tiles do", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        currentAge={45}
+        fiAchievementAge={46}
+        backendFiMetrics={mkFi({ yearsToFi: 1, realYearsToFi: 1 })}
+      />,
+    )
+    const row = screen.getByText("Years to FI").closest("div")
+    expect(row).toHaveTextContent("(age 45 → 46)~1 year")
   })
 
   it("shows a dash for years that contradict the age the page names", () => {
@@ -153,7 +166,6 @@ describe("FiMetrics", () => {
     )
     const row = screen.getByText("Years to FI").closest("div")
     expect(row).toHaveTextContent("Years to FI–")
-    expect(screen.queryByText(/nominal/)).not.toBeInTheDocument()
   })
 
   it("shows FI achieved message when progress >= 100%", () => {
