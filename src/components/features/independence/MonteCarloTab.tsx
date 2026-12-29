@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from "react"
+import React, { useCallback, useState } from "react"
 import Alert from "@components/ui/Alert"
 import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import { RetirementPlan, RetirementProjection } from "types/independence"
 import type { ScenarioState } from "./scenario/types"
 import { AssetBreakdown } from "./useAssetBreakdown"
 import { useMonteCarloSimulation } from "./useMonteCarloSimulation"
+import { useRetest } from "./useRetest"
 import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
@@ -54,12 +55,11 @@ export default function MonteCarloTab({
   })
 
   const neverSell = property?.neverSell
-  const testedWith = useRef(neverSell)
-  useEffect(() => {
-    if (testedWith.current === neverSell) return
-    testedWith.current = neverSell
-    if (result || isRunning) void runSimulation(iterations)
-  }, [neverSell, result, isRunning, iterations, runSimulation])
+  const retest = useCallback(
+    () => void runSimulation(iterations),
+    [runSimulation, iterations],
+  )
+  useRetest({ scenario, neverSell }, !!result || isRunning, retest)
 
   return (
     <div className="space-y-6">

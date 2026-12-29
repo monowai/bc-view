@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useCallback, useState } from "react"
 import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import {
   ComposedChart,
@@ -38,6 +38,7 @@ import type { ScenarioState } from "./scenario/types"
 import type { AssetBreakdown } from "./useAssetBreakdown"
 import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
 import { useMonteCarloSimulation } from "./useMonteCarloSimulation"
+import { useRetest } from "./useRetest"
 import KpiCard from "@components/ui/KpiCard"
 import CollapsibleSection from "@components/ui/CollapsibleSection"
 import {
@@ -99,6 +100,16 @@ export default function PlanFiOverviewTab({
     isSharedPlan,
     neverSellIlliquid: property?.request,
   })
+
+  const handleRunMc = useCallback(
+    () => void runSimulation(mcIterations),
+    [runSimulation, mcIterations],
+  )
+  useRetest(
+    { scenario, neverSell: property?.neverSell },
+    !!mcResult || isRunning,
+    handleRunMc,
+  )
 
   const fiMetrics = projection?.fiMetrics
   const fiNumber = fiMetrics?.fiNumber ?? 0
@@ -166,10 +177,6 @@ export default function PlanFiOverviewTab({
 
   const compact = (value: number): string =>
     formatCompact(value, effectiveCurrency)
-
-  const handleRunMc = (): void => {
-    void runSimulation(mcIterations)
-  }
 
   return (
     <div className="space-y-6">

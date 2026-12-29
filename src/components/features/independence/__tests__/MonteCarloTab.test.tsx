@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import type {
   MonteCarloResult,
@@ -241,9 +241,24 @@ describe("MonteCarloTab property choice", () => {
     )
   }
 
-  it("runs a test already on the page again when the choice changes", () => {
+  it("runs a test already on the page again when a slider moves", async () => {
+    mockHookResult = fixtureMonteCarloResult
+    const { rerender } = render(<MonteCarloTab {...mockProps} />)
+    for (const liquidAssets of [300_000, 400_000]) {
+      rerender(
+        <MonteCarloTab
+          {...mockProps}
+          scenario={{ ...mockProps.scenario, liquidAssets }}
+        />,
+      )
+    }
+    await waitFor(() => expect(mockRunSimulation).toHaveBeenCalledTimes(1))
+  })
+
+  it("runs a test already on the page again when the choice changes", async () => {
     mockHookResult = fixtureMonteCarloResult
     changeChoice()
+    await waitFor(() => expect(mockRunSimulation).toHaveBeenCalled())
     expect(mockRunSimulation).toHaveBeenCalledTimes(1)
     expect(mockRunSimulation).toHaveBeenCalledWith(1000)
   })
