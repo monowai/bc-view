@@ -1,12 +1,10 @@
 import type {
   Finding,
   MonteCarloResult,
-  ProjectionWarning,
   RetirementPlan,
   RetirementProjection,
 } from "types/independence"
-import type { LeftOut } from "types/beancounter"
-import { leftOutWarning, VALUATION_NOT_KNOWN } from "../compositeOutlook"
+import { planNotes } from "../planNotes"
 import {
   FIRE_LENS_CODES,
   REPORT_TEMPLATE_VERSION,
@@ -99,32 +97,6 @@ export interface ReportModel {
   }
   assumptions: ReportRow[]
   footer: { line: string; disclaimer: string; templateVersion: string }
-}
-
-const WARNING_TEXT: Record<ProjectionWarning, string> = {
-  RENTAL_INCOME_UNAVAILABLE:
-    "Rental income could not be fetched; the projection excludes it.",
-  NO_EXPENSES: "No expenses are recorded; the plan's monthly figure was used.",
-  VALUATION_UNAVAILABLE: VALUATION_NOT_KNOWN,
-  WORK_SCENARIO_MISSING:
-    "No active work scenario; working income was taken from the plan.",
-}
-
-/** The data notes of a report: what was missing, and what it was worked out without. */
-export function dataNotes(projection: {
-  warnings?: string[]
-  leftOut?: LeftOut[]
-}): string[] {
-  const without = leftOutWarning(projection)
-  return [
-    ...(projection.warnings ?? []).map(warningText),
-    ...(without ? [without] : []),
-  ]
-}
-
-/** Report text for a projection warning; unknown codes print verbatim. */
-export function warningText(code: string): string {
-  return WARNING_TEXT[code as ProjectionWarning] ?? code
 }
 
 const VALUE_BASIS_TEXT: Record<string, string> = {
@@ -379,7 +351,7 @@ export function buildInsights(
     if (gloss) out.gloss = gloss
     return out
   })
-  const warnings = dataNotes(projection)
+  const warnings = planNotes(projection)
   return {
     findings,
     warnings,

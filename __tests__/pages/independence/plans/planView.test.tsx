@@ -419,6 +419,31 @@ describe("plan view page", () => {
     expect(screen.getByText(VALUATION_NOT_KNOWN)).toBeInTheDocument()
   })
 
+  it("lists what could not be loaded and the sale that does not happen", () => {
+    setup(
+      {},
+      {},
+      {
+        adjustedProjection: {
+          warnings: ["PENSION_CONFIGS_UNAVAILABLE", "A_LATER_CODE"],
+          unreachedSales: [
+            {
+              planId: "p1",
+              assetId: "a1",
+              disposalAge: 97,
+              description: "Home",
+            },
+          ],
+        },
+      },
+    )
+    render(<Page />)
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveTextContent("Your pension settings could not be loaded")
+    expect(alert).toHaveTextContent("Some of what this plan needs")
+    expect(alert).toHaveTextContent("The planned sale of Home at age 97")
+  })
+
   it("names what the plan was worked out without", () => {
     setup(
       {},

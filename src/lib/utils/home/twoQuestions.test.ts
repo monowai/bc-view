@@ -241,6 +241,16 @@ describe("independenceAnswer", () => {
     )
   })
 
+  it("says with the verdict that the pension settings are left out", () => {
+    const answer = planOf({
+      ...WORKING,
+      warnings: ["PENSION_CONFIGS_UNAVAILABLE"],
+    })
+    expect(answer.sentence).toBe(
+      "Your money lasts to age 95. Your pension settings could not be loaded, so this plan leaves them out.",
+    )
+  })
+
   it("answers a working user whose money lasts with the retirement age", () => {
     const answer = planOf(WORKING)
     expect(answer.question).toBe("Can I stop working?")

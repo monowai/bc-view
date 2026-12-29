@@ -157,7 +157,7 @@ describe("buildJourneyReport", () => {
     ])
   })
 
-  it("should translate known warnings and keep unknown ones verbatim", () => {
+  it("should translate known warnings and warn in plain words of unknown ones", () => {
     const report = buildJourneyReport({
       ...base,
       projection: makeJourneyProjection({
@@ -166,7 +166,7 @@ describe("buildJourneyReport", () => {
     })
     expect(report.warnings).toEqual([
       "No expenses are recorded; the plan's monthly figure was used.",
-      "SOMETHING_NEW",
+      expect.stringContaining("could not be loaded"),
     ])
   })
 

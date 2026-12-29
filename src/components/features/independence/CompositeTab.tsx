@@ -3,7 +3,7 @@ import Link from "next/link"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import { lacksValuation } from "@lib/independence/compositeOutlook"
-import PlanValuationAlert from "@components/features/independence/PlanValuationAlert"
+import PlanWarnings from "@components/features/independence/PlanWarnings"
 import type {
   RetirementPlan,
   UserIndependenceSettings,
@@ -176,12 +176,12 @@ function PlanNarrative(): React.ReactElement {
   }
 
   if (projection && lacksValuation(projection)) {
-    return <PlanValuationAlert projection={projection} />
+    return <PlanWarnings projection={projection} />
   }
 
   return (
     <div className="space-y-8">
-      {projection && <PlanValuationAlert projection={projection} />}
+      {projection && <PlanWarnings projection={projection} />}
       <PlanVerdict />
       <WealthOverTime />
 

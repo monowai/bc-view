@@ -400,6 +400,10 @@ describe("CompositeTab", () => {
         leftOut: [
           { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
         ],
+        warnings: ["A_LATER_CODE"],
+        unreachedSales: [
+          { planId: "p1", assetId: "a1", disposalAge: 97, description: "Home" },
+        ],
       },
       isLoading: false,
       isSettled: true,
@@ -408,6 +412,10 @@ describe("CompositeTab", () => {
     render(<CompositeTab plans={[makePlan()]} settings={settings} />)
 
     expect(screen.getByRole("alert")).toHaveTextContent("without Acme")
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded")
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "sale of Home at age 97",
+    )
     expect(screen.getByText(/year-by-year/)).toBeInTheDocument()
   })
 })

@@ -50,7 +50,7 @@ import useSwr from "swr"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import type { PlansResponse } from "types/independence"
 import type { LumpSumAsset } from "@components/features/independence/useIndependencePlanProjections"
-import PlanValuationAlert from "@components/features/independence/PlanValuationAlert"
+import PlanWarnings from "@components/features/independence/PlanWarnings"
 import {
   blendedReturn,
   DEFAULT_EXPECTED_RETURN,
@@ -993,10 +993,7 @@ function PlanView(): React.ReactElement {
           )}
 
           {adjustedProjection && (
-            <PlanValuationAlert
-              projection={adjustedProjection}
-              className="mb-4"
-            />
+            <PlanWarnings projection={adjustedProjection} className="mb-4" />
           )}
 
           {/* Allocation Warning Banner */}

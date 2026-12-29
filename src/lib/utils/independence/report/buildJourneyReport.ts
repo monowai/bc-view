@@ -1,3 +1,4 @@
+import { planNotes } from "../planNotes"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
 import type {
   CompositeProjectionResult,
@@ -10,7 +11,6 @@ import {
   money,
   moneyShort,
   percent,
-  dataNotes,
   type ReportKpi,
   type ReportModel,
   type ReportRow,
@@ -298,7 +298,7 @@ export function buildJourneyReport(
       },
       sym,
     ),
-    warnings: dataNotes(projection),
+    warnings: planNotes(projection),
     assumptions: buildAssumptions(projection, ages, sym),
     footer: {
       line: phrases.FOOTER({

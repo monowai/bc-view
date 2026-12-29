@@ -1,6 +1,6 @@
 import type { LeftOut } from "types/beancounter"
 import type { HeadlineMetric } from "./plan"
-import type { IncomeBreakdown } from "./projection"
+import type { IncomeBreakdown, UnreachedSale } from "./projection"
 
 // ============ Composite Projection Types ============
 export interface CompositePhase {
@@ -103,6 +103,8 @@ export interface CompositeProjectionResult {
    * Absent from an older svc-retire.
    */
   leftOut?: LeftOut[]
+  /** Absent from an older svc-retire. */
+  unreachedSales?: UnreachedSale[]
   /** Pre-retirement accumulation rows (currentAge → firstPhaseAge-1). Empty when already retired. */
   accumulationProjections?: CompositeYearlyProjection[]
   /** Phase-weighted FI number (25× duration-weighted annual net spend), display currency. Portfolio-only (SS excluded). */

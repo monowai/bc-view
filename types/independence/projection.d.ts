@@ -8,9 +8,20 @@ import type { HeadlineMetric, PrimaryStrategy, WithdrawalOrder } from "./plan"
  */
 export type ProjectionWarning =
   | "RENTAL_INCOME_UNAVAILABLE"
+  | "PENSION_CONFIGS_UNAVAILABLE"
   | "NO_EXPENSES"
   | "VALUATION_UNAVAILABLE"
   | "WORK_SCENARIO_MISSING"
+  | "SPEND_BUDGET_UNAVAILABLE"
+  | "SPEND_FX_UNAVAILABLE"
+
+/** A planned sale that changes nothing: outside the years of its plan, or of a home already sold by then. */
+export interface UnreachedSale {
+  planId: string
+  assetId: string
+  disposalAge: number
+  description?: string | null
+}
 
 // ============ Projections ============
 export interface ProjectionRequest {
@@ -535,6 +546,8 @@ export interface RetirementProjection {
    * Absent from an older svc-retire.
    */
   leftOut?: LeftOut[]
+  /** Absent from an older svc-retire. */
+  unreachedSales?: UnreachedSale[]
   /** Plan-level insights derived from the projection (Plan Insights list). */
   findings?: Finding[]
   /**
