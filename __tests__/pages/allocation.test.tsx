@@ -180,12 +180,13 @@ describe("Allocation page", () => {
     await user.selectOptions(screen.getByTitle("Display Currency"), "SGD")
     expect(screen.queryByText(/chart:/)).not.toBeInTheDocument()
     expect(screen.getByText("Loading...")).toBeInTheDocument()
-    await act(async () =>
+    await act(() => {
       answer({
         json: () =>
           Promise.resolve({ data: { rates: { "USD:SGD": { rate: 2 } } } }),
-      }),
-    )
+      })
+      return Promise.resolve()
+    })
     expect(
       screen.getByText("chart:S$:300:Equity=200,Cash=100"),
     ).toBeInTheDocument()

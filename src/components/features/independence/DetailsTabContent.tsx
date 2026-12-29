@@ -25,7 +25,7 @@ import {
 import { isStreamInflationIndexed } from "@lib/independence/valueBasis"
 import type { ScenarioState } from "@components/features/independence/scenario/types"
 import { formatKnown, formatPercent } from "@lib/formatters"
-import { addKnown, lessKnown, timesKnown } from "@lib/known"
+import { addKnown, lessKnown } from "@lib/known"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useIndependencePlans } from "@hooks/useIndependencePlans"
 import {
