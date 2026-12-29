@@ -169,7 +169,7 @@ export default function ConfirmStep({
             issueRank(session.previewByKey[a.key]) -
             issueRank(session.previewByKey[b.key]),
         )
-  const notShown = session.preview?.notShown ?? []
+  const { notShown } = flow
   const findingIndex = session.rows.findIndex((row) => row.key === findingKey)
   const finding =
     findingIndex >= 0
@@ -409,7 +409,12 @@ export default function ConfirmStep({
                 </ul>
               </section>
             )}
-            <NotShownList notShown={notShown} />
+            <NotShownList
+              notShown={notShown}
+              sold={session.sold}
+              disabled={busy}
+              onSold={flow.markSold}
+            />
           </div>
         </details>
       )}

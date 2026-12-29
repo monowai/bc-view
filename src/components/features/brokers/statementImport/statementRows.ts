@@ -7,6 +7,7 @@ import { SCREENSHOT_TOO_LARGE } from "@lib/agent/screenshotLimit"
 import { formatQuantity } from "@utils/formatters"
 import type {
   ConfirmedRow,
+  HeldNotShown,
   ReconcilePreview,
   ReconcileMarketSource,
   ReconcilePreviewRow,
@@ -209,6 +210,20 @@ export function toConfirmedRow(
   }
   if (preview.trnType === "ADD" && preview.cost != null) row.cost = preview.cost
   return row
+}
+
+/** There is something to take out; a short position is not sold out of. */
+export const isSellable = (holding: HeldNotShown): boolean =>
+  holding.quantity > 0
+
+/** All that is held, taken out. The image gives no sale price, so none is sent. */
+export function soldRows(
+  notShown: HeldNotShown[],
+  sold: string[],
+): ConfirmedRow[] {
+  return notShown
+    .filter((each) => isSellable(each) && sold.includes(each.assetId))
+    .map(({ assetId, quantity }) => ({ assetId, trnType: "REDUCE", quantity }))
 }
 
 export const STATUS_COPY: Record<ReconcileRowStatus, string> = {

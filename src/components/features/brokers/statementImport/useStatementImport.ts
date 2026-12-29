@@ -20,6 +20,7 @@ import type {
   Broker,
   ConfirmedHoldings,
   ConfirmedRow,
+  HeldNotShown,
   HeldSinceQuery,
   HeldSinceResponse,
   HeldSinceSuggestion,
@@ -43,6 +44,7 @@ import {
   toImportRows,
   toShownHolding,
   UNREACHABLE,
+  soldRows,
 } from "./statementRows"
 import { type NewPortfolio, newPortfolioRequest } from "./newPortfolio"
 import { isCsvFile, useCsvSession, type CsvFlow } from "./useCsvSession"
@@ -71,6 +73,8 @@ interface ImportSession {
   /** The brokerage account the holdings are checked and recorded against. */
   account: ImportAccount
   tradeDate: string
+  /** Assets held but not on the image that the user says are sold. */
+  sold: string[]
 }
 
 interface ImportResult {
@@ -319,6 +323,8 @@ export interface StatementImportFlow {
   previewError: string | null
   editRow: (key: string, field: EditableField, value: string) => void
   removeRow: (key: string) => void
+  /** Say a holding the image does not show is sold, or take that back. */
+  markSold: (assetId: string, sold: boolean) => void
   /** Record in another portfolio; the rows are checked again. */
   changePortfolio: (target: ImportTarget) => Promise<void>
   /** The currency of the portfolio to create on Record. */
@@ -348,6 +354,8 @@ export interface StatementImportFlow {
   suggestProgress: SuggestProgress | null
   /** What Record would send. */
   readyRows: ConfirmedRow[]
+  /** Held at the account, and no row on the image names it. */
+  notShown: HeldNotShown[]
   canRecord: boolean
   recording: boolean
   recordError: string | null
@@ -482,6 +490,7 @@ export function useStatementImport(): StatementImportFlow {
         return
       }
       const fresh: ImportSession = {
+        sold: [],
         uploadId: crypto.randomUUID(),
         target,
         account,
@@ -564,6 +573,18 @@ export function useStatementImport(): StatementImportFlow {
     )
   }
 
+  const markSold = (assetId: string, sold: boolean): void => {
+    setSession(
+      (current) =>
+        current && {
+          ...current,
+          sold: sold
+            ? [...current.sold, assetId]
+            : current.sold.filter((id) => id !== assetId),
+        },
+    )
+  }
+
   const changePortfolio = async (target: ImportTarget): Promise<void> => {
     if (!session) return
     // The old preview was for the old portfolio: drop it until the new one arrives.
@@ -578,6 +599,8 @@ export function useStatementImport(): StatementImportFlow {
       preview: null,
       previewByKey: {},
       checked: {},
+      // Said of what the old portfolio holds.
+      sold: [],
     }
     setSession(next)
     await check(next)
@@ -758,6 +781,13 @@ export function useStatementImport(): StatementImportFlow {
   const stale = !session?.preview || rows.some(isUnchecked)
   const brokerId =
     session && "broker" in session.account ? session.account.broker.id : ""
+  // A row that turns out to be the holding is what the image says of it.
+  const shownAssets = Object.values(session?.previewByKey ?? {}).map(
+    (row) => row.assetId,
+  )
+  const notShown = (session?.preview?.notShown ?? []).filter(
+    (holding) => !shownAssets.includes(holding.assetId),
+  )
   const readyRows = rows
     .filter((row) => !isUnchecked(row))
     .map((row) => {
@@ -769,6 +799,7 @@ export function useStatementImport(): StatementImportFlow {
         : confirmed
     })
     .filter((row): row is ConfirmedRow => row !== null)
+    .concat(soldRows(notShown, session?.sold ?? []))
   const today = todayIso()
   const tradeDateInFuture =
     (session?.tradeDate ?? "") > today ||
@@ -979,6 +1010,8 @@ export function useStatementImport(): StatementImportFlow {
     previewError,
     editRow,
     removeRow,
+    markSold,
+    notShown,
     changePortfolio,
     setNewPortfolioCurrency,
     recheck,

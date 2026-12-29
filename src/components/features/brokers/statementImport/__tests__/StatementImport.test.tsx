@@ -1576,7 +1576,44 @@ describe("<StatementImport /> confirm", () => {
     expect(confirmed.rows.map((row) => row.assetId)).toEqual(["a-AAPL"])
   })
 
-  test("holdings not on the screenshot are listed and never sent", async () => {
+  test("a holding ticked as sold is taken out in full; unticked, it stays", async () => {
+    const user = userEvent.setup()
+    await readHoldings(user)
+    const changes = recordButton().textContent
+
+    const sold = screen.getByLabelText("Sold NVDA")
+    expect(sold).not.toBeChecked()
+    await user.click(sold)
+    expect(recordButton()).toHaveTextContent("Record 3 Changes")
+    await user.click(sold)
+    expect(recordButton()).toHaveTextContent(changes ?? "")
+    await user.click(sold)
+    await user.click(recordButton())
+    await screen.findByRole("heading", { name: "Recorded" })
+
+    expect(bodiesSentTo<ConfirmedHoldings>(COMMIT_URL)[0].rows).toContainEqual({
+      assetId: "a-NVDA",
+      trnType: "REDUCE",
+      quantity: 7,
+    })
+  })
+
+  test("a row corrected to a holding not shown takes it off the sold list", async () => {
+    const user = userEvent.setup()
+    await readHoldings(user)
+    await user.click(screen.getByLabelText("Sold NVDA"))
+
+    const code = screen.getByLabelText("Code for TSLA")
+    await user.clear(code)
+    await user.type(code, "NVDA")
+    await user.click(screen.getByRole("button", { name: /^Check NVDA/ }))
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Sold NVDA")).not.toBeInTheDocument(),
+    )
+  })
+
+  test("holdings not on the screenshot are listed and not sent unless ticked", async () => {
     const user = userEvent.setup()
     await readHoldings(user)
 
