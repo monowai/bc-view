@@ -7,7 +7,6 @@ import {
   RetirementPlan,
 } from "types/independence"
 import { GRAY, INDEPENDENCE, INVEST, WEALTH } from "@lib/chartPalette"
-import { lessKnown, sumKnown } from "@lib/known"
 
 /**
  * Echo a plan's full mutable state as a PlanRequest payload.
@@ -263,35 +262,4 @@ export interface PensionProjection {
   category: string
   cpfLifePlan?: "STANDARD" | "BASIC" | "ESCALATING"
   monthlyPayout?: number
-}
-
-/**
- * What the policies that are not spendable pay in all, and what those that are
- * gain until they pay. Neither is known with a policy in it that could not be
- * projected; `notProjected` names the first and says why.
- */
-export function pensionPayoutTotals(
-  projections: PensionProjection[],
-  spendableCategories: string[],
-): {
-  excluded: number | null
-  gainOfSpendable: number | null
-  notProjected: string | undefined
-} {
-  const spendable = (p: PensionProjection): boolean =>
-    spendableCategories.includes(p.category)
-  const failed = projections.find((p) => p.projectedValue === null)
-  return {
-    excluded: sumKnown(
-      projections.filter((p) => !spendable(p)).map((p) => p.projectedValue),
-    ),
-    gainOfSpendable: sumKnown(
-      projections
-        .filter(spendable)
-        .map((p) => lessKnown(p.projectedValue, p.currentValue)),
-    ),
-    notProjected:
-      failed &&
-      `${failed.assetName} could not be projected: ${failed.notProjected}`,
-  }
 }

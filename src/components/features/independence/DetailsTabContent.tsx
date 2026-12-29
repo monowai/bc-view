@@ -24,7 +24,6 @@ import {
 import { isStreamInflationIndexed } from "@lib/independence/valueBasis"
 import type { ScenarioState } from "@components/features/independence/scenario/types"
 import { formatKnown, formatPercent } from "@lib/formatters"
-import { addKnown, lessKnown } from "@lib/known"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useIndependencePlans } from "@hooks/useIndependencePlans"
 import {
@@ -40,17 +39,9 @@ interface DetailsTabContentProps {
   effectiveCurrency: string
   planCurrency: string
   onEditDetails: () => void
-  // Headline outcome figures (Spendable at Independence) shown on Summary.
-  /** Null when not known: something held has no value. */
-  blendedReturnRate: number | null
   currentAge: number | undefined
   /** Undefined when the owner has not set one. */
   retirementAge: number | undefined
-  /** Null when not known: a policy in it could not be projected. */
-  excludedPensionFV: number | null
-  includedPensionFvDifferential: number | null
-  /** Which policy could not be projected, and why. */
-  pensionNotProjected: string | undefined
   /** The plan is someone else's: its owner's settings are not the reader's to fill in. */
   isSharedPlan?: boolean
 }
@@ -62,12 +53,8 @@ export default function DetailsTabContent({
   effectiveCurrency,
   planCurrency,
   onEditDetails,
-  blendedReturnRate,
   currentAge,
   retirementAge,
-  excludedPensionFV,
-  includedPensionFvDifferential,
-  pensionNotProjected,
   isSharedPlan = false,
 }: DetailsTabContentProps): React.ReactElement {
   const { hideValues } = usePrivacyMode()
@@ -108,16 +95,6 @@ export default function DetailsTabContent({
   const displayRentalIncome = planInputs?.rentalIncomeMonthly ?? 0
   const displayTarget = planInputs?.targetBalance ?? effectiveTarget ?? 0
 
-  // Net monthly need: expenses minus all guaranteed income sources.
-  const displayNetMonthlyNeed = Math.max(
-    0,
-    displayExpenses -
-      displayPension -
-      displaySocialSecurity -
-      displayOtherIncome -
-      displayRentalIncome,
-  )
-
   // Backend-driven: is the pension stream inflation-indexed? When false (the
   // common case for employer pensions) we flag the figure as fixed nominal so
   // users don't misread it as today's value.
@@ -127,16 +104,11 @@ export default function DetailsTabContent({
   )
 
   // --- Tile 1: Projected funds at retirement ---
-  // Logic mirrors SpendableAtIndependenceCard.
-  const fundsTileValue = ((): number | null => {
-    // Today's assets are no answer to what a projection would come to.
-    if (!projection) return null
-    const atRetirement =
-      projection.preRetirementAccumulation?.liquidAssetsAtRetirement
-    return atRetirement
-      ? lessKnown(atRetirement, excludedPensionFV)
-      : addKnown(projection.liquidAssets, includedPensionFvDifferential)
-  })()
+  // Today's assets are no answer to what a projection would come to.
+  const fundsTileValue =
+    projection?.preRetirementAccumulation?.liquidAssetsAtRetirement ??
+    projection?.liquidAssets ??
+    null
 
   const fundsSub = ((): string | undefined => {
     if (currentAge == null) return undefined
@@ -216,7 +188,7 @@ export default function DetailsTabContent({
                         `${effectiveCurrency}${Math.round(funds).toLocaleString()}`,
                     )
               }
-              sub={(fundsTileValue === null && pensionNotProjected) || fundsSub}
+              sub={fundsSub}
               tone="default"
             />
             {sustainableTileValue != null && (
@@ -238,10 +210,14 @@ export default function DetailsTabContent({
               value={
                 hideValues
                   ? HIDDEN_VALUE
-                  : `${detailsCurrency}${Math.round(displayNetMonthlyNeed).toLocaleString()}`
+                  : formatKnown(
+                      projection?.fiMetrics?.netMonthlyExpenses ?? null,
+                      (need) =>
+                        `${detailsCurrency}${Math.round(need).toLocaleString()}`,
+                    )
               }
               tone="default"
-              sub="expenses − guaranteed income"
+              sub="expenses − income paid now"
             />
           </div>
         </div>
@@ -377,7 +353,7 @@ export default function DetailsTabContent({
                 <span className="text-gray-500">Blended Return Rate</span>
               </InfoTooltip>
               <span className="font-medium text-blue-600">
-                {formatKnown(blendedReturnRate, (rate) =>
+                {formatKnown(planInputs?.blendedReturnRate ?? null, (rate) =>
                   formatPercent(rate, 1),
                 )}
               </span>

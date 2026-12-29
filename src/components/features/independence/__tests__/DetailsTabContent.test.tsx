@@ -104,6 +104,7 @@ const mockProjection = {
     inflationRate: 0.025,
     blendedReturnRate: 0.055,
   },
+  fiMetrics: { netMonthlyExpenses: 4800 },
   findings: [
     {
       code: "OFF_TRACK",
@@ -127,12 +128,8 @@ const defaultProps = {
   effectiveCurrency: "SGD",
   planCurrency: "SGD",
   onEditDetails: jest.fn(),
-  blendedReturnRate: 0.055,
   currentAge: 42,
   retirementAge: 60,
-  excludedPensionFV: 0,
-  includedPensionFvDifferential: 0,
-  pensionNotProjected: undefined,
 }
 
 describe("DetailsTabContent", () => {
@@ -336,45 +333,54 @@ describe("DetailsTabContent", () => {
     expect(tile).toHaveTextContent("Projected funds at retirement–")
   })
 
-  it("dashes the funds that need a payout nobody could project, and says why", () => {
+  const tile = (label: string): HTMLElement | null =>
+    screen.getByText(label).parentElement
+
+  it("shows the funds, the need and the return svc-retire worked out", () => {
+    render(<DetailsTabContent {...defaultProps} />)
+    expect(tile("Projected funds at retirement")).toHaveTextContent(
+      "SGD850,000",
+    )
+    // Not 5,000 less the pension of 500, which is not paid yet.
+    expect(tile("Net monthly need")).toHaveTextContent("SGD4,800")
+    expect(screen.getByText("5.5%")).toBeInTheDocument()
+  })
+
+  it("keeps funds of 0 at retirement a 0", () => {
+    const { preRetirementAccumulation } = mockProjection
     render(
       <DetailsTabContent
         {...defaultProps}
-        excludedPensionFV={null}
-        pensionNotProjected="Pension Fund could not be projected: offline"
+        projection={{
+          ...mockProjection,
+          preRetirementAccumulation: {
+            ...preRetirementAccumulation!,
+            liquidAssetsAtRetirement: 0,
+          },
+        }}
       />,
     )
-    const tile = screen.getByText("Projected funds at retirement").parentElement
-    expect(tile).toHaveTextContent(
-      "Projected funds at retirement–Pension Fund could not be projected: offline",
-    )
+    expect(tile("Projected funds at retirement")).toHaveTextContent("SGD0")
   })
 
-  it("keeps funds that do not need the payout that could not be projected", () => {
-    render(
-      <DetailsTabContent
-        {...defaultProps}
-        includedPensionFvDifferential={null}
-        pensionNotProjected="Pension Fund could not be projected: offline"
-      />,
-    )
-    const tile = screen.getByText("Projected funds at retirement").parentElement
-    expect(tile).toHaveTextContent("at independence")
-    expect(tile).not.toHaveTextContent("could not be projected")
-  })
-
-  it("adds what a pension grows by to the funds of today", () => {
+  it("shows what is held now once there is nothing left to save up", () => {
     render(
       <DetailsTabContent
         {...defaultProps}
         projection={{ ...mockProjection, preRetirementAccumulation: undefined }}
-        includedPensionFvDifferential={20000}
       />,
     )
-    // 500,000 as sent, and 20,000
+    expect(tile("Projected funds at retirement")).toHaveTextContent(
+      "SGD500,000",
+    )
+  })
+
+  it("dashes the need and the return while there is no projection", () => {
+    render(<DetailsTabContent {...defaultProps} projection={null} />)
+    expect(tile("Net monthly need")).toHaveTextContent("Net monthly need–")
     expect(
-      screen.getByText("Projected funds at retirement").parentElement,
-    ).toHaveTextContent("520,000")
+      screen.getByText("Blended Return Rate").closest(".justify-between"),
+    ).toHaveTextContent("Blended Return Rate–")
   })
 
   it("does not show VerdictBanner when there are no findings", () => {

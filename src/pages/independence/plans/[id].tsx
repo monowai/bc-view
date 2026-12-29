@@ -36,8 +36,6 @@ import {
 import { useScenario } from "@components/features/independence/scenario/useScenario"
 import type { ScenarioState } from "@components/features/independence/scenario/types"
 import {
-  applyRealReturn,
-  scenarioPlanFigures,
   scenarioToPlanUpdatePayload,
   type PendingPlanExclusions,
 } from "@components/features/independence/scenario/scenarioToPayload"
@@ -61,10 +59,6 @@ import type { PlansResponse } from "types/independence"
 import type { LumpSumAsset } from "@components/features/independence/useIndependencePlanProjections"
 import PlanWarnings from "@components/features/independence/PlanWarnings"
 import {
-  blendedReturn,
-  DEFAULT_EXPECTED_RETURN,
-} from "@lib/independence/blendedReturn"
-import {
   lacksValuation,
   VALUATION_NOT_KNOWN,
 } from "@lib/independence/compositeOutlook"
@@ -75,7 +69,6 @@ import {
   parseManualAssets,
   hasManualAssets,
   manualAssetsToSlices,
-  pensionPayoutTotals,
 } from "@lib/independence/planHelpers"
 import { buildCpfSubAccountRows } from "@lib/independence/cpfSubAccountTags"
 import { planRetirementAge, resolveDisplayAges } from "@lib/independence/age"
@@ -240,24 +233,6 @@ function PlanView(): React.ReactElement {
     return grouped
   }, [cpfSubAccountRows, holdingsData])
 
-  // Effective plan values: the slider-driven scenario takes precedence over
-  // the saved plan. Used by tabs that need a per-field view of the active
-  // scenario (e.g. DetailsTabContent reading monthlyExpenses).
-  const effectivePlanValues = useMemo(() => {
-    if (!plan) return null
-    const rates = applyRealReturn(scenario, plan)
-    return {
-      ...scenarioPlanFigures(scenario, plan),
-      cashReturnRate: rates.cashReturnRate,
-      equityReturnRate: rates.equityReturnRate,
-      housingReturnRate: rates.housingReturnRate,
-      targetBalance: plan.targetBalance,
-      cashAllocation: plan.cashAllocation,
-      equityAllocation: plan.equityAllocation,
-      housingAllocation: plan.housingAllocation,
-    }
-  }, [plan, scenario])
-
   // Check if asset allocation sums to 100% (allowing 1% tolerance for rounding)
   // Note: allocations are stored as decimals (0.20 = 20%), so we compare against 1.0
   const allocationTotalDecimal = useMemo(() => {
@@ -382,49 +357,6 @@ function PlanView(): React.ReactElement {
 
   // Determine if assets are loaded (for enabling asset-dependent tabs)
   const hasAssets = holdsAssets(liquidAssets, nonSpendableAssets)
-  // Calculate weighted blended return rate from per-asset expected return rates
-  const blendedReturnRate = useMemo(() => {
-    // When using manual assets, calculate weighted rate based on effective rates
-    if (usingManualAssets && effectivePlanValues) {
-      const assets = parseManualAssets(plan?.manualAssets)
-      if (assets) {
-        const rateMap: Record<string, number> = {
-          CASH: effectivePlanValues.cashReturnRate,
-          EQUITY: effectivePlanValues.equityReturnRate,
-          ETF: effectivePlanValues.equityReturnRate,
-          MUTUAL_FUND: effectivePlanValues.equityReturnRate,
-        }
-
-        let totalValue = 0
-        let weightedSum = 0
-
-        for (const [category, value] of Object.entries(assets)) {
-          if (value <= 0 || category === "RE") continue
-          const rate = rateMap[category] ?? DEFAULT_EXPECTED_RETURN
-          totalValue += value
-          weightedSum += value * rate
-        }
-
-        if (totalValue > 0) {
-          return weightedSum / totalValue
-        }
-      }
-    }
-
-    if (!holdingsData?.positions) {
-      if (!effectivePlanValues) return DEFAULT_EXPECTED_RETURN
-      return (
-        effectivePlanValues.equityReturnRate *
-          effectivePlanValues.equityAllocation +
-        effectivePlanValues.cashReturnRate *
-          effectivePlanValues.cashAllocation +
-        effectivePlanValues.housingReturnRate *
-          effectivePlanValues.housingAllocation
-      )
-    }
-
-    return blendedReturn(Object.values(holdingsData.positions))
-  }, [holdingsData, plan?.manualAssets, effectivePlanValues, usingManualAssets])
 
   // Shown until the projection echoes the owner's ages.
   const currentYear = new Date().getFullYear()
@@ -518,11 +450,6 @@ function PlanView(): React.ReactElement {
     planCurrency,
     adjustedProjection?.planInputs?.inflationRate,
     displayRetirementAge,
-  )
-
-  const pensionPayouts = useMemo(
-    () => pensionPayoutTotals(pensionProjections, effectiveSpendableCategories),
-    [pensionProjections, effectiveSpendableCategories],
   )
 
   // What is held is the service's to say: it also counts what is in no
@@ -1025,12 +952,8 @@ function PlanView(): React.ReactElement {
                 effectiveCurrency={planCurrency}
                 planCurrency={planCurrency}
                 onEditDetails={() => setShowEditDetailsModal(true)}
-                blendedReturnRate={blendedReturnRate}
                 currentAge={displayCurrentAge}
                 retirementAge={displayRetirementAge}
-                excludedPensionFV={pensionPayouts.excluded}
-                includedPensionFvDifferential={pensionPayouts.gainOfSpendable}
-                pensionNotProjected={pensionPayouts.notProjected}
                 isSharedPlan={isSharedPlan}
               />
 

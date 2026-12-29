@@ -26,7 +26,6 @@ import { deriveFiStack } from "@lib/independence/fiStack"
 import Spinner from "@components/ui/Spinner"
 import type { RetirementPlan, RetirementProjection } from "types/independence"
 import type { ScenarioState } from "./scenario/types"
-import { scenarioPlanFigures } from "./scenario/scenarioToPayload"
 import type { AssetBreakdown } from "./useAssetBreakdown"
 import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
 import { useMonteCarloSimulation } from "./useMonteCarloSimulation"
@@ -165,10 +164,9 @@ export default function PlanFiOverviewTab({
     })
   }, [projection, mcResult])
 
-  const fiCrossingAge = useMemo(() => {
-    if (fiNumber <= 0 || !chartData.length) return null
-    return chartData.find((r) => r.endingBalance >= fiNumber)?.age ?? null
-  }, [chartData, fiNumber])
+  // svc-retire's: the FI number rises with prices, which the chart's line at
+  // today's number does not show.
+  const fiAge = projection?.fiAchievementAge ?? null
 
   // Always span current age → life expectancy, even when the trajectory
   // depletes earlier or runs past it.
@@ -180,13 +178,9 @@ export default function PlanFiOverviewTab({
     )
     return {
       domain: [minAge, maxAge] as [number, number],
-      ticks: ageAxisTicks(
-        minAge,
-        maxAge,
-        fiCrossingAge != null ? [fiCrossingAge] : [],
-      ),
+      ticks: ageAxisTicks(minAge, maxAge, fiAge != null ? [fiAge] : []),
     }
-  }, [chartData, currentAge, plan.lifeExpectancy, fiCrossingAge])
+  }, [chartData, currentAge, plan.lifeExpectancy, fiAge])
 
   const standing = fiStanding(fiMetrics, {
     liquidAssets: projection?.liquidAssets ?? 0,
@@ -202,8 +196,8 @@ export default function PlanFiOverviewTab({
   })
 
   const yrsToFi =
-    fiCrossingAge != null && currentAge != null && fiCrossingAge > currentAge
-      ? fiCrossingAge - currentAge
+    fiAge != null && currentAge != null && fiAge > currentAge
+      ? fiAge - currentAge
       : null
 
   // True when the trajectory crosses back below the FI line after having been above it.
@@ -277,16 +271,16 @@ export default function PlanFiOverviewTab({
           tone={isAchieved ? "positive" : "default"}
         />
         <KpiCard
-          label={fiCrossingAge ? "FI at age" : "Runway"}
+          label={fiAge ? "FI at age" : "Runway"}
           value={
-            fiCrossingAge
-              ? String(fiCrossingAge)
+            fiAge
+              ? String(fiAge)
               : projection.depletionAge == null
                 ? "Sustainable"
                 : `${projection.runwayYears ?? "—"} yrs`
           }
           sub={
-            fiCrossingAge
+            fiAge
               ? yrsToFi != null && yrsToFi > 0
                 ? `${yrsToFi} year${yrsToFi !== 1 ? "s" : ""} away`
                 : "Already achieved"
@@ -294,7 +288,7 @@ export default function PlanFiOverviewTab({
                 ? "To end of plan"
                 : "Until depletion"
           }
-          tone={isAchieved || fiCrossingAge != null ? "positive" : "default"}
+          tone={isAchieved || fiAge != null ? "positive" : "default"}
         />
         <KpiCard
           label="Success Rate"
@@ -322,9 +316,9 @@ export default function PlanFiOverviewTab({
               <span className="tabular-nums font-medium text-sm text-gray-700">
                 {hideValues
                   ? HIDDEN_VALUE
-                  : fmtFull(
-                      scenarioPlanFigures(scenario, plan).monthlyExpenses,
-                      effectiveCurrency,
+                  : formatKnown(
+                      projection.planInputs?.monthlyExpenses ?? null,
+                      (expenses) => fmtFull(expenses, effectiveCurrency),
                     )}
               </span>
             </div>
@@ -514,9 +508,9 @@ export default function PlanFiOverviewTab({
                 hideFromLegend: true,
               })}
 
-            {fiCrossingAge && (
+            {fiAge && (
               <ReferenceArea
-                x1={fiCrossingAge}
+                x1={fiAge}
                 fill="rgba(249,115,22,0.04)"
                 strokeOpacity={0}
               />
@@ -541,7 +535,7 @@ export default function PlanFiOverviewTab({
             )}
 
             <AgeMarkers
-              crossingAge={fiCrossingAge}
+              crossingAge={fiAge}
               markers={projection ? saleMarkers(projection) : []}
               domain={ageAxis.domain}
             />

@@ -6,6 +6,7 @@ import {
   default as PlanFiOverviewTab,
 } from "@components/features/independence/PlanFiOverviewTab"
 import type {
+  PlanInputs,
   RetirementPlan,
   RetirementProjection,
   YearlyAccumulation,
@@ -345,6 +346,41 @@ describe("income basis collapsible", () => {
 // =====================================================================
 // MC slim panel — results grid removed, stress test link
 // =====================================================================
+
+describe("svc-retire's own answers", () => {
+  // The line passes today's number at 50, but prices have risen by then.
+  const crossing = {
+    ...baseProjection,
+    accumulationProjections: [
+      makeAccRow({ age: 50, year: 2045, endingBalance: 950_000 }),
+    ],
+  }
+
+  it("says independence comes at the age svc-retire found", () => {
+    renderTab({ projection: { ...crossing, fiAchievementAge: 57 } })
+    const tile = screen.getByText("FI at age").parentElement
+    expect(tile).toHaveTextContent("57")
+    expect(tile).toHaveTextContent("22 years away")
+  })
+
+  it("names no age when svc-retire found none", () => {
+    renderTab({ projection: crossing })
+    expect(screen.queryByText("FI at age")).not.toBeInTheDocument()
+  })
+
+  it("starts the working from the expenses svc-retire used", () => {
+    renderTab({
+      projection: {
+        ...baseProjection,
+        planInputs: { monthlyExpenses: 3_250 } as PlanInputs,
+      },
+    })
+    fireEvent.click(screen.getByText("How your FI Target is calculated"))
+    expect(
+      screen.getByText("Monthly retirement expenses").parentElement,
+    ).toHaveTextContent("3,250")
+  })
+})
 
 describe("Monte Carlo slim panel", () => {
   const mcResult = {

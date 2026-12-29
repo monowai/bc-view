@@ -106,11 +106,6 @@ jest.mock(
     ...jest.requireActual(
       "@components/features/independence/scenario/scenarioToPayload",
     ),
-    applyRealReturn: () => ({
-      cashReturnRate: 0.02,
-      equityReturnRate: 0.07,
-      housingReturnRate: 0.03,
-    }),
     scenarioToPlanUpdatePayload: () => ({ name: "payload" }),
   }),
 )
