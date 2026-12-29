@@ -190,10 +190,15 @@ const ladderView = (trns: object[]): void => {
   })
 }
 
+// A delete refreshes the list 1.5 s later: on the real clock, during a later test.
 beforeEach(() => {
+  jest.useFakeTimers()
   jest.clearAllMocks()
   Object.assign(navigator, { clipboard: { writeText: jest.fn() } })
   ;(deleteTrn as jest.Mock).mockResolvedValue({ ok: true })
+})
+afterEach(() => {
+  jest.useRealTimers()
 })
 
 // Each page's rendered DOM is pinned: classes, text and every number's scale.
@@ -323,9 +328,7 @@ describe("what a delete did to cash", () => {
 
   const confirmDelete = async (): Promise<void> => {
     fireEvent.click(screen.getByText("Delete"))
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+    await act(() => jest.advanceTimersByTimeAsync(0))
   }
 
   it.each<[string, () => void, React.ComponentType]>([
@@ -395,7 +398,6 @@ describe("transaction list row actions", () => {
   })
 
   it.each(pages)("deletes a %s row then refreshes", async (_n, view, Page) => {
-    jest.useFakeTimers()
     view()
     render(<Page />)
     fireEvent.click(screen.getAllByTitle("Delete")[0])
@@ -408,7 +410,6 @@ describe("transaction list row actions", () => {
     })
     expect(globalMutate).toHaveBeenCalledTimes(1)
     expect(swrMutate).toHaveBeenCalledTimes(1)
-    jest.useRealTimers()
   })
 
   it.each(pages)("keeps quiet when %s delete fails", async (_n, view, Page) => {
