@@ -115,7 +115,7 @@ export default function PlanVerdict(): React.ReactElement | null {
         sub: "at this rate of spending",
       }
     }
-    if (answers.yearsToFi == null || answers.yearsToFi <= 0) {
+    if (answers.yearsToFi !== null && answers.yearsToFi <= 0) {
       return {
         label: "You get there at",
         value: `age ${answers.fiCrossingAge}`,
@@ -125,7 +125,7 @@ export default function PlanVerdict(): React.ReactElement | null {
     return {
       label: "You get there at",
       value: `age ${answers.fiCrossingAge}`,
-      sub: `${answers.yearsToFi} year${answers.yearsToFi === 1 ? "" : "s"} from now`,
+      sub: `${formatKnown(answers.yearsToFi, String)} year${answers.yearsToFi === 1 ? "" : "s"} from now`,
     }
   })()
 

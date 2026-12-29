@@ -45,7 +45,10 @@ const mcResult = {
   yearlyBands: [{ year: 2026, p10: 1, p25: 2, p50: 3, p75: 4, p90: 5 }],
 }
 
-function renderChart(hideValues = false): void {
+function renderChart(
+  hideValues = false,
+  answered: Partial<CompositeProjectionResult> = {},
+): void {
   Object.keys(mockCaptured).forEach((k) => delete mockCaptured[k])
   mockHideValues = hideValues
   const ctx = {
@@ -71,6 +74,7 @@ function renderChart(hideValues = false): void {
       isSustainable: true,
       yearlyProjections: [row(61), row(62)],
       warnings: [],
+      ...answered,
     } as unknown as CompositeProjectionResult,
     isLoading: false,
     isSettled: true,
@@ -171,5 +175,42 @@ describe("WealthOverTime chart frame", () => {
       isAnimationActive: false,
       name: "Middle outcome",
     })
+  })
+})
+
+describe("WealthOverTime with svc-retire's own age", () => {
+  const year = (age: number, startingBalance: number): never =>
+    ({
+      age,
+      year: 2026 + age - 61,
+      startingBalance,
+      endingBalance: 0,
+    }) as never
+
+  it("draws the target rising with prices, crossed at the marked age", () => {
+    renderChart(false, {
+      currentAge: 60,
+      fiNumber: 1_000_000,
+      fiAchievementAge: 62,
+      realYearsToFi: 2,
+      phases: [{ assumptions: { inflationRate: 0.1 } }] as never,
+      accumulationProjections: [year(60, 500_000)],
+      yearlyProjections: [year(61, 1_050_000), year(62, 1_300_000)],
+    })
+    const rows = mockCaptured.ComposedChart[0].data
+    expect(
+      rows.map((r: ChartProps) => [r.age, r.balance, Math.round(r.target)]),
+    ).toEqual([
+      [60, 500_000, 1_000_000],
+      [61, 1_050_000, 1_100_000],
+      [62, 1_300_000, 1_210_000],
+    ])
+    // The simulated range of 2026 is that at its end, as age 62 starts.
+    expect(rows[1].p50).toBeUndefined()
+    expect(rows[2].p50).toBe(3)
+    expect(mockCaptured.Line.map((l) => l.dataKey)).toEqual(
+      expect.arrayContaining(["balance", "target"]),
+    )
+    expect(mockCaptured.ReferenceLine.map((l) => l.x)).toContain(62)
   })
 })

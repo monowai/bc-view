@@ -7,6 +7,8 @@ import { CHART_PALETTE, CHART_TICK, OUTCOME_BANDS } from "@lib/chartPalette"
 /** Shared look of the age-by-wealth charts on the plan and journey pages. */
 const TICK = CHART_TICK
 
+export const FI_TARGET_COLOR = "#f97316"
+
 export const WEALTH_GRID_PROPS = {
   strokeDasharray: "3 3",
   stroke: CHART_PALETTE.gridFaint,
@@ -110,3 +112,17 @@ export function monteCarloBands({
     </>
   )
 }
+
+/** The FI target beside the balance: a plain function, as the bands above. */
+export const fiTargetLine = (name: string): React.ReactElement => (
+  <Line
+    type="monotone"
+    dataKey="target"
+    stroke={FI_TARGET_COLOR}
+    strokeDasharray="6 4"
+    strokeWidth={1.5}
+    dot={false}
+    isAnimationActive={false}
+    name={name}
+  />
+)

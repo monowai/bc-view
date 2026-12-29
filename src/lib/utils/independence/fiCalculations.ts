@@ -98,3 +98,19 @@ export function calculateYearsToTarget(
   }
   return targetAge - currentAge
 }
+
+/**
+ * The whole years until independence, or null when not known: also when they
+ * contradict `fiAge`, the age the same page names. That age is null when
+ * independence is never reached, and undefined when there is none to compare.
+ */
+export function yearsAgreeing(
+  years: number | null | undefined,
+  currentAge: number | undefined,
+  fiAge: number | null | undefined,
+): number | null {
+  if (years == null) return null
+  const whole = Math.round(years)
+  if (fiAge === undefined || currentAge == null) return whole
+  return currentAge + whole === fiAge ? whole : null
+}

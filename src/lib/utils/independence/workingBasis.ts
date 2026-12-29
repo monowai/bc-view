@@ -7,6 +7,7 @@ import {
   type PropertySaleAge,
 } from "@lib/independence/propertySales"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
+import { yearsAgreeing } from "@lib/independence/fiCalculations"
 import {
   type HeadlineGauge,
   pickHeadlineGauge,
@@ -17,7 +18,7 @@ export interface WorkingOutlook {
   headline: HeadlineGauge
   /** Liquid assets have reached the independence number. */
   independent: boolean
-  /** Whole years until independence; null when the projection never gets there. */
+  /** Whole years until independence; null when not known or never. */
   yearsToFi: number | null
   fiAge: number | null
   /** The first sale of property; undefined when it is never sold. */
@@ -66,8 +67,11 @@ export function phaseWorkingBasis(
     outlook: {
       headline: pickHeadlineGauge(projection.effectiveHeadlineMetric, fi),
       independent: fi?.isFinanciallyIndependent ?? false,
-      yearsToFi:
-        fi?.realYearsToFi != null ? Math.round(fi.realYearsToFi) : null,
+      yearsToFi: yearsAgreeing(
+        fi?.realYearsToFi,
+        projection.planInputs?.currentAge,
+        projection.fiAchievementAge,
+      ),
       fiAge: projection.fiAchievementAge ?? null,
       propertySale: propertySales(projection)[0],
       depletionAge: projection.depletionAge ?? undefined,

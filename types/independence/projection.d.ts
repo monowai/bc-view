@@ -497,8 +497,11 @@ export interface RetirementProjection {
   liquidationThresholdPercent?: number
   /** Financial Independence (FIRE) metrics */
   fiMetrics?: FiMetrics
-  /** Age at which FI is achieved (liquid assets >= FI number) */
-  fiAchievementAge?: number
+  /**
+   * First age whose year opens with the FI number, risen with prices since
+   * today; null when it is never reached.
+   */
+  fiAchievementAge?: number | null
   /** FIRE path projections - what happens if you retire at FI age instead of planned retirement */
   firePathProjections?: YearlyProjection[]
   /** The original plan currency before display conversion */

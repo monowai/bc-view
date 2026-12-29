@@ -18,6 +18,8 @@ import ChartFrame from "@components/features/independence/ChartFrame"
 import {
   WEALTH_AGE_AXIS_PROPS,
   WEALTH_GRID_PROPS,
+  FI_TARGET_COLOR,
+  fiTargetLine,
   monteCarloBands,
   wealthMoneyAxisProps,
 } from "@components/features/independence/wealthChartProps"
@@ -32,6 +34,11 @@ import {
   RAN_OUT,
   stressPropertyStory,
 } from "@lib/independence/stressPropertyStory"
+import {
+  fiChartRows,
+  fiChartTop,
+  type FiChartRow,
+} from "@lib/independence/fiTrajectory"
 import {
   buildWealthJourneyChartData,
   WealthJourneyChartRow,
@@ -56,25 +63,12 @@ const PHASE_TINTS = CHART_SERIES
 type Lens = "lasts" | "madeOf"
 
 /**
- * One row of whichever lens is showing.
- *
- * The two lenses feed the same chart different shapes: "lasts" carries the
- * liquid balance plus the Monte Carlo bands once they exist, "made of" carries
- * the stacked wealth components. Recharts reads by `dataKey` and draws nothing
- * for a key a row lacks, so one chart over a union is correct — but typing
- * `data` off whichever member TypeScript saw first is not, and it is what left
- * `yarn typecheck` red while CI (tests + build only) stayed green.
+ * One row of whichever lens is showing: "lasts" carries the balance against the
+ * target plus the Monte Carlo bands once they exist, "made of" the stacked
+ * wealth components. Recharts draws nothing for a key a row lacks, so one chart
+ * over both is correct.
  */
-type LensRow = { age: number; endingBalance: number } & Partial<
-  Omit<WealthJourneyChartRow, "age" | "endingBalance">
-> &
-  Partial<{
-    p10Base: number
-    outerWidth: number
-    p25Base: number
-    innerWidth: number
-    p50: number
-  }>
+type LensRow = { age: number } & Partial<FiChartRow & WealthJourneyChartRow>
 
 const LENSES: { id: Lens; label: string; hint: string }[] = [
   {
@@ -124,7 +118,7 @@ export default function WealthOverTime(): React.ReactElement | null {
 
   const answers = compositeAnswers(projection, currentAge)
 
-  // The crossing worth drawing, if any. `fiCrossingAge` is scanned over the
+  // The crossing worth drawing, if any. An older svc-retire's is scanned over the
   // drawdown rows, which begin at the plan's retirement age — so a plan that
   // is already past the target crosses on its very first point, and a marker
   // there labels the start of retirement as the moment the money arrived.
@@ -136,29 +130,11 @@ export default function WealthOverTime(): React.ReactElement | null {
       ? null
       : (answers?.fiCrossingAge ?? null)
 
-  // ——— "Will it last?" rows: liquid balance, plus MC bands once run ———
-  const trajectory = useMemo<LensRow[]>(() => {
-    if (!projection?.yearlyProjections) return []
-    const bandByYear = new Map(
-      (mc.result?.yearlyBands ?? []).map((b) => [b.year, b]),
-    )
-    return projection.yearlyProjections.map((row) => {
-      const band = bandByYear.get(row.year)
-      return {
-        age: row.age,
-        endingBalance: row.endingBalance,
-        ...(band
-          ? {
-              p10Base: band.p10,
-              outerWidth: Math.max(0, band.p90 - band.p10),
-              p25Base: band.p25,
-              innerWidth: Math.max(0, band.p75 - band.p25),
-              p50: band.p50,
-            }
-          : {}),
-      }
-    })
-  }, [projection, mc.result])
+  // ——— "Will it last?" rows: balance and target, plus MC bands once run ———
+  const trajectory = fiChartRows(
+    answers?.points ?? [],
+    mc.result?.yearlyBands ?? undefined,
+  )
 
   // ——— "What it's made of" rows: accumulation + drawdown, stacked ———
   const allRows = useMemo(
@@ -180,7 +156,6 @@ export default function WealthOverTime(): React.ReactElement | null {
   )
 
   const rows: LensRow[] = lens === "lasts" ? trajectory : madeOf.chartData
-  const fiNumber = answers?.fiNumber ?? 0
 
   // Plain derivation, not useMemo: `rows` and `answers` are themselves
   // per-render derivations, so a manual memo here cannot be preserved and
@@ -209,20 +184,7 @@ export default function WealthOverTime(): React.ReactElement | null {
     }
   })()
 
-  const yMax = useMemo(() => {
-    if (lens === "madeOf") return undefined
-    if (!trajectory.length) return fiNumber * 1.2 || 1
-    const maxBal = Math.max(
-      ...trajectory.map((r) =>
-        Math.max(
-          r.endingBalance,
-          (r.p10Base ?? 0) + (r.outerWidth ?? 0),
-          r.p50 ?? 0,
-        ),
-      ),
-    )
-    return Math.max(maxBal, fiNumber) * 1.1
-  }, [lens, trajectory, fiNumber])
+  const yMax = lens === "madeOf" ? undefined : fiChartTop(trajectory)
 
   if (isLoading && !projection) {
     return (
@@ -323,6 +285,7 @@ export default function WealthOverTime(): React.ReactElement | null {
                     madeOf.chartData.find((d) => d.age === Number(label))
                       ?.planName
                   }
+                  isYearStart={lens === "lasts" && answers?.isRising}
                 />
               )}
             />
@@ -355,27 +318,11 @@ export default function WealthOverTime(): React.ReactElement | null {
                     medianName: "Middle outcome",
                   })}
 
-                {fiNumber > 0 && (
-                  <ReferenceLine
-                    y={fiNumber}
-                    stroke="#f97316"
-                    strokeDasharray="6 4"
-                    strokeWidth={1.5}
-                    label={{
-                      value: hideValues
-                        ? "Target"
-                        : `Target ${formatCompact(fiNumber, projection.displayCurrency)}`,
-                      position: "insideTopRight",
-                      fontSize: 11,
-                      fill: "#c2410c",
-                      fontWeight: 600,
-                    }}
-                  />
-                )}
+                {fiTargetLine("Your target")}
 
                 <Line
                   type="monotone"
-                  dataKey="endingBalance"
+                  dataKey="balance"
                   stroke={CHART_PALETTE.ink}
                   strokeWidth={2.5}
                   dot={false}
@@ -451,7 +398,15 @@ export default function WealthOverTime(): React.ReactElement | null {
                 the figure in the verdict above, and repeating it here made
                 the same words mean a number in one place and a line in
                 another. */}
-            <LegendSwatch color="#f97316" label="Your target" dashed />
+            <LegendSwatch
+              color={FI_TARGET_COLOR}
+              label={
+                answers?.isRising
+                  ? "Your target, rising with prices"
+                  : "Your target"
+              }
+              dashed
+            />
             {hasBands && (
               <LegendSwatch color={INVEST[200]} label="Range of outcomes" />
             )}

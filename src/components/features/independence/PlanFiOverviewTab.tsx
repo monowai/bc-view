@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react"
+import React, { useState } from "react"
 import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import {
   ComposedChart,
@@ -7,7 +7,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip as ChartTooltip,
-  ReferenceLine,
   ReferenceArea,
 } from "recharts"
 import AgeMarkers, {
@@ -17,10 +16,20 @@ import ChartFrame from "@components/features/independence/ChartFrame"
 import {
   WEALTH_AGE_AXIS_PROPS,
   WEALTH_GRID_PROPS,
+  FI_TARGET_COLOR,
+  fiTargetLine,
   monteCarloBands,
   wealthMoneyAxisProps,
 } from "@components/features/independence/wealthChartProps"
 import { ageAxisDomain, ageAxisTicks } from "@lib/independence/ageAxis"
+import {
+  dipBelowTarget,
+  fiChartRows,
+  fiChartTop,
+  targetByAge,
+  yearsOf,
+  yearsOpening,
+} from "@lib/independence/fiTrajectory"
 import { fiStanding } from "@lib/independence/fiCalculations"
 import { deriveFiStack } from "@lib/independence/fiStack"
 import Spinner from "@components/ui/Spinner"
@@ -45,53 +54,6 @@ const MC_ITERATION_OPTIONS = [500, 1000, 2000, 5000]
 
 function fmtFull(v: number, currency: string): string {
   return formatCurrencySymbol(Math.round(v), currencySymbolFor(currency))
-}
-
-interface ChartRow {
-  age: number
-  year: number
-  endingBalance: number
-  p10Base?: number
-  outerWidth?: number
-  p25Base?: number
-  innerWidth?: number
-  p50?: number
-}
-
-/**
- * Builds the base trajectory series by prepending accumulation-phase rows
- * to the retirement drawdown rows so the chart covers current age → life
- * expectancy in a single continuous line.
- *
- * Boundary rule: when the last accumulation row shares an age with the first
- * drawdown row (the retirement year appears in both arrays), the accumulation
- * copy is dropped so there is no duplicate data point.
- */
-export function buildTrajectorySeries(
-  projection: RetirementProjection,
-): Array<{ age: number; year: number; endingBalance: number }> {
-  const accRows = (projection.accumulationProjections ?? []).map((r) => ({
-    age: r.age,
-    year: r.year,
-    endingBalance: r.endingBalance,
-  }))
-  const drawdownRows = (projection.yearlyProjections ?? []).map((r) => ({
-    age: r.age ?? 0,
-    year: r.year,
-    endingBalance: r.endingBalance,
-  }))
-
-  // Drop the last accumulation row when it shares an age with the first
-  // drawdown row to avoid a duplicate data point at the retirement boundary.
-  const firstDrawdownAge = drawdownRows[0]?.age
-  const trimmedAcc =
-    accRows.length > 0 &&
-    firstDrawdownAge != null &&
-    accRows[accRows.length - 1].age === firstDrawdownAge
-      ? accRows.slice(0, -1)
-      : accRows
-
-  return [...trimmedAcc, ...drawdownRows]
 }
 
 interface PlanFiOverviewTabProps {
@@ -141,46 +103,27 @@ export default function PlanFiOverviewTab({
   const fiMetrics = projection?.fiMetrics
   const fiNumber = fiMetrics?.fiNumber ?? 0
 
-  // Build chart rows — accumulation prepended to drawdown, then MC bands overlaid
-  const chartData = useMemo((): ChartRow[] => {
-    if (!projection?.yearlyProjections?.length) return []
-    const bandByYear = new Map(
-      (mcResult?.yearlyBands ?? []).map((b) => [b.year, b]),
-    )
-    return buildTrajectorySeries(projection).map((row) => {
-      const band = bandByYear.get(row.year)
-      return {
-        ...row,
-        ...(band
-          ? {
-              p10Base: band.p10,
-              outerWidth: Math.max(0, band.p90 - band.p10),
-              p25Base: band.p25,
-              innerWidth: Math.max(0, band.p75 - band.p25),
-              p50: band.p50,
-            }
-          : {}),
-      }
-    })
-  }, [projection, mcResult])
-
-  // svc-retire's: the FI number rises with prices, which the chart's line at
-  // today's number does not show.
+  // The first age whose year opens with the FI number risen with prices, so
+  // the chart draws both of them at that moment.
   const fiAge = projection?.fiAchievementAge ?? null
+  const inputs = projection?.planInputs
+  const points = yearsOpening(
+    yearsOf(projection ?? {}),
+    targetByAge(
+      fiNumber,
+      inputs?.inflationRate,
+      inputs?.currentAge ?? currentAge,
+    ),
+  )
+  const chartData = fiChartRows(points, mcResult?.yearlyBands ?? undefined)
 
   // Always span current age → life expectancy, even when the trajectory
   // depletes earlier or runs past it.
-  const ageAxis = useMemo(() => {
-    const [minAge, maxAge] = ageAxisDomain(
-      currentAge,
-      plan.lifeExpectancy,
-      chartData.map((r) => r.age),
-    )
-    return {
-      domain: [minAge, maxAge] as [number, number],
-      ticks: ageAxisTicks(minAge, maxAge, fiAge != null ? [fiAge] : []),
-    }
-  }, [chartData, currentAge, plan.lifeExpectancy, fiAge])
+  const ageDomain = ageAxisDomain(
+    currentAge,
+    plan.lifeExpectancy,
+    chartData.map((r) => r.age),
+  )
 
   const standing = fiStanding(fiMetrics, {
     liquidAssets: projection?.liquidAssets ?? 0,
@@ -200,30 +143,9 @@ export default function PlanFiOverviewTab({
       ? fiAge - currentAge
       : null
 
-  // True when the trajectory crosses back below the FI line after having been above it.
+  // The balance falls back under the FI line after having been above it.
   // Tells the user their return assumptions are below the implied 4% SWR.
-  const dipsBelow = useMemo(() => {
-    if (fiNumber <= 0 || !chartData.length) return false
-    const firstAbove = chartData.findIndex((r) => r.endingBalance >= fiNumber)
-    if (firstAbove === -1) return false
-    return chartData
-      .slice(firstAbove + 1)
-      .some((r) => r.endingBalance < fiNumber)
-  }, [chartData, fiNumber])
-
-  const yMax = useMemo(() => {
-    if (!chartData.length) return fiNumber * 1.2 || 1
-    const maxBal = Math.max(
-      ...chartData.map((r) =>
-        Math.max(
-          r.endingBalance,
-          (r.p10Base ?? 0) + (r.outerWidth ?? 0),
-          r.p50 ?? 0,
-        ),
-      ),
-    )
-    return Math.max(maxBal, fiNumber) * 1.1
-  }, [chartData, fiNumber])
+  const dipsBelow = dipBelowTarget(points, fiAge).dipBelowAge !== null
 
   const hasMc = Boolean(mcResult)
   const mcSuccessRate = mcResult?.successRate
@@ -440,7 +362,7 @@ export default function PlanFiOverviewTab({
               Wealth Trajectory
             </h3>
             <p className="text-xs text-gray-500 mt-0.5">
-              Liquid portfolio vs. FI target
+              Liquid portfolio vs. FI target, as each year starts
               {hasMc ? " · with Monte Carlo confidence bands" : ""}
             </p>
           </div>
@@ -462,12 +384,12 @@ export default function PlanFiOverviewTab({
                   y1="5"
                   x2="24"
                   y2="5"
-                  stroke="#f97316"
+                  stroke={FI_TARGET_COLOR}
                   strokeWidth="1.5"
                   strokeDasharray="6 4"
                 />
               </svg>
-              FI Target
+              FI Target, rising with prices
             </span>
           </div>
         </div>
@@ -480,10 +402,13 @@ export default function PlanFiOverviewTab({
             <CartesianGrid {...WEALTH_GRID_PROPS} />
             <XAxis
               {...WEALTH_AGE_AXIS_PROPS}
-              domain={ageAxis.domain}
-              ticks={ageAxis.ticks}
+              domain={ageDomain}
+              ticks={ageAxisTicks(...ageDomain, fiAge !== null ? [fiAge] : [])}
             />
-            <YAxis {...wealthMoneyAxisProps(hideValues)} domain={[0, yMax]} />
+            <YAxis
+              {...wealthMoneyAxisProps(hideValues)}
+              domain={[0, fiChartTop(chartData)]}
+            />
             <ChartTooltip
               formatter={(val: any, name: any) => {
                 if (hideValues) return [HIDDEN_VALUE, name ?? ""]
@@ -516,33 +441,17 @@ export default function PlanFiOverviewTab({
               />
             )}
 
-            {fiNumber > 0 && (
-              <ReferenceLine
-                y={fiNumber}
-                stroke="#f97316"
-                strokeDasharray="6 4"
-                strokeWidth={1.5}
-                label={{
-                  value: hideValues
-                    ? "FI Target"
-                    : `FI: ${formatCompact(fiNumber, effectiveCurrency)}`,
-                  position: "insideTopRight",
-                  fontSize: 11,
-                  fill: "#f97316",
-                  fontWeight: 600,
-                }}
-              />
-            )}
+            {fiTargetLine("FI Target")}
 
             <AgeMarkers
               crossingAge={fiAge}
               markers={projection ? saleMarkers(projection) : []}
-              domain={ageAxis.domain}
+              domain={ageDomain}
             />
 
             <Line
               type="monotone"
-              dataKey="endingBalance"
+              dataKey="balance"
               stroke={CHART_PALETTE.ink}
               strokeWidth={2.5}
               dot={false}

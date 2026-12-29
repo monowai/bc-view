@@ -9,11 +9,13 @@ import PrivateCurrency, {
   PrivatePercentage,
   HIDDEN_VALUE,
 } from "@components/ui/PrivateCurrency"
+import { formatKnown } from "@lib/formatters"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import PensionGauge from "./PensionGauge"
 import {
   fiStanding,
   calculateYearsToTarget,
+  yearsAgreeing,
 } from "@utils/independence/fiCalculations"
 import {
   getProgressBgColor,
@@ -44,6 +46,8 @@ interface FiMetricsProps {
   realReturnRate?: number
   /** Current age (for Coast FIRE calculation) */
   currentAge?: number
+  /** The age of independence the page names; null when it is never reached. */
+  fiAchievementAge?: number | null
   /** Target retirement age (for Coast FIRE calculation) */
   retirementAge?: number
   /** The FI figures as svc-retire worked them out; one it left out is not shown. */
@@ -83,6 +87,7 @@ export default function FiMetrics({
   monthlyInvestment,
   realReturnRate,
   currentAge,
+  fiAchievementAge,
   retirementAge,
   backendFiMetrics,
   effectiveStrategy,
@@ -116,6 +121,11 @@ export default function FiMetrics({
     liquidAssets,
     netMonthlyExpenses,
   })
+  const yearsUntilFi = yearsAgreeing(
+    backendRealYearsToFi ?? yearsToFi,
+    currentAge,
+    fiAchievementAge,
+  )
   const gapColors = getGapColorScheme(gapToFi)
 
   // Stacked FI progress: the portfolio's own progress plus the extra bought by
@@ -320,12 +330,9 @@ export default function FiMetrics({
                     <span className="text-gray-600 flex items-center gap-2">
                       <i className="fas fa-calendar-alt text-blue-600"></i>
                       Years to FI
-                      {currentAge && (
+                      {currentAge && yearsUntilFi !== null && (
                         <span className="text-xs text-gray-500">
-                          (age {currentAge} →{" "}
-                          {currentAge +
-                            Math.round(backendRealYearsToFi ?? yearsToFi)}
-                          )
+                          (age {currentAge} → {currentAge + yearsUntilFi})
                         </span>
                       )}
                     </span>
@@ -333,15 +340,17 @@ export default function FiMetrics({
                   <span className="font-semibold text-gray-900">
                     {hideValues
                       ? HIDDEN_VALUE
-                      : inYears(backendRealYearsToFi ?? yearsToFi)}
+                      : formatKnown(yearsUntilFi, inYears)}
                   </span>
                 </div>
-                {backendRealYearsToFi != null && !hideValues && (
-                  <p className="text-xs text-gray-500 mt-1">
-                    Using inflation-adjusted returns (nominal: ~
-                    {Math.round(yearsToFi)} years)
-                  </p>
-                )}
+                {backendRealYearsToFi != null &&
+                  yearsUntilFi !== null &&
+                  !hideValues && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      Using inflation-adjusted returns (nominal: ~
+                      {Math.round(yearsToFi)} years)
+                    </p>
+                  )}
               </div>
             )}
 

@@ -40,6 +40,7 @@ export default function AssetsTabContent({
             inputs && inputs.blendedReturnRate - inputs.inflationRate
           }
           currentAge={currentAge}
+          fiAchievementAge={projection.fiAchievementAge}
           retirementAge={retirementAge}
           backendFiMetrics={projection.fiMetrics}
           effectiveStrategy={projection.effectiveStrategy}

@@ -1,10 +1,7 @@
 import React from "react"
 import { render, screen, fireEvent } from "@testing-library/react"
 import "@testing-library/jest-dom"
-import {
-  buildTrajectorySeries,
-  default as PlanFiOverviewTab,
-} from "@components/features/independence/PlanFiOverviewTab"
+import PlanFiOverviewTab from "@components/features/independence/PlanFiOverviewTab"
 import type {
   PlanInputs,
   RetirementPlan,
@@ -197,104 +194,6 @@ function renderTab(
 // buildTrajectorySeries — pure helper tests
 // =====================================================================
 
-describe("buildTrajectorySeries", () => {
-  it("returns an empty array when both accumulation and drawdown are empty", () => {
-    const projection = {
-      ...baseProjection,
-      yearlyProjections: [],
-      accumulationProjections: [],
-    }
-    expect(buildTrajectorySeries(projection)).toEqual([])
-  })
-
-  it("returns only drawdown rows when there are no accumulation projections", () => {
-    const row = makeDrawdownRow({ age: 60, year: 2055, endingBalance: 800_000 })
-    const projection = {
-      ...baseProjection,
-      yearlyProjections: [row],
-      accumulationProjections: undefined,
-    }
-    const result = buildTrajectorySeries(projection)
-    expect(result).toHaveLength(1)
-    expect(result[0]).toMatchObject({
-      age: 60,
-      year: 2055,
-      endingBalance: 800_000,
-    })
-  })
-
-  it("returns only accumulation rows when yearlyProjections is empty", () => {
-    const acc = makeAccRow({ age: 35, year: 2030, endingBalance: 65_000 })
-    const projection = {
-      ...baseProjection,
-      yearlyProjections: [],
-      accumulationProjections: [acc],
-    }
-    const result = buildTrajectorySeries(projection)
-    expect(result).toHaveLength(1)
-    expect(result[0]).toMatchObject({
-      age: 35,
-      year: 2030,
-      endingBalance: 65_000,
-    })
-  })
-
-  it("accumulation ages precede retirement ages in the combined series", () => {
-    const acc1 = makeAccRow({ age: 35, year: 2030, endingBalance: 50_000 })
-    const acc2 = makeAccRow({ age: 40, year: 2035, endingBalance: 120_000 })
-    const dd1 = makeDrawdownRow({ age: 60, year: 2055, endingBalance: 800_000 })
-    const dd2 = makeDrawdownRow({ age: 61, year: 2056, endingBalance: 780_000 })
-    const projection = {
-      ...baseProjection,
-      yearlyProjections: [dd1, dd2],
-      accumulationProjections: [acc1, acc2],
-    }
-    const result = buildTrajectorySeries(projection)
-    const ages = result.map((r) => r.age)
-    // acc rows come first
-    expect(ages[0]).toBe(35)
-    expect(ages[1]).toBe(40)
-    // drawdown rows follow
-    expect(ages[2]).toBe(60)
-    expect(ages[3]).toBe(61)
-  })
-
-  it("drops the last accumulation row when it shares an age with the first drawdown row", () => {
-    // Retirement age appears in both arrays (e.g., age 60)
-    const acc1 = makeAccRow({ age: 55, year: 2050, endingBalance: 500_000 })
-    const accAtBoundary = makeAccRow({
-      age: 60,
-      year: 2055,
-      endingBalance: 800_000,
-    })
-    const dd1 = makeDrawdownRow({ age: 60, year: 2055, endingBalance: 800_000 })
-    const dd2 = makeDrawdownRow({ age: 61, year: 2056, endingBalance: 782_000 })
-    const projection = {
-      ...baseProjection,
-      yearlyProjections: [dd1, dd2],
-      accumulationProjections: [acc1, accAtBoundary],
-    }
-    const result = buildTrajectorySeries(projection)
-    // acc at age 60 deduped; should have acc55 + dd60 + dd61
-    expect(result).toHaveLength(3)
-    expect(result.map((r) => r.age)).toEqual([55, 60, 61])
-  })
-
-  it("does not drop an accumulation row when no overlap exists", () => {
-    const acc = makeAccRow({ age: 59, year: 2054, endingBalance: 790_000 })
-    const dd = makeDrawdownRow({ age: 60, year: 2055, endingBalance: 800_000 })
-    const projection = {
-      ...baseProjection,
-      yearlyProjections: [dd],
-      accumulationProjections: [acc],
-    }
-    const result = buildTrajectorySeries(projection)
-    expect(result).toHaveLength(2)
-    expect(result[0].age).toBe(59)
-    expect(result[1].age).toBe(60)
-  })
-})
-
 // =====================================================================
 // Income-basis collapsible
 // =====================================================================
@@ -348,7 +247,7 @@ describe("income basis collapsible", () => {
 // =====================================================================
 
 describe("svc-retire's own answers", () => {
-  // The line passes today's number at 50, but prices have risen by then.
+  // The balance passes today's number at 50, but prices have risen by then.
   const crossing = {
     ...baseProjection,
     accumulationProjections: [

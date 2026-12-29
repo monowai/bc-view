@@ -332,3 +332,21 @@ describe("PlanVerdict for a retired owner without a planned draw", () => {
     expect(tile).not.toHaveTextContent("S$0")
   })
 })
+
+describe("PlanVerdict with svc-retire's own age", () => {
+  it("shows its age and years, not those of today's number", () => {
+    renderWithCtx({
+      projection: projection({ fiAchievementAge: 64, realYearsToFi: 5 }),
+    })
+    expect(screen.getByText("age 64")).toBeInTheDocument()
+    expect(screen.getByText("5 years from now")).toBeInTheDocument()
+  })
+
+  it("shows a dash for years that contradict the age", () => {
+    renderWithCtx({
+      projection: projection({ fiAchievementAge: 64, realYearsToFi: 11 }),
+    })
+    expect(screen.getByText("age 64")).toBeInTheDocument()
+    expect(screen.getByText("– years from now")).toBeInTheDocument()
+  })
+})

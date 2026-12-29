@@ -45,7 +45,10 @@ jest.mock("@components/features/independence/useMonteCarloSimulation", () => ({
   }),
 }))
 
-function renderTab(hideValues = false): void {
+function renderTab(
+  hideValues = false,
+  answered: Partial<RetirementProjection> = {},
+): void {
   Object.keys(mockCaptured).forEach((k) => delete mockCaptured[k])
   render(
     <PlanFiOverviewTab
@@ -67,6 +70,7 @@ function renderTab(hideValues = false): void {
             fiProgress: 88,
             gapToFi: 100_000,
           },
+          ...answered,
         } as unknown as RetirementProjection
       }
       scenario={
@@ -134,6 +138,32 @@ describe("PlanFiOverviewTab trajectory chart frame", () => {
     expect(YAxis[0].domain[0]).toBe(0)
     expect(YAxis[0].domain[1]).toBeGreaterThan(0)
     expect(YAxis[0].tickFormatter(2_000_000)).toBe("2.0M")
+  })
+
+  it("draws the target rising with prices, crossed at the marked age", () => {
+    renderTab(false, {
+      fiAchievementAge: 37,
+      planInputs: { currentAge: 35, inflationRate: 0.1 } as never,
+      accumulationProjections: [
+        { age: 35, year: 2030, startingBalance: 800_000 },
+        { age: 36, year: 2031, startingBalance: 950_000 },
+      ] as never,
+      yearlyProjections: [
+        { age: 37, year: 2032, startingBalance: 1_100_000 },
+      ] as never,
+    })
+    expect(
+      mockCaptured.ComposedChart[0].data.map((r: Record<string, number>) => [
+        r.age,
+        r.balance,
+        Math.round(r.target),
+      ]),
+    ).toEqual([
+      [35, 800_000, 900_000],
+      [36, 950_000, 990_000],
+      [37, 1_100_000, 1_089_000],
+    ])
+    expect(mockCaptured.ReferenceLine.map((l) => l.x)).toContain(37)
   })
 
   it("masks the money axis with three stars in privacy mode", () => {

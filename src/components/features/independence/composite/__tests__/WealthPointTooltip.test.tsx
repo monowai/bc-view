@@ -17,7 +17,7 @@ describe("WealthPointTooltip", () => {
       <WealthPointTooltip
         active
         label={69}
-        payload={[item("endingBalance", 1_096_432.4)]}
+        payload={[item("balance", 1_096_432.4)]}
         currency="SGD"
         hideValues={false}
         planName="Go-Go"
@@ -37,7 +37,7 @@ describe("WealthPointTooltip", () => {
       <WealthPointTooltip
         active
         label={88}
-        payload={[item("endingBalance", -512.6)]}
+        payload={[item("balance", -512.6)]}
         currency="SGD"
         hideValues={false}
       />,
@@ -45,12 +45,27 @@ describe("WealthPointTooltip", () => {
     expect(screen.getByText("-S$513")).toBeInTheDocument()
   })
 
+  it("should say when the balance is that of the year's start", () => {
+    render(
+      <WealthPointTooltip
+        active
+        label={69}
+        payload={[item("balance", 1_096_432), item("target", 1_200_000)]}
+        currency="SGD"
+        hideValues={false}
+        isYearStart
+      />,
+    )
+    expect(screen.getByText("Balance as the year starts")).toBeInTheDocument()
+    expect(screen.getByText("Your target")).toBeInTheDocument()
+  })
+
   it("should hide the value in privacy mode", () => {
     render(
       <WealthPointTooltip
         active
         label={69}
-        payload={[item("endingBalance", 1_096_432)]}
+        payload={[item("balance", 1_096_432)]}
         currency="SGD"
         hideValues
       />,
@@ -83,7 +98,7 @@ describe("WealthPointTooltip", () => {
           item("p25Base", 900_000),
           item("innerWidth", 300_000),
           item("p50", 1_050_000),
-          item("endingBalance", 1_000_000),
+          item("balance", 1_000_000),
         ]}
         currency="SGD"
         hideValues={false}

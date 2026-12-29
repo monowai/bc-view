@@ -142,6 +142,20 @@ describe("FiMetrics", () => {
     expect(screen.getByText(/nominal: ~11 years/)).toBeInTheDocument()
   })
 
+  it("shows a dash for years that contradict the age the page names", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        currentAge={40}
+        fiAchievementAge={60}
+        backendFiMetrics={mkFi({ yearsToFi: 11, realYearsToFi: 14 })}
+      />,
+    )
+    const row = screen.getByText("Years to FI").closest("div")
+    expect(row).toHaveTextContent("Years to FI–")
+    expect(screen.queryByText(/nominal/)).not.toBeInTheDocument()
+  })
+
   it("shows FI achieved message when progress >= 100%", () => {
     render(
       <FiMetrics

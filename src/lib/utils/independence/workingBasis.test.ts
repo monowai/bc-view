@@ -69,6 +69,16 @@ describe("journeyWorkingBasis", () => {
     expect(yearsToFi).toBe(16)
   })
 
+  it("takes the age and the years svc-retire answers", () => {
+    const { yearsToFi, fiAge } = journeyWorkingBasis({
+      ...journey,
+      fiAchievementAge: 68,
+      realYearsToFi: 18,
+    }).outlook!
+    expect(fiAge).toBe(68)
+    expect(yearsToFi).toBe(18)
+  })
+
   it("is independent once liquid assets reach the journey's number", () => {
     const { independent } = journeyWorkingBasis({
       ...journey,
@@ -137,6 +147,17 @@ describe("phaseWorkingBasis", () => {
     const basis = phaseWorkingBasis(null)
     expect(basis.monthlyContribution).toBeUndefined()
     expect(basis.outlook).toBeNull()
+  })
+
+  it("does not know years that contradict the age beside them", () => {
+    const { outlook } = phaseWorkingBasis({
+      currency: "USD",
+      fiAchievementAge: 61,
+      fiMetrics: { realYearsToFi: 4 },
+      planInputs: { currentAge: 50 },
+      yearlyProjections: [],
+    } as unknown as RetirementProjection)
+    expect(outlook).toMatchObject({ yearsToFi: null, fiAge: 61 })
   })
 
   it("reads the outlook from the phase projection", () => {

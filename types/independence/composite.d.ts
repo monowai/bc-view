@@ -127,6 +127,13 @@ export interface CompositeProjectionResult {
   accumulationProjections?: CompositeYearlyProjection[]
   /** Phase-weighted FI number (25× duration-weighted annual net spend), display currency. Portfolio-only (SS excluded). */
   fiNumber?: number
+  /**
+   * First age whose year opens with {@link fiNumber}, risen with prices since
+   * today; null when it is never reached. Absent from an older svc-retire.
+   */
+  fiAchievementAge?: number | null
+  /** Years until {@link fiAchievementAge}. Absent from an older svc-retire. */
+  realYearsToFi?: number | null
   /** Progress toward fiNumber as %; unclamped (can exceed 100). */
   fiProgress?: number
   /** fiNumber less liquidAssets, display currency; negative once FI is reached. */
