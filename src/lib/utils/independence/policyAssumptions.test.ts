@@ -1,8 +1,4 @@
-import {
-  makeIndependenceSettings,
-  makeJourney,
-  makePlan,
-} from "@test-fixtures/independence"
+import { makeJourney, makePlan } from "@test-fixtures/independence"
 import { monthlyPremium, policyAssumptions } from "./policyAssumptions"
 
 const settings = { yearOfBirth: 1980, targetIndependenceAge: 60 }

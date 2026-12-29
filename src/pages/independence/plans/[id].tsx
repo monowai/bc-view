@@ -574,22 +574,14 @@ function PlanView(): React.ReactElement {
   const displayRetirementAge = displayAges.retirementAge
   const displayLifeExpectancy = displayAges.lifeExpectancy
 
-  // The assumptions the projection ran on, so both show the same policy.
-  const planInflation = adjustedProjection?.planInputs?.inflationRate
-  const planPolicyAssumptions = useMemo(
-    () =>
-      planInflation === undefined
-        ? undefined
-        : { inflationRate: planInflation, retirementAge: displayRetirementAge },
-    [planInflation, displayRetirementAge],
-  )
-
-  // Fetch FV projections for lump sum pension/policy assets
+  // Fetch FV projections for lump sum pension/policy assets, with the assumptions
+  // the projection ran on, so both show the same policy.
   const { pensionProjections } = useIndependencePlanProjections(
     lumpSumAssets,
     displayCurrentAge,
     planCurrency,
-    planPolicyAssumptions,
+    adjustedProjection?.planInputs?.inflationRate,
+    displayRetirementAge,
   )
 
   // Calculate FV adjustment for pension/policy assets based on category selection

@@ -1,8 +1,6 @@
 import { renderHook, waitFor } from "@testing-library/react"
 import { useIndependencePlanProjections } from "../useIndependencePlanProjections"
 
-const assumptions = { inflationRate: 0.03, retirementAge: 60 }
-
 // Stable empty array reference to avoid infinite re-render loop in useEffect
 const EMPTY_ASSETS: never[] = []
 
@@ -17,12 +15,7 @@ describe("useIndependencePlanProjections", () => {
 
   it("returns empty projections when no lump sum assets", () => {
     const { result } = renderHook(() =>
-      useIndependencePlanProjections(
-        EMPTY_ASSETS,
-        undefined,
-        "NZD",
-        assumptions,
-      ),
+      useIndependencePlanProjections(EMPTY_ASSETS, undefined, "NZD", 0.03, 60),
     )
 
     expect(result.current.pensionProjections).toEqual([])
@@ -47,12 +40,7 @@ describe("useIndependencePlanProjections", () => {
     ]
 
     const { result } = renderHook(() =>
-      useIndependencePlanProjections(
-        lumpSumAssets,
-        undefined,
-        "NZD",
-        assumptions,
-      ),
+      useIndependencePlanProjections(lumpSumAssets, undefined, "NZD", 0.03, 60),
     )
 
     expect(result.current.pensionProjections).toEqual([])
@@ -82,7 +70,7 @@ describe("useIndependencePlanProjections", () => {
     ]
 
     const { result } = renderHook(() =>
-      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", assumptions),
+      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", 0.03, 60),
     )
 
     await waitFor(() => {
@@ -130,7 +118,7 @@ describe("useIndependencePlanProjections", () => {
       },
     ]
     renderHook(() =>
-      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", assumptions),
+      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", 0.03, 60),
     )
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())
     const [, init] = (global.fetch as jest.Mock).mock.calls[0]
@@ -156,7 +144,7 @@ describe("useIndependencePlanProjections", () => {
     ]
 
     const { result } = renderHook(() =>
-      useIndependencePlanProjections(lumpSumAssets, 65, "NZD", assumptions),
+      useIndependencePlanProjections(lumpSumAssets, 65, "NZD", 0.03, 60),
     )
 
     await waitFor(() => {
@@ -188,11 +176,27 @@ describe("useIndependencePlanProjections", () => {
     ]
 
     const { result } = renderHook(() =>
-      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", assumptions),
+      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", 0.03, 60),
     )
 
     await waitFor(() => {
       expect(result.current.pensionProjections).toEqual([])
     })
+  })
+
+  it("asks for nothing before the plan's inflation is known", () => {
+    const lumpSumAssets = [
+      {
+        config: { assetId: "a1", payoutAge: 65, expectedReturnRate: 0.05 },
+        assetName: "Pension Fund",
+        currentValue: 100000,
+        category: "Policy",
+      },
+    ]
+    const { result } = renderHook(() =>
+      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", undefined, 60),
+    )
+    expect(result.current.pensionProjections).toEqual([])
+    expect(global.fetch).not.toHaveBeenCalled()
   })
 })

@@ -1,9 +1,6 @@
 import { useState, useEffect } from "react"
 import type { PensionProjection } from "@lib/independence/planHelpers"
-import {
-  monthlyPremium,
-  type PolicyAssumptions,
-} from "@lib/independence/policyAssumptions"
+import { monthlyPremium } from "@lib/independence/policyAssumptions"
 import { projectLumpSum } from "@utils/api/client/independence"
 import type { PrivateAssetConfig } from "types/beancounter"
 
@@ -27,12 +24,16 @@ export interface UseIndependencePlanProjectionsResult {
   pensionProjections: PensionProjection[]
 }
 
-/** `assumptions` are those of the plan shown; nothing is projected before they are known. */
+/**
+ * `inflationRate` and `retirementAge` are those the plan shown was projected
+ * with; nothing is projected before they are known.
+ */
 export function useIndependencePlanProjections(
   lumpSumAssets: LumpSumAsset[],
   currentAge: number | undefined,
   planCurrency: string,
-  assumptions: PolicyAssumptions | undefined,
+  inflationRate: number | undefined,
+  retirementAge: number | undefined,
 ): UseIndependencePlanProjectionsResult {
   const [pensionProjections, setPensionProjections] = useState<
     PensionProjection[]
@@ -40,7 +41,11 @@ export function useIndependencePlanProjections(
 
   useEffect(() => {
     const fetchPensionProjections = async (): Promise<void> => {
-      if (!lumpSumAssets.length || currentAge === undefined || !assumptions) {
+      if (
+        !lumpSumAssets.length ||
+        currentAge === undefined ||
+        inflationRate === undefined
+      ) {
         setPensionProjections([])
         return
       }
@@ -76,7 +81,8 @@ export function useIndependencePlanProjections(
             expectedReturnRate: config.expectedReturnRate,
             currentAge,
             payoutAge: config.payoutAge,
-            ...assumptions,
+            inflationRate,
+            retirementAge,
           })
 
           const yearsToMaturity = config.payoutAge - currentAge
@@ -114,7 +120,7 @@ export function useIndependencePlanProjections(
     }
 
     fetchPensionProjections()
-  }, [lumpSumAssets, currentAge, planCurrency, assumptions])
+  }, [lumpSumAssets, currentAge, planCurrency, inflationRate, retirementAge])
 
   return { pensionProjections }
 }
