@@ -119,6 +119,8 @@ export interface SubTotalValues {
   /** Null when the gain of one of the holdings is not known */
   totalGain: number | null
   gainOnDay: number | null
+  /** `gainOnDay` as a fraction of the value before it of what it counts. */
+  changePercent: number | null
   /** The holdings `gainOnDay` leaves out, when they are more than the value does. */
   gainOnDayLeftOut: LeftOut[]
   weight: number | null
@@ -165,6 +167,12 @@ export interface Position {
   dateValues: DateValues
   lastTradeDate: string
   roi: number
+  /**
+   * Whether its balance was stated again at another amount on the day valued,
+   * so how much of its change was gained is not known. Absent from an older
+   * svc-position.
+   */
+  restatedOnDay?: boolean
   held?: Record<string, number> // Broker name -> quantity held
   subAccounts?: Record<string, number>
   portfolioBreakdown?: PortfolioBreakdown[]

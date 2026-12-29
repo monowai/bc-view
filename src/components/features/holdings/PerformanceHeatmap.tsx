@@ -55,7 +55,6 @@ interface HeatmapCell {
   unrealisedGain: number | null
   irr: number | null
   changePercent?: number | null
-  gainOnDay: number | null
   costValue: number | null
   // Only present on asset cells (Assets mode) — used to open the
   // holding-detail dialog. Group/classification cells omit it.
@@ -131,11 +130,7 @@ export function getHeatColor(
   return STRONG_RED
 }
 
-function getMetricValue(
-  cell: HeatmapCell,
-  metric: MetricType,
-  mode: ViewMode,
-): number | null {
+function getMetricValue(cell: HeatmapCell, metric: MetricType): number | null {
   switch (metric) {
     case "irr":
       return cell.irr
@@ -143,10 +138,7 @@ function getMetricValue(
       return cell.totalGainPercent
     case "dailyGain":
     default:
-      if (mode === "assets") {
-        return cell.changePercent ?? null
-      }
-      return partOf(cell.gainOnDay, cell.marketValue)
+      return cell.changePercent ?? null
   }
 }
 
@@ -200,7 +192,7 @@ export function HeatTile({
   mode,
   onClick,
 }: HeatTileProps): React.ReactElement {
-  const value = getMetricValue(cell, metric, mode)
+  const value = getMetricValue(cell, metric)
   const color = getHeatColor(value, metric)
 
   const w = rect.width
@@ -350,7 +342,6 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
           unrealisedGain: moneyValues.unrealisedGain,
           irr: moneyValues.irr,
           changePercent: moneyValues.priceData?.changePercent,
-          gainOnDay: moneyValues.gainOnDay,
           costValue: moneyValues.costValue,
           position,
         })
@@ -401,7 +392,7 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
   const groupCells: HeatmapCell[] = useMemo(() => {
     return classificationGroups.map((g) => {
       const marketValue = g.totals.marketValue
-      const { totalGain, gainOnDay, costValue, unrealisedGain } = g.totals
+      const { totalGain, costValue, unrealisedGain } = g.totals
       const totalGainPercent = partOf(totalGain, costValue)
       const irr = groupIrr(
         groupReturns,
@@ -419,7 +410,7 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
         weight: g.totals.weight,
         unrealisedGain,
         irr,
-        gainOnDay,
+        changePercent: g.totals.changePercent,
         costValue,
       }
     })

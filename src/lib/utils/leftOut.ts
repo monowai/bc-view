@@ -1,7 +1,7 @@
 import type { LeftOut, Position, Total } from "types/beancounter"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
 import { holdsCash, isPolicy } from "@lib/assets/assetUtils"
-import { sumKnown } from "@lib/known"
+import { lessKnown, partOf, sumKnown } from "@lib/known"
 import type { ValueInOption } from "types/constants"
 
 export const nameOf = ({ name, code }: LeftOut): string => name || code
@@ -127,6 +127,8 @@ export function knownPart(
 /** What some holdings gained on the day, and which of them that leaves out. */
 export interface DayChange {
   gainOnDay: number | null
+  /** The gain as a fraction of the value before it, cash included. */
+  changePercent: number | null
   /** Why it is of fewer holdings than the value beside it; empty when it is not. */
   gainOnDayLeftOut: LeftOut[]
 }
@@ -135,8 +137,7 @@ export interface DayChange {
  * What `positions` gained on the day in `view`, as svc-position works it out:
  * cash gains nothing, and a balance stated today changed by an amount of
  * which nobody recorded how much was paid in, so it is left out by name. Not
- * known when a holding that counts has no previous price. A holding restated
- * today is one with a value whose change and cost are both not known.
+ * known when a holding that counts has no previous price.
  */
 export function dayChangeOf(
   positions: Position[],
@@ -150,13 +151,21 @@ export function dayChangeOf(
   const valueOf = (p: Position): number | null => figure("marketValue", p)
   const isRestated = (p: Position): boolean =>
     valueOf(p) !== null &&
-    p.moneyValues[view].gainOnDay === null &&
-    !hasKnownGain(p, view)
+    // An older svc-position does not say: its change and its cost are then
+    // both not known.
+    (p.restatedOnDay ??
+      (p.moneyValues[view].gainOnDay === null && !hasKnownGain(p, view)))
   const counted = knownPart(investments, view, (p) =>
     isRestated(p) ? null : valueOf(p),
   )
+  const gainOnDay = counted.sumOfHeld((p) => figure("gainOnDay", p))
+  const measured = positions.filter((p) => !isRestated(p))
   return {
-    gainOnDay: counted.sumOfHeld((p) => figure("gainOnDay", p)),
+    gainOnDay,
+    changePercent: partOf(
+      gainOnDay,
+      lessKnown(knownPart(measured, view, valueOf).value, gainOnDay),
+    ),
     gainOnDayLeftOut: gainLeftOut([
       ...positions.filter((p) => valueOf(p) === null).map(leftOutOf),
       ...investments.filter(isRestated).map(withoutCost),

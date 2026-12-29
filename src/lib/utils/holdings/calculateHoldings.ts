@@ -72,15 +72,15 @@ export function getGroupKey(groupBy: GroupBy, position: Position): string {
 
 type MoneyFigures = Omit<
   SubTotalValues,
-  "currency" | "irr" | "leftOut" | "gainOnDayLeftOut"
+  "currency" | "irr" | "leftOut" | "gainOnDayLeftOut" | "changePercent"
 >
 
 /**
  * What `positions` come to in one view: the known part, naming the rest. A
  * holding without a value is in none of it; one whose cost or gain is not
- * known is in the value only. Cash gains nothing and earns no income, so it
- * never makes those of the other holdings known. The IRR is svc-position's to give, so it is none
- * here.
+ * known is in the value only. Cash gains nothing, so it never makes the gain of
+ * the other holdings known; nor their income, unless it earned interest. The
+ * IRR is svc-position's to give, so it is none here.
  */
 export function subTotalOf(
   positions: Position[],
@@ -107,7 +107,13 @@ export function subTotalOf(
     weight:
       known.value === null ? null : knownTotal(positions.map(figure("weight"))),
     ...dayChangeOf(positions, valueIn),
-    dividends: total("dividends", valued),
+    dividends: total(
+      "dividends",
+      valued,
+      positions.filter(
+        (p) => !holdsCash(p.asset) || figure("dividends")(p) !== 0,
+      ),
+    ),
     sales: total("sales", valued),
     purchases: total("purchases", gained),
     costValue: total("costValue", gained, positions),

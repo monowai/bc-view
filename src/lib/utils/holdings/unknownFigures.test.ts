@@ -185,6 +185,20 @@ describe("totals of cash beside a holding that has no figures", () => {
     },
   )
 
+  it("have the interest paid on cash as income, which is no gain", () => {
+    const interest = inCategory("ACCOUNT", {
+      ...cash("ACCOUNT").moneyValues.PORTFOLIO,
+      dividends: 400,
+    })
+    const unpriced = position("UNPRICED", NO_PRICE)
+    expect(totalOf(interest, unpriced)).toMatchObject({
+      dividends: 400,
+      totalGain: null,
+      gainOnDay: null,
+    })
+    expect(totalOf(interest, cash("CASH")).dividends).toBe(400)
+  })
+
   it("have no gain beside one whose cost is not known, whose income counts", () => {
     const uncosted = position("UNCOSTED", {
       marketValue: 100,
@@ -245,6 +259,35 @@ describe("the change on the day", () => {
       gainOnDay: 5,
       gainOnDayLeftOut: [{ assetId: "PENSION", reason: "NO_COST" }],
     })
+  })
+
+  it("leaves out one restated with all its payments recorded, by its flag", () => {
+    const paidIn = {
+      ...position("PENSION", {
+        ...restated.moneyValues.PORTFOLIO,
+        purchases: 150_000,
+        totalGain: 50_000,
+      }),
+      restatedOnDay: true,
+    }
+    expect(totalOf(shares, paidIn)).toMatchObject({
+      gainOnDay: 5,
+      gainOnDayLeftOut: [{ assetId: "PENSION" }],
+      leftOut: [],
+    })
+  })
+
+  it("is not known beside one of unknown cost that only lacks a previous price", () => {
+    expect(
+      totalOf(shares, { ...restated, restatedOnDay: false }),
+    ).toMatchObject({ gainOnDay: null, gainOnDayLeftOut: [] })
+  })
+
+  it("is a percentage of the value before it of all but the restated", () => {
+    // 1,205 today and 1,200 before: 5 up. A pension of 200,000 is not in it.
+    const risen = position("SHARES", { marketValue: 1_205, gainOnDay: 5 })
+    expect(totalOf(risen, restated).changePercent).toBeCloseTo(5 / 1_200, 10)
+    expect(totalOf(restated).changePercent).toBeNull()
   })
 
   it("is not known when nothing else is held", () => {
