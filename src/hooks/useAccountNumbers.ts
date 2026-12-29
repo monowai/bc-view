@@ -11,9 +11,10 @@ interface AccountNumbers {
   save: (assetId: string, accountNumber: string) => Promise<void>
 }
 
-export function useAccountNumbers(): AccountNumbers {
+/** Reads the numbers only while [enabled]; one can be kept at any time. */
+export function useAccountNumbers(enabled: boolean): AccountNumbers {
   const { data } = useSWR<AccountNumbersResponse>(
-    accountNumbersKey,
+    enabled ? accountNumbersKey : null,
     simpleFetcher(accountNumbersKey),
   )
   const { mutate } = useSWRConfig()
@@ -25,7 +26,12 @@ export function useAccountNumbers(): AccountNumbers {
       await saveAccountNumber(assetId, accountNumber),
       "The account number could not be saved.",
     )
-    await mutate(accountNumbersKey)
+    // Known at once; the read that follows is not waited for.
+    void mutate(
+      accountNumbersKey,
+      (now?: AccountNumbersResponse) =>
+        now && { data: { ...now.data, [assetId]: accountNumber.trim() } },
+    )
   }
   return { numbers: data?.data, save }
 }

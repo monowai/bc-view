@@ -1,6 +1,6 @@
 import React, { useState } from "react"
 import CurrencySelect from "@components/features/brokers/statementImport/CurrencySelect"
-import { toErrorMessage } from "@lib/formatters"
+import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { INPUT_CLS_COMPACT } from "@utils/ui/formClasses"
 
 const FIELD = `w-full ${INPUT_CLS_COMPACT}`
@@ -34,19 +34,11 @@ export default function CreateInline({
   const id = React.useId()
   const [name, setName] = useState(suggestedName)
   const [currency, setCurrency] = useState(suggestedCurrency)
-  const [creating, setCreating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const create = async (): Promise<void> => {
-    setCreating(true)
-    setError(null)
-    try {
-      await onCreate(name.trim(), currency)
-    } catch (err) {
-      setError(toErrorMessage(err, `${title} could not be created.`))
-      setCreating(false)
-    }
-  }
+  const {
+    isSubmitting: creating,
+    submitError: error,
+    handleSubmit,
+  } = useDialogSubmit({ fallbackError: `${title} could not be created.` })
 
   return (
     <section
@@ -98,7 +90,9 @@ export default function CreateInline({
         </button>
         <button
           type="button"
-          onClick={() => void create()}
+          onClick={() =>
+            void handleSubmit(() => onCreate(name.trim(), currency))
+          }
           disabled={creating || !name.trim()}
           className="rounded bg-independence-600 px-3 py-1 font-medium text-white hover:bg-independence-700 disabled:opacity-50"
         >

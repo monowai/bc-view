@@ -1,4 +1,4 @@
-import type { Broker } from "types/beancounter"
+import type { Broker, PortfolioRequests } from "types/beancounter"
 import { codeFromName } from "@lib/codeFromName"
 import { brokerLabel } from "./BrokerageAccountPicker"
 
@@ -30,6 +30,15 @@ export function newPortfolioFor(
   for (let n = 2; taken.has(code); n++) code = `${base}-${n}`
   return { code, name: brokerLabel(broker), currency }
 }
+
+/** The request that creates it, reporting in the currency it is kept in. */
+export const newPortfolioRequest = ({
+  code,
+  name,
+  currency,
+}: NewPortfolio): PortfolioRequests => ({
+  data: [{ code, name, currency, base: currency }],
+})
 
 /** Why a portfolio is chosen here, and what importing into an existing one does. */
 export const PORTFOLIO_HELP =

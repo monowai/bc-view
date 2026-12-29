@@ -44,7 +44,7 @@ import {
   toShownHolding,
   UNREACHABLE,
 } from "./statementRows"
-import type { NewPortfolio } from "./newPortfolio"
+import { type NewPortfolio, newPortfolioRequest } from "./newPortfolio"
 import { isCsvFile, useCsvSession, type CsvFlow } from "./useCsvSession"
 import type { ImportAccount } from "./newAccount"
 
@@ -791,10 +791,9 @@ export function useStatementImport(): StatementImportFlow {
     report: (message: string) => void = setRecordError,
   ): Promise<ImportPortfolio | null> => {
     if ("portfolio" in current.target) return current.target.portfolio
-    const { code, name, currency } = current.target.create
-    const res = await createPortfolios({
-      data: [{ code, name, currency, base: currency }],
-    })
+    const res = await createPortfolios(
+      newPortfolioRequest(current.target.create),
+    )
     if (!res.ok) {
       report(
         (await readServerMessage(res)) ||

@@ -330,6 +330,7 @@ describe("BankAccountPicker", () => {
             name: "Main Savings",
             currency: "SGD",
             category: "ACCOUNT",
+            owner: "",
           },
         },
       },

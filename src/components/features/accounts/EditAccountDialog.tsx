@@ -138,7 +138,9 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const [institutionId, setInstitutionId] = useState(asset.institutionId ?? "")
   const [active, setActive] = useState(isActive(asset))
   const activeId = useId()
-  const { numbers, save: saveNumber } = useAccountNumbers()
+  const { numbers, save: saveNumber } = useAccountNumbers(
+    category === ACCOUNT_CATEGORY,
+  )
   const numberId = useId()
   /** As typed; null until the user changes it. */
   const [typedNumber, setTypedNumber] = useState<string | null>(null)

@@ -14,11 +14,12 @@ import { dataOrThrow } from "@utils/api/client/request"
 import {
   FALLBACK_CURRENCY,
   newPortfolioFor,
+  newPortfolioRequest,
 } from "@components/features/brokers/statementImport/newPortfolio"
 import CreateInline from "./CreateInline"
 import { newBankAccountRequest } from "./newBankAccount"
 import { useAccountNumbers } from "@hooks/useAccountNumbers"
-import { sameAccountNumber } from "@lib/assets/accountNumber"
+import { numberCheck } from "@lib/assets/accountNumber"
 import { activePortfolios, solePortfolioId } from "@lib/user/zenMode"
 
 const SELECT =
@@ -75,45 +76,38 @@ export default function BankAccountPicker({
   )
   const noPortfolio = data !== undefined && portfolios.length === 0
   // The portfolio there is nothing to ask about: none is taken before it is known who holds the account.
-  const settled =
-    holders.ids &&
-    (holding.length === 0
-      ? solePortfolioId(portfolios)
-      : holding.length === 1
-        ? holding[0].id
-        : "")
-  const asksPortfolio = fixed
-    ? portfolios.length > 1
-    : settled === "" && portfolios.length > 0
+  const settled = !fixed && holders.ids ? solePortfolioId(choices) : ""
+  const asksPortfolio =
+    choices.length > 1 && (fixed || holders.ids !== undefined)
   // One that no portfolio holds can go into a new one; with no portfolio at all, there is nothing to wait for.
   const canAddPortfolio =
     !fixed && (noPortfolio || (asksPortfolio && holding.length === 0))
   React.useEffect(() => {
     // Replaces an earlier choice too: a portfolio not shown could not be put right by the user.
-    if (!fixed && value.cashAssetId && settled && value.portfolioId !== settled)
+    if (value.cashAssetId && settled && value.portfolioId !== settled)
       onChange({ ...value, portfolioId: settled })
-  }, [fixed, value, settled, onChange])
+  }, [value, settled, onChange])
 
   const chooseAccount = (cashAssetId: string, ccy?: string): void => {
     onChange({ cashAssetId, portfolioId: "" })
     if (currency === null && ccy) onCurrency?.(ccy)
   }
 
-  const { numbers, save: saveNumber } = useAccountNumbers()
+  const { numbers, save: saveNumber } = useAccountNumbers(
+    Boolean(accountNumber) && !fixed,
+  )
   const numbered = accountNumber
-    ? offered.filter((a) => {
-        const kept = numbers?.[a.id]
-        return kept && sameAccountNumber(kept, accountNumber)
-      })
+    ? offered.filter(
+        (a) => numberCheck(accountNumber, numbers?.[a.id]) === "same",
+      )
     : []
   // One number can be that of an account in each of several currencies: the user then says which.
   const known = !fixed && numbered.length === 1 ? numbered[0] : null
-  const chosenId = value.cashAssetId
   const chooseKnown = React.useEffectEvent(() => {
-    if (known && !chosenId) chooseAccount(known.id, known.currency)
+    if (known && !value.cashAssetId) chooseAccount(known.id, known.currency)
   })
   const knownId = known?.id
-  React.useEffect(() => chooseKnown(), [knownId, chosenId])
+  React.useEffect(() => chooseKnown(), [knownId, value.cashAssetId])
 
   const createAccount = async (name: string, ccy: string): Promise<void> => {
     const res = await createAssets(newBankAccountRequest(name, ccy))
@@ -142,9 +136,9 @@ export default function BankAccountPicker({
   const createPortfolio = async (name: string, ccy: string): Promise<void> => {
     const codes = all.map((p) => p.code)
     const [made] = await dataOrThrow<Portfolio[]>(
-      await createPortfolios({
-        data: [{ ...newPortfolioFor({ name }, codes, ccy), base: ccy }],
-      }),
+      await createPortfolios(
+        newPortfolioRequest(newPortfolioFor({ name }, codes, ccy)),
+      ),
       "The portfolio could not be created.",
     )
     await mutate(
@@ -237,8 +231,11 @@ export default function BankAccountPicker({
           </div>
         )}
       </fieldset>
-      {!fixed && accountNumber && numbers && chosenId && !creating && (
-        <NumberCheck printed={accountNumber} kept={numbers[chosenId]} />
+      {!fixed && accountNumber && numbers && value.cashAssetId && !creating && (
+        <NumberCheck
+          printed={accountNumber}
+          kept={numbers[value.cashAssetId]}
+        />
       )}
       {creating === "account" && (
         <CreateInline
@@ -293,14 +290,15 @@ function NumberCheck({
   printed: string
   kept: string | undefined
 }): React.ReactElement | null {
-  if (!kept)
+  const check = numberCheck(printed, kept)
+  if (check === "same") return null
+  if (check === "keep")
     return (
       <p className="text-sm text-gray-600">
         Account number {printed} is kept with this account when you record the
         statement.
       </p>
     )
-  if (sameAccountNumber(kept, printed)) return null
   return (
     <p role="alert" className="text-sm text-amber-700">
       This statement is of account {printed}, but this account is {kept}. Check

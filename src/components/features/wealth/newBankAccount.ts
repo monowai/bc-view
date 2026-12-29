@@ -1,3 +1,4 @@
+import type { AssetRequest } from "types/beancounter"
 import { ACCOUNT_CATEGORY } from "@utils/assets/assetUtils"
 import { codeFromName } from "@lib/codeFromName"
 
@@ -5,9 +6,7 @@ import { codeFromName } from "@lib/codeFromName"
 export const newBankAccountRequest = (
   name: string,
   currency: string,
-): {
-  data: Record<string, Record<string, string>>
-} => {
+): AssetRequest => {
   const code = codeFromName(name, ACCOUNT_CATEGORY)
   return {
     data: {
@@ -17,6 +16,7 @@ export const newBankAccountRequest = (
         name,
         currency,
         category: ACCOUNT_CATEGORY,
+        owner: "", // svc-data makes it the caller's
       },
     },
   }

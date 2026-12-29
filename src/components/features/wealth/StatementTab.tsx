@@ -108,6 +108,7 @@ import { money, shortDate } from "./statementFormat"
 import type { SpendAccount } from "./useSpendLog"
 import BankAccountPicker from "./BankAccountPicker"
 import { useAccountNumbers } from "@hooks/useAccountNumbers"
+import { numberCheck } from "@lib/assets/accountNumber"
 import StatementKindIcon, { kindName } from "./StatementKindIcon"
 import ImageConsent from "./ImageConsent"
 import UnknownCard from "./UnknownCard"
@@ -330,7 +331,10 @@ export default function StatementTab({
     settingOf,
     unavailable: settingsUnavailable,
   } = useStatementAccounts()
-  const { numbers, save: saveNumber } = useAccountNumbers()
+  const statementNumber = bank ? proposal?.cards[0]?.accountNumber : null
+  const { numbers, save: saveNumber } = useAccountNumbers(
+    Boolean(statementNumber),
+  )
   const nameOfAccount = (id: string): string | undefined =>
     accounts.find((a) => a.id === id)?.name
   const categoryData =
@@ -799,9 +803,13 @@ export default function StatementTab({
       }
       const done = (await res.json()) as StatementRecordResponse
       // The statement's number is the account's when it has none. Not kept, the next statement brings it again.
-      const accountNumber = bank && proposal.cards[0]?.accountNumber
-      if (accountNumber && numbers && !numbers[account.cashAssetId])
-        void saveNumber(account.cashAssetId, accountNumber).catch(() => {})
+      const kept = numbers?.[account.cashAssetId]
+      if (
+        statementNumber &&
+        numbers &&
+        numberCheck(statementNumber, kept) === "keep"
+      )
+        void saveNumber(account.cashAssetId, statementNumber).catch(() => {})
       // Back to the accounts still to record, else to the first screen, the file kept as recorded.
       startReview(null)
       setRecorded({
@@ -844,11 +852,11 @@ export default function StatementTab({
     toConfirm === 0 &&
     moved.length > 0 &&
     (!match || sheetsLoading || confirmedLines(moved, match, picks) === null)
-  // How the account is recorded must be known, and, asked last, the balance it is then set to.
+  // Asked last, and only where the account is set to it.
+  const asksClosing = bank && accountSettings && !everyLine && toConfirm === 0
+  // How the account is recorded must be known, and the balance once asked for.
   const balanceHold =
-    bank &&
-    (!accountSettings ||
-      (!everyLine && toConfirm === 0 && closingBalance === null))
+    bank && (!accountSettings || (asksClosing && closingBalance === null))
   const unbilled = Boolean(proposal?.unbilled)
   const statementLabel = toConfirm > 0 ? "Save progress" : "Record statement"
   const recordButton = (
@@ -1079,7 +1087,7 @@ export default function StatementTab({
                 suggestedName={[proposal.issuer, proposal.cards[0]?.lastFour]
                   .filter(Boolean)
                   .join(" ")}
-                accountNumber={proposal.cards[0]?.accountNumber}
+                accountNumber={statementNumber}
                 onChange={chooseAccount}
                 onCurrency={(chosen) => void takeCurrency(chosen)}
               />
@@ -1156,7 +1164,7 @@ export default function StatementTab({
                   onPayslipChanged={() => void matchAgain()}
                 />
               )}
-              {bank && accountSettings && !everyLine && toConfirm === 0 && (
+              {asksClosing && (
                 <ClosingBalance
                   typed={typedClosing}
                   printed={account.closingBalance}
