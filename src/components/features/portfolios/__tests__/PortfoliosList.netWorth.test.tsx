@@ -21,6 +21,14 @@ jest.mock("@components/features/portfolios/usePortfolioReview", () => ({
   usePortfolioReview: () => ({ popup: null, showReview: jest.fn() }),
 }))
 
+let mockHideValues = false
+jest.mock("@hooks/usePrivacyMode", () => ({
+  usePrivacyMode: () => ({ hideValues: mockHideValues }),
+}))
+afterEach(() => {
+  mockHideValues = false
+})
+
 // Stored on two earlier days, and worth 10,000 + 20,000 x 0.6 = 22,000 at the
 // rate here; svc-position has them at 23,000 today.
 const alpha = makePortfolio({
@@ -157,6 +165,19 @@ describe("PortfoliosList beside the net worth", () => {
 
     rerender(list({ ...netWorth, standaloneCompositeValue: 30_000 }))
     expect(note).toHaveTextContent(/^Not in the total/)
+  })
+
+  it.each<[string, NetWorth | undefined]>([
+    ["stored", undefined],
+    ["of today", { ...netWorth, standaloneCompositeValue: 30_000 }],
+  ])("shows no amount while values are hidden: %s", (_which, sent) => {
+    mockHideValues = true
+    const summary = renderList(sent)
+    fireEvent.click(screen.getAllByLabelText("Select BETA")[1])
+    expect(summary).toHaveTextContent(/^\$\*\*\*\*/)
+    expect(totalRow()).toHaveTextContent("****")
+    expect(document.body).not.toHaveTextContent(/\d,\d{3}/)
+    expect(document.body.innerHTML).not.toMatch(/title="[^"]*\d,\d{3}/)
   })
 
   it("needs no rate for a portfolio worth nothing", () => {

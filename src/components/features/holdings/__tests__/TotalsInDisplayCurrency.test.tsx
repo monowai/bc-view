@@ -29,6 +29,11 @@ jest.mock("@lib/holdings/holdingState", () => ({
   }),
 }))
 
+let mockHideValues = false
+jest.mock("@hooks/usePrivacyMode", () => ({
+  usePrivacyMode: () => ({ hideValues: mockHideValues }),
+}))
+
 const mockPost = postFxRates as jest.Mock
 const USD: Currency = { code: "USD", name: "US Dollar", symbol: "$" }
 const SGD: Currency = { code: "SGD", name: "Singapore Dollar", symbol: "S$" }
@@ -120,6 +125,7 @@ describe("the totals of a holdings table in another display currency", () => {
   beforeEach(() => {
     forgetFxRates()
     mockPost.mockReset()
+    mockHideValues = false
   })
 
   it("are converted wherever they carry its label", async () => {
@@ -139,6 +145,25 @@ describe("the totals of a holdings table in another display currency", () => {
     const bar = rowOf("Equity")
     expect(within(bar).getByText("NZD")).toBeInTheDocument()
     expect(bar).toHaveTextContent("1,500.00")
+  })
+
+  it("are hidden with the values, the return on a narrow screen too", async () => {
+    mockHideValues = true
+    answerWith({ "USD:NZD": 1.5 })
+    await show()
+    const [narrow, wide] = screen
+      .getAllByText("NZD")
+      .map((label) => label.closest("tr, .grid") as HTMLElement)
+    expect(narrow).not.toHaveTextContent("9.00%")
+    for (const row of [
+      narrow,
+      wide,
+      rowOf("Value in NZD"),
+      rowOf(/^Sub Total - NZD/),
+    ]) {
+      expect(row).toHaveTextContent("****")
+      expect(row).not.toHaveTextContent(/\d,\d{3}|600/)
+    }
   })
 
   it("keep their own label with their own amount until the rate is in", async () => {
