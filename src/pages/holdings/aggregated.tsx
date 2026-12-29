@@ -572,7 +572,6 @@ function AggregatedHoldingsPage(): React.ReactElement {
               valueIn={holdingState.valueIn.value}
               portfolio={holdingResults.portfolio}
               viewByGroup={false}
-              portfolioTotalValue={holdings.viewTotals.marketValue}
             />
           </div>
         ) : viewMode === "income" ? (

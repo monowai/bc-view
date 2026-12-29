@@ -272,7 +272,6 @@ describe("a holding without a value: totals show the rest and name it", () => {
         holdingGroups={holdings.holdingGroups}
         valueIn="PORTFOLIO"
         portfolio={portfolio}
-        portfolioTotalValue={holdings.viewTotals.marketValue}
       />,
     )
     expect(screen.getByTestId("heatmap-tile-assets-PRICED")).toBeInTheDocument()

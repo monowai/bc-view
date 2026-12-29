@@ -39,8 +39,6 @@ interface PerformanceHeatmapProps {
   valueIn: ValueInOption
   portfolio: Portfolio
   viewByGroup?: boolean // When true, show groups as cells instead of positions
-  /** The total weights are a share of (includes cash); null when not known. */
-  portfolioTotalValue?: number | null
   className?: string
 }
 
@@ -280,7 +278,6 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
   valueIn,
   portfolio,
   viewByGroup = false,
-  portfolioTotalValue,
   className = "",
 }) => {
   const [selectedMetric, setSelectedMetric] =
@@ -367,10 +364,6 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
     assetCells.map((cell) => cell.marketValue),
   )
 
-  // Use portfolioTotalValue (includes cash) for weight calculation if provided
-  const weightDenominator =
-    portfolioTotalValue === undefined ? totalMarketValue : portfolioTotalValue
-
   // Groups mode: regroup the flat asset cells by sector/industry
   // classification (asset.sector), ignoring the page's groupBy entirely.
   const classificationGroups: GroupedCells[] = useMemo(() => {
@@ -423,14 +416,14 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
         marketValue,
         totalGain,
         totalGainPercent,
-        weight: partOf(marketValue, weightDenominator),
+        weight: g.totals.weight,
         unrealisedGain,
         irr,
         gainOnDay,
         costValue,
       }
     })
-  }, [classificationGroups, weightDenominator, groupReturns, valueIn])
+  }, [classificationGroups, groupReturns, valueIn])
   const leftOut = mergeLeftOut(
     classificationGroups.map((g) => g.totals.leftOut),
   )

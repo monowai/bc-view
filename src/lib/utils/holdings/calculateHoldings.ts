@@ -12,6 +12,7 @@ import { holdsCash, isCash } from "@lib/assets/assetUtils"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { propertyPathToApiValue } from "types/constants"
 import { getReportCategory } from "../categoryMapping"
+import { partOf } from "../known"
 import {
   dayChangeOf,
   hasKnownGain,
@@ -103,7 +104,8 @@ export function subTotalOf(
   return {
     currency,
     marketValue: known.value,
-    weight: known.sum(figure("weight")),
+    weight:
+      known.value === null ? null : knownTotal(positions.map(figure("weight"))),
     ...dayChangeOf(positions, valueIn),
     dividends: total("dividends", valued),
     sales: total("sales", valued),
@@ -148,14 +150,45 @@ export function groupIrr(
   return views?.[valueIn] ?? null
 }
 
+/**
+ * `positions` with their weights: in each view a holding's value of the known
+ * total of that view, so what is left out of the one is left out of the other.
+ * Trade values in several currencies cannot be added up, so there the weights
+ * are those in BASE. (svc-position sends the weights in BASE for every view.)
+ */
+function weighed(
+  positions: Position[],
+  isMixedCurrencies: boolean,
+): Position[] {
+  const weightsIn = (view: ValueIn): ((p: Position) => number | null) => {
+    const from =
+      view === ValueIn.TRADE && isMixedCurrencies ? ValueIn.BASE : view
+    const total = knownPart(positions, from).value
+    return (p) => partOf(p.moneyValues[from].marketValue, total)
+  }
+  const views = Object.values(ValueIn).map(
+    (view) => [view, weightsIn(view)] as const,
+  )
+  return positions.map((position) => {
+    const moneyValues = { ...position.moneyValues }
+    views.forEach(([view, weightOf]) => {
+      moneyValues[view] = { ...moneyValues[view], weight: weightOf(position) }
+    })
+    return { ...position, moneyValues }
+  })
+}
+
 export function calculateHoldings(
   contract: HoldingContract,
   hideEmpty: boolean,
   valueIn: ValueIn,
   groupBy: GroupBy,
 ): Holdings {
-  const held = Object.values(contract.positions).filter(
-    (position) => !(hideEmpty && position.quantityValues.total === 0),
+  const held = weighed(
+    Object.values(contract.positions).filter(
+      (position) => !(hideEmpty && position.quantityValues.total === 0),
+    ),
+    contract.isMixedCurrencies,
   )
 
   // Handle empty portfolios - use portfolio currency as fallback

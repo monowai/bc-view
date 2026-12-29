@@ -43,7 +43,7 @@ interface WeightGroup {
 
 /**
  * Build a lookup from asset id to its weight (as a percentage) within the
- * AGGREGATE view, taken from the backend-computed `moneyValues[valueIn].weight`.
+ * AGGREGATE view, as `calculateHoldings` works it out: `moneyValues[valueIn].weight`.
  * The aggregated trade form uses this so "current weight" reflects the asset's
  * share of the whole aggregate, not of the single portfolio the trade lands in.
  */
