@@ -900,6 +900,7 @@ function PlanView(): React.ReactElement {
             }}
             hideValues={hideValues}
             property={property}
+            isSharedPlan={isSharedPlan}
           />
         )
       }

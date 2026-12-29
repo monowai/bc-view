@@ -1,6 +1,7 @@
 import { renderHook, act } from "@testing-library/react"
 import { useMonteCarloSimulation } from "@components/features/independence/useMonteCarloSimulation"
 import { fixtureMonteCarloResult } from "@components/features/independence/__fixtures__/monteCarloResult"
+import { DEFAULT_SCENARIO_STATE } from "@components/features/independence/scenario/types"
 import type { RetirementPlan } from "types/independence"
 
 const plan = { id: "plan-1", expensesCurrency: "SGD" } as RetirementPlan
@@ -44,6 +45,30 @@ describe("useMonteCarloSimulation seed", () => {
       })
       const [, init] = (global.fetch as jest.Mock).mock.calls[0]
       expect(JSON.parse(init.body).neverSellIlliquid).toBe(neverSellIlliquid)
+    },
+  )
+
+  it.each([
+    [false, 60, 100000],
+    [true, undefined, undefined],
+  ])(
+    "should send the reader's age and holdings only for their own plan: shared %s",
+    async (isSharedPlan, retirementAge, liquidAssets) => {
+      const { result } = renderHook(() =>
+        useMonteCarloSimulation({
+          plan,
+          assets,
+          scenario: { ...DEFAULT_SCENARIO_STATE, retirementAge: 60 },
+          isSharedPlan,
+        }),
+      )
+      await act(async () => {
+        await result.current.runSimulation()
+      })
+      const [, init] = (global.fetch as jest.Mock).mock.calls[0]
+      const body = JSON.parse(init.body)
+      expect(body.retirementAge).toBe(retirementAge)
+      expect(body.liquidAssets).toBe(liquidAssets)
     },
   )
 

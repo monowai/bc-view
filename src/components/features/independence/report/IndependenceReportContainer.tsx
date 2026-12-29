@@ -35,6 +35,8 @@ export interface IndependenceReportContainerProps {
   hideValues: boolean
   /** Whether property may be sold for want of money. */
   property?: Pick<PlanPropertyChoice, "neverSell" | "request">
+  /** The plan is someone else's. */
+  isSharedPlan?: boolean
 }
 
 export default function IndependenceReportContainer({
@@ -51,6 +53,7 @@ export default function IndependenceReportContainer({
   ages,
   hideValues,
   property,
+  isSharedPlan = false,
 }: IndependenceReportContainerProps): React.ReactElement {
   const neverSell = property?.neverSell ?? false
   const seed = reportSeed(plan.id, projection.asOfDate)
@@ -61,6 +64,7 @@ export default function IndependenceReportContainer({
     scenario,
     rentalIncome,
     displayCurrency,
+    isSharedPlan,
     neverSellIlliquid: property?.request,
     seed,
   })

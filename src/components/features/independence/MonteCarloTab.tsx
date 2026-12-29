@@ -59,6 +59,7 @@ export default function MonteCarloTab({
     scenario,
     rentalIncome,
     displayCurrency,
+    isSharedPlan,
     neverSellIlliquid: property?.request,
   })
 

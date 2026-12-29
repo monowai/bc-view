@@ -143,6 +143,7 @@ export default function PlanFiOverviewTab({
     scenario,
     rentalIncome,
     displayCurrency,
+    isSharedPlan,
     neverSellIlliquid: property?.request,
   })
 

@@ -23,6 +23,11 @@ export interface UseMonteCarloSimulationProps {
   rentalIncome?: RentalIncomeData
   displayCurrency?: string
   /**
+   * The plan is someone else's: its owner's ages and holdings are left for
+   * svc-retire to read, as in useUnifiedProjection.
+   */
+  isSharedPlan?: boolean
+  /**
    * True keeps property from being sold for want of money, false lets it be
    * sold. Left out, svc-retire uses the stored choice.
    */
@@ -56,6 +61,7 @@ export function useMonteCarloSimulation({
   scenario = DEFAULT_SCENARIO_STATE,
   rentalIncome,
   displayCurrency,
+  isSharedPlan = false,
   neverSellIlliquid,
   seed,
 }: UseMonteCarloSimulationProps): UseMonteCarloSimulationResult {
@@ -83,6 +89,7 @@ export function useMonteCarloSimulation({
           rentalIncome,
           derivedLiquidAssets: assets.liquidAssets,
           derivedNonSpendableAssets: assets.nonSpendableAssets,
+          isSharedPlan,
           neverSellIlliquid,
         }
         const requestBody: Record<string, unknown> = {
@@ -115,6 +122,7 @@ export function useMonteCarloSimulation({
       rentalIncome,
       scenario,
       displayCurrency,
+      isSharedPlan,
       neverSellIlliquid,
       seed,
     ],
