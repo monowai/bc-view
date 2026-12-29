@@ -82,12 +82,11 @@ function HoldingsPage(): React.ReactElement {
   // portfolio's id in the path slot, because portfolio code is unique only
   // within an owner — an adviser may also own a portfolio with the same
   // code as one shared with them.
-  const ref = `${router.query.code}`
-  const url =
-    router.query.byId === "1"
-      ? holdingByIdKey(ref, `${holdingState.asAt}`)
-      : holdingKey(ref, `${holdingState.asAt}`)
-  const { data, error, isLoading, mutate } = useSwr(url, simpleFetcher(url))
+  // There is none before the router is ready.
+  const ref = router.query.code
+  const keyOf = router.query.byId === "1" ? holdingByIdKey : holdingKey
+  const url = ref ? keyOf(`${ref}`, `${holdingState.asAt}`) : null
+  const { data, error, mutate } = useSwr(url, url ? simpleFetcher(url) : null)
 
   // Use shared hook for view state and calculations
   const {
@@ -447,7 +446,7 @@ function HoldingsPage(): React.ReactElement {
     console.error(error) // Log the error for debugging
     return errorOut(`Error retrieving holdings ${router.query.code}`, error)
   }
-  if (isLoading) {
+  if (!data) {
     return (
       <div className="w-full py-4">
         <HoldingMenu
