@@ -2,6 +2,7 @@ import { useMemo } from "react"
 import useSwr from "swr"
 import {
   Currency,
+  FxPairResults,
   FxProvidersResponse,
   FxRequest,
   FxResponse,
@@ -26,6 +27,12 @@ const fxFetcher = async (
     throw new Error(`Failed to fetch FX rates: ${response.status}`)
   }
   return response.json()
+}
+
+/** The day the rates are from, "" without any. */
+function dateOf(rates: FxPairResults["rates"]): string {
+  const [first] = Object.values(rates)
+  return first?.rateDate ?? first?.date ?? ""
 }
 
 interface RateDates {
@@ -116,9 +123,9 @@ export function useFxMatrix(
   const compareRates1 = fxResponse1.data?.data?.rates || {}
   const compareRates2 = fxResponse2.data?.data?.rates || {}
 
-  const rateDate = Object.values(rates)[0]?.date || ""
-  const rateDate1 = Object.values(compareRates1)[0]?.date || ""
-  const rateDate2 = Object.values(compareRates2)[0]?.date || ""
+  const rateDate = dateOf(rates)
+  const rateDate1 = dateOf(compareRates1)
+  const rateDate2 = dateOf(compareRates2)
 
   const isLoading =
     ccyResponse.isLoading ||
