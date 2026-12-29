@@ -21,6 +21,7 @@ import {
   GroupingMode,
 } from "@lib/allocation/aggregateHoldings"
 import { FormatValue } from "@components/ui/MoneyUtils"
+import Spinner from "@components/ui/Spinner"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import OutsideAccountsNote from "@components/features/wealth/OutsideAccountsNote"
 import WealthSection from "@components/features/wealth/WealthSection"
@@ -46,6 +47,8 @@ interface AssetAllocationChartsProps {
   summary: WealthSummary
   /** Those of the net worth, with their PORTFOLIO values in the display currency. */
   holdings: HoldingContract | undefined
+  /** The holdings are still to come. */
+  isLoading?: boolean
   displayCurrency: Currency | null
   collapsed: boolean
   onToggle: () => void
@@ -54,6 +57,7 @@ interface AssetAllocationChartsProps {
 const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
   summary,
   holdings,
+  isLoading = false,
   displayCurrency,
   collapsed,
   onToggle,
@@ -132,7 +136,11 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                 className="font-normal text-gray-500"
               />
             </h3>
-            {allocationData.length === 0 ? (
+            {isLoading ? (
+              <div className="flex items-center justify-center h-64">
+                <Spinner label="Loading..." />
+              </div>
+            ) : allocationData.length === 0 ? (
               <div className="flex items-center justify-center h-64 text-gray-500">
                 No allocation data available
               </div>

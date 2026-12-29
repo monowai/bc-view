@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import useSwr from "swr"
 import type { NetWorth } from "types/beancounter"
@@ -99,8 +99,19 @@ jest.mock("@components/features/wealth/WealthHeroSection", () => ({
 }))
 jest.mock("@components/features/wealth/AssetAllocationCharts", () => ({
   __esModule: true,
-  default: ({ holdings }: { holdings?: { charted?: boolean } }) => (
-    <div data-testid="charts">{holdings?.charted && "charted"}</div>
+  default: ({
+    holdings,
+    isLoading,
+    onToggle,
+  }: {
+    holdings?: { charted?: boolean }
+    isLoading: boolean
+    onToggle: () => void
+  }) => (
+    <button data-testid="charts" onClick={onToggle}>
+      {isLoading && "loading"}
+      {holdings?.charted && "charted"}
+    </button>
   ),
 }))
 jest.mock("@components/features/wealth/PortfolioDetailsTable", () => ({
@@ -532,25 +543,30 @@ describe("/wealth — net worth headline", () => {
     expect(screen.queryByTestId("hero")).not.toBeInTheDocument()
   })
 
-  it("charts holdings valued as the headline is, by svc-position in the display currency", () => {
+  it("asks for the charted holdings, valued as the headline is, once the charts are open", () => {
     mockSwr([])
+    const charted = "/api/holdings/aggregated?asAt=today&currency=USD"
     const base = (useSwr as jest.Mock).getMockImplementation() as (
       key: string | null,
     ) => unknown
     ;(useSwr as jest.Mock).mockImplementation((key: string | null) =>
-      key === "/api/holdings/aggregated?asAt=today&currency=USD"
+      key === charted
         ? { data: { data: { positions: {}, charted: true } }, isLoading: false }
         : base(key),
     )
+    const asked = (): boolean =>
+      (useSwr as jest.Mock).mock.calls.some(([key]) => key === charted)
 
     render(<WealthPage />)
+    expect(screen.getByTestId("charts")).toBeEmptyDOMElement()
+    expect(asked()).toBe(false)
 
+    fireEvent.click(screen.getByTestId("charts"))
     expect(screen.getByTestId("charts")).toHaveTextContent("charted")
+    expect(asked()).toBe(true)
   })
 
-  it("keeps the spinner until holdings have loaded", () => {
-    // The headline lands before the holdings call; the charts must not get
-    // a chance to render "No allocation data available" in between.
+  it("shows the headline while the holdings load, and tells the charts so", () => {
     mockSwr([])
     const base = (useSwr as jest.Mock).getMockImplementation() as (
       key: string | null,
@@ -563,8 +579,9 @@ describe("/wealth — net worth headline", () => {
 
     render(<WealthPage />)
 
-    expect(screen.queryByTestId("hero")).not.toBeInTheDocument()
-    expect(screen.queryByTestId("charts")).not.toBeInTheDocument()
+    expect(screen.getByTestId("hero")).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId("charts"))
+    expect(screen.getByTestId("charts")).toHaveTextContent("loading")
   })
 
   it("shows an error state when the net-worth request fails", () => {

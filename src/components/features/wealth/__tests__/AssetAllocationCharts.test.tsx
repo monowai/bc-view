@@ -58,13 +58,15 @@ function makeHoldings(count: number): HoldingContract {
 }
 
 function renderCharts(
-  holdings: HoldingContract,
+  holdings: HoldingContract | undefined,
   summary: Partial<WealthSummary> = {},
+  isLoading = false,
 ): RenderResult {
   return render(
     <AssetAllocationCharts
       summary={makeSummary(summary)}
       holdings={holdings}
+      isLoading={isLoading}
       displayCurrency={USD}
       collapsed={false}
       onToggle={() => {}}
@@ -84,6 +86,12 @@ describe("AssetAllocationCharts — asset view always lists", () => {
     // A single page of ≤10 assets shows no pagination chrome.
     expect(screen.queryByRole("button", { name: /Next/i })).toBeNull()
     expect(screen.queryByText(/of 8/)).toBeNull()
+  })
+
+  it("loads until the holdings are in, and never says that there are none", () => {
+    renderCharts(undefined, {}, true)
+    expect(screen.getByText("Loading...")).toBeInTheDocument()
+    expect(screen.queryByText(/No allocation data/)).not.toBeInTheDocument()
   })
 
   it("paginates the asset list after 10 assets", () => {

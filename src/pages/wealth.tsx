@@ -186,8 +186,9 @@ function WealthDashboard(): React.ReactElement {
     [netWorth, sortConfig],
   )
 
+  // Closed charts need no holdings, and the page opens without them.
   const { holdings: chartedHoldings, isLoading: chartsLoading } =
-    useWealthHoldings(displayCurrency)
+    useWealthHoldings(collapsedSections.charts ? null : displayCurrency)
 
   // Calculate asset breakdown from holdings
   // Only calculate when holdings have finished loading
@@ -220,15 +221,8 @@ function WealthDashboard(): React.ReactElement {
   }
 
   // Render the headline once, when the server has it — never a client-side
-  // approximation that corrects itself a beat later. Holdings stay in the
-  // gate so the allocation charts never read an in-flight pot as empty.
-  if (
-    portfolioLoading ||
-    holdingsLoading ||
-    chartsLoading ||
-    !displayCurrency ||
-    netWorthLoading
-  ) {
+  // approximation that corrects itself a beat later.
+  if (portfolioLoading || !displayCurrency || netWorthLoading) {
     return <WealthSkeleton />
   }
 
@@ -340,6 +334,7 @@ function WealthDashboard(): React.ReactElement {
           <AssetAllocationCharts
             summary={summary}
             holdings={chartedHoldings}
+            isLoading={chartsLoading}
             displayCurrency={displayCurrency}
             collapsed={collapsedSections.charts}
             onToggle={() => toggleSection("charts")}
