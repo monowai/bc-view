@@ -30,6 +30,11 @@ export interface CompositeYearlyProjection {
   investmentReturns: number
   income: number
   expenses: number
+  /**
+   * What a working year saves of its {@link income}, within
+   * {@link endingBalance}. Absent from an older svc-retire.
+   */
+  contribution?: number
   endingBalance: number
   nonSpendableValue: number
   /** Real-estate / housing portion of nonSpendableValue. */
@@ -98,6 +103,12 @@ export interface CompositeProjectionResult {
   asOfDate: string
   displayCurrency: string
   phases: CompositePhaseInfo[]
+  /**
+   * Everything owned today, the pension scheme's locked accounts included.
+   * Absent from an older svc-retire.
+   */
+  totalWealth?: number | null
+  /** {@link totalWealth} without the pension scheme's locked accounts. */
   totalAssets: number
   liquidAssets: number
   runwayYears: number
