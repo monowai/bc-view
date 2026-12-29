@@ -1,9 +1,6 @@
 import { HoldingContract } from "types/beancounter"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
-import {
-  transformToAllocationSlices,
-  transformFxAllocationSlices,
-} from "./aggregateHoldings"
+import { transformToAllocationSlices } from "./aggregateHoldings"
 import { sumKnown } from "@lib/known"
 import { knownTotal } from "@lib/leftOut"
 import testHoldings from "../holdings/__fixtures__/test-holdings.json"
@@ -237,60 +234,7 @@ describe("transformToAllocationSlices", () => {
     })
   })
 
-  describe("transformFxAllocationSlices", () => {
-    it("matches BASE valueIn slices at unit FX rate", () => {
-      const fx = transformFxAllocationSlices(holdingContract, "category", {
-        USD: 1,
-      })
-      const base = transformToAllocationSlices(
-        holdingContract,
-        "category",
-        ValueIn.BASE,
-      )
-
-      expect(fx.map((s) => s.key)).toEqual(base.map((s) => s.key))
-      fx.forEach((slice, i) => {
-        expect(slice.value).toBeCloseTo(base[i].value ?? NaN, 2)
-      })
-    })
-
-    it("applies per-currency FX rate to market values", () => {
-      const fx = transformFxAllocationSlices(holdingContract, "category", {
-        USD: 2,
-      })
-
-      // All positions are USD in the fixture → every value doubles.
-      const cash = fx.find((s) => s.key === "Cash")
-      expect(cash?.value).toBeCloseTo(5741.0 * 2, 2)
-
-      // Percentages are rate-invariant.
-      const percentSum = sumKnown(fx.map((s) => s.percentage))
-      expect(percentSum).toBeCloseTo(100, 1)
-    })
-
-    it("a position whose currency has no rate is left out and named, and shares are of the rest", () => {
-      // Re-denominate one holding in NZD; only USD has a rate.
-      const contract: HoldingContract = JSON.parse(
-        JSON.stringify(holdingContract),
-      )
-      const base = contract.positions["BKNG:US"].moneyValues.BASE
-      base.currency = { code: "NZD", name: "NZ Dollar", symbol: "$" }
-
-      const fx = transformFxAllocationSlices(contract, "asset", { USD: 1 })
-
-      // What is not known comes last.
-      const last = fx[fx.length - 1]
-      expect(last.key).toBe("BKNG")
-      expect(last.value).toBeNull()
-      expect(last.gainOnDay).toBeNull()
-      expect(last.percentage).toBeNull()
-      expect(last.leftOut).toEqual([
-        expect.objectContaining({ code: "BKNG", reason: "NO_RATE" }),
-      ])
-      expect(knownTotal(fx.map((s) => s.percentage))).toBeCloseTo(100, 5)
-      expect(fx.find((s) => s.key === "USD")?.value).toBeCloseTo(5741.0, 2)
-    })
-
+  describe("what is not known, owed or empty", () => {
     it("a group shows its known part, and names a position without a value", () => {
       const contract: HoldingContract = JSON.parse(
         JSON.stringify(holdingContract),
@@ -300,31 +244,18 @@ describe("transformToAllocationSlices", () => {
       BASE.marketValue = null
       TRADE.marketValue = null
 
-      const fx = transformFxAllocationSlices(contract, "category", { USD: 1 })
-      const base = transformToAllocationSlices(
+      const slices = transformToAllocationSlices(
         contract,
         "category",
         ValueIn.BASE,
       )
 
-      for (const slices of [fx, base]) {
-        const equity = slices.find((s) => s.key === "Equity")
-        expect(equity?.value).toBeCloseTo(others, 2)
-        expect(equity?.leftOut).toEqual([
-          expect.objectContaining({ code: "BKNG", reason: "NO_PRICE" }),
-        ])
-        expect(knownTotal(slices.map((s) => s.percentage))).toBeCloseTo(100, 5)
-      }
-    })
-
-    it("suppresses zero-value holdings", () => {
-      const fx = transformFxAllocationSlices(holdingContract, "asset", {
-        USD: 1,
-      })
-
-      // SMH is held at 0 value in the fixture — it must not appear.
-      expect(fx.map((s) => s.key)).not.toContain("SMH")
-      fx.forEach((slice) => expect(slice.value).not.toBe(0))
+      const equity = slices.find((s) => s.key === "Equity")
+      expect(equity?.value).toBeCloseTo(others, 2)
+      expect(equity?.leftOut).toEqual([
+        expect.objectContaining({ code: "BKNG", reason: "NO_PRICE" }),
+      ])
+      expect(knownTotal(slices.map((s) => s.percentage))).toBeCloseTo(100, 5)
     })
 
     it("keeps the values, without shares, when they add up to zero or less", () => {
@@ -338,9 +269,11 @@ describe("transformToAllocationSlices", () => {
       if (!cash) throw new Error("the fixture holds no cash")
       for (const owed of [-5292.85, -6000]) {
         cash.moneyValues.BASE.marketValue = owed
-        const slices = transformFxAllocationSlices(contract, "category", {
-          USD: 1,
-        })
+        const slices = transformToAllocationSlices(
+          contract,
+          "category",
+          ValueIn.BASE,
+        )
         expect(slices.map((s) => s.key)).toEqual(["Equity", "ETF", "Cash"])
         expect(slices[2].value).toBe(owed)
         expect(slices.map((s) => s.percentage)).toEqual([null, null, null])
@@ -350,7 +283,7 @@ describe("transformToAllocationSlices", () => {
     it("returns [] for holdings with no positions", () => {
       const empty: HoldingContract = { ...holdingContract, positions: {} }
       expect(
-        transformFxAllocationSlices(empty, "category", { USD: 1 }),
+        transformToAllocationSlices(empty, "category", ValueIn.BASE),
       ).toEqual([])
     })
   })

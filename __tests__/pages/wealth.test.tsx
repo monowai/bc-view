@@ -37,12 +37,10 @@ jest.mock("@contexts/UserPreferencesContext", () => ({
   }),
 }))
 
-jest.mock("@hooks/useFxRates", () => ({
-  useFxRates: () => ({
+jest.mock("@hooks/useDisplayCurrency", () => ({
+  useDisplayCurrency: () => ({
     displayCurrency: { code: "USD", symbol: "$", name: "US Dollar" },
     setDisplayCurrency: jest.fn(),
-    fxRates: { USD: 1 },
-    fxReady: true,
   }),
 }))
 
@@ -101,7 +99,9 @@ jest.mock("@components/features/wealth/WealthHeroSection", () => ({
 }))
 jest.mock("@components/features/wealth/AssetAllocationCharts", () => ({
   __esModule: true,
-  default: () => <div data-testid="charts" />,
+  default: ({ holdings }: { holdings?: { charted?: boolean } }) => (
+    <div data-testid="charts">{holdings?.charted && "charted"}</div>
+  ),
 }))
 jest.mock("@components/features/wealth/PortfolioDetailsTable", () => ({
   __esModule: true,
@@ -530,6 +530,22 @@ describe("/wealth — net worth headline", () => {
     render(<WealthPage />)
 
     expect(screen.queryByTestId("hero")).not.toBeInTheDocument()
+  })
+
+  it("charts holdings valued as the headline is, by svc-position in the display currency", () => {
+    mockSwr([])
+    const base = (useSwr as jest.Mock).getMockImplementation() as (
+      key: string | null,
+    ) => unknown
+    ;(useSwr as jest.Mock).mockImplementation((key: string | null) =>
+      key === "/api/holdings/aggregated?asAt=today&currency=USD"
+        ? { data: { data: { positions: {}, charted: true } }, isLoading: false }
+        : base(key),
+    )
+
+    render(<WealthPage />)
+
+    expect(screen.getByTestId("charts")).toHaveTextContent("charted")
   })
 
   it("keeps the spinner until holdings have loaded", () => {

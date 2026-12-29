@@ -231,7 +231,6 @@ export default function NetWorthTab(): React.ReactElement {
     currencies,
     displayCurrency,
     setDisplayCurrency,
-    fxRates,
     isLoading: dataLoading,
   } = useNetWorthData(excludedIds)
 
@@ -584,7 +583,6 @@ export default function NetWorthTab(): React.ReactElement {
       <AssetAllocationCharts
         summary={summary}
         holdings={holdingsData}
-        fxRates={fxRates}
         displayCurrency={displayCurrency}
         collapsed={collapsedSections.charts}
         onToggle={() =>

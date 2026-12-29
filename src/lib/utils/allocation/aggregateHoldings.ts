@@ -1,10 +1,4 @@
-import {
-  HoldingContract,
-  Holdings,
-  LeftOut,
-  MoneyValues,
-  Position,
-} from "types/beancounter"
+import { HoldingContract, Holdings, LeftOut, Position } from "types/beancounter"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import {
   getGroupKey,
@@ -19,7 +13,6 @@ import {
   mergeLeftOut,
   valueLeftOut,
 } from "../leftOut"
-import { convertAt } from "../currency"
 
 export type GroupingMode = "category" | "asset" | "market" | "sector"
 
@@ -134,12 +127,11 @@ function toSlices(
     .sort((a, b) => compareKnown(a.value, b.value, "desc"))
 }
 
-/** Sums the positions of a view by group, each converted at its rate. */
+/** Sums the positions of a view by group. */
 function groupFigures(
   holdingContract: HoldingContract,
   groupBy: GroupingMode,
   valueIn: ValueIn,
-  rateOf: (moneyValues: MoneyValues) => number | undefined,
 ): [string, GroupFigures][] {
   const groups = new Map<string, { label: string; positions: Position[] }>()
   for (const position of Object.values(holdingContract.positions ?? {})) {
@@ -149,15 +141,8 @@ function groupFigures(
     group.positions.push(position)
     groups.set(key, group)
   }
-  const converted = (
-    figure: "marketValue" | "gainOnDay",
-    { moneyValues }: Position,
-  ): number | null =>
-    convertAt(moneyValues[valueIn][figure], rateOf(moneyValues[valueIn]))
   return Array.from(groups, ([key, { label, positions }]) => {
-    const known = knownPart(positions, valueIn, (p) =>
-      converted("marketValue", p),
-    )
+    const known = knownPart(positions, valueIn)
     return [
       key,
       {
@@ -167,7 +152,6 @@ function groupFigures(
           positions,
           valueIn,
           holdingContract.totals?.[valueIn]?.leftOut,
-          converted,
         ).gainOnDay,
         leftOut: known.leftOut,
       },
@@ -185,38 +169,8 @@ export function transformToAllocationSlices(
   valueIn: ValueIn,
 ): AllocationSlice[] {
   const totalsIn = totalsViewOf(holdingContract, valueIn)
-  return toSlices(
-    groupFigures(holdingContract, groupBy, totalsIn, () => 1),
-    (key) => sliceIrr(holdingContract, groupBy, key, totalsIn),
-  )
-}
-
-/**
- * FX-aware variant of {@link transformToAllocationSlices} for the Net Worth
- * (wealth) view, where positions span multiple base currencies. Values are
- * taken from each position's BASE money values and converted to the display
- * currency via `fxRates[baseCurrencyCode]` — the same per-position rule
- * `useWealthSummary` applies — so the grouped allocation reconciles with the
- * rest of the wealth page rather than mixing raw currencies. A position whose
- * currency has no rate is left out, never valued at 1, so a foreign amount is
- * never charted or summed as if it were in the display currency.
- */
-export function transformFxAllocationSlices(
-  holdingContract: HoldingContract,
-  groupBy: GroupingMode,
-  fxRates: Record<string, number>,
-): AllocationSlice[] {
-  const groups = groupFigures(
-    holdingContract,
-    groupBy,
-    ValueIn.BASE,
-    ({ currency }) => fxRates[currency?.code],
-  )
-  // Suppress zero-value holdings (e.g. fully-exited positions) — they add
-  // noise to the legend and render as invisible slices.
-  return toSlices(
-    groups.filter(([, { value }]) => value !== 0),
-    (key) => sliceIrr(holdingContract, groupBy, key, ValueIn.BASE),
+  return toSlices(groupFigures(holdingContract, groupBy, totalsIn), (key) =>
+    sliceIrr(holdingContract, groupBy, key, totalsIn),
   )
 }
 

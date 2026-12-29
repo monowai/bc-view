@@ -65,6 +65,8 @@ export interface WealthSummary {
   // sibling tile rather than rolling it into Net Worth. Already excluded
   // from `totalValue`.
   healthcareReserve: number | null
+  // The part of totalValue in accounts that no portfolio holds.
+  standaloneCompositeValue: number | null
   // Classification keys come from svc-position: Investment | Cash |
   // Property | Retirement | Other (see LIQUIDITY_COLORS).
   classificationBreakdown: {

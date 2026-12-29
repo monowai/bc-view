@@ -27,6 +27,7 @@ const emptyWealthSummary: WealthSummary = {
   flowsOutOnDay: 0,
   portfolioCount: 0,
   healthcareReserve: 0,
+  standaloneCompositeValue: 0,
   classificationBreakdown: noRows(),
   portfolioBreakdown: noRows(),
 }
@@ -123,6 +124,7 @@ export function toWealthSummary(
     ...toTodayChange(netWorth),
     portfolioCount: netWorth.portfolioCount,
     healthcareReserve: netWorth.healthcareReserve,
+    standaloneCompositeValue: netWorth.standaloneCompositeValue,
     classificationBreakdown: netWorth.classificationBreakdown,
     portfolioBreakdown,
   }

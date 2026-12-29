@@ -19,6 +19,7 @@ function makeSummary(overrides: Partial<WealthSummary> = {}): WealthSummary {
     flowsOutOnDay: 0,
     portfolioCount: 1,
     healthcareReserve: 0,
+    standaloneCompositeValue: 0,
     classificationBreakdown: [],
     portfolioBreakdown: [],
     ...overrides,

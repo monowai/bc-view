@@ -16,7 +16,7 @@ import {
 } from "@components/features/independence"
 import ShareInviteDialog from "@components/features/portfolios/ShareInviteDialog"
 import { errorOut } from "@components/errors/ErrorOut"
-import { useFxRates } from "@hooks/useFxRates"
+import { useDisplayCurrency } from "@hooks/useDisplayCurrency"
 import { unlinkedPlanChoice } from "@lib/independence/journeyPhases"
 import { usePrimaryPlan } from "@components/features/independence/usePrimaryPlan"
 import { useJourneyProjection } from "@components/features/wealth/useJourneyProjection"
@@ -29,6 +29,7 @@ import QuickActionCards from "@components/features/wealth/QuickActionCards"
 import PayslipModal from "@components/features/independence/PayslipModal"
 import WealthPerformanceChart from "@components/features/wealth/WealthPerformanceChart"
 import { useNetWorth } from "@components/features/wealth/useNetWorth"
+import { useWealthHoldings } from "@components/features/wealth/useWealthHoldings"
 import {
   EMPTY_WEALTH_SUMMARY,
   toWealthSummary,
@@ -102,7 +103,7 @@ function WealthDashboard(): React.ReactElement {
     isLoading: portfolioLoading,
   } = useSwr(portfoliosKey, simpleFetcher(portfoliosKey))
 
-  // Fetch aggregated holdings for asset classification breakdown
+  // Fetch aggregated holdings for the independence projection
   // Use SWR caching to persist across refreshes
   const holdingKeyUrl = holdingKey("aggregated", "today")
   const { data: holdingsResponse, isLoading: holdingsLoading } = useSwr<{
@@ -138,13 +139,11 @@ function WealthDashboard(): React.ReactElement {
   )
   const zenMode = deriveZenModeFromPreferences(portfolios.length, preferences)
 
-  // FX rates for the allocation chart slices (the headline arrives already
-  // converted by svc-position)
   const sourceCurrencyCodes = useMemo(
     () => portfolioCurrencyCodes(portfolios),
     [portfolios],
   )
-  const { displayCurrency, setDisplayCurrency, fxRates, fxReady } = useFxRates(
+  const { displayCurrency, setDisplayCurrency } = useDisplayCurrency(
     currencies,
     sourceCurrencyCodes,
   )
@@ -187,6 +186,9 @@ function WealthDashboard(): React.ReactElement {
     [netWorth, sortConfig],
   )
 
+  const { holdings: chartedHoldings, isLoading: chartsLoading } =
+    useWealthHoldings(displayCurrency)
+
   // Calculate asset breakdown from holdings
   // Only calculate when holdings have finished loading
   const assets = useAssetBreakdown(holdingsLoading ? undefined : holdingsData)
@@ -220,7 +222,13 @@ function WealthDashboard(): React.ReactElement {
   // Render the headline once, when the server has it — never a client-side
   // approximation that corrects itself a beat later. Holdings stay in the
   // gate so the allocation charts never read an in-flight pot as empty.
-  if (portfolioLoading || holdingsLoading || !fxReady || netWorthLoading) {
+  if (
+    portfolioLoading ||
+    holdingsLoading ||
+    chartsLoading ||
+    !displayCurrency ||
+    netWorthLoading
+  ) {
     return <WealthSkeleton />
   }
 
@@ -331,8 +339,7 @@ function WealthDashboard(): React.ReactElement {
           {/* Asset Allocation — surfaced above Independence metrics */}
           <AssetAllocationCharts
             summary={summary}
-            holdings={holdingsData}
-            fxRates={fxRates}
+            holdings={chartedHoldings}
             displayCurrency={displayCurrency}
             collapsed={collapsedSections.charts}
             onToggle={() => toggleSection("charts")}

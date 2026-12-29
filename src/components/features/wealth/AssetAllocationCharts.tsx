@@ -17,7 +17,7 @@ import {
 import { formatPercentValue } from "@lib/formatters"
 import { drawable, notDrawnNote } from "@lib/known"
 import {
-  transformFxAllocationSlices,
+  transformToAllocationSlices,
   GroupingMode,
 } from "@lib/allocation/aggregateHoldings"
 import { FormatValue } from "@components/ui/MoneyUtils"
@@ -43,8 +43,8 @@ const GROUP_LABELS: Record<GroupingMode, string> = {
 
 interface AssetAllocationChartsProps {
   summary: WealthSummary
+  /** Those of the net worth, with their PORTFOLIO values in the display currency. */
   holdings: HoldingContract | undefined
-  fxRates: Record<string, number>
   displayCurrency: Currency | null
   collapsed: boolean
   onToggle: () => void
@@ -53,7 +53,6 @@ interface AssetAllocationChartsProps {
 const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
   summary,
   holdings,
-  fxRates,
   displayCurrency,
   collapsed,
   onToggle,
@@ -71,8 +70,14 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
 
   const allocationData = useMemo(
     () =>
-      holdings ? transformFxAllocationSlices(holdings, groupBy, fxRates) : [],
-    [holdings, groupBy, fxRates],
+      holdings
+        ? transformToAllocationSlices(
+            holdings,
+            groupBy,
+            ValueIn.PORTFOLIO,
+          ).filter(({ value }) => value !== 0) // sold: a row of nothing
+        : [],
+    [holdings, groupBy],
   )
 
   const leftOut = mergeLeftOut(allocationData.map((s) => s.leftOut))
@@ -307,6 +312,17 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
             </div>
           </div>
         </div>
+        {!!summary.standaloneCompositeValue && (
+          <p className="mt-4 text-sm text-gray-500">
+            Not in the charts:{" "}
+            <FormatValue
+              symbol={displayCurrency?.symbol}
+              value={summary.standaloneCompositeValue}
+              scale={0}
+            />{" "}
+            in accounts outside your portfolios
+          </p>
+        )}
       </>
     </WealthSection>
   )

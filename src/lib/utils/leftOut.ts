@@ -244,13 +244,10 @@ export function dayChangeOf(
   positions: Position[],
   view: ValueIn,
   sent?: SentLeftOut,
-  figure: (
-    key: "marketValue" | "gainOnDay",
-    position: Position,
-  ) => number | null = (key, { moneyValues }) => moneyValues[view][key],
 ): DayChange {
   const investments = positions.filter(({ asset }) => !holdsCash(asset))
-  const valueOf = (p: Position): number | null => figure("marketValue", p)
+  const valueOf = ({ moneyValues }: Position): number | null =>
+    moneyValues[view].marketValue
   const sentIds = new Set(sent?.map((item) => item.assetId))
   const isUnmeasured = (p: Position): boolean => {
     if (valueOf(p) === null) return false
@@ -266,7 +263,7 @@ export function dayChangeOf(
   const counted = knownPart(investments, view, (p) =>
     isUnmeasured(p) ? null : valueOf(p),
   )
-  const gainOnDay = counted.sumOfHeld((p) => figure("gainOnDay", p))
+  const gainOnDay = counted.sumOfHeld((p) => p.moneyValues[view].gainOnDay)
   const unvalued = positions.filter((p) => valueOf(p) === null).map(leftOutOf)
   const unmeasured = investments
     .filter(isUnmeasured)

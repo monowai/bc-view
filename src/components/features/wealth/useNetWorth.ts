@@ -1,4 +1,3 @@
-import { useMemo } from "react"
 import useSwr from "swr"
 import {
   Currency,
@@ -17,6 +16,34 @@ export interface UseNetWorthResult {
 }
 
 /**
+ * The query that asks svc-position for today's wealth in the display currency,
+ * without the portfolios that are excluded; the same for every figure of a
+ * page, so that they are of the same portfolios. Null when there is nothing to
+ * ask for: the currency is not known yet, or no portfolio is left (without ids
+ * svc-position answers for all of them).
+ */
+export function wealthQuery(
+  displayCurrency: Currency | null,
+  excludedPortfolioIds: string[] | undefined,
+  portfolios: Portfolio[],
+): string | null {
+  if (!displayCurrency) return null
+  const params = new URLSearchParams({
+    asAt: "today",
+    currency: displayCurrency.code,
+  })
+  if (excludedPortfolioIds !== undefined) {
+    const excluded = new Set(excludedPortfolioIds)
+    const includedIds = portfolios
+      .filter((p) => !excluded.has(p.id))
+      .map((p) => p.id)
+    if (includedIds.length === 0) return null
+    params.set("ids", includedIds.join(","))
+  }
+  return params.toString()
+}
+
+/**
  * Reads the net-worth headline from svc-position, in the display currency.
  *
  * The backend drives the numbers — nothing here converts, sums or
@@ -24,11 +51,7 @@ export interface UseNetWorthResult {
  * ask about.
  *
  * @param displayCurrency - Required by the endpoint; no fetch until known.
- * @param excludedPortfolioIds - When given, the request is scoped to
- *   `ids=<all minus excluded>`. An empty included set (every portfolio
- *   excluded, or portfolios not yet loaded) suppresses the fetch rather
- *   than falling through to svc-position's "no ids = all portfolios"
- *   default — the same guard useNetWorthData applies to holdings.
+ * @param excludedPortfolioIds - See {@link wealthQuery}.
  * @param portfolios - The user's portfolios, needed to derive the included
  *   set when exclusions apply.
  */
@@ -37,22 +60,8 @@ export function useNetWorth(
   excludedPortfolioIds?: string[],
   portfolios: Portfolio[] = [],
 ): UseNetWorthResult {
-  const key = useMemo(() => {
-    if (!displayCurrency) return null
-    const params = new URLSearchParams({
-      asAt: "today",
-      currency: displayCurrency.code,
-    })
-    if (excludedPortfolioIds !== undefined) {
-      const excluded = new Set(excludedPortfolioIds)
-      const includedIds = portfolios
-        .filter((p) => !excluded.has(p.id))
-        .map((p) => p.id)
-      if (includedIds.length === 0) return null
-      params.set("ids", includedIds.join(","))
-    }
-    return netWorthUrl(params.toString())
-  }, [displayCurrency, excludedPortfolioIds, portfolios])
+  const query = wealthQuery(displayCurrency, excludedPortfolioIds, portfolios)
+  const key = query && netWorthUrl(query)
 
   const { data, isLoading, error } = useSwr<NetWorthResponse, Error>(
     key,

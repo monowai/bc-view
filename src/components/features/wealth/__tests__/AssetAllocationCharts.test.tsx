@@ -21,6 +21,7 @@ function makeSummary(overrides: Partial<WealthSummary> = {}): WealthSummary {
     flowsOutOnDay: 0,
     portfolioCount: 1,
     healthcareReserve: 0,
+    standaloneCompositeValue: 0,
     classificationBreakdown: [],
     portfolioBreakdown: [{ code: "P1", name: "P1", value: 100_000 }],
     ...overrides,
@@ -42,7 +43,9 @@ function makeHoldings(count: number): HoldingContract {
       },
       quantityValues: { total: 1 },
       moneyValues: {
-        BASE: {
+        // Worth other than it: only the display currency may be charted.
+        BASE: { currency: { code: "NZD" }, marketValue: 1, gainOnDay: 0 },
+        PORTFOLIO: {
           currency: { code: "USD" },
           marketValue: (count - i) * 1000,
           gainOnDay: 0,
@@ -62,7 +65,6 @@ function renderCharts(
     <AssetAllocationCharts
       summary={makeSummary(summary)}
       holdings={holdings}
-      fxRates={{ USD: 1 }}
       displayCurrency={USD}
       collapsed={false}
       onToggle={() => {}}
@@ -108,6 +110,28 @@ describe("AssetAllocationCharts — asset view always lists", () => {
   })
 })
 
+describe("AssetAllocationCharts — beside the net worth", () => {
+  it("names the accounts that count there and are in no portfolio", () => {
+    renderCharts(makeHoldings(2), { standaloneCompositeValue: 30_000 })
+    expect(screen.getByText(/^Not in the charts/)).toHaveTextContent(
+      "Not in the charts: $30,000 in accounts outside your portfolios",
+    )
+  })
+
+  it("says nothing of them when there are none", () => {
+    renderCharts(makeHoldings(2))
+    expect(screen.queryByText(/^Not in the charts/)).not.toBeInTheDocument()
+  })
+
+  it("has no row for what is sold", () => {
+    const holdings = makeHoldings(2)
+    holdings.positions.AST01.moneyValues.PORTFOLIO.marketValue = 0
+    renderCharts(holdings)
+    expect(screen.getByText("Asset 0")).toBeInTheDocument()
+    expect(screen.queryByText("Asset 1")).not.toBeInTheDocument()
+  })
+})
+
 describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
   it("renders a pie for a short non-asset grouping (≤10 slices)", () => {
     // All holdings share one market → grouping by Market yields a single slice.
@@ -125,7 +149,7 @@ describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
     const holdings = makeHoldings(2)
     const overdrawn = holdings.positions.AST01
     overdrawn.asset.market.code = "CASH"
-    overdrawn.moneyValues.BASE.marketValue = -500
+    overdrawn.moneyValues.PORTFOLIO.marketValue = -500
     renderCharts(holdings)
     fireEvent.click(screen.getByRole("button", { name: "Market" }))
     expect(
@@ -163,7 +187,7 @@ describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
   it("names a holding without a value instead of drawing it, and dashes its row", () => {
     const holdings = makeHoldings(3)
     const { moneyValues } = holdings.positions.AST01
-    moneyValues.BASE.marketValue = null
+    moneyValues.PORTFOLIO.marketValue = null
     const { container } = renderCharts(holdings)
     expect(container).not.toHaveTextContent("NaN")
     expect(container).not.toHaveTextContent("$–")
@@ -180,9 +204,8 @@ describe("AssetAllocationCharts with an overdrawn account that has no exchange r
     const { asset, moneyValues } = holdings.positions.AST01
     asset.name = "NZD account"
     asset.market.code = "CASH"
-    moneyValues.BASE.currency.code = "NZD"
-    moneyValues.BASE.marketValue = -500
-    moneyValues.TRADE = moneyValues.BASE
+    moneyValues.PORTFOLIO.marketValue = null
+    moneyValues.TRADE = { ...moneyValues.BASE, marketValue: -500 }
     const { container } = renderCharts(holdings)
     fireEvent.click(screen.getByRole("button", { name: "Market" }))
     expect(

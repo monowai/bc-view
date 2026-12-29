@@ -65,8 +65,6 @@ const defaultNetWorthData: UseNetWorthDataResult = {
   currencies: [{ code: "USD", symbol: "$", name: "US Dollar" }],
   displayCurrency: { code: "USD", symbol: "$", name: "US Dollar" },
   setDisplayCurrency: jest.fn(),
-  fxRates: { USD: 1 },
-  fxReady: true,
   isLoading: false,
 }
 
