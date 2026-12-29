@@ -562,7 +562,7 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
                 style={{ backgroundColor: GRAY_NO_DATA }}
               />
               <span className="text-gray-600 dark:text-gray-400">
-                No price data
+                Not known
               </span>
             </div>
           </div>

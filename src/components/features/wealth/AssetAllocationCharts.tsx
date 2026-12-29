@@ -113,7 +113,7 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
                 grouping always renders as a (paged) list so every holding is
                 legible; other groupings show a pie while the slice count is
                 short and fall back to the list only for a long tail. */}
-          <div>
+          <div className="lg:pr-6">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">
               {`By ${GROUP_LABELS[groupBy]}`}{" "}
               <LeftOutNote
