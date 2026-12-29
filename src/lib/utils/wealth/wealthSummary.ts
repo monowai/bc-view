@@ -57,8 +57,8 @@ function comparePortfolioRows(
         bVal = b.percentage
         break
       case "irr":
-        aVal = a.irr
-        bVal = b.irr
+        aVal = a.irr ?? 0
+        bVal = b.irr ?? 0
         break
       default:
         return 0

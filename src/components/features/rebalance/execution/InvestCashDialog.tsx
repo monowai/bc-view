@@ -4,12 +4,23 @@ import useSWR from "swr"
 import { useRouter } from "next/router"
 import Dialog from "@components/ui/Dialog"
 import { useConfirm } from "@hooks/useConfirm"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import Spinner from "@components/ui/Spinner"
-import { simpleFetcher, accountsKey } from "@utils/api/fetchHelper"
-import { resolveBrokerCashAssetId } from "@utils/trns/tradeFormHelpers"
+import { simpleFetcher } from "@utils/api/fetchHelper"
+import { usePortfolioBroker } from "@components/features/rebalance/hooks/usePortfolioBroker"
 import BrokerSelect, {
   confirmBrokerSelection,
 } from "@components/features/rebalance/common/BrokerSelect"
+import {
+  PlanPriceNote,
+  UnpricedAlert,
+} from "@components/features/rebalance/execution/PriceNotes"
+import {
+  BookedOrLeaveOut,
+  PartlyBookedAlert,
+} from "@components/features/rebalance/execution/PartlyBooked"
+import { useLeftOut } from "@components/features/rebalance/hooks/useLeftOut"
+import { useRereadWhenChangeable } from "@components/features/rebalance/hooks/useRereadWhenChangeable"
 import ModelCard from "@components/features/rebalance/common/ModelCard"
 import { useApprovedModels } from "@components/features/rebalance/hooks/useApprovedModels"
 import {
@@ -24,21 +35,22 @@ import {
   CommitExecutionRequest,
   PlanDto,
 } from "types/rebalance"
-import { BrokerWithAccounts } from "types/beancounter"
 import {
   commitExecution,
   createExecution,
   modelPlanKey,
+  rereadExecution,
   updateExecution,
 } from "@utils/api/client/rebalance"
-import { brokersWithAccountsKey } from "@utils/api/client/brokers"
+import { mustBookTheRest } from "@lib/rebalance/executionActions"
 import { PROPOSED_PATH } from "@lib/trns/proposedPath"
+import { readServerMessage } from "@utils/api/client/request"
+import { parseWarnings } from "@utils/trns/tradeSubmit"
 
 interface InvestCashDialogProps {
   modalOpen: boolean
   portfolioId: string
   onClose: () => void
-  onSuccess: () => void
 }
 
 // Helper to strip market prefix from asset code (e.g., "US:VOO" -> "VOO")
@@ -71,10 +83,11 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
   modalOpen,
   portfolioId,
   onClose,
-  onSuccess,
 }) => {
   // Step state
   const [step, setStep] = useState<"input" | "preview">("input")
+  // Set once the trades are booked, when the server warned about them.
+  const [commitWarnings, setCommitWarnings] = useState<string[]>([])
   const [confirm, confirmDialog] = useConfirm()
 
   // Input state
@@ -84,9 +97,17 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
   // Execution state - backend returns complete payload
   const [execution, setExecution] = useState<ExecutionDto | null>(null)
   const [itemEdits, setItemEdits] = useState<ItemEdits>({})
-  const [selectedBrokerId, setSelectedBrokerId] = useState<string | undefined>(
-    undefined,
-  )
+  // The edits the server has. They are not sent again when a commit is repeated,
+  // because it refuses edits once anything is booked.
+  const [savedUpdates, setSavedUpdates] = useState("")
+  const { leftOut, toggleLeftOut, resetLeftOut } = useLeftOut(execution)
+  useRereadWhenChangeable(execution, setExecution)
+  // A commit that could not finish leaves nothing to edit, only trades to book.
+  const partlyBooked = execution !== null && mustBookTheRest(execution)
+  const { brokers, brokerId, setBrokerId, resetBroker, withoutBroker } =
+    usePortfolioBroker(portfolioId, modalOpen)
+  // The user agrees to invest without the assets that have no price
+  const [skipUnpriced, setSkipUnpriced] = useState(false)
   const [loading, setLoading] = useState(false)
   const [committing, setCommitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -96,40 +117,6 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
     useApprovedModels(modalOpen)
 
   const router = useRouter()
-
-  // Fetch brokers (with settlement accounts) + the account assets, so the
-  // commit can route cash into the selected broker's own cash line.
-  const { data: brokersData } = useSWR(
-    modalOpen ? brokersWithAccountsKey : null,
-    simpleFetcher(brokersWithAccountsKey),
-  )
-  const brokers: BrokerWithAccounts[] = brokersData?.data || []
-  const { data: accountAssetsData } = useSWR(
-    modalOpen ? accountsKey : null,
-    simpleFetcher(accountsKey),
-  )
-  const accountAssets = useMemo(
-    () =>
-      accountAssetsData?.data
-        ? (Object.values(accountAssetsData.data) as any[])
-        : [],
-    [accountAssetsData],
-  )
-
-  // Convenience: if the user has exactly one broker, pre-select it
-  // when the dialog opens. Skip if user already chose (or cleared it).
-  // Render-phase trigger pattern: re-evaluate when modalOpen or the broker
-  // count changes (mirrors the prior effect deps) without a cascading effect.
-  const [prevBrokerTrigger, setPrevBrokerTrigger] = useState<string>(
-    `${modalOpen}:${brokers.length}`,
-  )
-  const brokerTrigger = `${modalOpen}:${brokers.length}`
-  if (brokerTrigger !== prevBrokerTrigger) {
-    setPrevBrokerTrigger(brokerTrigger)
-    if (brokers.length === 1 && selectedBrokerId === undefined) {
-      setSelectedBrokerId(brokers[0].id)
-    }
-  }
 
   // Fetch plan details when a model is selected
   const { data: planData, isLoading: loadingPlan } = useSWR<{ data: PlanDto }>(
@@ -150,6 +137,8 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
       (item) => !item.isCash && item.deltaQuantity > 0,
     )
   }, [execution])
+
+  const unpricedItems = execution?.items.filter((item) => item.unpriced) ?? []
 
   // Get effective qty/price for an item (user edit or original)
   const getItemValues = useCallback(
@@ -224,19 +213,31 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
       })
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
-        setError(errorData.message || `Failed to create execution`)
+        setError(
+          (await readServerMessage(response)) || "Failed to create execution",
+        )
         return
       }
 
       const data = await response.json()
       setExecution(data.data)
       setItemEdits({}) // Clear any previous edits
+      setSkipUnpriced(false)
       setStep("preview")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create preview")
     } finally {
       setLoading(false)
+    }
+  }
+
+  /** Shows why, and once anything may be booked, the trades as the server has them. */
+  const showRefusal = async (reason: string): Promise<void> => {
+    setError(reason)
+    const reread = execution && (await rereadExecution(execution.id))
+    if (reread?.status === "IN_PROGRESS") {
+      setExecution(reread)
+      setItemEdits({})
     }
   }
 
@@ -247,77 +248,79 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
     // Warn (but don't block) when the user has more than one broker but
     // hasn't tagged the orders. They can still proceed if they meant to.
     if (
-      !(await confirmBrokerSelection(brokers.length, selectedBrokerId, confirm))
+      !(await confirmBrokerSelection(
+        brokers.length,
+        brokerId,
+        confirm,
+        withoutBroker,
+      ))
     )
       return
 
     setCommitting(true)
     setError(null)
 
-    // Single source of truth for the commit's trn status — used both in
-    // the request body and to decide whether to navigate to the
-    // proposed-transactions list afterwards (only relevant for PROPOSED).
-    const transactionStatus: "PROPOSED" | "SETTLED" = "PROPOSED"
-
     try {
-      // Only send updates if user made edits
-      if (Object.keys(itemEdits).length > 0) {
-        const itemUpdates: ExecutionItemUpdate[] = buyItems
+      const itemUpdates: ExecutionItemUpdate[] = [
+        ...buyItems
           .filter((item) => itemEdits[item.assetId])
           .map((item) => ({
             assetId: item.assetId,
             quantity: draftToNumber(itemEdits[item.assetId]?.quantity),
             price: draftToNumber(itemEdits[item.assetId]?.price),
-          }))
-
+          })),
+        ...unpricedItems.map((item) => ({
+          assetId: item.assetId,
+          excluded: true,
+        })),
+      ]
+      const updatesToSave = JSON.stringify([execution.id, itemUpdates])
+      if (
+        !partlyBooked &&
+        itemUpdates.length > 0 &&
+        updatesToSave !== savedUpdates
+      ) {
         const updateResponse = await updateExecution(execution.id, {
           itemUpdates,
         })
 
         if (!updateResponse.ok) {
-          const errorData = await updateResponse.json().catch(() => ({}))
-          setError(errorData.message || `Failed to update execution`)
+          await showRefusal(
+            (await readServerMessage(updateResponse)) ||
+              "Failed to update execution",
+          )
           return
         }
+        setSavedUpdates(updatesToSave)
       }
-
-      // Route settlement into the selected broker's own cash line (e.g.
-      // IBRK-USD) when resolvable; otherwise omit so the backend falls back
-      // to the generic CASH/{ccy} for the execution currency.
-      const cashAssetId =
-        resolveBrokerCashAssetId({
-          brokerId: selectedBrokerId,
-          currency: execution.currency,
-          brokers,
-          accountAssets,
-        }) ?? undefined
 
       // Commit to create transactions
       const commitRequest: CommitExecutionRequest = {
         portfolioId,
-        transactionStatus,
-        brokerId: selectedBrokerId,
-        cashAssetId,
+        transactionStatus: "PROPOSED",
+        brokerId,
+        ...(leftOut.length > 0 && { leaveOut: leftOut }),
       }
       const response = await commitExecution(execution.id, commitRequest)
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
-        setError(errorData.message || `Failed to commit transactions`)
+        await showRefusal(
+          (await readServerMessage(response)) ||
+            "Failed to commit transactions",
+        )
         return
       }
 
-      // PROPOSED commits navigate away; skip the parent refresh so the
-      // caller's `router.replace(asPath)` doesn't race with our push and
-      // strand the user on the current page.
-      handleClose()
-      if (transactionStatus === "PROPOSED") {
-        router.push(PROPOSED_PATH)
-      } else {
-        onSuccess()
+      const warnings = await parseWarnings(response)
+      if (warnings.length > 0) {
+        setCommitWarnings(warnings)
+        return
       }
+
+      handleClose()
+      router.push(PROPOSED_PATH)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to commit")
+      await showRefusal(err instanceof Error ? err.message : "Failed to commit")
     } finally {
       setCommitting(false)
     }
@@ -330,7 +333,9 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
     setSelectedModel(null)
     setExecution(null)
     setItemEdits({})
-    setSelectedBrokerId(undefined)
+    resetBroker()
+    resetLeftOut()
+    setCommitWarnings([])
     setError(null)
     onClose()
   }
@@ -344,6 +349,21 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
   }
 
   if (!modalOpen) return null
+
+  if (commitWarnings.length > 0) {
+    return (
+      <Dialog title="Proposed Transactions Created" onClose={handleClose}>
+        <SavedWithWarnings
+          warnings={commitWarnings}
+          dismissLabel="Continue"
+          onDismiss={() => {
+            handleClose()
+            router.push(PROPOSED_PATH)
+          }}
+        />
+      </Dialog>
+    )
+  }
 
   const stepFooter =
     step === "input" ? (
@@ -362,13 +382,23 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
       </>
     ) : (
       <>
-        <Dialog.CancelButton onClick={handleBack} label={"Back"} />
+        <Dialog.CancelButton
+          onClick={partlyBooked ? handleClose : handleBack}
+          label={partlyBooked ? "Close" : "Back"}
+        />
         <Dialog.SubmitButton
           onClick={handleCommit}
-          label={`${"Create Proposed"} (${formatCurrency(totalSpending)})`}
+          label={
+            partlyBooked
+              ? "Book the rest"
+              : `Create Proposed (${formatCurrency(totalSpending)})`
+          }
           loadingLabel={"Creating..."}
           isSubmitting={committing}
-          disabled={buyItems.length === 0}
+          disabled={
+            buyItems.length === 0 ||
+            (unpricedItems.length > 0 && !skipUnpriced && !partlyBooked)
+          }
           variant="green"
         />
       </>
@@ -524,6 +554,24 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
+            {partlyBooked && <PartlyBookedAlert actions={execution?.actions} />}
+            <UnpricedAlert
+              names={unpricedItems.map(
+                (item) => formatAssetCode(item.assetCode) || item.assetId,
+              )}
+            >
+              {"Its share of the money cannot be invested."}
+              <label className="mt-2 flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={skipUnpriced || partlyBooked}
+                  disabled={partlyBooked}
+                  onChange={(e) => setSkipUnpriced(e.target.checked)}
+                />
+                {"Leave that share in cash and buy the rest"}
+              </label>
+            </UnpricedAlert>
+
             {/* Mobile: card per buy item */}
             <div className="sm:hidden space-y-2">
               {buyItems.map((item) => {
@@ -550,6 +598,14 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                             {item.assetName}
                           </div>
                         )}
+                        {partlyBooked && (
+                          <BookedOrLeaveOut
+                            item={item}
+                            leftOut={leftOut}
+                            actions={execution?.actions}
+                            onToggle={toggleLeftOut}
+                          />
+                        )}
                       </div>
                       <div className="text-green-700 font-semibold text-sm whitespace-nowrap">
                         {formatCurrency(value)}
@@ -564,6 +620,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                           type="text"
                           inputMode="decimal"
                           autoComplete="off"
+                          disabled={partlyBooked}
                           value={qtyText}
                           onChange={(e) =>
                             handleQuantityChange(item.assetId, e.target.value)
@@ -579,12 +636,14 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                           type="text"
                           inputMode="decimal"
                           autoComplete="off"
+                          disabled={partlyBooked}
                           value={priceText}
                           onChange={(e) =>
                             handlePriceChange(item.assetId, e.target.value)
                           }
                           className="w-full px-3 py-2 text-base text-right border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500"
                         />
+                        <PlanPriceNote item={item} />
                       </label>
                     </div>
                   </div>
@@ -632,6 +691,14 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                               {item.assetName}
                             </div>
                           )}
+                          {partlyBooked && (
+                            <BookedOrLeaveOut
+                              item={item}
+                              leftOut={leftOut}
+                              actions={execution?.actions}
+                              onToggle={toggleLeftOut}
+                            />
+                          )}
                         </td>
                         <td className="px-3 py-2">
                           <input
@@ -639,6 +706,7 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                             inputMode="decimal"
                             autoComplete="off"
                             aria-label="Qty"
+                            disabled={partlyBooked}
                             value={qtyText}
                             onChange={(e) =>
                               handleQuantityChange(item.assetId, e.target.value)
@@ -652,12 +720,14 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
                             inputMode="decimal"
                             autoComplete="off"
                             aria-label="Price"
+                            disabled={partlyBooked}
                             value={priceText}
                             onChange={(e) =>
                               handlePriceChange(item.assetId, e.target.value)
                             }
                             className="w-full px-2 py-1 text-right text-sm border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500"
                           />
+                          <PlanPriceNote item={item} />
                         </td>
                         <td className="px-3 py-2 text-right text-green-700 font-medium text-sm">
                           {formatCurrency(value)}
@@ -725,8 +795,9 @@ const InvestCashDialog: React.FC<InvestCashDialogProps> = ({
               <BrokerSelect
                 id="invest-cash-broker"
                 brokers={brokers}
-                value={selectedBrokerId}
-                onChange={setSelectedBrokerId}
+                value={brokerId}
+                onChange={setBrokerId}
+                withoutBroker={withoutBroker}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 text-sm"
               />
             </div>

@@ -30,6 +30,7 @@ describe("BrokerSelect", () => {
         value={undefined}
         onChange={() => {}}
         className="my-class"
+        withoutBroker="NO_ACCOUNT"
       />,
     )
 
@@ -148,5 +149,28 @@ describe("confirmBrokerSelection", () => {
 
     const no = jest.fn().mockResolvedValue(false)
     expect(await confirmBrokerSelection(2, undefined, no)).toBe(false)
+  })
+
+  it.each([1, 2])(
+    "asks with %d broker(s) while the portfolio's default is not known",
+    async (count) => {
+      const no = jest.fn().mockResolvedValue(false)
+      expect(
+        await confirmBrokerSelection(count, undefined, no, "NOT_KNOWN"),
+      ).toBe(false)
+      expect(no).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining("could not be read"),
+        }),
+      )
+    },
+  )
+
+  it("does not ask when the portfolio's default stands in", async () => {
+    const confirm = jest.fn()
+    expect(
+      await confirmBrokerSelection(2, undefined, confirm, "PORTFOLIO_DEFAULT"),
+    ).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
   })
 })

@@ -44,7 +44,8 @@ async function fetchFxRate(from: string, to: string): Promise<number> {
 
 export interface DisplayCurrencyConversion {
   /** Convert a value using the current FX rate */
-  convert: (value: number) => number
+  /** A figure that is not known (null) stays so. */
+  convert: <T extends number | null>(value: T) => T
   /**The effective currency symbol for display */
   currencySymbol: string
   /** The effective currency code for display */
@@ -193,7 +194,8 @@ export function useDisplayCurrencyConversion({
     )
   const isLoading = customFetchPending || fxFetchPending
 
-  const convert = (value: number): number => value * fxRate
+  const convert = <T extends number | null>(value: T): T =>
+    (value === null ? null : value * fxRate) as T
 
   const currencySymbol = targetCurrency?.symbol || sourceCurrency?.symbol || "$"
   const currencyCode = targetCurrency?.code || sourceCurrency?.code || ""

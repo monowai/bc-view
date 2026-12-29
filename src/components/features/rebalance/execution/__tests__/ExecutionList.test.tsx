@@ -48,6 +48,21 @@ const makeSummary = (
   ...overrides,
 })
 
+describe("ExecutionList — delete", () => {
+  it("is offered when the server allows it, whatever the status", () => {
+    const begun = (id: string, change: boolean): ExecutionSummaryDto =>
+      makeSummary({
+        id,
+        status: "IN_PROGRESS",
+        actions: { change, changeFrom: null, leaveOut: [] },
+      })
+    mockUseExecutions.executions = [begun("open", true), begun("shut", false)]
+    render(<ExecutionList />)
+
+    expect(screen.getAllByTitle("Delete")).toHaveLength(1)
+  })
+})
+
 describe("ExecutionList — ad-hoc (null plan/model) rendering", () => {
   beforeEach(() => {
     jest.clearAllMocks()

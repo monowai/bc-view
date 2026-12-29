@@ -1,4 +1,5 @@
 import React, { ReactElement, useCallback } from "react"
+import { formatPercent, NO_FIGURE } from "@lib/formatters"
 import { Portfolio, PortfolioSummary } from "types/beancounter"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { Control, Controller, useForm } from "react-hook-form"
@@ -356,16 +357,7 @@ export default function SummaryHeader({
     {
       content:
         currencyTotals && totals ? (
-          <>
-            <FormatValue
-              value={totals.irr}
-              defaultValue="-"
-              multiplier={100}
-              scale={2}
-              isPublic
-            />
-            {"%"}
-          </>
+          <>{totals.irr === null ? NO_FIGURE : formatPercent(totals.irr)}</>
         ) : (
           <div>-</div>
         ),
@@ -375,7 +367,7 @@ export default function SummaryHeader({
     {
       content:
         currencyTotals && totals ? (
-          <FormatValue value={totals.gain} defaultValue="-" />
+          <FormatValue value={totals.gain} defaultValue={NO_FIGURE} />
         ) : (
           <div>-</div>
         ),
@@ -507,7 +499,7 @@ export function SummaryRowMobile({
                 className={`font-semibold text-lg md:text-2xl tabular-nums ${gainColorClass}`}
               >
                 {currencyTotals ? (
-                  <FormatValue value={totals.gain} defaultValue="-" />
+                  <FormatValue value={totals.gain} defaultValue={NO_FIGURE} />
                 ) : (
                   "-"
                 )}
@@ -526,11 +518,13 @@ export function SummaryRowMobile({
                   <>
                     <FormatValue
                       value={totals.irr}
-                      defaultValue="-"
+                      defaultValue={NO_FIGURE}
                       multiplier={100}
                       scale={2}
                     />
-                    <span className="text-sm md:text-lg ml-0.5">%</span>
+                    {totals.irr !== null && (
+                      <span className="text-sm md:text-lg ml-0.5">%</span>
+                    )}
                   </>
                 ) : (
                   "-"

@@ -320,3 +320,38 @@ describe("transformToAllocationSlices", () => {
     })
   })
 })
+
+describe("the IRR of a slice", () => {
+  const holdingContract = testHoldings.data as unknown as HoldingContract
+  const irrOf = (
+    contract: HoldingContract,
+    groupBy: "category" | "asset",
+    key: string,
+  ): number | null | undefined =>
+    transformToAllocationSlices(contract, groupBy, ValueIn.PORTFOLIO).find(
+      (s) => s.key === key,
+    )?.irr
+
+  it("is the group's return as svc-position worked it out", () => {
+    const contract = {
+      ...holdingContract,
+      groupReturns: { ASSET_CLASS: { Equity: { PORTFOLIO: 0.21 } } },
+    } as unknown as HoldingContract
+
+    expect(irrOf(contract, "category", "Equity")).toBe(0.21)
+    expect(irrOf(contract, "category", "ETF")).toBeNull()
+  })
+
+  it("is none when an older svc-position sends no group returns", () => {
+    expect(irrOf(holdingContract, "category", "Equity")).toBeNull()
+  })
+
+  it("is the holding's own when the slice is one holding", () => {
+    const own = Object.values(holdingContract.positions).find(
+      (p) => p.asset.code === "BKNG",
+    )?.moneyValues.PORTFOLIO.irr
+
+    expect(own).toBeDefined()
+    expect(irrOf(holdingContract, "asset", "BKNG")).toBe(own)
+  })
+})

@@ -23,7 +23,12 @@ import {
   formatTooltipDate,
   referenceLineProps,
 } from "@lib/chart/performanceConstants"
-import { formatCompactSymbol } from "@lib/formatters"
+import {
+  formatCompactSymbol,
+  formatSignedPercent,
+  NO_FIGURE,
+  signClass,
+} from "@lib/formatters"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import Alert from "@components/ui/Alert"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
@@ -248,10 +253,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
   const growthStats = useMemo(() => {
     if (series.length === 0) return null
     const last = series[series.length - 1]
-    return {
-      current: last.growthOf1000,
-      returnPct: last.cumulativeReturn * 100,
-    }
+    return { current: last.growthOf1000, returnRate: last.cumulativeReturn }
   }, [series])
 
   // Stats for Investment Gain and dividends
@@ -288,8 +290,6 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
 
   const privateCompact = (value: number): string =>
     hideValues ? HIDDEN : formatCompact(value)
-
-  const isPositive = (growthStats?.returnPct ?? 0) >= 0
 
   if (error) {
     return (
@@ -414,16 +414,17 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
                 TWR Return
               </div>
               <div
-                className={`text-2xl font-mono font-bold tracking-tight ${isPositive ? "text-gain" : "text-loss"}`}
+                className={`text-2xl font-mono font-bold tracking-tight ${signClass(growthStats.returnRate ?? 0)}`}
               >
-                {isPositive ? "+" : ""}
-                {growthStats.returnPct.toFixed(2)}%
+                {formatSignedPercent(growthStats.returnRate)}
               </div>
               <div className="text-xs text-gray-500 font-mono mt-0.5">
                 {sym}1,000 &rarr;{" "}
-                {hideValues
-                  ? HIDDEN
-                  : `${sym}${growthStats.current.toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
+                {growthStats.current === null
+                  ? NO_FIGURE
+                  : hideValues
+                    ? HIDDEN
+                    : `${sym}${growthStats.current.toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
               </div>
             </div>
 
@@ -600,10 +601,11 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
                 </h4>
                 <p>
                   Shown per holding in the table as &ldquo;IRR&rdquo;, this is
-                  the annualised return that accounts for every deposit,
-                  withdrawal, and dividend you actually received. Unlike TWR, it
-                  reflects <em>your</em> experience&mdash;including the timing
-                  and size of your contributions.
+                  the return a year that accounts for every deposit, withdrawal,
+                  and dividend you actually received. Held for less than a year,
+                  it is the return so far. Unlike TWR, it reflects <em>your</em>{" "}
+                  experience&mdash;including the timing and size of your
+                  contributions.
                 </p>
                 <p className="mt-1.5 text-gray-500">
                   A positive XIRR means your money grew faster than it would in

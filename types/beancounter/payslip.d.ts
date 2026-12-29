@@ -68,6 +68,8 @@ export interface PayslipsResponse {
 
 export interface PayslipResponse {
   data: Payslip
+  /** What an amend or a settle did to the owner's cash that they should check. */
+  warnings?: string[]
 }
 
 /** The deleted transaction ids. */

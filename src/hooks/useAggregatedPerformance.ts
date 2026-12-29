@@ -7,7 +7,8 @@ import { aggregatePerformance } from "@utils/api/client/holdings"
  * `AggregatedPerformanceDataPoint` contract.
  *
  * Composite TWR (`growthOf1000`, `cumulativeReturn`) is chained sub-period
- * with beginning-of-sub-period AUM weights in display currency. Period
+ * over the portfolios taken together, in display currency; null from the first
+ * day they are worth less than nothing. Period
  * metrics (`netContributions`, `cumulativeDividends`, `investmentGain`) are
  * baselined from `series[0]` — zero at t=0.
  */
@@ -18,8 +19,8 @@ export interface AggregatedDataPoint {
   lifetimeContributions: number
   cumulativeDividends: number
   investmentGain: number
-  growthOf1000: number
-  cumulativeReturn: number
+  growthOf1000: number | null
+  cumulativeReturn: number | null
 }
 
 export interface AggregatedPerformance {
@@ -27,8 +28,8 @@ export interface AggregatedPerformance {
   /**
    * Aggregate money-weighted return (XIRR) for the window, annualised
    * decimal (0.10 = +10% p.a.). Null when the backend couldn't compute
-   * (insufficient flows / solver failure). For windows shorter than ~1y,
-   * the backend returns simple ROI instead — consumers should label
+   * (insufficient flows / solver failure). For windows shorter than a year
+   * the backend does not annualise it — consumers should label
    * sub-year values as "cumulative", not "p.a."
    */
   xirr: number | null

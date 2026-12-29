@@ -1,6 +1,7 @@
 import { HoldingsInCurrency } from "types/beancounter"
 import React, { ReactElement } from "react"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
+import { formatSignedPercent, NO_FIGURE } from "@lib/formatters"
 import { headers, HEADER_INDICES } from "./Header"
 import { GRANDTOTAL_LAYOUT } from "./constants"
 
@@ -17,14 +18,13 @@ export default function GrandTotal({
     value: number | null
     colSpan: number
     multiplier?: number
-    tooltip?: string
   }[] = [
     { value: gainOnDay, colSpan: 1 }, // Maps to CHANGE% (headers[1]) - shows gainOnDay sum on mobile
     { value: gainOnDay, colSpan: 1 }, // Maps to GAIN_ON_DAY (headers[2]) - hidden
     { value: null, colSpan: 1 }, // Maps to QUANTITY (headers[3]) - no total for quantity
     { value: holdings.viewTotals.costValue, colSpan: 1 }, // Maps to COST (headers[4])
     { value: holdings.viewTotals.marketValue, colSpan: 1 }, // Maps to MARKET_VALUE (headers[5])
-    { value: null, colSpan: 1, tooltip: "irr.subtotal.hidden" }, // Maps to IRR (headers[6]) - hidden with tooltip
+    { value: holdings.viewTotals.irr, colSpan: 1 }, // Maps to IRR (headers[6])
     { value: holdings.viewTotals.dividends, colSpan: 1 }, // Maps to DIVIDENDS (headers[7])
     { value: holdings.viewTotals.unrealisedGain, colSpan: 1 }, // Maps to UNREALISED_GAIN (headers[8])
     { value: holdings.viewTotals.realisedGain, colSpan: 1 }, // Maps to REALISED_GAIN (headers[9])
@@ -151,7 +151,12 @@ export default function GrandTotal({
               colSpan={item.colSpan}
               className={`${padding} bg-blue-100/60 text-xs md:text-sm font-medium text-${alignment} ${visibility} ${colorClass} ${fontClass}`}
             >
-              {item.value !== null ? (
+              {headerIndex === HEADER_INDICES.IRR ? (
+                formatSignedPercent(item.value)
+              ) : headerIndex === HEADER_INDICES.TOTAL_GAIN &&
+                item.value === null ? (
+                NO_FIGURE
+              ) : item.value !== null ? (
                 <>
                   {/* Use ResponsiveFormatValue for monetary amounts, FormatValue for percentages */}
                   {headerIndex === HEADER_INDICES.WEIGHT ? (
@@ -173,15 +178,6 @@ export default function GrandTotal({
                   )}
                   {headerIndex === HEADER_INDICES.WEIGHT && "%"}
                 </>
-              ) : item.tooltip ? (
-                <span className="group relative cursor-help text-blue-400">
-                  -
-                  <span className="invisible group-hover:visible absolute right-0 bottom-full mb-1 z-10 w-48 p-2 bg-slate-800 text-white text-xs rounded shadow-lg">
-                    {item.tooltip === "irr.subtotal.hidden"
-                      ? "IRR not computed for subtotals. See portfolio summary for overall IRR."
-                      : item.tooltip}
-                  </span>
-                </span>
               ) : headerIndex === HEADER_INDICES.GAIN_ON_DAY ? (
                 "0"
               ) : (

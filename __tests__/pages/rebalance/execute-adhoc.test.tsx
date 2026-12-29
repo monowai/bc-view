@@ -92,6 +92,8 @@ const executionState: {
   execution: ExecutionDto | null
   displayItems: unknown[]
   activeItems: unknown[]
+  unpricedItems: unknown[]
+  incomplete: boolean
   cashSummary: {
     currentMarketValue: number
     currentCash: number
@@ -116,6 +118,8 @@ const executionState: {
   execution: null,
   displayItems: [],
   activeItems: [],
+  unpricedItems: [],
+  incomplete: false,
   cashSummary: {
     currentMarketValue: 0,
     currentCash: 0,

@@ -134,7 +134,6 @@ function buildHoldingGroups(): Record<string, HoldingGroup> {
         totalGain: 8000,
         costValue: 60000,
         gainOnDay: 405,
-        weightedIrr: 0.1,
       },
     }),
     "Group Beta": makeHoldingGroup({
@@ -144,7 +143,6 @@ function buildHoldingGroups(): Record<string, HoldingGroup> {
         totalGain: 500,
         costValue: 19000,
         gainOnDay: 20,
-        weightedIrr: 0.03,
       },
     }),
   }
@@ -256,6 +254,26 @@ describe("PerformanceHeatmap", () => {
     fireEvent.click(screen.getByRole("button", { name: "IRR" }))
     // AAPL's irr is 0.12 -> +12.00%
     expect(screen.getByText("+12.00%")).toBeInTheDocument()
+  })
+
+  it("Groups mode shows the sector's own return, and none when it has none", () => {
+    render(
+      <PerformanceHeatmap
+        holdingGroups={buildHoldingGroups()}
+        groupReturns={{ SECTOR: { Technology: { [VALUE_IN]: 0.31 } } }}
+        valueIn={VALUE_IN}
+        portfolio={PORTFOLIO}
+        viewByGroup={true}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "IRR" }))
+
+    expect(
+      screen.getByTestId("heatmap-chip-groups-Technology"),
+    ).toHaveTextContent("+31.00%")
+    expect(
+      screen.queryByTestId("heatmap-chip-groups-Healthcare"),
+    ).not.toBeInTheDocument()
   })
 
   it("defaults the internal view toggle from viewByGroup", () => {

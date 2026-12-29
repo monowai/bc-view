@@ -11,7 +11,7 @@ import { usePermissions } from "@hooks/usePermissions"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { usePortfolioReview } from "@components/features/portfolios/usePortfolioReview"
 import { convertAt, sumConverted } from "@lib/currency"
-import { todayIso } from "@lib/formatters"
+import { NO_FIGURE, todayIso } from "@lib/formatters"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
 interface PortfoliosListProps {
@@ -83,14 +83,11 @@ function formatLastUpdated(lastUpdated: string | undefined): string {
   })
 }
 
-// Shown in place of a value that cannot be converted for want of an FX rate.
-const NO_RATE = "–"
-
 function gainOnDayText(
   gainOnDay: number | undefined,
   displayCurrency: Currency | null,
 ): string {
-  if (gainOnDay === undefined) return NO_RATE
+  if (gainOnDay === undefined) return NO_FIGURE
   const amount = gainOnDay.toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -125,7 +122,7 @@ function currencyMark(currency: Currency | null): string | undefined {
 /** A signed return; sign and colour both carry the direction. */
 const SignedPercent: React.FC<{ value: number | undefined }> = ({ value }) =>
   value === undefined ? (
-    <span className="text-gray-500">{NO_RATE}</span>
+    <span className="text-gray-500">{NO_FIGURE}</span>
   ) : (
     <span className={`font-medium tabular-nums ${toneClass(value)}`}>
       {signedPercent(value)}
@@ -141,7 +138,7 @@ const DayMove: React.FC<{
 }> = ({ gain, convertedGain, marketValue, displayCurrency }) => {
   const { hideValues } = usePrivacyMode()
   if (!gain || !marketValue) {
-    return <span className="text-gray-500">{NO_RATE}</span>
+    return <span className="text-gray-500">{NO_FIGURE}</span>
   }
   const percent = <SignedPercent value={gainOnDayPercent(gain, marketValue)} />
   if (hideValues) return percent
@@ -158,7 +155,7 @@ const ShareOfTotal: React.FC<{
   compact?: boolean
 }> = ({ share, compact = false }) => {
   if (share === undefined) {
-    return <span className="text-gray-500">{NO_RATE}</span>
+    return <span className="text-gray-500">{NO_FIGURE}</span>
   }
   const figure = `${share.toFixed(1)}%`
   if (compact) return <span className="tabular-nums">{figure}</span>
@@ -535,7 +532,10 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
             >
               <span className="text-3xl font-bold tracking-tight tabular-nums text-gray-900">
                 {mark}
-                <FormatValue value={totalMarketValue} defaultValue={NO_RATE} />
+                <FormatValue
+                  value={totalMarketValue}
+                  defaultValue={NO_FIGURE}
+                />
               </span>
               {totalGainOnDay !== undefined && totalMarketValue ? (
                 <span className="flex items-baseline gap-1.5 text-sm">
@@ -646,7 +646,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                   <div className="text-right shrink-0">
                     <div className="text-base font-semibold tabular-nums text-gray-900">
                       {mark}
-                      <FormatValue value={value} defaultValue={NO_RATE} />
+                      <FormatValue value={value} defaultValue={NO_FIGURE} />
                     </div>
                     <div className="text-sm">
                       <DayMove
@@ -659,7 +659,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     <div className="text-sm">
                       <SignedPercent
                         value={
-                          portfolio.irr === undefined
+                          portfolio.irr == null
                             ? undefined
                             : portfolio.irr * 100
                         }
@@ -786,7 +786,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                       {portfolio.name}
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm font-medium tabular-nums text-gray-900">
-                      <FormatValue value={value} defaultValue={NO_RATE} />
+                      <FormatValue value={value} defaultValue={NO_FIGURE} />
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       <ShareOfTotal share={shareOf(value)} />
@@ -802,7 +802,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     <td className="px-4 py-2.5 text-right text-sm">
                       <SignedPercent
                         value={
-                          portfolio.irr === undefined
+                          portfolio.irr == null
                             ? undefined
                             : portfolio.irr * 100
                         }
@@ -843,7 +843,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     {mark}
                     <FormatValue
                       value={totalMarketValue}
-                      defaultValue={NO_RATE}
+                      defaultValue={NO_FIGURE}
                     />
                   </td>
                   <td></td>
@@ -874,7 +874,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
           </span>
           <span className="hidden sm:inline text-sm tabular-nums text-gray-600">
             {mark}
-            <FormatValue value={selectedValue} defaultValue={NO_RATE} />
+            <FormatValue value={selectedValue} defaultValue={NO_FIGURE} />
           </span>
           <button
             type="button"

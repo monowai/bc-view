@@ -1,5 +1,6 @@
 import {
   Currency,
+  GroupReturns,
   HoldingContract,
   HoldingGroup,
   Holdings,
@@ -9,6 +10,7 @@ import {
 } from "types/beancounter"
 import { isNonTradeable, isCash } from "@lib/assets/assetUtils"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
+import { propertyPathToApiValue } from "types/constants"
 import { getReportCategory } from "../categoryMapping"
 
 function getPath(path: string, position: Position): string {
@@ -63,6 +65,10 @@ export function getGroupKey(groupBy: GroupBy, position: Position): string {
   return getPath(groupBy, position)
 }
 
+/** The sum of two figures: not known when either is not. */
+export const addKnown = (a: number | null, b: number | null): number | null =>
+  a === null || b === null ? null : a + b
+
 // Helper function to update total
 function updateSubTotal(
   subTotal: SubTotalValues,
@@ -75,13 +81,16 @@ function updateSubTotal(
     "dividends",
     "realisedGain",
     "unrealisedGain",
-    "totalGain",
   ] as const
   keys.forEach((key) => {
     if (typeof position.moneyValues[valueIn][key] === "number") {
       subTotal[key] += position.moneyValues[valueIn][key]
     }
   })
+  subTotal.totalGain = addKnown(
+    subTotal.totalGain,
+    position.moneyValues[valueIn].totalGain,
+  )
   if (isNonTradeable(position.asset)) {
     subTotal.weight += position.moneyValues[valueIn].weight
   } else {
@@ -105,7 +114,7 @@ function zeroTotal(currency: Currency): Total {
     cash: 0,
     income: 0,
     gain: 0,
-    irr: 0,
+    irr: null,
     currency: currency,
   }
 }
@@ -123,7 +132,7 @@ function zeroSubTotals(currency: Currency): SubTotalValues {
     totalGain: 0,
     gainOnDay: 0,
     weight: 0,
-    weightedIrr: 0,
+    irr: null,
   }
 }
 
@@ -170,36 +179,18 @@ function addSubtotalPosition(
 }
 
 /**
- * Calculate weighted IRR for a group of positions.
- * Formula: Σ(position_irr × position_market_value) / Σ(position_market_value)
- * Cash positions are excluded as they don't have meaningful IRR.
+ * The IRR svc-position worked out for a group of holdings, or null when it has
+ * none. It cannot be worked out here: an average of the holdings' own IRRs is
+ * not the group's.
  */
-function calculateWeightedIrr(positions: Position[], valueIn: ValueIn): number {
-  let weightedSum = 0
-  let totalMarketValue = 0
-
-  for (const position of positions) {
-    // Skip cash-related positions
-    if (isNonTradeable(position.asset)) {
-      continue
-    }
-
-    const marketValue = position.moneyValues[valueIn].marketValue
-    const irr = position.moneyValues[valueIn].irr
-
-    // Only include positions with positive market value and valid IRR
-    if (marketValue > 0 && isFinite(irr)) {
-      weightedSum += irr * marketValue
-      totalMarketValue += marketValue
-    }
-  }
-
-  // Return 0 if no valid positions to avoid division by zero
-  if (totalMarketValue === 0) {
-    return 0
-  }
-
-  return weightedSum / totalMarketValue
+export function groupIrr(
+  groupReturns: GroupReturns | undefined,
+  groupBy: GroupBy,
+  groupKey: string,
+  valueIn: ValueIn,
+): number | null {
+  const views = groupReturns?.[propertyPathToApiValue(groupBy)]?.[groupKey]
+  return views?.[valueIn] ?? null
 }
 
 export function calculateHoldings(
@@ -247,12 +238,15 @@ export function calculateHoldings(
   results.currency = totalsCurrency
   results.totals = contract.totals[valueIn] ?? zeroTotal(totalsCurrency)
 
-  // Calculate weighted IRR for each holding group
-  Object.values(results.holdingGroups).forEach((group: HoldingGroup) => {
-    const weightedIrr = calculateWeightedIrr(group.positions, valueIn)
-    group.subTotals[ValueIn.PORTFOLIO].weightedIrr = weightedIrr
-    group.subTotals[ValueIn.BASE].weightedIrr = weightedIrr
-    group.subTotals[ValueIn.TRADE].weightedIrr = weightedIrr
+  Object.entries(results.holdingGroups).forEach(([groupKey, group]) => {
+    Object.values(ValueIn).forEach((view) => {
+      group.subTotals[view].irr = groupIrr(
+        contract.groupReturns,
+        groupBy,
+        groupKey,
+        view,
+      )
+    })
   })
 
   results.viewTotals = calculateSummaryTotals(results, valueIn)
@@ -276,14 +270,13 @@ function calculateSummaryTotals(
     viewTotals.gainOnDay += group.subTotals[valueIn].gainOnDay
     viewTotals.realisedGain += group.subTotals[valueIn].realisedGain
     viewTotals.unrealisedGain += group.subTotals[valueIn].unrealisedGain
-    viewTotals.totalGain += group.subTotals[valueIn].totalGain
+    viewTotals.totalGain = addKnown(
+      viewTotals.totalGain,
+      group.subTotals[valueIn].totalGain,
+    )
     viewTotals.costValue += group.subTotals[valueIn].costValue
   })
-  // Weighed over every group's positions at once, as each group's own is.
-  viewTotals.weightedIrr = calculateWeightedIrr(
-    Object.values(holdings.holdingGroups).flatMap((group) => group.positions),
-    valueIn,
-  )
+  viewTotals.irr = holdings.totals.irr
 
   // Return the updated viewTotals after the loop
   return viewTotals

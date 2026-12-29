@@ -22,6 +22,7 @@ import SubAccountTrnEditModal from "@components/features/transactions/SubAccount
 import TradeInputForm from "@components/features/transactions/TradeInputForm"
 import { deleteTrn, settledTradeKey, unsettleTrn } from "@utils/api/client/trns"
 import { buildTradeGroups, isAutoSettleLeg } from "@utils/trns/tradeUtils"
+import { parseWarnings } from "@utils/trns/tradeSubmit"
 import { holdingsHighlightHref } from "@utils/holdings/holdingsHref"
 import { cashLadderHref } from "@lib/trns/trnLinks"
 import { useTrnHighlight } from "@components/features/transactions/useTrnHighlight"
@@ -40,6 +41,7 @@ import {
   TrnTableHead,
   TrnTypeBadge,
   useTrnTabSignals,
+  TrnWarningsDialog,
 } from "@components/features/transactions/TrnListParts"
 import { useTrnListDelete } from "@components/features/transactions/useTrnListDelete"
 import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
@@ -160,6 +162,7 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
   const [editModalOpen, setEditModalOpen] = useState(true)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [unsettleError, setUnsettleError] = useState<string | null>(null)
+  const [editWarnings, setEditWarnings] = useState<string[]>([])
 
   // Extract query params - safe to access even before router is ready (will be undefined)
   const tradesParam = router.query.trades as string[] | undefined
@@ -201,6 +204,7 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
   useEffect(() => {
     if (isEditMode && trnId) {
       setEditModalOpen(true)
+      setEditWarnings([])
     }
   }, [isEditMode, trnId])
 
@@ -261,8 +265,14 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
           : null
       : null
   const trades = useSwr(tradesUrl, tradesUrl ? simpleFetcher(tradesUrl) : null)
-  const { deletePending, requestDelete, cancelDelete, confirmDelete } =
-    useTrnListDelete(trades.mutate)
+  const {
+    deletePending,
+    requestDelete,
+    cancelDelete,
+    confirmDelete,
+    warnings,
+    dismissWarnings,
+  } = useTrnListDelete(trades.mutate)
   // Events are per-portfolio, so the aggregated drill-down has no tabs.
   const signals = useTrnTabSignals(
     isMulti || isEditMode ? undefined : portfolioId,
@@ -402,6 +412,17 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
       router.back()
     }
 
+    /** Closes the edit, once what the write did to cash has been read. */
+    const closeAfter = async (response: Response): Promise<void> => {
+      const said = await parseWarnings(response)
+      if (said.length === 0) {
+        router.back()
+        return
+      }
+      setEditModalOpen(false)
+      setEditWarnings(said)
+    }
+
     const handleDeleteConfirm = async (): Promise<void> => {
       setShowDeleteConfirm(false)
       try {
@@ -409,7 +430,7 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
         if (response.ok) {
           // Invalidate holdings cache after delete (with delay for message broker)
           refreshHoldingsSoon(mutate)
-          router.back()
+          await closeAfter(response)
         }
       } catch (err) {
         console.error("Error deleting transaction:", err)
@@ -433,7 +454,7 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
         // (not deleted). Invalidate holdings so the row reflects the new PROPOSED
         // status, then close.
         refreshHoldingsSoon(mutate)
-        router.back()
+        await closeAfter(response)
       } catch (err) {
         console.error("Error unsettling transaction:", err)
         setUnsettleError(
@@ -521,6 +542,10 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
             />
           )
         ) : null}
+        <TrnWarningsDialog
+          warnings={editWarnings}
+          onDismiss={() => router.back()}
+        />
         {showDeleteConfirm && (
           <TrnDeleteConfirm
             onConfirm={handleDeleteConfirm}
@@ -554,7 +579,12 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
   }
 
   if (!trnResults || trnResults.length === 0) {
-    return <TrnEmptyState id="root" />
+    return (
+      <>
+        <TrnEmptyState id="root" />
+        <TrnWarningsDialog warnings={warnings} onDismiss={dismissWarnings} />
+      </>
+    )
   }
   return (
     <div className="min-h-screen bg-gray-50 text-sm">
@@ -831,6 +861,7 @@ export default withPageAuthRequired(function Trades(): React.ReactElement {
           ))}
         </div>
       </div>
+      <TrnWarningsDialog warnings={warnings} onDismiss={dismissWarnings} />
       {deletePending && (
         <TrnDeleteConfirm onConfirm={confirmDelete} onCancel={cancelDelete} />
       )}

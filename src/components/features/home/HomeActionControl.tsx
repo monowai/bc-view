@@ -1,6 +1,7 @@
 import React from "react"
 import Link from "next/link"
 import Alert from "@components/ui/Alert"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import type { HomeLink, HomeTarget } from "@lib/home/homeState"
 import AcceptPayslipButton from "@components/features/independence/AcceptPayslipButton"
 import { useSettlePayslip } from "@components/features/independence/useSettlePayslip"
@@ -43,7 +44,18 @@ function SettlePayslipButton({
   target: SettlePayslipTarget
   look: HomeActionLook
 }): React.ReactElement {
-  const { accept, pending, error } = useSettlePayslip(target)
+  const { accept, pending, error, warnings, dismissWarnings } =
+    useSettlePayslip(target)
+  if (warnings.length > 0)
+    return (
+      <div className="order-last basis-full">
+        <SavedWithWarnings
+          warnings={warnings}
+          dismissLabel="Done"
+          onDismiss={dismissWarnings}
+        />
+      </div>
+    )
   return (
     <>
       <AcceptPayslipButton

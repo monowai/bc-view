@@ -1,6 +1,7 @@
 import React from "react"
 import { GroupedSubtotals } from "types/beancounter"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
+import { formatSignedPercent, NO_FIGURE, signClass } from "@lib/formatters"
 import { getSubTotalCellClasses as getCellClasses } from "@lib/holdings/cellClasses"
 
 interface SubTotalProps extends GroupedSubtotals {
@@ -46,14 +47,13 @@ export function buildSubTotalCells({
       key="marketValue"
       value={subTotals[valueIn].marketValue}
     />, // summary.value
-    <span key="irr" className="group relative cursor-help text-slate-400">
-      -
-      <span className="invisible group-hover:visible absolute right-0 bottom-full mb-1 z-10 w-48 p-2 bg-slate-800 text-white text-xs rounded shadow-lg">
-        {
-          "IRR not computed for subtotals. See portfolio summary for overall IRR."
-        }
-      </span>
-    </span>, // irr - hidden in subtotals with tooltip
+    <span
+      key="irr"
+      data-testid="subtotal-irr"
+      className={`tabular-nums ${signClass(subTotals[valueIn].irr ?? 0, "text-slate-600")}`}
+    >
+      {formatSignedPercent(subTotals[valueIn].irr)}
+    </span>,
     <ResponsiveFormatValue
       key="dividends"
       value={subTotals[valueIn].dividends}
@@ -87,6 +87,7 @@ export function buildSubTotalCells({
     <ResponsiveFormatValue
       key="totalGain"
       value={subTotals[valueIn].totalGain}
+      defaultValue={NO_FIGURE}
     />, // gain
   ]
 }

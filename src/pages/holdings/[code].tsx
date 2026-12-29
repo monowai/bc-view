@@ -458,7 +458,7 @@ function HoldingsPage(): React.ReactElement {
             currency: { code: "", symbol: "", name: "" },
             base: { code: "", symbol: "", name: "" },
             marketValue: 0,
-            irr: 0,
+            irr: null,
           }}
         />
         <SummarySkeletonLoader />
@@ -502,10 +502,6 @@ function HoldingsPage(): React.ReactElement {
           modalOpen={investCashModalOpen}
           portfolioId={holdingResults.portfolio.id}
           onClose={() => setInvestCashModalOpen(false)}
-          onSuccess={() => {
-            setInvestCashModalOpen(false)
-            router.replace(router.asPath)
-          }}
         />
       </div>
     )
@@ -637,6 +633,7 @@ function HoldingsPage(): React.ReactElement {
           />
           <PerformanceHeatmap
             holdingGroups={holdings.holdingGroups}
+            groupReturns={holdingResults.groupReturns}
             valueIn={holdingState.valueIn.value}
             portfolio={holdingResults.portfolio}
             viewByGroup={false}
@@ -807,10 +804,6 @@ function HoldingsPage(): React.ReactElement {
         modalOpen={investCashModalOpen}
         portfolioId={holdingResults.portfolio.id}
         onClose={() => setInvestCashModalOpen(false)}
-        onSuccess={() => {
-          setInvestCashModalOpen(false)
-          router.replace(router.asPath)
-        }}
       />
       {showShareDialog && portfoliosData?.data && (
         <ShareInviteDialog

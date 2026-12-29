@@ -1,3 +1,4 @@
+import { TOTAL_GAIN_HELP } from "./Header"
 import React, { useMemo, useState, useCallback } from "react"
 import {
   BarChart,
@@ -17,7 +18,7 @@ import {
   GroupingMode,
 } from "@lib/allocation/aggregateHoldings"
 import { getGroupComparator } from "@lib/categoryMapping"
-import { formatPercent, signOf } from "@lib/formatters"
+import { formatPercent, NO_FIGURE, signOf } from "@lib/formatters"
 import { useDisplayCurrencyConversion } from "@lib/hooks/useDisplayCurrencyConversion"
 
 // Color palette for report categories
@@ -54,8 +55,14 @@ interface SummaryViewProps {
   groupBy: GroupingMode
 }
 
-const signClass = (value: number): string =>
-  value > 0 ? "text-green-700" : value < 0 ? "text-red-600" : "text-gray-900"
+const signClass = (value: number | null): string =>
+  value === null
+    ? "text-gray-500"
+    : value > 0
+      ? "text-green-700"
+      : value < 0
+        ? "text-red-600"
+        : "text-gray-900"
 
 /** Direction never rests on colour alone: a caret and a sign go with it. */
 const Direction: React.FC<{ value: number }> = ({ value }) =>
@@ -67,24 +74,30 @@ const Direction: React.FC<{ value: number }> = ({ value }) =>
   )
 
 const Money: React.FC<{
-  value: number
+  value: number | null
   currencySymbol: string
   signed?: boolean
-}> = ({ value, currencySymbol, signed = false }) => (
-  <>
-    {signed && <Direction value={value} />}
-    {signed ? signOf(value) : value < 0 ? "-" : ""}
-    {currencySymbol}
-    <FormatValue value={Math.abs(value)} />
-  </>
-)
+}> = ({ value, currencySymbol, signed = false }) =>
+  value === null ? (
+    <>{NO_FIGURE}</>
+  ) : (
+    <>
+      {signed && <Direction value={value} />}
+      {signed ? signOf(value) : value < 0 ? "-" : ""}
+      {currencySymbol}
+      <FormatValue value={Math.abs(value)} />
+    </>
+  )
 
-const Percent: React.FC<{ value: number }> = ({ value }) => (
-  <>
-    <Direction value={value} />
-    {`${signOf(value)}${formatPercent(Math.abs(value))}`}
-  </>
-)
+const Percent: React.FC<{ value: number | null }> = ({ value }) =>
+  value === null ? (
+    <>{NO_FIGURE}</>
+  ) : (
+    <>
+      <Direction value={value} />
+      {`${signOf(value)}${formatPercent(Math.abs(value))}`}
+    </>
+  )
 
 // Both figure rows share one grid, so the movers above stand over the
 // ledger columns below.
@@ -96,10 +109,17 @@ interface FigureProps {
   children: React.ReactNode
   /** Size and colour of the value. */
   valueClass: string
+  /** What the figure is made of, shown on hover. */
+  title?: string
 }
 
-const Figure: React.FC<FigureProps> = ({ label, children, valueClass }) => (
-  <div className="min-w-0">
+const Figure: React.FC<FigureProps> = ({
+  label,
+  children,
+  valueClass,
+  title,
+}) => (
+  <div className="min-w-0" title={title}>
     <dt className="text-xs font-medium tracking-wide text-gray-500">{label}</dt>
     <dd
       className={`mt-1 whitespace-nowrap font-mono font-semibold tabular-nums ${valueClass}`}
@@ -279,6 +299,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
           </Figure>
           <Figure
             label="Total Gain"
+            title={TOTAL_GAIN_HELP}
             valueClass={`text-lg ${signClass(viewTotals.totalGain)}`}
           >
             <Money
@@ -544,11 +565,13 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                       </td>
                       <td className="hidden px-2 py-2 md:table-cell">
                         <ProgressBar
-                          value={Math.abs(slice.irr)}
+                          value={Math.abs(slice.irr ?? 0)}
                           maxValue={0.3}
                           showLabel={false}
                           size="sm"
-                          color={isExcluded ? "gray" : getAlphaColor(slice.irr)}
+                          color={
+                            isExcluded ? "gray" : getAlphaColor(slice.irr ?? 0)
+                          }
                         />
                       </td>
                       <td

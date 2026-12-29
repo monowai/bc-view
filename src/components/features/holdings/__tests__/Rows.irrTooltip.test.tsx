@@ -35,6 +35,15 @@ function renderRow(moneyValues: Partial<MoneyValues>): void {
 }
 
 describe("Rows IRR tooltip", () => {
+  it("shows a dash, never 0%, for a holding with no return", () => {
+    renderRow({ irr: null, roi: null, lifetimeIrr: null })
+
+    const tooltip = screen.getByTestId("irr-tooltip")
+    expect(tooltip).toHaveTextContent(/^ROI\s*–$/)
+    expect(tooltip.parentElement).toHaveTextContent(/^–/)
+    expect(tooltip.parentElement).not.toHaveTextContent("%")
+  })
+
   it("labels a re-bought holding's ROI and IRR as lifetime once", () => {
     renderRow({ irr: -0.0237, roi: 0.16, lifetimeIrr: 0.31 })
 

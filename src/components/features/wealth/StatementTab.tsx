@@ -97,6 +97,7 @@ import {
 } from "@lib/independence/statementSpend"
 import type { StatementRef } from "@lib/home/homeState"
 import Dialog from "@components/ui/Dialog"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import Spinner from "@components/ui/Spinner"
 import AccountMatch from "./AccountMatch"
 import AccountRecording, { StatementAccountList } from "./AccountRecording"
@@ -281,6 +282,8 @@ export default function StatementTab({
   const [recording, setRecording] = useState(false)
   /** What recording this read did, or why it could not. */
   const [recorded, setRecorded] = useState<Recorded | null>(null)
+  /** What posting the lines to the cash account said to check there. */
+  const [accountWarnings, setAccountWarnings] = useState<string[]>([])
   const [recordError, setRecordError] = useState<string | null>(null)
   /** The user records this read although a card does not come to its printed total. */
   const [totalsIgnored, setTotalsIgnored] = useState(false)
@@ -750,7 +753,9 @@ export default function StatementTab({
     const own = ownEntries(moved, every.lines)
     const request = entriesToPost(every, everyLine)
     if (request) {
-      await commitAccountStatement(request)
+      const said = await commitAccountStatement(request)
+      // Another account's may still be waiting to be read.
+      setAccountWarnings((prev) => [...new Set([...prev, ...said])])
       void mutate(isProposedTrnsKey)
     }
     return own
@@ -895,6 +900,11 @@ export default function StatementTab({
 
   return (
     <div className="flex flex-col gap-4">
+      <SavedWithWarnings
+        warnings={accountWarnings}
+        dismissLabel="Done"
+        onDismiss={() => setAccountWarnings([])}
+      />
       {proposal === null && reads.length > 0 && (
         <>
           {recorded && (

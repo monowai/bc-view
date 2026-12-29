@@ -67,7 +67,7 @@ function makeSubTotalValues(
     totalGain: 5000,
     gainOnDay: 100,
     weight: 0.25,
-    weightedIrr: 0.05,
+    irr: 0.05,
     ...overrides,
   }
 }

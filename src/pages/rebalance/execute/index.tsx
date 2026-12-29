@@ -7,11 +7,21 @@ import {
 } from "@lib/formatters"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import Alert from "@components/ui/Alert"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import { useConfirm } from "@hooks/useConfirm"
 import { useRouter } from "next/router"
 import Link from "next/link"
 import { TableSkeletonLoader } from "@components/ui/SkeletonLoader"
 import CashSummaryPanel from "@components/features/rebalance/execution/CashSummaryPanel"
+import {
+  PlanPriceNote,
+  UnpricedAlert,
+} from "@components/features/rebalance/execution/PriceNotes"
+import {
+  BookedOrLeaveOut,
+  PartlyBookedAlert,
+} from "@components/features/rebalance/execution/PartlyBooked"
+import { useLeftOut } from "@components/features/rebalance/hooks/useLeftOut"
 import BrokerSelect, {
   confirmBrokerSelection,
 } from "@components/features/rebalance/common/BrokerSelect"
@@ -22,6 +32,8 @@ import {
   DisplayItem,
   CashSummary,
 } from "@components/features/rebalance/hooks/useRebalanceExecution"
+import { roundTo } from "@utils/money"
+import { mustBookTheRest } from "@lib/rebalance/executionActions"
 import { clampWeightPercent, weightsSumValid } from "@lib/rebalance/weights"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import { Asset } from "types/beancounter"
@@ -81,26 +93,13 @@ function snapEpsilonZero(deltaPct: number): number {
   return Math.abs(deltaPct) < DELTA_EPSILON_PP ? 0 : deltaPct
 }
 
-/** Rounds half-away-from-zero to `fractionDigits`, correcting for cases
- * where native `toFixed` under-rounds a value due to its binary
- * floating-point representation (e.g. (24.15).toFixed(1) === "24.1", not
- * the expected "24.2", because the nearest double to the literal 24.15 is
- * actually ~24.149999999999998579). The small additive epsilon is far
- * larger than that representation error but far smaller than the display
- * precision, so it only ever nudges genuine half-way values. */
-function roundHalfUp(value: number, fractionDigits: number): number {
-  const factor = 10 ** fractionDigits
-  const sign = value < 0 ? -1 : 1
-  return (sign * Math.round(Math.abs(value) * factor + 1e-9)) / factor
-}
-
 /** Formats a percentage-point delta with an explicit "+" for positive values
  * (negative values already carry their sign from `toFixed`; zero gets no
  * sign). `fractionDigits` controls precision — 2 when the 0.01% slider step
  * is active, 1 otherwise for the visible label; 0 for the terser
  * `aria-valuetext`. */
 function formatSignedPp(value: number, fractionDigits: number): string {
-  const rounded = roundHalfUp(value, fractionDigits)
+  const rounded = roundTo(value, fractionDigits)
   const sign = rounded > 0 ? "+" : ""
   return `${sign}${rounded.toFixed(fractionDigits)}`
 }
@@ -123,6 +122,13 @@ function formatItemPrice(
     return `${formatCurrency(item.snapshotPrice)} ${executionCurrency}`.trim()
   }
   return "—"
+}
+
+/** A held asset with no price has a weight, but nobody knows it. It is not zero. */
+function formatCurrentWeight(item: DisplayItem): string {
+  return item.unpriced && item.snapshotQuantity !== 0
+    ? "unknown"
+    : formatPercent(item.snapshotWeight)
 }
 
 /** Builds a minimal Asset for PriceChartPopup from a rebalance display row.
@@ -161,8 +167,8 @@ function buildDraftRebalanceInsight(
 ): { query: string; context: Record<string, unknown> } {
   const assetLabel = item.assetCode || item.assetId
   const currentPriceText =
-    item.snapshotPrice != null
-      ? `${formatCurrency(item.snapshotPrice)} ${item.priceCurrency || ""}`.trim()
+    item.nativePrice != null || item.snapshotPrice != null
+      ? formatItemPrice(item, execution.currency)
       : "unavailable"
   const afterWeightText =
     item.projectedWeight != null ? formatPercent(item.projectedWeight) : "n/a"
@@ -178,7 +184,7 @@ Analyse this single asset within the draft rebalance (150-250 words):
 
 Portfolio: ${portfolioLabel} (portfolio id: ${execution.portfolioIds.join(", ") || "unknown"})
 Asset: ${assetLabel}${item.assetName ? ` — ${item.assetName}` : ""}
-Current weight: ${formatPercent(item.snapshotWeight)}
+Current weight: ${formatCurrentWeight(item)}
 Target weight: ${formatPercent(item.effectiveTarget)}
 After % (projected weight once this draft is applied): ${afterWeightText}
 Delta quantity: ${item.deltaQuantity}
@@ -198,7 +204,7 @@ Style: Clear, direct, evidence-based. No filler.`
       portfolioIds: execution.portfolioIds,
       assetCode: assetLabel,
       assetName: item.assetName,
-      currentWeight: formatPercent(item.snapshotWeight),
+      currentWeight: formatCurrentWeight(item),
       targetWeight: formatPercent(item.effectiveTarget),
       afterWeight: afterWeightText,
       deltaQuantity: item.deltaQuantity,
@@ -258,7 +264,7 @@ export function buildDraftContext(
       const code = item.assetCode || item.assetId
       if (item.isExcluded) {
         lines.push(
-          `- ${code}: excluded from execution — held at current ${formatPercent(item.snapshotWeight)}`,
+          `- ${code}: excluded from execution — held at current ${formatCurrentWeight(item)}`,
         )
         continue
       }
@@ -267,7 +273,7 @@ export function buildDraftContext(
           ? formatPercent(item.projectedWeight)
           : "n/a"
       lines.push(
-        `- ${code}: ${formatPercent(item.snapshotWeight)} -> ${formatPercent(item.effectiveTarget)} target (after ${afterText}), ` +
+        `- ${code}: ${formatCurrentWeight(item)} -> ${formatPercent(item.effectiveTarget)} target (after ${afterText}), ` +
           `qty ${item.deltaQuantity > 0 ? "+" : ""}${item.deltaQuantity}, value ${formatSignedNumber(item.deltaValue)} ${execution.currency}`,
       )
     }
@@ -325,15 +331,21 @@ function ExecuteRebalancePage(): React.ReactElement {
   // when the included targets don't sum to ~100% (see targetTotalValid).
   const [showCommitConfirm, setShowCommitConfirm] = useState(false)
 
+  // Set once the trades are booked, when the server warned about them.
+  const [commitWarnings, setCommitWarnings] = useState<string[]>([])
+
   // Hook handles all data fetching, state, and operations
   const {
     execution,
     displayItems,
     activeItems,
     cashSummary,
+    unpricedItems,
+    incomplete,
     brokers,
     selectedBrokerId,
     setSelectedBrokerId,
+    withoutBroker,
     states,
     handlers,
     createdExecutionId,
@@ -345,6 +357,7 @@ function ExecuteRebalancePage(): React.ReactElement {
     adhoc: adhoc === "1",
     currency: currency as string | undefined,
   })
+  const { leftOut, toggleLeftOut } = useLeftOut(execution)
 
   // Handle URL update after new execution creation. The executionId guard is
   // load-bearing: Pages Router rebuilds the router object every render, so an
@@ -520,12 +533,15 @@ function ExecuteRebalancePage(): React.ReactElement {
   // which would be a no-op duplicate of All -> Current) are noise.
   const isAdHoc = execution.mode === "AD_HOC"
 
-  // CASH row's delta/value cell mirrors this exactly (Change 1) — never
-  // recomputed from the row's own deltaValue, which only reflects cash's own
-  // target-vs-snapshot and drifts from the true net cash impact once other
-  // rows are edited.
+  // An earlier commit booked some of the trades and was refused the others. The
+  // server no longer takes edits, so all that is left is to book the rest.
+  const partlyBooked = mustBookTheRest(execution)
+
+  // How far the trades move cash. The row's own deltaValue is what its target
+  // asks for, which the trades may not reach.
+  const cashMovement = cashSummary.projectedCash - cashSummary.currentCash
   const cashDeltaClass =
-    cashSummary.netImpact >= 0
+    cashMovement >= 0
       ? "text-green-700 font-medium"
       : "text-red-700 font-medium"
 
@@ -567,16 +583,17 @@ function ExecuteRebalancePage(): React.ReactElement {
   const projectedExcludedPercent =
     projectedFullValue > 0 ? (excludedValue / projectedFullValue) * 100 : 0
 
+  const commitDisabled =
+    states.committing || incomplete || activeItems.length === 0
+
   const runCommit = async (): Promise<void> => {
-    const result = await handlers.commit()
+    const result = await handlers.commit(leftOut)
     if (!result) return
-    // Only land on /trns/proposed when the orders are actually unsettled.
-    // Settled commits go straight to the portfolio holdings.
-    if (result.transactionStatus === "PROPOSED") {
-      router.push(PROPOSED_PATH)
-    } else {
-      router.push(`/trns?portfolioId=${result.portfolioId}`)
+    if (result.warnings.length > 0) {
+      setCommitWarnings(result.warnings)
+      return
     }
+    router.push(PROPOSED_PATH)
   }
 
   const handleExecuteClick = async (): Promise<void> => {
@@ -584,14 +601,19 @@ function ExecuteRebalancePage(): React.ReactElement {
     // the orders — saves a "where's the broker on these trns?" follow-up
     // later.
     if (
-      !(await confirmBrokerSelection(brokers.length, selectedBrokerId, confirm))
+      !(await confirmBrokerSelection(
+        brokers.length,
+        selectedBrokerId,
+        confirm,
+        withoutBroker,
+      ))
     )
       return
     // Client-side seatbelt only — backend-side validation is svc-rebalance
     // #43. Off-100% targets aren't blocked, just confirmed: this is a
     // what-if surface, and the user may be deliberately parking spare cash
     // or a partial rebalance.
-    if (!targetTotalValid) {
+    if (!targetTotalValid && !partlyBooked) {
       setShowCommitConfirm(true)
       return
     }
@@ -651,18 +673,20 @@ function ExecuteRebalancePage(): React.ReactElement {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={handlers.refresh}
-              disabled={states.refreshing}
-              className="px-3 py-2 text-sm text-gray-600 bg-gray-100 rounded hover:bg-gray-200 disabled:opacity-50"
-              title="Refresh holdings from portfolios"
-            >
-              <i
-                className={`fas fa-sync-alt mr-1 ${states.refreshing ? "fa-spin" : ""}`}
-              ></i>
-              Refresh
-            </button>
-            {states.hasChanges && (
+            {!partlyBooked && (
+              <button
+                onClick={handlers.refresh}
+                disabled={states.refreshing}
+                className="px-3 py-2 text-sm text-gray-600 bg-gray-100 rounded hover:bg-gray-200 disabled:opacity-50"
+                title="Refresh holdings from portfolios"
+              >
+                <i
+                  className={`fas fa-sync-alt mr-1 ${states.refreshing ? "fa-spin" : ""}`}
+                ></i>
+                Refresh
+              </button>
+            )}
+            {states.hasChanges && !partlyBooked && (
               <button
                 onClick={handlers.save}
                 disabled={states.saving}
@@ -690,7 +714,17 @@ function ExecuteRebalancePage(): React.ReactElement {
         </div>
       </div>
 
-      {step === "configure" ? (
+      <UnpricedAlert
+        names={unpricedItems.map((item) => item.assetCode || item.assetId)}
+      >
+        {incomplete
+          ? "The weights here leave that out, so nothing can be executed. Refresh once there is a price, or exclude it to go ahead."
+          : "That is excluded, and the weights here leave it out."}
+      </UnpricedAlert>
+
+      {partlyBooked && <PartlyBookedAlert actions={execution.actions} />}
+
+      {step === "configure" && !partlyBooked ? (
         <>
           {/* Configuration Table */}
           <div className="bg-white shadow-sm border border-gray-200 rounded-lg mb-6 overflow-hidden">
@@ -1001,6 +1035,7 @@ function ExecuteRebalancePage(): React.ReactElement {
                         </td>
                         <td className="px-3 py-2 text-right text-gray-700 tabular-nums">
                           {formatItemPrice(item, execution.currency)}
+                          <PlanPriceNote item={item} />
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">
                           <button
@@ -1017,7 +1052,7 @@ function ExecuteRebalancePage(): React.ReactElement {
                               isCash ? "text-blue-900" : "text-gray-900"
                             }`}
                           >
-                            {formatPercent(item.snapshotWeight)}
+                            {formatCurrentWeight(item)}
                           </button>
                           <div
                             className={`text-xs ${isCash ? "text-blue-600" : "text-gray-500"}`}
@@ -1188,7 +1223,7 @@ function ExecuteRebalancePage(): React.ReactElement {
                           {isCash ? (
                             <>
                               <span className={cashDeltaClass}>
-                                {formatSignedNumber(cashSummary.netImpact)}
+                                {formatSignedNumber(cashMovement)}
                               </span>
                               <div className={`text-micro ${deltaLabelClass}`}>
                                 {formatSignedPp(
@@ -1342,6 +1377,14 @@ function ExecuteRebalancePage(): React.ReactElement {
                               ></i>
                             )}
                           </div>
+                          {partlyBooked && (
+                            <BookedOrLeaveOut
+                              item={item}
+                              leftOut={leftOut}
+                              actions={execution.actions}
+                              onToggle={toggleLeftOut}
+                            />
+                          )}
                           {item.assetName && (
                             <div className="text-xs text-gray-500">
                               {item.assetName}
@@ -1356,6 +1399,7 @@ function ExecuteRebalancePage(): React.ReactElement {
                         </td>
                         <td className="px-4 py-3 text-right text-gray-500">
                           {formatItemPrice(item, execution.currency)}
+                          <PlanPriceNote item={item} />
                         </td>
                         <td
                           className={`px-4 py-3 text-right font-medium ${valueClass}`}
@@ -1433,42 +1477,59 @@ function ExecuteRebalancePage(): React.ReactElement {
                   </a>
                 </div>
                 <p className="text-sm text-gray-500 mb-4">
-                  {"Select the brokerage account for all proposed transactions"}
+                  {(execution?.portfolioIds.length ?? 0) > 1
+                    ? "Select the brokerage account for the first portfolio. The others use their own default."
+                    : "Select the brokerage account for the proposed transactions"}
                 </p>
                 <BrokerSelect
                   id="execute-broker"
                   brokers={brokers}
                   value={selectedBrokerId}
                   onChange={setSelectedBrokerId}
+                  withoutBroker={withoutBroker}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-invest-500 focus:border-invest-500"
                 />
               </div>
             </div>
           </div>
 
+          <SavedWithWarnings
+            warnings={commitWarnings}
+            dismissLabel="Continue"
+            onDismiss={() => router.push(PROPOSED_PATH)}
+          />
+
           {/* Navigation */}
-          <div className="flex justify-between">
-            <button
-              onClick={() => setStep("configure")}
-              className="px-4 py-2 text-gray-700 bg-gray-200 rounded hover:bg-gray-300 transition-colors"
-            >
-              {"Back"}
-            </button>
-            <button
-              onClick={handleExecuteClick}
-              disabled={states.committing || activeItems.length === 0}
-              className={`px-4 py-2 rounded text-white transition-colors ${
-                states.committing || activeItems.length === 0
-                  ? "bg-gray-400 cursor-not-allowed"
-                  : "bg-invest-500 hover:bg-invest-600"
-              }`}
-            >
-              <i
-                className={`fas ${states.committing ? "fa-spinner fa-spin" : "fa-check"} mr-2`}
-              ></i>
-              {states.committing ? "Executing..." : "Execute Transactions"}
-            </button>
-          </div>
+          {commitWarnings.length === 0 && (
+            <div className="flex justify-between">
+              {!partlyBooked && (
+                <button
+                  onClick={() => setStep("configure")}
+                  className="px-4 py-2 text-gray-700 bg-gray-200 rounded hover:bg-gray-300 transition-colors"
+                >
+                  {"Back"}
+                </button>
+              )}
+              <button
+                onClick={handleExecuteClick}
+                disabled={commitDisabled}
+                className={`px-4 py-2 rounded text-white transition-colors ${
+                  commitDisabled
+                    ? "bg-gray-400 cursor-not-allowed"
+                    : "bg-invest-500 hover:bg-invest-600"
+                }`}
+              >
+                <i
+                  className={`fas ${states.committing ? "fa-spinner fa-spin" : "fa-check"} mr-2`}
+                ></i>
+                {states.committing
+                  ? "Executing..."
+                  : partlyBooked
+                    ? "Book the rest"
+                    : "Execute Transactions"}
+              </button>
+            </div>
+          )}
         </>
       )}
       {showCommitConfirm && (

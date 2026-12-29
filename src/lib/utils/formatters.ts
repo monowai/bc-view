@@ -55,18 +55,24 @@ export const formatPercent = (value: number, fractionDigits = 2): string => {
   return `${(value * 100).toFixed(fractionDigits)}%`
 }
 
+/** Stands for a figure that is not known. */
+export const NO_FIGURE = "–"
+
 /** The sign a signed figure leads with: "+", "-", or nothing for zero. */
 export const signOf = (value: number): string =>
   value > 0 ? "+" : value < 0 ? "-" : ""
 
 /**
  * Format a decimal as a percentage carrying its sign, e.g. 0.16 -> "+16.00%".
- * Zero has no sign.
+ * Zero has no sign. A figure that is not known shows as [NO_FIGURE], never as 0%.
  */
 export const formatSignedPercent = (
-  value: number,
+  value: number | null | undefined,
   fractionDigits = 2,
-): string => `${value > 0 ? "+" : ""}${formatPercent(value, fractionDigits)}`
+): string =>
+  value == null
+    ? NO_FIGURE
+    : `${value > 0 ? "+" : ""}${formatPercent(value, fractionDigits)}`
 
 /**
  * Format a number as percentage from a value that's already a percentage.
@@ -286,10 +292,11 @@ export function toErrorMessage(
 
 /**
  * Returns a Tailwind text-colour class for a gain/loss value.
- * Zero is treated as a gain (green).
- * @param value - Numeric gain/loss value
+ * Zero is treated as a gain (green). Grey for a figure that is not known.
+ * @param value - Numeric gain/loss value, null when not known
  */
-export function gainLossClass(value: number): string {
+export function gainLossClass(value: number | null): string {
+  if (value === null) return "text-gray-500"
   return value >= 0 ? "text-green-700" : "text-red-600"
 }
 

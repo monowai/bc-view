@@ -1,7 +1,14 @@
-import { ValueInOption as ValueIn } from "../constants"
+import { GroupByApiValue, ValueInOption as ValueIn } from "../constants"
 import type { Asset, Currency } from "./asset"
 import type { PriceData } from "./marketData"
 import type { Portfolio } from "./portfolio"
+
+export type GroupReturns = Partial<
+  Record<
+    GroupByApiValue,
+    Record<string, Partial<Record<ValueIn, number | null>>>
+  >
+>
 
 // As returned from the server
 export interface HoldingContract {
@@ -10,6 +17,12 @@ export interface HoldingContract {
   asAt: string
   positions: Record<string, Position>
   totals: Record<ValueIn, Total>
+  /**
+   * The IRR of each group of holdings, by grouping, group key (as
+   * `getGroupKey` makes it) and view. Null where there is none. Absent from an
+   * older svc-position.
+   */
+  groupReturns?: GroupReturns
 }
 
 // The payload we render in the UI
@@ -38,8 +51,9 @@ export interface Total {
   sales: number
   cash: number
   income: number
-  gain: number
-  irr: number
+  /** Null when a holding's gain is not known */
+  gain: number | null
+  irr: number | null
   currency: Currency
 }
 
@@ -68,22 +82,27 @@ export interface MoneyValues {
   /** Cash reserved for pending/unsettled settlement; marketValue + earmarked = nominal */
   earmarked: number
   weight: number
-  /** IRR of the current holding, since it opened or was re-bought after a sell-out */
-  irr: number
+  /**
+   * IRR of the current holding, since it opened or was re-bought after a
+   * sell-out. Null when no rate fits its cash flows.
+   */
+  irr: number | null
   /** IRR over every holding cycle of the asset, closed round trips included */
-  lifetimeIrr?: number
-  roi: number
+  lifetimeIrr?: number | null
+  /** Null when no money went in */
+  roi: number | null
   priceData: PriceData
   averageCost: number
   realisedGain: number
   unrealisedGain: number
-  totalGain: number
+  /** Null when an amount had no rate to this currency */
+  totalGain: number | null
   gainOnDay: number
 }
 
 /**
  * Group subtotals and view totals summed in the browser by calculateHoldings.
- * Not a server type: `weightedIrr` exists only here.
+ * Not a server type.
  */
 export interface SubTotalValues {
   currency: Currency
@@ -94,14 +113,16 @@ export interface SubTotalValues {
   sales: number
   realisedGain: number
   unrealisedGain: number
-  totalGain: number
+  /** Null when the gain of one of the holdings is not known */
+  totalGain: number | null
   gainOnDay: number
   weight: number
   /**
-   * Market-value-weighted IRR of the group's tradeable positions, in the
-   * bucket (`valueIn`) this subtotal belongs to.
+   * IRR of the group's holdings taken together, in the bucket (`valueIn`)
+   * this subtotal belongs to, as svc-position works it out from their cash
+   * flows. Null when there is none, or an older svc-position sends none.
    */
-  weightedIrr: number
+  irr: number | null
 }
 
 export interface QuantityValues {

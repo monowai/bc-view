@@ -43,6 +43,7 @@ import {
   TrnStatusBadge,
   TrnTableHead,
   TRN_DRILL_LINK,
+  TrnWarningsDialog,
 } from "@components/features/transactions/TrnListParts"
 import { useTrnListDelete } from "@components/features/transactions/useTrnListDelete"
 
@@ -442,8 +443,14 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
     [],
   )
 
-  const { deletePending, requestDelete, cancelDelete, confirmDelete } =
-    useTrnListDelete(cashLadderData.mutate)
+  const {
+    deletePending,
+    requestDelete,
+    cancelDelete,
+    confirmDelete,
+    warnings,
+    dismissWarnings,
+  } = useTrnListDelete(cashLadderData.mutate)
 
   // Loading states
   if (!router.isReady) {
@@ -710,6 +717,7 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
           </>
         )}
       </div>
+      <TrnWarningsDialog warnings={warnings} onDismiss={dismissWarnings} />
       {deletePending && (
         <TrnDeleteConfirm onConfirm={confirmDelete} onCancel={cancelDelete} />
       )}

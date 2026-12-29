@@ -27,6 +27,8 @@ import Alert from "@components/ui/Alert"
 import EmptyState from "@components/ui/EmptyState"
 import Tooltip from "@components/ui/Tooltip"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
+import { TrnWarningsDialog } from "@components/features/transactions/TrnListParts"
+import { parseWarnings } from "@utils/trns/tradeSubmit"
 import DetailedTransactionsTable from "@components/features/transactions/DetailedTransactionsTable"
 import ProposedSummary from "@components/features/transactions/ProposedSummary"
 import AggregatedTransactionsTable from "@components/features/transactions/AggregatedTransactionsTable"
@@ -112,6 +114,7 @@ function ProposedTransactions(): React.JSX.Element {
   const [isUnsettling, setIsUnsettling] = useState(false)
   const [aggregateView, setAggregateView] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(true)
+  const [warnings, setWarnings] = useState<string[]>([])
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
   const [editTarget, setEditTarget] = useState<{
     portfolioId: string
@@ -606,6 +609,7 @@ function ProposedTransactions(): React.JSX.Element {
         setError(`Failed to delete transaction: ${response.statusText}`)
         return
       }
+      await keepWarnings(response)
 
       // Remove from local state and invalidate every /api/trns/proposed* key
       // (covers all scopes plus the /count badge).
@@ -682,6 +686,7 @@ function ProposedTransactions(): React.JSX.Element {
           setIsSettling(false)
           return
         }
+        await keepWarnings(response)
       }
 
       // Refresh and clear selection
@@ -722,6 +727,7 @@ function ProposedTransactions(): React.JSX.Element {
           setIsUnsettling(false)
           return
         }
+        await keepWarnings(response)
       }
 
       // Refresh and clear selection
@@ -769,6 +775,12 @@ function ProposedTransactions(): React.JSX.Element {
     router.push(`/trns/trades/edit/${portfolioId}/${trnId}`)
   }
 
+  /** Keeps what a write said it did to cash, beside what those before it said. */
+  const keepWarnings = async (response: Response): Promise<void> => {
+    const said = await parseWarnings(response)
+    if (said.length > 0) setWarnings((prev) => [...prev, ...said])
+  }
+
   const saveTransaction = async (
     trn: ProposedTransaction,
   ): Promise<boolean> => {
@@ -793,6 +805,7 @@ function ProposedTransactions(): React.JSX.Element {
         console.error(`Failed to update transaction: ${response.statusText}`)
         return false
       }
+      await keepWarnings(response)
       return true
     } catch (err) {
       console.error("Error saving transaction:", err)
@@ -1197,6 +1210,10 @@ function ProposedTransactions(): React.JSX.Element {
           </>
         )}
       </div>
+      <TrnWarningsDialog
+        warnings={warnings}
+        onDismiss={() => setWarnings([])}
+      />
       {deleteTargetId && (
         <ConfirmDialog
           title={"Delete Transaction"}

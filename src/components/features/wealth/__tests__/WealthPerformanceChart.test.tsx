@@ -253,4 +253,22 @@ describe("WealthPerformanceChart", () => {
 
     expect(screen.queryByText("(liquid only)")).not.toBeInTheDocument()
   })
+
+  it("shows no growth, rather than 0%, once the portfolios are worth less than nothing", () => {
+    const last = {
+      ...mockSeries[2],
+      growthOf1000: null,
+      cumulativeReturn: null,
+    }
+    setHookReturn({
+      series: [mockSeries[0], last],
+      isLoading: false,
+      error: undefined,
+    })
+
+    const { container } = render(<WealthPerformanceChart {...defaultProps} />)
+
+    expect(container).toHaveTextContent("$1,000 → –")
+    expect(container).not.toHaveTextContent("0.00%")
+  })
 })

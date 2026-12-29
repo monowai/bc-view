@@ -141,6 +141,8 @@ let preview: () => AccountStatementPreview
 let previewHeld: Promise<void>
 let previewFails: boolean
 let recordAnswer: () => Promise<unknown>
+/** What posting the lines says to check. */
+let warnings: string[]
 let lookup: { data: unknown[]; paidBy?: unknown[]; statementId?: string }
 /** What the lookup of lines recorded before waits on. */
 let lookupHeld: Promise<void>
@@ -155,6 +157,7 @@ let calls: Array<{ url: string; body: any }>
 
 beforeEach(() => {
   calls = []
+  warnings = []
   numbers = {}
   statementRead = statement
   listed = []
@@ -206,7 +209,7 @@ beforeEach(() => {
         previewFails ? fail("Ruled out by svc-data") : ok({ data: preview() }),
       )
     if (url === "/api/cash/statements/commit")
-      return ok({ data: { posted: [], settled: [] } })
+      return ok({ data: { posted: [], settled: [], warnings } })
     const month = /spend\/(\d{4}-\d{2})\/sheet$/.exec(url)?.[1]
     if (month)
       return ok(
@@ -515,6 +518,21 @@ describe("StatementTab, of a bank account", () => {
     )
   })
 
+  it("says what settling the lines left in doubt, after the statement is recorded", async () => {
+    warnings = ["Trade t1 may already have cash legs; no cash was changed"]
+    await review()
+    await chooseAccount()
+    confirmAll()
+    await waitFor(() => expect(button("Record statement")).toBeEnabled())
+    fireEvent.click(button("Record statement"))
+
+    expect(await screen.findByText(warnings[0])).toBeVisible()
+    expect(await screen.findByText(/^Recorded 3 new lines/)).toBeVisible()
+
+    fireEvent.click(button("Done"))
+    expect(screen.queryByText(warnings[0])).not.toBeInTheDocument()
+  })
+
   it("posts nothing twice when recording is tried again after the lines were posted", async () => {
     recordAnswer = () => fail("svc-retire is away")
     await review()
@@ -713,6 +731,38 @@ describe("StatementTab, of a bank account", () => {
           (b) => b.account.closingBalance,
         ),
       ).toEqual([1500, 7])
+    })
+
+    it("keeps what recording one left in doubt until it is dismissed, whatever the next one says", async () => {
+      const record = async (): Promise<void> => {
+        await screen.findByLabelText("Account")
+        await chooseAccount()
+        confirmAll()
+        await waitFor(() => expect(button("Record statement")).toBeEnabled())
+        fireEvent.click(button("Record statement"))
+      }
+      const doubt = "Trade t1 may already have cash legs; no cash was changed"
+      warnings = [doubt]
+      await read()
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Review Account ending 0001",
+        }),
+      )
+      await record()
+      expect(await screen.findByText(doubt)).toBeVisible()
+
+      warnings = []
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Review Account 2" }),
+      )
+      await record()
+
+      await waitFor(() =>
+        expect(to("/api/cash/statements/commit")).toHaveLength(2),
+      )
+      expect(await screen.findByText("Recorded")).toBeVisible()
+      expect(screen.getByText(doubt)).toBeVisible()
     })
 
     it("goes back from one account to the accounts", async () => {

@@ -1,4 +1,6 @@
-import { headers } from "../Header"
+import React from "react"
+import { render, screen } from "@testing-library/react"
+import ColumnHeader, { headers, TOTAL_GAIN_HELP } from "../Header"
 
 describe("Holdings Table Headers (TDD - Mobile Layout)", () => {
   describe("Price Column Visibility", () => {
@@ -77,5 +79,18 @@ describe("Holdings Table Headers (TDD - Mobile Layout)", () => {
       // After hiding Price and Quantity columns on portrait, we have 5 mobile columns
       expect(mobileColumns.length).toBeLessThanOrEqual(5)
     })
+  })
+})
+
+describe("Gain column", () => {
+  it("says that expenses lower the gain", () => {
+    render(
+      <table>
+        <ColumnHeader />
+      </table>,
+    )
+
+    expect(screen.getByTitle(TOTAL_GAIN_HELP)).toHaveTextContent("Gain")
+    expect(TOTAL_GAIN_HELP).toContain("less expenses")
   })
 })

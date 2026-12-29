@@ -46,6 +46,7 @@ import {
   TrnSummary,
 } from "@components/features/transactions/TrnFormParts"
 import Alert from "@components/ui/Alert"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import AssetSearch from "@components/features/assets/AssetSearch"
 import { AssetOption } from "types/beancounter"
 import { NumericFormat } from "react-number-format"
@@ -1736,32 +1737,14 @@ const TradeInputForm: React.FC<{
             {formErrors.length > 0 && <Alert>{formErrors.join(" ")}</Alert>}
             {submitError && <Alert>{submitError}</Alert>}
 
-            {/* Auto-settle warnings: trade saved but compensating cash transfer
-                was skipped (e.g. funding portfolio has no balance in the trade
-                currency). The form stays open so they can be read. */}
-            {submitWarnings.length > 0 && (
-              <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-amber-800">
-                  <i className="fas fa-triangle-exclamation"></i>
-                  Saved with warnings
-                </div>
-                <ul className="list-inside list-disc space-y-1 text-xs text-amber-900">
-                  {submitWarnings.map((w, i) => (
-                    <li key={i}>{w}</li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  className="text-xs font-semibold text-amber-800 underline"
-                  onClick={() => {
-                    setSubmitWarnings([])
-                    setModalOpen(false)
-                  }}
-                >
-                  Dismiss & close
-                </button>
-              </div>
-            )}
+            <SavedWithWarnings
+              warnings={submitWarnings}
+              dismissLabel="Dismiss & close"
+              onDismiss={() => {
+                setSubmitWarnings([])
+                setModalOpen(false)
+              }}
+            />
           </form>
         </TrnFormDialog>
       )}

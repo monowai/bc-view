@@ -8,6 +8,7 @@
  * caller keeps its own error wording.
  */
 import { jsonInit } from "@utils/api/client/request"
+import { ExecutionDto } from "types/rebalance"
 
 const base = "/api/rebalance"
 
@@ -83,6 +84,21 @@ export function approveModelPlan(
 // Executions
 export function getExecution(executionId: string): Promise<Response> {
   return fetch(executionKey(executionId))
+}
+
+/**
+ * What a refused change or commit left behind: some trades may be booked.
+ * Undefined when it cannot be read, so the caller keeps what it has.
+ */
+export async function rereadExecution(
+  executionId: string,
+): Promise<ExecutionDto | undefined> {
+  try {
+    const response = await getExecution(executionId)
+    return response.ok ? (await response.json()).data : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export function createExecution(request: unknown): Promise<Response> {

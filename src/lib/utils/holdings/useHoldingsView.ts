@@ -164,7 +164,7 @@ export function useHoldingsView(
   ])
 
   // Calculate allocation data from the already-calculated holdings
-  // This uses the pre-calculated weightedIrr from subTotals for consistency with SubTotal display
+  // with each group's IRR as its subtotal shows it
   const allocationData = useMemo(() => {
     if (!holdings) return []
     return transformHoldingsToAllocationSlices(

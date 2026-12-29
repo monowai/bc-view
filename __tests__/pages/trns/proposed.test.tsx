@@ -112,6 +112,52 @@ describe("Proposed Transactions broker filter", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
   })
 
+  it.each<[string, string, () => void]>([
+    [
+      "settle",
+      "/api/trns/portfolio/p1/settle",
+      (): void => {
+        fireEvent.click(screen.getAllByTitle("Select for bulk settle")[0])
+        fireEvent.click(
+          screen.getByRole("button", { name: /^Settle Selected/ }),
+        )
+      },
+    ],
+    [
+      "delete",
+      "/api/trns/t1",
+      (): void => {
+        fireEvent.click(screen.getAllByTitle("Delete transaction")[0])
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+      },
+    ],
+    [
+      "save",
+      "/api/trns/patch/p1/t1",
+      (): void => {
+        fireEvent.change(screen.getByDisplayValue("5"), {
+          target: { value: "6" },
+        })
+        fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      },
+    ],
+  ])("says what a %s did to cash until dismissed", async (_n, url, act) => {
+    global.fetch = jest.fn((input: RequestInfo | URL) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ warnings: [`Doubt: ${String(input)}`] }),
+      }),
+    ) as unknown as typeof fetch
+    render(<ProposedTransactions />)
+    await waitFor(() => expect(screen.getByText("AAA")).toBeInTheDocument())
+
+    act()
+
+    expect(await screen.findByText(`Doubt: ${url}`)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    expect(screen.queryByText(/^Doubt/)).not.toBeInTheDocument()
+  })
+
   it("no longer offers bulk apply-broker", async () => {
     render(<ProposedTransactions />)
 

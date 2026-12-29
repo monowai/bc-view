@@ -141,6 +141,12 @@ export const headers = [
   },
 ]
 
+/** What the total gain is made of. */
+export const TOTAL_GAIN_HELP =
+  "Unrealised and realised gain plus income, less expenses recorded on the holding"
+
+const HEADER_TITLES: Record<string, string> = { gain: TOTAL_GAIN_HELP }
+
 const HEADER_LABELS: Record<string, string> = {
   "asset.price": "Price",
   "asset.change": "Change",
@@ -211,6 +217,7 @@ const ColumnHeader = forwardRef<HTMLTableSectionElement, ColumnHeaderProps>(
             return (
               <th
                 key={header.key}
+                title={HEADER_TITLES[header.key]}
                 className={`${headerPadding} text-xs uppercase tracking-wider font-medium ${
                   header.align === "right"
                     ? "text-right"
