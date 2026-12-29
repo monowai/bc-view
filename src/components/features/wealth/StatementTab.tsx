@@ -1059,6 +1059,9 @@ export default function StatementTab({
                 currency={currencyUnread ? null : currency}
                 value={account}
                 fixed={continuing !== null && account.cashAssetId !== ""}
+                suggestedName={[proposal.issuer, proposal.cards[0]?.lastFour]
+                  .filter(Boolean)
+                  .join(" ")}
                 onChange={chooseAccount}
                 onCurrency={(chosen) => void takeCurrency(chosen)}
               />

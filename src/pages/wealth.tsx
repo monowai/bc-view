@@ -22,6 +22,7 @@ import { useJourneyProjection } from "@components/features/wealth/useJourneyProj
 import WealthHeroSection from "@components/features/wealth/WealthHeroSection"
 import IndependenceMetrics from "@components/features/wealth/IndependenceMetrics"
 import NoPlanInvitation from "@components/features/wealth/NoPlanInvitation"
+import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
 import AssetAllocationCharts from "@components/features/wealth/AssetAllocationCharts"
 import PortfolioDetailsTable from "@components/features/wealth/PortfolioDetailsTable"
 import QuickActionCards from "@components/features/wealth/QuickActionCards"
@@ -68,7 +69,11 @@ function WealthSkeleton(): React.ReactElement {
   )
 }
 
-function WealthDashboard(): React.ReactElement {
+function WealthDashboard({
+  onLogSpend,
+}: {
+  onLogSpend: () => void
+}): React.ReactElement {
   const { preferences } = useUserPreferences()
   const [sortConfig, setSortConfig] = useState<SortConfig>({
     key: "value",
@@ -349,6 +354,7 @@ function WealthDashboard(): React.ReactElement {
               displayCurrency={displayCurrency}
               collapsed={collapsedSections.independence}
               onToggle={() => toggleSection("independence")}
+              onLogSpend={onLogSpend}
             />
           )}
 
@@ -357,7 +363,9 @@ function WealthDashboard(): React.ReactElement {
               this product". Only once we know there is no plan — while the
               journeys or their phases are still loading, "none" is not yet
               true and the CTA would flash under a plan that does exist. */}
-          {!primaryPlan && primaryPlanResolved && <NoPlanInvitation />}
+          {!primaryPlan && primaryPlanResolved && (
+            <NoPlanInvitation onLogSpend={onLogSpend} />
+          )}
 
           {/* Wealth Performance */}
           {preferences?.enableTwr && (
@@ -405,4 +413,18 @@ function WealthDashboard(): React.ReactElement {
   )
 }
 
-export default withPageAuthRequired(WealthDashboard)
+/**
+ * The dashboard gives way to its skeleton while figures are fetched again, as they are when the
+ * spend log makes a portfolio. The log sits beside it, so that what is being entered is kept.
+ */
+function WealthPage(): React.ReactElement {
+  const [showSpend, setShowSpend] = useState(false)
+  return (
+    <>
+      <WealthDashboard onLogSpend={() => setShowSpend(true)} />
+      {showSpend && <SpendLogDialog onClose={() => setShowSpend(false)} />}
+    </>
+  )
+}
+
+export default withPageAuthRequired(WealthPage)

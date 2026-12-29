@@ -13,6 +13,7 @@ import StatementTab from "../StatementTab"
 import { shortDate } from "../statementFormat"
 import type { AccountStatementPreview } from "types/beancounter"
 import type { BankStatementProposal } from "types/independence"
+import { makePortfolio } from "@test-fixtures/beancounter"
 import { makeSpendSheet, makeSpendSheetRow } from "@test-fixtures/independence"
 
 const mockHash = "f".repeat(64)
@@ -225,7 +226,9 @@ beforeEach(() => {
       )
     if (url.includes("/positions")) return ok({ data: [] })
     if (url === "/api/portfolios?inactive=true")
-      return ok({ data: [{ id: "p1", code: "MAIN", name: "Main" }] })
+      return ok({
+        data: [makePortfolio({ id: "p1", code: "MAIN", name: "Main" })],
+      })
     if (url === "/api/independence/spend/statements/s1") return ok(recorded)
     return ok({ data: [] })
   }) as unknown as typeof fetch

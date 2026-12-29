@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import useSwr from "swr"
 import type { NetWorth } from "types/beancounter"
@@ -37,12 +37,14 @@ jest.mock("@contexts/UserPreferencesContext", () => ({
   }),
 }))
 
+let mockFxReady = true
+
 jest.mock("@hooks/useFxRates", () => ({
   useFxRates: () => ({
     displayCurrency: { code: "USD", symbol: "$", name: "US Dollar" },
     setDisplayCurrency: jest.fn(),
     fxRates: { USD: 1 },
-    fxReady: true,
+    fxReady: mockFxReady,
   }),
 }))
 
@@ -110,6 +112,17 @@ jest.mock("@components/features/wealth/PortfolioDetailsTable", () => ({
 jest.mock("@components/features/wealth/QuickActionCards", () => ({
   __esModule: true,
   default: () => <div data-testid="quick-actions" />,
+}))
+jest.mock("@components/features/wealth/SpendLogDialog", () => ({
+  __esModule: true,
+  default: ({ onClose }: { onClose: () => void }) => (
+    <div role="dialog" aria-label="Monthly Spend">
+      <input aria-label="Being entered" />
+      <button type="button" onClick={onClose}>
+        Close
+      </button>
+    </div>
+  ),
 }))
 jest.mock("@components/features/independence/PayslipModal", () => ({
   __esModule: true,
@@ -599,5 +612,43 @@ describe("/wealth — pay slip", () => {
 
     expect(screen.queryByTestId("details")).not.toBeInTheDocument()
     expect(screen.getByTestId("payslip-modal")).toBeInTheDocument()
+  })
+})
+
+describe("/wealth — the spend log", () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockJourneys = []
+    mockSwr([])
+  })
+  afterEach(() => {
+    mockFxReady = true
+  })
+
+  it("keeps what is being entered while the figures are fetched again", () => {
+    const { rerender } = render(<WealthPage />)
+    fireEvent.click(screen.getByRole("button", { name: "Log spend" }))
+    fireEvent.change(screen.getByLabelText("Being entered"), {
+      target: { value: "half done" },
+    })
+
+    // A portfolio made in the log in a new currency needs another rate.
+    mockFxReady = false
+    rerender(<WealthPage />)
+    expect(screen.getByTestId("loading")).toBeInTheDocument()
+    expect(screen.getByLabelText("Being entered")).toHaveValue("half done")
+
+    mockFxReady = true
+    rerender(<WealthPage />)
+    expect(screen.getByLabelText("Being entered")).toHaveValue("half done")
+  })
+
+  it("closes", () => {
+    render(<WealthPage />)
+    fireEvent.click(screen.getByRole("button", { name: "Log spend" }))
+    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    expect(
+      screen.queryByRole("dialog", { name: "Monthly Spend" }),
+    ).not.toBeInTheDocument()
   })
 })

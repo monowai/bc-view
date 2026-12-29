@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback } from "react"
+import { codeFromName } from "@lib/codeFromName"
 import { useRouter } from "next/router"
 import useSwr from "swr"
 import { useUser } from "@auth0/nextjs-auth0/client"
@@ -113,14 +114,7 @@ export interface OnboardingState {
  * to avoid hand-typed paragraphs becoming the code.
  */
 function generateAssetCode(name: string): string {
-  const upper = name.trim().toUpperCase()
-  if (!upper) return "ASSET"
-  const parts = upper.split(/[^A-Z0-9]+/).filter(Boolean)
-  if (parts.length === 0) return "ASSET"
-  // Preserve hyphenation so user-typed identifiers stay distinct.
-  // Single-token names still get the original short-prefix behaviour
-  // (e.g. "Savings" → "SAVINGS"), capped to 16 chars.
-  return parts.join("-").slice(0, 16)
+  return codeFromName(name, "ASSET").slice(0, 16)
 }
 
 const OnboardingWizard: React.FC = () => {
