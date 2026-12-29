@@ -562,7 +562,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
               data-testid="portfolios-summary"
               className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1"
             >
-              <span className="text-3xl font-bold tracking-tight tabular-nums text-gray-900">
+              <span className="basis-full text-3xl font-bold tracking-tight tabular-nums text-gray-900 sm:basis-auto">
                 <FormatValue symbol={mark} value={total.value} />
               </span>
               <LeftOutOfTotal portfolios={portfolios} leftOut={total.leftOut} />
@@ -582,10 +582,10 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                 {portfolios.length}{" "}
                 {portfolios.length === 1 ? "portfolio" : "portfolios"}
               </span>
-              {/* Takes its line even when empty: the net worth, when it comes in, then moves nothing below. */}
+              {/* Keeps its place when empty, two lines on a phone: the net worth, when it comes in, then moves nothing below. */}
               <div
                 data-testid="portfolios-note"
-                className="min-h-5 basis-full text-sm text-gray-500"
+                className="min-h-10 basis-full text-sm text-gray-500 sm:min-h-5"
               >
                 {isLive ? (
                   <OutsideAccountsNote
