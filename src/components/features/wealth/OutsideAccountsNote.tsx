@@ -13,7 +13,7 @@ export default function OutsideAccountsNote({
 }: {
   value: number | null
   symbol: string | undefined
-  where: "charts" | "total"
+  where: "bar" | "charts" | "total"
   className?: string
 }): React.ReactElement | null {
   if (!value) return null

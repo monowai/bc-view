@@ -83,6 +83,33 @@ describe("WealthHeroSection — a holding without a price", () => {
   })
 })
 
+describe("WealthHeroSection — accounts in no portfolio", () => {
+  const shares = [
+    { classification: "Investment", value: 60_000, percentage: 100 },
+  ]
+  const note = /Not in the bar/
+
+  it("says what the bar leaves out of the net worth above it", () => {
+    renderHero(
+      makeSummary({
+        totalValue: 90_000,
+        standaloneCompositeValue: 30_000,
+        classificationBreakdown: shares,
+      }),
+    )
+    expect(screen.getByText(note)).toHaveTextContent(
+      "Not in the bar: $30,000 in accounts outside your portfolios",
+    )
+  })
+
+  it("says nothing when the bar is of the whole net worth", () => {
+    renderHero(
+      makeSummary({ totalValue: 60_000, classificationBreakdown: shares }),
+    )
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+  })
+})
+
 describe("WealthHeroSection — today's gain percent", () => {
   it("renders the gain percent next to the dollar gain when totalGainOnDay > 0", () => {
     // gain 2,500 on prior-day value 97,500 → ~2.56% rise

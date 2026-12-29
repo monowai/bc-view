@@ -18,6 +18,7 @@ import {
 import { formatPercentValue } from "@lib/formatters"
 import { valueLeftOut } from "@lib/leftOut"
 import NetWorthToday from "./NetWorthToday"
+import OutsideAccountsNote from "./OutsideAccountsNote"
 
 interface WealthHeroSectionProps {
   summary: WealthSummary
@@ -205,6 +206,12 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
               </div>
             ))}
           </div>
+          <OutsideAccountsNote
+            value={summary.standaloneCompositeValue}
+            symbol={displayCurrency?.symbol}
+            where="bar"
+            className="mt-2"
+          />
         </div>
       )}
     </section>
