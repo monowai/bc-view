@@ -266,7 +266,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
         Object.entries(holdings.holdingGroups)
           .filter(([key]) => !excludedCategories.has(key))
           .flatMap(([, group]) => group.positions),
-        holdings.valueIn,
+        holdings.totalsIn,
       ),
     [holdings, excludedCategories],
   )

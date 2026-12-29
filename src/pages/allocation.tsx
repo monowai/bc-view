@@ -14,6 +14,7 @@ import {
 import AllocationChart from "@components/features/allocation/AllocationChart"
 import AllocationControls from "@components/features/allocation/AllocationControls"
 import { convertAt } from "@lib/currency"
+import { totalsViewOf } from "@lib/holdings/calculateHoldings"
 import { knownTotal } from "@lib/leftOut"
 import { postFxRates } from "@utils/api/client/fx"
 import { aggregatedHoldingsCodesKey } from "@utils/api/client/holdings"
@@ -33,7 +34,6 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
 
   // Currency display state (same pattern as portfolios)
   const [displayCurrency, setDisplayCurrency] = useState<Currency | null>(null)
-  const [baseCurrency, setBaseCurrency] = useState<Currency | null>(null)
   const [fxRate, setFxRate] = useState<number | null>(1)
 
   const { data, error, isLoading } = useSwr<{ data: HoldingContract }>(
@@ -52,12 +52,16 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
 
   // Set default display currency from portfolio's currency
   useEffect(() => {
-    if (data?.data?.portfolio?.currency && !baseCurrency) {
-      const portfolioCurrency = data.data.portfolio.currency
-      setBaseCurrency(portfolioCurrency)
-      setDisplayCurrency(portfolioCurrency)
+    if (data?.data?.portfolio?.currency && !displayCurrency) {
+      setDisplayCurrency(data.data.portfolio.currency)
     }
-  }, [data, baseCurrency])
+  }, [data, displayCurrency])
+
+  // The currency the values of this view are in
+  const baseCurrency =
+    data?.data &&
+    (data.data.totals[totalsViewOf(data.data, valueIn)]?.currency ??
+      data.data.portfolio.currency)
 
   // Fetch FX rate when display currency changes
   useEffect(() => {

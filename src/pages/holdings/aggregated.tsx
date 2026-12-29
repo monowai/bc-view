@@ -544,7 +544,6 @@ function AggregatedHoldingsPage(): React.ReactElement {
               portfolio={holdingResults.portfolio}
               valueIn={holdingState.valueIn.value}
               groupBy={holdingState.groupBy.value}
-              isMixedCurrencies={holdingResults.isMixedCurrencies}
               onPriceChart={handlePriceChart}
               onPortfolioBreakdown={handlePortfolioBreakdown}
               onTrade={handleTrade}
@@ -569,7 +568,7 @@ function AggregatedHoldingsPage(): React.ReactElement {
             <PerformanceHeatmap
               holdingGroups={holdings.holdingGroups}
               groupReturns={holdingResults.groupReturns}
-              valueIn={holdingState.valueIn.value}
+              valueIn={holdings.totalsIn}
               portfolio={holdingResults.portfolio}
               viewByGroup={false}
             />

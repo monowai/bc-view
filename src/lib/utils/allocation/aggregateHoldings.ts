@@ -6,7 +6,11 @@ import {
   Position,
 } from "types/beancounter"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
-import { getGroupKey, groupIrr } from "../holdings/calculateHoldings"
+import {
+  getGroupKey,
+  groupIrr,
+  totalsViewOf,
+} from "../holdings/calculateHoldings"
 import { compareKnown, percentOf } from "../known"
 import { dayChangeOf, knownPart, knownTotal, valueLeftOut } from "../leftOut"
 import { convertAt } from "../currency"
@@ -160,9 +164,10 @@ export function transformToAllocationSlices(
   groupBy: GroupingMode,
   valueIn: ValueIn,
 ): AllocationSlice[] {
+  const totalsIn = totalsViewOf(holdingContract, valueIn)
   return toSlices(
-    groupFigures(holdingContract, groupBy, valueIn, () => 1),
-    (key) => sliceIrr(holdingContract, groupBy, key, valueIn),
+    groupFigures(holdingContract, groupBy, totalsIn, () => 1),
+    (key) => sliceIrr(holdingContract, groupBy, key, totalsIn),
   )
 }
 

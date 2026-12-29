@@ -14,6 +14,9 @@ export default function GrandTotal({
 }: HoldingsInCurrency): ReactElement {
   if (!holdings.viewTotals) return <tbody />
 
+  const totalsLabel =
+    holdings.totalsIn === valueIn ? valueIn : holdings.viewTotals.currency.code
+
   // GrandTotal data: skips first column (Price), maps to headers[1-12]
   const gainOnDay = holdings.viewTotals.gainOnDay
   const data: {
@@ -52,7 +55,7 @@ export default function GrandTotal({
         className="holding-footer text-sm bg-blue-50 text-blue-600 border-b border-blue-100"
       >
         <td className="px-0.5 py-1.5 sm:px-1 md:px-2 xl:px-3 text-sm font-semibold text-left text-blue-900 bg-blue-100/80">
-          <div>{`Value in ${valueIn}`}</div>
+          <div>{`Value in ${totalsLabel}`}</div>
           <LeftOutNote
             leftOut={valueLeftOut(holdings.viewTotals.leftOut)}
             className="text-xs font-normal"

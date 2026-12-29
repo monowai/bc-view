@@ -11,7 +11,10 @@ import {
   buildAggregateWeightByAssetId,
   portfolioWeights,
 } from "@lib/holdings/aggregatedActions"
+import { transformToAllocationSlices } from "@lib/allocation/aggregateHoldings"
 import {
+  SGD,
+  USD,
   makeAsset,
   makeHoldingGroup,
   makePortfolio,
@@ -337,6 +340,7 @@ describe("weights", () => {
           // svc-position weighs every view by its value in BASE.
           weight: 0.0625,
           marketValue: values[view] ?? null,
+          currency: view === ValueIn.BASE ? SGD : USD,
         },
       ]),
     ) as Position["moneyValues"]
@@ -386,6 +390,40 @@ describe("weights", () => {
       PORTFOLIO_ONLY: null,
     })
     expect(holdingsIn(ValueIn.TRADE, mixed).viewTotals.weight).toBe(1)
+  })
+
+  it("so are the totals of group and view, in the base currency", () => {
+    const mixed = {
+      ...contract,
+      portfolio: makePortfolio({ base: SGD }),
+      isMixedCurrencies: true,
+      totals: { TRADE: { currency: SGD }, BASE: { currency: SGD } },
+      groupReturns: {
+        ASSET_CLASS: { Equity: { TRADE: 0.5, BASE: 0.1, PORTFOLIO: 0.2 } },
+      },
+    } as unknown as HoldingContract
+    const { holdingGroups, viewTotals, totalsIn } = holdingsIn(
+      ValueIn.TRADE,
+      mixed,
+    )
+    expect(totalsIn).toBe(ValueIn.BASE)
+    for (const totals of [viewTotals, holdingGroups.Equity.subTotals.TRADE]) {
+      expect(totals).toMatchObject({
+        currency: SGD,
+        marketValue: 80,
+        leftOut: [{ assetId: "PORTFOLIO_ONLY", reason: "NO_RATE" }],
+      })
+    }
+    expect(holdingGroups.Equity.subTotals.TRADE.irr).toBe(0.1)
+    expect(
+      transformToAllocationSlices(mixed, "category", ValueIn.TRADE),
+    ).toMatchObject([{ value: 80, irr: 0.1 }])
+  })
+
+  it("stay in the trade currency when there is one", () => {
+    const { viewTotals, totalsIn } = holdingsIn(ValueIn.TRADE)
+    expect(totalsIn).toBe(ValueIn.TRADE)
+    expect(viewTotals.marketValue).toBe(1_110)
   })
 
   it("of a group are those of its holdings", () => {

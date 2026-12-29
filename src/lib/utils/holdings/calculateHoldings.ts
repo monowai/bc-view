@@ -157,18 +157,23 @@ export function groupIrr(
 }
 
 /**
+ * The view that totals of `view` are in. Trade values in several currencies
+ * cannot be added up, so there it is BASE, as svc-position has it.
+ */
+export const totalsViewOf = (
+  { isMixedCurrencies }: Pick<HoldingContract, "isMixedCurrencies">,
+  view: ValueIn,
+): ValueIn =>
+  view === ValueIn.TRADE && isMixedCurrencies ? ValueIn.BASE : view
+
+/**
  * `positions` with their weights: in each view a holding's value of the known
  * total of that view, so what is left out of the one is left out of the other.
- * Trade values in several currencies cannot be added up, so there the weights
- * are those in BASE. (svc-position sends the weights in BASE for every view.)
+ * (An older svc-position sends the weights in BASE for every view.)
  */
-function weighed(
-  positions: Position[],
-  isMixedCurrencies: boolean,
-): Position[] {
+function weighed(contract: HoldingContract, positions: Position[]): Position[] {
   const weightsIn = (view: ValueIn): ((p: Position) => number | null) => {
-    const from =
-      view === ValueIn.TRADE && isMixedCurrencies ? ValueIn.BASE : view
+    const from = totalsViewOf(contract, view)
     const total = knownPart(positions, from).value
     return (p) => partOf(p.moneyValues[from].marketValue, total)
   }
@@ -190,16 +195,17 @@ export function calculateHoldings(
   valueIn: ValueIn,
   groupBy: GroupBy,
 ): Holdings {
+  const totalsIn = totalsViewOf(contract, valueIn)
   const held = weighed(
+    contract,
     Object.values(contract.positions).filter(
       (position) => !(hideEmpty && position.quantityValues.total === 0),
     ),
-    contract.isMixedCurrencies,
   )
 
   // Handle empty portfolios - use portfolio currency as fallback
   const totalsCurrency =
-    contract.totals[valueIn]?.currency ?? contract.portfolio.currency
+    contract.totals[totalsIn]?.currency ?? contract.portfolio.currency
 
   const byGroup = new Map<string, Position[]>()
   held.forEach((position) => {
@@ -208,10 +214,13 @@ export function calculateHoldings(
   })
   const holdingGroups: Record<string, HoldingGroup> = {}
   byGroup.forEach((positions, groupKey) => {
-    const subTotalIn = (view: ValueIn): SubTotalValues => ({
-      ...subTotalOf(positions, view, positions[0].moneyValues[view].currency),
-      irr: groupIrr(contract.groupReturns, groupBy, groupKey, view),
-    })
+    const subTotalIn = (view: ValueIn): SubTotalValues => {
+      const from = totalsViewOf(contract, view)
+      return {
+        ...subTotalOf(positions, from, positions[0].moneyValues[from].currency),
+        irr: groupIrr(contract.groupReturns, groupBy, groupKey, from),
+      }
+    }
     holdingGroups[groupKey] = {
       positions,
       subTotals: {
@@ -221,16 +230,17 @@ export function calculateHoldings(
       },
     }
   })
-  const totals = contract.totals[valueIn] ?? zeroTotal(totalsCurrency)
+  const totals = contract.totals[totalsIn] ?? zeroTotal(totalsCurrency)
 
   return {
     portfolio: contract.portfolio,
     holdingGroups,
     valueIn,
+    totalsIn,
     currency: totalsCurrency,
     totals,
     viewTotals: {
-      ...subTotalOf(held, valueIn, totalsCurrency),
+      ...subTotalOf(held, totalsIn, totalsCurrency),
       irr: totals.irr,
     },
   }

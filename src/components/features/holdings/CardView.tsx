@@ -90,7 +90,6 @@ interface CardViewProps extends SharedActionHandlers {
   portfolio: Portfolio
   valueIn: ValueInOption
   groupBy?: string
-  isMixedCurrencies?: boolean
   targetAssetId?: string
 }
 
@@ -666,7 +665,6 @@ const CardView: React.FC<CardViewProps> = ({
   portfolio,
   valueIn,
   groupBy,
-  isMixedCurrencies = false,
   targetAssetId,
   onTrade,
   onQuickSell,
@@ -769,13 +767,11 @@ const CardView: React.FC<CardViewProps> = ({
   // Source currency based on valueIn selection
   // For TRADE with mixed currencies, use BASE for header totals
   const sourceCurrency: Currency | undefined = useMemo(() => {
-    if (valueIn === "PORTFOLIO") return portfolio.currency
-    if (valueIn === "BASE") return portfolio.base
-    // TRADE mode: use BASE if mixed currencies, otherwise use first position's trade currency
-    if (isMixedCurrencies) return portfolio.base
+    if (holdings.totalsIn === "PORTFOLIO") return portfolio.currency
+    if (holdings.totalsIn === "BASE") return portfolio.base
     const firstPosition = groupedPositions[0]?.positions[0]
     return firstPosition?.moneyValues?.TRADE?.currency || portfolio.currency
-  }, [valueIn, portfolio, groupedPositions, isMixedCurrencies])
+  }, [holdings.totalsIn, portfolio, groupedPositions])
 
   // currencyCode is the effective display currency (custom pick, or the
   // Value In bucket). The header labels converted amounts with it — never
@@ -789,12 +785,9 @@ const CardView: React.FC<CardViewProps> = ({
   // Calculate totals for summary
   // When in TRADE mode with mixed currencies, sum BASE values instead
   const totals = useMemo(() => {
-    const useBase = valueIn === "TRADE" && isMixedCurrencies
-    const bucket = useBase ? "BASE" : valueIn
-
     const sums = subTotalOf(
       Object.values(holdings.holdingGroups).flatMap((group) => group.positions),
-      bucket,
+      holdings.totalsIn,
       portfolio.currency,
     )
     return {
@@ -804,7 +797,7 @@ const CardView: React.FC<CardViewProps> = ({
       leftOut: sums.leftOut,
       gainOnDayLeftOut: sums.gainOnDayLeftOut,
     }
-  }, [holdings, convert, valueIn, isMixedCurrencies, portfolio.currency])
+  }, [holdings, convert, portfolio.currency])
 
   const isPositive = (totals.totalGain ?? 0) >= 0
   const isDayPositive = (totals.gainOnDay ?? 0) >= 0

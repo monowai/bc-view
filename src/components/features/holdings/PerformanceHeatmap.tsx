@@ -567,7 +567,8 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
           </div>
 
           <div className="text-gray-600 dark:text-gray-400">
-            Total: <FormatValue value={totalMarketValue} />{" "}
+            Total: {classificationGroups[0]?.totals.currency.code}{" "}
+            <FormatValue value={totalMarketValue} />{" "}
             <LeftOutNote leftOut={valueLeftOut(leftOut)} className="text-xs" />
           </div>
         </div>

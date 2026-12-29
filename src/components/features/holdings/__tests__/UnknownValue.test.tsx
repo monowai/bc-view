@@ -17,6 +17,7 @@ import {
   makeAsset,
   makePortfolio,
   makePosition,
+  SGD,
   USD,
 } from "@test-fixtures/beancounter"
 import { renderGrandTotal } from "./testHelpers"
@@ -502,5 +503,100 @@ describe("a pension restated today: the change on the day leaves it out", () => 
     )
     expect(change()).toHaveTextContent("$0.00")
     expect(change()).not.toHaveTextContent("without")
+  })
+})
+
+describe("trade values in several currencies are never added up", () => {
+  // Worth 100 and 100 of its own currency; in Singapore dollars 130 and 90.
+  const held = (code: string, base: number): ReturnType<typeof position> => {
+    const made = position(code, "Tech", { marketValue: 100, gainOnDay: 0 })
+    made.moneyValues.BASE = {
+      ...made.moneyValues.BASE,
+      marketValue: base,
+      gainOnDay: base / 10,
+      currency: SGD,
+    }
+    return made
+  }
+  const inBase = makePortfolio({ base: SGD, currency: SGD })
+  const mixed = calculateHoldings(
+    {
+      portfolio: inBase,
+      isMixedCurrencies: true,
+      positions: { A: held("A", 130), B: held("B", 90) },
+      totals: { TRADE: { currency: SGD }, BASE: { currency: SGD } },
+    } as unknown as Parameters<typeof calculateHoldings>[0],
+    false,
+    ValueIn.TRADE,
+    GroupBy.SECTOR,
+  )
+
+  it("in the table: base values, said to be", () => {
+    const { container } = render(
+      <table>
+        <GroupBar
+          groupBy="Tech"
+          subTotals={mixed.holdingGroups.Tech.subTotals}
+          valueIn={ValueIn.TRADE}
+          isCollapsed
+          onToggleCollapse={jest.fn()}
+          stickyTop={0}
+        />
+        <SubTotal
+          groupBy="Tech"
+          subTotals={mixed.holdingGroups.Tech.subTotals}
+          valueIn={ValueIn.TRADE}
+          positionCount={2}
+        />
+      </table>,
+    )
+    const [bar, , footer] = container.querySelectorAll("tr")
+    expect(bar).toHaveTextContent(/TechSGD.*220/)
+    expect(footer).toHaveTextContent(/Sub Total - SGD.*220/)
+
+    const total = renderGrandTotal({ holdings: mixed, valueIn: ValueIn.TRADE })
+    expect(total.container.querySelector("tfoot")).toHaveTextContent(
+      /Value in SGD.*220/,
+    )
+  })
+
+  it("in the summary, its groups and their total", () => {
+    render(
+      <SummaryView
+        holdings={mixed}
+        allocationData={transformHoldingsToAllocationSlices(
+          mixed,
+          ValueIn.TRADE,
+        )}
+        groupBy={GroupBy.SECTOR as never}
+      />,
+    )
+    expect(
+      screen.getByText("Market Value", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent(/220\.00.*SGD/)
+    for (const name of [/^Tech/, /^Total/]) {
+      const cells = within(screen.getByRole("row", { name })).getAllByRole(
+        "cell",
+      )
+      expect(cells[1]).toHaveTextContent("220.00")
+      expect(cells[2]).toHaveTextContent("22.00")
+    }
+  })
+
+  it("over the cards", () => {
+    render(<CardView holdings={mixed} portfolio={inBase} valueIn="TRADE" />)
+    expect(screen.getByText(/SGD · 2 holdings/)).toBeInTheDocument()
+    expect(screen.getByTitle("Today's change")).toHaveTextContent("22.00")
+  })
+
+  it("under the heat map", () => {
+    render(
+      <PerformanceHeatmap
+        holdingGroups={mixed.holdingGroups}
+        valueIn={mixed.totalsIn}
+        portfolio={inBase}
+      />,
+    )
+    expect(screen.getByText(/^Total:/)).toHaveTextContent("Total: SGD 220.00")
   })
 })

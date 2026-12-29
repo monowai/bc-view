@@ -56,10 +56,15 @@ export default function GroupBar({
       </button>
       <span className="font-semibold text-sm text-blue-900">{groupBy}</span>
       {isCollapsed && (
-        <LeftOutNote
-          leftOut={valueLeftOut(subTotals[valueIn].leftOut)}
-          className="text-xs font-normal"
-        />
+        <>
+          <span className="text-xs font-normal">
+            {subTotals[valueIn].currency.code}
+          </span>
+          <LeftOutNote
+            leftOut={valueLeftOut(subTotals[valueIn].leftOut)}
+            className="text-xs font-normal"
+          />
+        </>
       )}
     </div>
   )

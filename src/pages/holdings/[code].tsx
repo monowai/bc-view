@@ -603,7 +603,6 @@ function HoldingsPage(): React.ReactElement {
             portfolio={holdingResults.portfolio}
             valueIn={holdingState.valueIn.value}
             groupBy={holdingState.groupBy.value}
-            isMixedCurrencies={holdingResults.isMixedCurrencies}
             targetAssetId={targetAssetId}
             onTrade={handleTrade}
             onQuickSell={handleQuickSell}
@@ -634,7 +633,7 @@ function HoldingsPage(): React.ReactElement {
           <PerformanceHeatmap
             holdingGroups={holdings.holdingGroups}
             groupReturns={holdingResults.groupReturns}
-            valueIn={holdingState.valueIn.value}
+            valueIn={holdings.totalsIn}
             portfolio={holdingResults.portfolio}
             viewByGroup={false}
           />

@@ -32,6 +32,8 @@ export interface Holdings {
   currency: Currency
   portfolio: Portfolio
   valueIn: ValueIn
+  /** The view the totals are in: BASE where trade currencies cannot be added. */
+  totalsIn: ValueIn
   viewTotals: SubTotalValues
   totals: Total
 }

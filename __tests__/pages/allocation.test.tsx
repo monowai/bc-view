@@ -63,7 +63,12 @@ function setSwr(opts: {
   })
 }
 
-const holdings = { data: { portfolio: { currency: usd } } }
+const holdings = {
+  data: {
+    portfolio: { currency: usd },
+    totals: { PORTFOLIO: { currency: usd }, TRADE: { currency: usd } },
+  },
+}
 
 describe("Allocation page", () => {
   beforeEach(() => {
@@ -134,6 +139,27 @@ describe("Allocation page", () => {
       rateDate: "today",
       pairs: [{ from: "USD", to: "SGD" }],
     })
+  })
+
+  it("converts trade values from the currency they are in", async () => {
+    mockPostFx.mockResolvedValue({
+      json: () =>
+        Promise.resolve({ data: { rates: { "SGD:USD": { rate: 0.5 } } } }),
+    })
+    setSwr({
+      holdings: {
+        data: {
+          ...holdings.data,
+          totals: { PORTFOLIO: { currency: usd }, TRADE: { currency: sgd } },
+        },
+      },
+    })
+    const user = userEvent.setup()
+    render(<Page />)
+    await user.click(screen.getByText("value-trade"))
+    expect(
+      await screen.findByText("chart:$:75:Equity=50,Cash=25"),
+    ).toBeInTheDocument()
   })
 
   it("never shows unconverted values under another currency when no rate is found", async () => {
