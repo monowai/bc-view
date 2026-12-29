@@ -16,6 +16,7 @@ const mockRun = jest.fn().mockResolvedValue(undefined)
 let mockProjection: CompositeProjectionResult | undefined
 let mockSettled = true
 let mockError: Error | null = null
+let mockNeedsBirthDate = false
 let mockPhases: CompositePhase[] = []
 let mockProperty = makePropertyChoice()
 
@@ -37,6 +38,7 @@ jest.mock("@components/features/independence/useCompositeProjection", () => ({
     isLoading: !mockSettled,
     isSettled: mockSettled,
     error: mockError,
+    needsBirthDate: mockNeedsBirthDate,
   }),
 }))
 jest.mock(
@@ -86,6 +88,7 @@ describe("JourneyReportContainer", () => {
     mockProjection = makeJourneyProjection()
     mockSettled = true
     mockError = null
+    mockNeedsBirthDate = false
     mockProperty = makePropertyChoice({ neverSell: true })
     mockPhases = [
       { planId: "p-sg", fromAge: 60, toAge: 69 },
@@ -143,6 +146,16 @@ describe("JourneyReportContainer", () => {
     render(<JourneyReportContainer {...props} />)
     expect(screen.getByText(/Composite projection failed/)).toBeInTheDocument()
     expect(screen.queryByTestId("journey-report")).not.toBeInTheDocument()
+  })
+
+  it("should ask for the date of birth instead of waiting for ever", () => {
+    mockProjection = undefined
+    mockNeedsBirthDate = true
+    render(<JourneyReportContainer {...props} />)
+    expect(
+      screen.getByRole("link", { name: /Set date of birth/ }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Preparing report...")).not.toBeInTheDocument()
   })
 
   it("should name first what the report was worked out without", () => {

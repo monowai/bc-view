@@ -477,7 +477,7 @@ function PlanView(): React.ReactElement {
     ? currentYear - independenceSettings.yearOfBirth
     : undefined
 
-  const lifeExpectancy = independenceSettings?.lifeExpectancy ?? 90
+  const lifeExpectancy = independenceSettings?.lifeExpectancy
 
   // Age at retiredOn for a retired user, else the target age. Shown until the
   // projection echoes the owner's, which for a shared plan is not the reader's.
@@ -880,7 +880,7 @@ function PlanView(): React.ReactElement {
           </div>
         )
       }
-      if (adjustedProjection) {
+      if (adjustedProjection && displayLifeExpectancy !== undefined) {
         return (
           <IndependenceReportContainer
             plan={plan}

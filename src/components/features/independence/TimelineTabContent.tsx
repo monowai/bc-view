@@ -74,7 +74,8 @@ interface TimelineTabContentProps {
   baselineProjection: RetirementProjection | null
   /** Undefined when the owner has not set one. */
   retirementAge: number | undefined
-  lifeExpectancy: number
+  /** Undefined until it is known. */
+  lifeExpectancy: number | undefined
   hideValues: boolean
   isCalculating: boolean
   /** Currency code passed for any future display use; currently unused. */
@@ -414,16 +415,18 @@ export default function TimelineTabContent({
             />
             <ReferenceLine y={0} stroke={CHART_PALETTE.loss} strokeWidth={2} />
             {/* Independence years shaded area - show in traditional view */}
-            {timelineViewMode === "traditional" && retirementAge && (
-              <ReferenceArea
-                x1={retirementAge}
-                x2={lifeExpectancy}
-                fill="#f97316"
-                fillOpacity={0.15}
-                stroke="#f97316"
-                strokeOpacity={0.3}
-              />
-            )}
+            {timelineViewMode === "traditional" &&
+              retirementAge &&
+              lifeExpectancy && (
+                <ReferenceArea
+                  x1={retirementAge}
+                  x2={lifeExpectancy}
+                  fill="#f97316"
+                  fillOpacity={0.15}
+                  stroke="#f97316"
+                  strokeOpacity={0.3}
+                />
+              )}
             <AgeMarkers markers={markers} domain={ageAxis.domain} />
             {/* Life event amounts, at the foot: the ages are named at the top. */}
             {lifeEventAges.map((event) => (

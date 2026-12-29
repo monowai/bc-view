@@ -7,7 +7,7 @@ import type {
   IndependencePlan,
   UserIndependenceSettings,
 } from "types/independence"
-import { makePlan } from "@test-fixtures/independence"
+import { makeIndependenceSettings, makePlan } from "@test-fixtures/independence"
 
 const mockUpdateJourney = jest.fn().mockResolvedValue({})
 let mockJourneys: IndependencePlan[] = []
@@ -104,6 +104,19 @@ describe("buildInitialPhases", () => {
     const phases = buildInitialPhases(plans, new Set(["p1"]), 60, 90)
 
     expect(phases).toHaveLength(0)
+  })
+
+  it("lays out nothing from an age that is not known", () => {
+    const plans = [makePlan({ id: "p1" }), makePlan({ id: "p2" })]
+    expect(buildInitialPhases(plans, new Set(), undefined, 90)).toEqual([])
+    expect(buildInitialPhases(plans, new Set(), 60, undefined)).toEqual([])
+  })
+
+  it("lays out one open-ended stage without a life expectancy", () => {
+    const plans = [makePlan({ id: "p1" })]
+    expect(buildInitialPhases(plans, new Set(), 60, undefined)).toEqual([
+      { planId: "p1", fromAge: 60, toAge: undefined },
+    ])
   })
 
   it("returns empty array when no plans provided", () => {
@@ -464,5 +477,70 @@ describe("useCompositeProjection — retired owner", () => {
     )
 
     expect(result.current.phases).toEqual(savedPhases)
+  })
+})
+
+describe("useCompositeProjection — no date of birth", () => {
+  const plans = [makePlan({ id: "p1" }), makePlan({ id: "p2" })]
+  const unborn = makeIndependenceSettings()
+  const born = makeIndependenceSettings({ yearOfBirth: 1970, monthOfBirth: 1 })
+  const useJourney = (
+    settings: UserIndependenceSettings,
+  ): ReturnType<typeof useCompositeProjection> =>
+    useCompositeProjection(plans, settings, "j1")
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date(2026, 5, 15))
+    mockJourneys = [makeJourney()]
+    mockUpdateJourney.mockClear()
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ data: { yearlyProjections: [] } }),
+    })
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+    mockJourneys = []
+  })
+
+  it("neither asks for nor saves a journey from a made-up age", async () => {
+    const { result } = renderHook(() => useJourney(unborn))
+    await act(async () => {
+      jest.advanceTimersByTime(2000)
+    })
+    expect(result.current.phases).toEqual([])
+    expect(result.current.needsBirthDate).toBe(true)
+    expect(result.current.isSettled).toBe(true)
+    expect(global.fetch).not.toHaveBeenCalled()
+    expect(mockUpdateJourney).not.toHaveBeenCalled()
+  })
+
+  it("lays the stages out once the date of birth is set", () => {
+    const { result, rerender } = renderHook(useJourney, {
+      initialProps: unborn,
+    })
+    rerender(born)
+    expect(result.current.phases).toEqual([
+      { planId: "p1", fromAge: 56, toAge: 73 },
+      { planId: "p2", fromAge: 73, toAge: undefined },
+    ])
+    expect(result.current.needsBirthDate).toBe(false)
+  })
+
+  it("still projects the stages the owner saved, so the refusal is shown", async () => {
+    const phases = [
+      { planId: "p1", fromAge: 60, toAge: 75 },
+      { planId: "p2", fromAge: 75 },
+    ]
+    mockJourneys = [makeJourney({ phases: JSON.stringify(phases) })]
+    const { result } = renderHook(() => useJourney(unborn))
+    await act(async () => {
+      jest.advanceTimersByTime(600)
+    })
+    expect(result.current.needsBirthDate).toBe(false)
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0]
+    expect(JSON.parse(init.body).phases).toEqual(phases)
   })
 })

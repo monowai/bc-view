@@ -78,6 +78,7 @@ export function makeCompositeCtx(
     compositeWorkScenarioId: undefined,
     setCompositeWorkScenarioId: jest.fn(),
     refreshProjection: jest.fn(),
+    needsBirthDate: false,
     projection: undefined,
     scenarios: undefined,
     isLoading: false,

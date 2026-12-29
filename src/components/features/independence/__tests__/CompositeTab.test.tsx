@@ -376,6 +376,20 @@ describe("CompositeTab", () => {
     expect(screen.queryByText("Nothing to project yet")).not.toBeInTheDocument()
   })
 
+  it.each(["plan", "stages"] as const)(
+    "asks for the date of birth the stages need, in %s mode",
+    (mode) => {
+      mockProjection({ phases: [], needsBirthDate: true })
+      render(<CompositeTab plans={plans} settings={settings} mode={mode} />)
+      expect(
+        screen.getByRole("link", { name: /Set date of birth/ }),
+      ).toHaveAttribute("href", "/independence?view=profile")
+      expect(
+        screen.queryByText(/Nothing to project yet|No stages yet/),
+      ).not.toBeInTheDocument()
+    },
+  )
+
   it("surfaces a projection error", () => {
     mockProjection({ error: new Error("svc-retire said no") })
     render(<CompositeTab plans={plans} settings={settings} />)

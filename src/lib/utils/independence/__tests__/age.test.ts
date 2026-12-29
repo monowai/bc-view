@@ -50,6 +50,10 @@ describe("resolveDisplayAges", () => {
     const result = resolveDisplayAges(undefined, local)
     expect(result).toEqual(local)
   })
+
+  it("knows no age that neither the echo nor the reader's settings carry", () => {
+    expect(resolveDisplayAges(undefined, {})).toEqual({})
+  })
 })
 
 describe("planRetirementAge", () => {

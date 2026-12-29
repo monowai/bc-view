@@ -71,6 +71,8 @@ export interface CompositeProjectionValue {
    * falling back to a local derivation for first paint (bc-view #1144).
    */
   currentAge?: number
+  /** No stage could be laid out, as the owner's date of birth is not set. */
+  needsBirthDate: boolean
 
   // Results
   projection: CompositeProjectionResult | undefined

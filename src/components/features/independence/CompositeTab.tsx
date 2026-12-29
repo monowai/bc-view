@@ -16,6 +16,7 @@ import {
   useCompositeProjectionContext,
 } from "./composite/CompositeProjectionContext"
 import ProjectionFailure from "./ProjectionFailure"
+import StagesNeedBirthDate from "./StagesNeedBirthDate"
 import PropertySaleChoice from "./PropertySaleChoice"
 import PlanVerdict from "./composite/PlanVerdict"
 import WealthOverTime from "./composite/WealthOverTime"
@@ -129,8 +130,16 @@ function renderMode(mode: CompositeMode): React.ReactElement {
 }
 
 function PlanNarrative(): React.ReactElement {
-  const { projection, phases, isLoading, isSettled, error, property, mc } =
-    useCompositeProjectionContext()
+  const {
+    projection,
+    phases,
+    needsBirthDate,
+    isLoading,
+    isSettled,
+    error,
+    property,
+    mc,
+  } = useCompositeProjectionContext()
   const hasRows = (projection?.yearlyProjections?.length ?? 0) > 0
 
   // Nothing is claimed until the hook has settled. Every state below is an
@@ -148,6 +157,8 @@ function PlanNarrative(): React.ReactElement {
       </div>
     )
   }
+
+  if (needsBirthDate) return <StagesNeedBirthDate />
 
   // Without stages there is no projection to run, and useCompositeProjection
   // returns early without setting an error — so every section below renders

@@ -5,6 +5,7 @@ import type {
 } from "types/independence"
 import Alert from "@components/ui/Alert"
 import ProjectionFailure from "@components/features/independence/ProjectionFailure"
+import StagesNeedBirthDate from "@components/features/independence/StagesNeedBirthDate"
 import Spinner from "@components/ui/Spinner"
 import { useCompositeProjection } from "@components/features/independence/useCompositeProjection"
 import { useCompositeMonteCarloSimulation } from "@components/features/independence/useCompositeMonteCarloSimulation"
@@ -73,7 +74,8 @@ export default function JourneyReportContainer({
     })
   }, [inputKey, seed, phases, displayCurrency, neverSell, runSimulation])
 
-  const { error: projectionError } = projectionState
+  const { error: projectionError, needsBirthDate } = projectionState
+  if (isSettled && needsBirthDate) return <StagesNeedBirthDate />
   if (!isSettled || (!projection && !projectionError)) {
     return (
       <div className="py-12 text-center">

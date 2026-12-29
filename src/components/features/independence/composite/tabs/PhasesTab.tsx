@@ -9,6 +9,7 @@ import DisplayCurrencyPicker from "../../DisplayCurrencyPicker"
 import Spinner from "@components/ui/Spinner"
 import Alert from "@components/ui/Alert"
 import ProjectionFailure from "@components/features/independence/ProjectionFailure"
+import StagesNeedBirthDate from "@components/features/independence/StagesNeedBirthDate"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useStageRateSource } from "@hooks/useStageRateSource"
 import { movePhase, setBoundaryAge } from "@utils/independence/phaseEdits"
@@ -41,6 +42,7 @@ export default function PhasesTab(): React.ReactElement {
     setDisplayCurrency,
     excludedPlanIds,
     toggleExclusion,
+    needsBirthDate,
     projection,
     scenarios,
     isLoading,
@@ -118,6 +120,10 @@ export default function PhasesTab(): React.ReactElement {
                 rateSource={rateSource}
               />
             )}
+          </div>
+        ) : needsBirthDate ? (
+          <div className="mt-4">
+            <StagesNeedBirthDate />
           </div>
         ) : (
           <div className="py-12 text-center">

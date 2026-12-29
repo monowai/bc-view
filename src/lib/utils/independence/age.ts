@@ -105,19 +105,8 @@ export interface ProjectionEchoedAges {
   lifeExpectancy?: number
 }
 
-/** The locally (client-)derived ages, used only until a projection lands. */
-export interface LocalAges {
-  currentAge: number | undefined
-  retirementAge: number | undefined
-  lifeExpectancy: number
-}
-
-export interface DisplayAges {
-  currentAge: number | undefined
-  /** Undefined when the owner has not set one. */
-  retirementAge: number | undefined
-  lifeExpectancy: number
-}
+/** Ages to show; one that is not known is absent, never a guess. */
+export type DisplayAges = ProjectionEchoedAges
 
 /**
  * Resolve the ages to show on the plan detail page.
@@ -134,7 +123,7 @@ export interface DisplayAges {
  */
 export function resolveDisplayAges(
   echoed: ProjectionEchoedAges | undefined,
-  local: LocalAges,
+  local: DisplayAges,
 ): DisplayAges {
   return {
     currentAge: echoed?.currentAge ?? local.currentAge,

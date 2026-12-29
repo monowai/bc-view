@@ -57,6 +57,8 @@ export interface UseCompositeProjectionResult {
    * derivation for first paint before any projection response exists.
    */
   currentAge: number | undefined
+  /** No stage could be laid out, as the owner's date of birth is not set. */
+  needsBirthDate: boolean
   projection: CompositeProjectionResult | undefined
   scenarios: CompositeScenarioComparison | undefined
   isLoading: boolean
@@ -80,11 +82,16 @@ export interface UseCompositeProjectionResult {
 export function buildInitialPhases(
   plans: RetirementPlan[],
   excludedPlanIds: Set<string>,
-  currentAge: number,
-  lifeExpectancy: number,
+  currentAge: number | undefined,
+  lifeExpectancy: number | undefined,
 ): CompositePhase[] {
   const included = plans.filter((p) => !excludedPlanIds.has(p.id))
-  if (included.length === 0) return []
+  if (included.length === 0 || currentAge === undefined) return []
+  // One open-ended stage has no years to share out.
+  if (included.length === 1) {
+    return [{ planId: included[0].id, fromAge: currentAge, toAge: undefined }]
+  }
+  if (lifeExpectancy === undefined) return []
 
   const totalYears = lifeExpectancy - currentAge
   const yearsPerPhase = Math.floor(totalYears / included.length)
@@ -163,15 +170,7 @@ export function useCompositeProjection(
       currentAgeFromSettings(settings) ?? currentAgeFromSettings(primaryPlan),
     [settings, primaryPlan],
   )
-  // Phase distribution (buildInitialPhases) needs a concrete number to do
-  // arithmetic with and runs BEFORE any projection exists, so it can't use
-  // the backend echo — it keeps its own fallback here. 60 is an arbitrary
-  // "reasonable default" only reachable when neither settings nor any plan
-  // carries a yearOfBirth at all (e.g. a brand-new profile); it never
-  // affects the age actually *displayed* (see `currentAge` below, which
-  // has no such fallback).
-  const phaseSeedAge = localCurrentAge ?? 60
-  const lifeExpectancy = settings?.lifeExpectancy ?? 90
+  const lifeExpectancy = settings?.lifeExpectancy
 
   const {
     plans: journeys,
@@ -191,6 +190,10 @@ export function useCompositeProjection(
     [journeys, activePlanId],
   )
   const seedKey = activePlanId ?? NO_JOURNEY
+  // Stages cannot be laid out until the owner's age is known, so a journey
+  // seeded without it is seeded again once it is.
+  const seedLatch =
+    localCurrentAge === undefined ? `${seedKey} (no age)` : seedKey
 
   const saveNeverSell = useCallback(
     (neverSellIlliquid: boolean) =>
@@ -244,7 +247,7 @@ export function useCompositeProjection(
   // request to settle (`!journeysLoading`) keeps the seed deterministic when
   // settings resolve first.
   if (
-    seededFor !== seedKey &&
+    seededFor !== seedLatch &&
     plans.length > 0 &&
     settings &&
     !journeysLoading
@@ -278,14 +281,14 @@ export function useCompositeProjection(
       const initial = buildInitialPhases(
         plans,
         exclusions,
-        phaseSeedAge,
+        localCurrentAge,
         lifeExpectancy,
       )
       setPhases(initial)
     }
 
     setHasAttempted(false)
-    setSeededFor(seedKey)
+    setSeededFor(seedLatch)
   }
 
   // Save composite config to the active journey (debounced). Demographics
@@ -293,7 +296,7 @@ export function useCompositeProjection(
   // the composite belongs to the journey that owns it. With no journey there
   // is nowhere to persist to, so the composite stays session-local.
   useEffect(() => {
-    if (seededFor !== seedKey || phases.length === 0 || !activePlanId)
+    if (seededFor !== seedLatch || phases.length === 0 || !activePlanId)
       return undefined
 
     if (saveTimer.current) clearTimeout(saveTimer.current)
@@ -318,7 +321,7 @@ export function useCompositeProjection(
     excludedPlanIds,
     compositeWorkScenarioId,
     seededFor,
-    seedKey,
+    seedLatch,
     activePlanId,
     updateJourney,
   ])
@@ -336,14 +339,14 @@ export function useCompositeProjection(
         const rebuilt = buildInitialPhases(
           plans,
           next,
-          phaseSeedAge,
+          localCurrentAge,
           lifeExpectancy,
         )
         setPhases(rebuilt)
         return next
       })
     },
-    [plans, phaseSeedAge, lifeExpectancy],
+    [plans, localCurrentAge, lifeExpectancy],
   )
 
   // Fetch projection when phases, currency or the property choice change (debounced)
@@ -429,10 +432,14 @@ export function useCompositeProjection(
     property,
     refreshProjection,
     currentAge,
+    needsBirthDate:
+      phases.length === 0 &&
+      localCurrentAge === undefined &&
+      plans.some((plan) => !excludedPlanIds.has(plan.id)),
     projection,
     scenarios,
     isLoading,
-    isSettled: seededFor === seedKey && (phases.length === 0 || hasAttempted),
+    isSettled: seededFor === seedLatch && (phases.length === 0 || hasAttempted),
     error,
   }
 }

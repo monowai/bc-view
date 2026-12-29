@@ -143,7 +143,8 @@ jest.mock("@components/features/independence/TimelineTabContent", () => {
   const R = jest.requireActual("react")
   return {
     __esModule: true,
-    default: () => R.createElement("div", null, "timeline"),
+    default: (p: { lifeExpectancy?: number }) =>
+      R.createElement("div", null, `timeline to ${p.lifeExpectancy}`),
   }
 })
 
@@ -382,7 +383,7 @@ function setup(
     adjustedProjection: {
       fiMetrics: {},
       effectiveStrategy: "FIRE",
-      planInputs: undefined,
+      planInputs: { lifeExpectancy: 92 },
     },
     baselineProjection: undefined,
     isCalculating: false,
@@ -522,7 +523,7 @@ describe("plan view page", () => {
     render(<Page />)
     await userEvent.click(screen.getByText("open-stress"))
     expect(screen.getByText("monte-carlo")).toBeInTheDocument()
-    expect(screen.getByText("timeline")).toBeInTheDocument()
+    expect(screen.getByText(/^timeline/)).toBeInTheDocument()
   })
 
   it("falls back to the standing tab on 'path' when there are no assets", async () => {
@@ -533,6 +534,16 @@ describe("plan view page", () => {
     expect(
       screen.queryByText("Independence analysis report"),
     ).not.toBeInTheDocument()
+  })
+
+  it("draws the path to an age only once it is known", async () => {
+    setup({}, {}, { adjustedProjection: undefined, isCalculating: true })
+    const { rerender } = render(<Page />)
+    await userEvent.click(screen.getByText("tab-path"))
+    expect(await screen.findByText("timeline to undefined")).toBeVisible()
+    setup()
+    rerender(<Page />)
+    expect(screen.getByText("timeline to 92")).toBeVisible()
   })
 
   it("passes the shared plan owner to the data hook for a shared plan", () => {
