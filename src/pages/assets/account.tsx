@@ -1,9 +1,9 @@
 import React, { useMemo, useEffect, useState } from "react"
 import { Controller, SubmitHandler, useForm } from "react-hook-form"
 import {
+  Asset,
   AssetCategory,
   AssetRequest,
-  AssetResponse,
   CurrencyOption,
   PolicyType,
   SubAccountRequest,
@@ -13,6 +13,7 @@ import { ccyKey, categoriesKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { useRouter } from "next/router"
 import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import { rootLoader } from "@components/ui/PageLoader"
+import Alert from "@components/ui/Alert"
 import { errorOut } from "@components/errors/ErrorOut"
 import useSwr from "swr"
 import { currencyOptions } from "@lib/currency"
@@ -28,12 +29,15 @@ import { buildCompositeBalanceTrn } from "@utils/trns/compositeBalanceTrn"
 import PortfolioPickerDialog from "@components/features/portfolios/PortfolioPickerDialog"
 import { todayIso } from "@lib/formatters"
 import { createAssets, saveAssetConfig } from "@utils/api/client/assets"
+import { ApiError, dataOrThrow } from "@utils/api/client/request"
 import { createTrns } from "@utils/api/client/trns"
 import { sectorsKey, setAssetSector } from "@utils/api/client/classifications"
 import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
 import { isUserValued } from "@lib/assets/userValued"
 import { formChanged } from "@lib/formChanged"
 import { useDiscardPrompt } from "@hooks/useDiscardPrompt"
+
+const NOT_CREATED = "The asset could not be created."
 
 interface SectorInfo {
   code: string
@@ -87,6 +91,8 @@ export default withPageAuthRequired(
     const [lockedUntilDate, setLockedUntilDate] = useState("")
     // The institution a bank account or fund is held with; empty for none.
     const [institutionId, setInstitutionId] = useState("")
+    /** Why the asset was not created, until the next try. */
+    const [refusal, setRefusal] = useState<string | null>(null)
     const [subAccounts, setSubAccounts] = useState<SubAccountRequest[]>([])
     const [cpfLifePlan, setCpfLifePlan] = useState<
       "STANDARD" | "BASIC" | "ESCALATING" | undefined
@@ -271,6 +277,7 @@ export default withPageAuthRequired(
     }
 
     const handleSubmit: SubmitHandler<AccountFormInput> = (formData) => {
+      setRefusal(null)
       validateInput(accountInputSchema, formData)
         .then(() => {
           const assetRequest: AssetRequest = {
@@ -289,16 +296,11 @@ export default withPageAuthRequired(
           }
 
           createAssets(assetRequest)
-            .then((response) => {
-              if (!response.ok) {
-                console.error(`HTTP error! status: ${response.status}`)
-                return undefined
-              }
-              return response.json()
-            })
-            .then(async (data: AssetResponse | undefined) => {
-              if (!data) return
-              const createdAsset = Object.values(data.data)[0]
+            .then((response) =>
+              dataOrThrow<Record<string, Asset>>(response, NOT_CREATED),
+            )
+            .then(async (made) => {
+              const createdAsset = Object.values(made)[0]
               if (createdAsset) {
                 // Set sector classification if provided
                 if (formData.sector?.value) {
@@ -358,6 +360,7 @@ export default withPageAuthRequired(
             })
             .catch((err) => {
               console.error(`Error creating asset: ${err.message}`)
+              setRefusal(err instanceof ApiError ? err.message : NOT_CREATED)
             })
         })
         .catch((e) => {
@@ -523,6 +526,7 @@ export default withPageAuthRequired(
             </div>
           )}
 
+          {refusal && <Alert className="mt-6">{refusal}</Alert>}
           <div className="flex items-center justify-between mt-6">
             <button
               type="submit"

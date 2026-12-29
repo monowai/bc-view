@@ -32,6 +32,9 @@ import {
 import { rootLoader } from "@components/ui/PageLoader"
 import TradeTypeController from "@components/features/transactions/TradeTypeController"
 import SettlementAccountSelect from "@components/features/transactions/SettlementAccountSelect"
+import CashPortfolioField, {
+  useCashPortfolio,
+} from "@components/features/transactions/CashPortfolioField"
 import BrokerSelectionDialog from "@components/features/transactions/BrokerSelectionDialog"
 import TrnFormDialog, {
   HeaderIconButton,
@@ -142,7 +145,7 @@ const TradeInputForm: React.FC<{
     reset,
     getValues,
     getFieldState,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, isSubmitted },
   } = useForm({
     resolver: yupResolver(schema),
     defaultValues,
@@ -728,11 +731,25 @@ const TradeInputForm: React.FC<{
     return allCashBalances
   }, [allCashBalances])
 
+  // A saved transaction opens on the account it has: no default replaces it
+  // until its currency or broker changes. Reads the form as it is now, because
+  // on the first pass the rendered values are still the blank form's.
+  const keepsSavedAccount = useCallback(
+    (): boolean =>
+      !!transaction?.cashAsset &&
+      watch("settlementAccount")?.value === transaction.cashAsset.id &&
+      watch("tradeCurrency")?.value === transaction.tradeCurrency.code &&
+      (watch("brokerId") || "") === (transaction.broker?.id ?? ""),
+    [transaction, watch],
+  )
+
   // Auto-set default settlement account when trade currency changes
   // Skip if a broker with a matching settlement account is selected
   useEffect(() => {
     const currentSettlement = watch("settlementAccount")
     const currentBrokerId = watch("brokerId")
+
+    if (keepsSavedAccount()) return
 
     if (
       currentBrokerId &&
@@ -767,6 +784,7 @@ const TradeInputForm: React.FC<{
     setValue,
     watch,
     brokers,
+    keepsSavedAccount,
   ])
 
   // Watch brokerId for auto-selecting settlement account
@@ -775,6 +793,7 @@ const TradeInputForm: React.FC<{
   // Auto-select settlement account based on broker's default for the currency
   useEffect(() => {
     if (!selectedBrokerId || !currentTradeCurrency) return
+    if (keepsSavedAccount()) return
 
     const resolved = resolveBrokerSettlementAccount({
       brokerId: selectedBrokerId,
@@ -791,6 +810,7 @@ const TradeInputForm: React.FC<{
     brokers,
     allBankAccounts,
     setValue,
+    keepsSavedAccount,
   ])
 
   // The form may fill a broker for the user when none is chosen (create mode
@@ -898,6 +918,19 @@ const TradeInputForm: React.FC<{
     editedTradeAmount,
   ])
 
+  // An expense or income can move the cash of another portfolio than its own.
+  const settlement = watch("settlementAccount")
+  const namedAccountId =
+    settlement?.market === "CASH" ? "" : (settlement?.value ?? "")
+  const asksCash = modalOpen && isSimpleAmountType(type?.value)
+  const cashPortfolio = useCashPortfolio({
+    accountId: asksCash ? namedAccountId : "",
+    portfolio: effectivePortfolio,
+    portfolios,
+    transaction: asksCash ? transaction : undefined,
+    formKey: brokerFillEpoch,
+  })
+
   if (marketsLoading || tradeAccountsLoading || ccyLoading)
     return rootLoader("Loading...")
 
@@ -922,7 +955,14 @@ const TradeInputForm: React.FC<{
   const needsPrice = !isSimpleAmount && (!price || price <= 0)
   const closeForm = (): void =>
     isEditMode ? editMode?.onClose() : setModalOpen(false)
-  const submitForm = handleSubmit(async (data) => {
+  const submitForm = handleSubmit(async (values) => {
+    // Enter submits past the disabled button.
+    if (cashPortfolio.pending) return
+    if (cashPortfolio.shown && !cashPortfolio.value) {
+      setActiveTab("settlement")
+      return
+    }
+    const data = { ...values, cashPortfolioId: cashPortfolio.toSave }
     if (isEditMode && transaction && editMode) {
       await submitEditMode({
         data: data as any,
@@ -965,7 +1005,8 @@ const TradeInputForm: React.FC<{
       })
     }
   })
-  const hasChanges = isDirty || portfolioChanged || modelChanged
+  const hasChanges =
+    isDirty || portfolioChanged || modelChanged || cashPortfolio.changed
 
   return (
     <>
@@ -1058,7 +1099,7 @@ const TradeInputForm: React.FC<{
           submitLabel={isEditMode ? "Save" : "Submit"}
           submittingLabel="Saving..."
           isSubmitting={isSubmitting}
-          submitDisabled={isEditMode && !hasChanges}
+          submitDisabled={(isEditMode && !hasChanges) || cashPortfolio.pending}
           summary={
             <TrnSummary
               testId="trade-summary"
@@ -1229,47 +1270,44 @@ const TradeInputForm: React.FC<{
                   </div>
                 )}
 
-                {/* Amount - shown for EXPENSE/INCOME types */}
+                {/* Amount and fees side by side, so that the description below them
+                    needs no scrolling. */}
                 {isSimpleAmount && (
                   <div>
-                    <label htmlFor="trade-amount" className={labelClass}>
-                      {isIncome ? "Income Amount" : "Expense Amount"}
-                    </label>
-                    <Controller
-                      name="tradeAmount"
-                      control={control as any}
-                      render={({ field }) => (
-                        <MathInput
-                          id="trade-amount"
-                          value={field.value}
-                          onChange={field.onChange}
-                          emptyAs={0}
-                          className={`${inputClass} text-lg font-medium`}
-                          placeholder={
-                            isIncome
-                              ? "Enter income amount"
-                              : "Enter expense amount"
-                          }
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="trade-amount" className={labelClass}>
+                          {isIncome ? "Income Amount" : "Expense Amount"}
+                        </label>
+                        <Controller
+                          name="tradeAmount"
+                          control={control as any}
+                          render={({ field }) => (
+                            <MathInput
+                              id="trade-amount"
+                              value={field.value}
+                              onChange={field.onChange}
+                              emptyAs={0}
+                              className={inputClass}
+                              placeholder="0.00"
+                            />
+                          )}
                         />
-                      )}
-                    />
+                      </div>
+                      <TrnMathField
+                        name="fees"
+                        control={control as any}
+                        label={"Fees"}
+                        labelClassName={labelClass}
+                        inputClassName={inputClass}
+                      />
+                    </div>
                     <p className="text-xs text-gray-500 mt-1">
                       {isIncome
                         ? "This amount will be credited to the settlement account"
                         : "This amount will be debited from the settlement account"}
                     </p>
                   </div>
-                )}
-
-                {/* Fees - shown for EXPENSE/INCOME types */}
-                {isSimpleAmount && (
-                  <TrnMathField
-                    name="fees"
-                    control={control as any}
-                    label={"Fees"}
-                    labelClassName={labelClass}
-                    inputClassName={inputClass}
-                  />
                 )}
 
                 {/* Quantity, Price, Fees - hidden for EXPENSE/INCOME types */}
@@ -1587,6 +1625,13 @@ const TradeInputForm: React.FC<{
                     defaultValue={preferredCashAsset}
                   />
                 </div>
+
+                <CashPortfolioField
+                  cash={cashPortfolio}
+                  portfolio={effectivePortfolio}
+                  isIncome={isIncome}
+                  invalid={isSubmitted}
+                />
 
                 {/* Charges — hidden for EXPENSE/INCOME (they have fees on Trade tab) */}
                 {!isSimpleAmount && (

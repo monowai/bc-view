@@ -122,6 +122,17 @@ jest.mock("@components/features/wealth/QuickActionCards", () => ({
   __esModule: true,
   default: () => <div data-testid="quick-actions" />,
 }))
+jest.mock("@components/features/wealth/SpendLogDialog", () => ({
+  __esModule: true,
+  default: ({ onClose }: { onClose: () => void }) => (
+    <div role="dialog" aria-label="Monthly Spend">
+      <input aria-label="Being entered" />
+      <button type="button" onClick={onClose}>
+        Close
+      </button>
+    </div>
+  ),
+}))
 jest.mock("@components/features/independence/PayslipModal", () => ({
   __esModule: true,
   default: () => <div data-testid="payslip-modal" />,
@@ -632,5 +643,47 @@ describe("/wealth — pay slip", () => {
 
     expect(screen.queryByTestId("details")).not.toBeInTheDocument()
     expect(screen.getByTestId("payslip-modal")).toBeInTheDocument()
+  })
+})
+
+describe("/wealth — the spend log", () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockJourneys = []
+    mockSwr([])
+  })
+
+  it("keeps what is being entered while the figures are fetched again", () => {
+    const { rerender } = render(<WealthPage />)
+    fireEvent.click(screen.getByRole("button", { name: "Log spend" }))
+    fireEvent.change(screen.getByLabelText("Being entered"), {
+      target: { value: "half done" },
+    })
+
+    // A portfolio made in the log changes the net worth, which is asked again.
+    const answered = (useSwr as jest.Mock).getMockImplementation() as (
+      key: string | null,
+    ) => unknown
+    ;(useSwr as jest.Mock).mockImplementation((key: string | null) =>
+      key?.startsWith("/api/net-worth")
+        ? { data: undefined, error: null, isLoading: true }
+        : answered(key),
+    )
+    rerender(<WealthPage />)
+    expect(screen.getByTestId("loading")).toBeInTheDocument()
+    expect(screen.getByLabelText("Being entered")).toHaveValue("half done")
+
+    ;(useSwr as jest.Mock).mockImplementation(answered)
+    rerender(<WealthPage />)
+    expect(screen.getByLabelText("Being entered")).toHaveValue("half done")
+  })
+
+  it("closes", () => {
+    render(<WealthPage />)
+    fireEvent.click(screen.getByRole("button", { name: "Log spend" }))
+    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    expect(
+      screen.queryByRole("dialog", { name: "Monthly Spend" }),
+    ).not.toBeInTheDocument()
   })
 })

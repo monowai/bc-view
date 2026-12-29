@@ -1633,7 +1633,7 @@ describe("commit: broker", () => {
       "PORTFOLIO_DEFAULT",
     ],
     ["not set", { id: "p1", defaultBrokerId: null }, "NO_ACCOUNT"],
-    ["not known", undefined, "PORTFOLIO_DEFAULT"],
+    ["not known", undefined, "NOT_KNOWN"],
   ])(
     "says what naming no broker means when the default is %s",
     async (_, portfolio, expected) => {

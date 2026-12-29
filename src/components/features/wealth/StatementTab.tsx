@@ -108,6 +108,8 @@ import RecordedStatements, { titleOf } from "./RecordedStatements"
 import { money, shortDate } from "./statementFormat"
 import type { SpendAccount } from "./useSpendLog"
 import BankAccountPicker from "./BankAccountPicker"
+import { useAccountNumbers } from "@hooks/useAccountNumbers"
+import { numberCheck } from "@lib/assets/accountNumber"
 import StatementKindIcon, { kindName } from "./StatementKindIcon"
 import ImageConsent from "./ImageConsent"
 import UnknownCard from "./UnknownCard"
@@ -332,6 +334,10 @@ export default function StatementTab({
     settingOf,
     unavailable: settingsUnavailable,
   } = useStatementAccounts()
+  const statementNumber = bank ? proposal?.cards[0]?.accountNumber : null
+  const { numbers, save: saveNumber } = useAccountNumbers(
+    Boolean(statementNumber),
+  )
   const nameOfAccount = (id: string): string | undefined =>
     accounts.find((a) => a.id === id)?.name
   const categoryData =
@@ -783,7 +789,16 @@ export default function StatementTab({
         ...request,
         statementId: continuing ?? undefined,
         fileHash: hash,
-        ...(bank && { account: { ...account, closingBalance } }),
+        ...(bank && {
+          account: {
+            ...account,
+            // One worked out from the lines waits until the user has been asked about it.
+            closingBalance:
+              toConfirm === 0 || typedClosing !== null
+                ? closingBalance
+                : account.closingBalance,
+          },
+        }),
       })
       if (!res.ok) {
         setRecordError(
@@ -792,6 +807,14 @@ export default function StatementTab({
         return
       }
       const done = (await res.json()) as StatementRecordResponse
+      // The statement's number is the account's when it has none. Not kept, the next statement brings it again.
+      const kept = numbers?.[account.cashAssetId]
+      if (
+        statementNumber &&
+        numbers &&
+        numberCheck(statementNumber, kept) === "keep"
+      )
+        void saveNumber(account.cashAssetId, statementNumber).catch(() => {})
       // Back to the accounts still to record, else to the first screen, the file kept as recorded.
       startReview(null)
       setRecorded({
@@ -834,9 +857,11 @@ export default function StatementTab({
     toConfirm === 0 &&
     moved.length > 0 &&
     (!match || sheetsLoading || confirmedLines(moved, match, picks) === null)
-  // How the account is recorded must be known, and the balance it is then set to.
+  // Asked last, and only where the account is set to it.
+  const asksClosing = bank && accountSettings && !everyLine && toConfirm === 0
+  // How the account is recorded must be known, and the balance once asked for.
   const balanceHold =
-    bank && (!accountSettings || (!everyLine && closingBalance === null))
+    bank && (!accountSettings || (asksClosing && closingBalance === null))
   const unbilled = Boolean(proposal?.unbilled)
   const statementLabel = toConfirm > 0 ? "Save progress" : "Record statement"
   const recordButton = (
@@ -1069,6 +1094,10 @@ export default function StatementTab({
                 currency={currencyUnread ? null : currency}
                 value={account}
                 fixed={continuing !== null && account.cashAssetId !== ""}
+                suggestedName={[proposal.issuer, proposal.cards[0]?.lastFour]
+                  .filter(Boolean)
+                  .join(" ")}
+                accountNumber={statementNumber}
                 onChange={chooseAccount}
                 onCurrency={(chosen) => void takeCurrency(chosen)}
               />
@@ -1082,20 +1111,10 @@ export default function StatementTab({
           {accountChosen && (
             <>
               {bank && accountSettings && (
-                <>
-                  <AccountRecording
-                    name={nameOfAccount(account.cashAssetId) ?? "This account"}
-                    setting={settingOf(account.cashAssetId)}
-                  />
-                  {!everyLine && (
-                    <ClosingBalance
-                      typed={typedClosing}
-                      printed={account.closingBalance}
-                      closing={closingBalance}
-                      onChange={setTypedClosing}
-                    />
-                  )}
-                </>
+                <AccountRecording
+                  name={nameOfAccount(account.cashAssetId) ?? "This account"}
+                  setting={settingOf(account.cashAssetId)}
+                />
               )}
               <section
                 aria-label="Transactions"
@@ -1153,6 +1172,14 @@ export default function StatementTab({
                   adjustment={adjustment}
                   onAdjust={setAdjustment}
                   onPayslipChanged={() => void matchAgain()}
+                />
+              )}
+              {asksClosing && (
+                <ClosingBalance
+                  typed={typedClosing}
+                  printed={account.closingBalance}
+                  closing={closingBalance}
+                  onChange={setTypedClosing}
                 />
               )}
               {toConfirm > 0 && (
@@ -1601,7 +1628,7 @@ function ConfirmButton({
   onToggle,
 }: {
   confirmed: boolean
-  /** What it does while there is something to confirm: "Confirm 3". */
+  /** What it does while there is something to confirm: "Confirm", or "Confirm 3" for some. */
   label: string
   /** What is confirmed, for a screen reader. */
   of: string
@@ -1695,7 +1722,12 @@ function TransactionGroup({
           {group.confirmable.length > 0 && (
             <ConfirmButton
               confirmed={!confirmAll}
-              label={`Confirm ${group.toConfirm}`}
+              // The heading counts the lines: this counts those left only once some are done.
+              label={
+                group.toConfirm < group.lines.length
+                  ? `Confirm ${group.toConfirm}`
+                  : "Confirm"
+              }
               of={group.label}
               onToggle={() => onConfirm(group.confirmable, confirmAll)}
             />

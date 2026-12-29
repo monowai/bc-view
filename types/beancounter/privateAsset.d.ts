@@ -135,6 +135,11 @@ export interface PrivateAssetConfigRequest {
   withdrawalTaxRate?: number
 }
 
+/** The bank's own number of each of the caller's accounts that has one, by asset id. */
+export interface AccountNumbersResponse {
+  data: Record<string, string>
+}
+
 export interface PrivateAssetConfigResponse {
   data: PrivateAssetConfig
 }

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useId, useMemo, useRef } from "react"
 import useSWR from "swr"
 import { Asset, AssetEdits, CurrencyOption } from "types/beancounter"
 import { PolicyType, SubAccountRequest, TaxTreatment } from "types/beancounter"
-import { getAssetCurrency } from "@lib/assets/assetUtils"
+import { ACCOUNT_CATEGORY, getAssetCurrency } from "@lib/assets/assetUtils"
 import MathInput from "@components/ui/MathInput"
 import { amountOrBlank } from "@lib/formatters"
 import CompositeAssetEditor from "@components/features/assets/CompositeAssetEditor"
@@ -15,6 +15,7 @@ import { isActive, isUserValued, userValuedEdits } from "@lib/assets/userValued"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import { useModalFocus } from "@hooks/useModalFocus"
+import { useAccountNumbers } from "@hooks/useAccountNumbers"
 import { useDiscardPrompt } from "@hooks/useDiscardPrompt"
 import { formChanged } from "@lib/formChanged"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
@@ -121,6 +122,9 @@ const defaultConfigState: AssetConfigState = {
   subAccounts: [],
 }
 
+/** As many characters as svc-data keeps. */
+const MAX_ACCOUNT_NUMBER = 40
+
 type EditTab = "details" | "income" | "projections"
 
 interface EditAccountDialogProps {
@@ -151,6 +155,16 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const [institutionId, setInstitutionId] = useState(asset.institutionId ?? "")
   const [active, setActive] = useState(isActive(asset))
   const activeId = useId()
+  const {
+    numbers,
+    failed: numbersFailed,
+    save: saveNumber,
+  } = useAccountNumbers(category === ACCOUNT_CATEGORY)
+  const numberId = useId()
+  /** As typed; null until the user changes it. */
+  const [typedNumber, setTypedNumber] = useState<string | null>(null)
+  const keptNumber = numbers?.[asset.id] ?? ""
+  const accountNumber = typedNumber ?? keptNumber
   // Expected return rate as percentage (e.g., 3.0 for 3%)
   const [expectedReturnRate, setExpectedReturnRate] = useState(
     percentText(asset.expectedReturnRate),
@@ -412,6 +426,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
         institutionId: asset.institutionId ?? "",
         active: isActive(asset),
         expectedReturnRate: percentText(asset.expectedReturnRate),
+        accountNumber: keptNumber,
         config: loadedConfig,
       },
       {
@@ -423,6 +438,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
         institutionId,
         active,
         expectedReturnRate,
+        accountNumber,
         config,
       },
     )
@@ -436,6 +452,10 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     setIsSubmitting(true)
     setError(null)
     try {
+      // First, so that one refused leaves nothing half saved.
+      if (category === ACCOUNT_CATEGORY && accountNumber !== keptNumber)
+        await saveNumber(asset.id, accountNumber)
+
       // Null clears the stored rate. A box that was empty all along leaves it:
       // the asset may have come here without its rate.
       const noRate = asset.expectedReturnRate == null ? undefined : null
@@ -640,6 +660,34 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 ))}
               </select>
             </div>
+
+            {category === ACCOUNT_CATEGORY && (
+              <div>
+                <label
+                  htmlFor={numberId}
+                  className="block text-sm font-medium text-gray-700 mb-1"
+                >
+                  Account number
+                </label>
+                <input
+                  id={numberId}
+                  type="text"
+                  autoComplete="off"
+                  data-1p-ignore
+                  maxLength={MAX_ACCOUNT_NUMBER}
+                  value={accountNumber}
+                  // Until it is known, a number typed could replace one unseen.
+                  disabled={isSubmitting || !numbers}
+                  onChange={(e) => setTypedNumber(e.target.value)}
+                  className={ASSET_FORM_INPUT_CLASS}
+                />
+                {numbersFailed && !numbers && (
+                  <p role="alert" className="mt-1 text-sm text-loss">
+                    The account number could not be loaded. Try again later.
+                  </p>
+                )}
+              </div>
+            )}
 
             {isUserValued(category) && (
               <>

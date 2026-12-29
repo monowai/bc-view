@@ -1,6 +1,6 @@
 import React, { useMemo } from "react"
 import useSWR from "swr"
-import { Portfolio } from "types/beancounter"
+import { AssetPositionsResponse, Portfolio } from "types/beancounter"
 import { toAssetArray } from "@lib/assets/assetUtils"
 import {
   accountsKey,
@@ -87,21 +87,35 @@ export function preferredCashAssetId(
 }
 
 /**
- * The portfolios holding `assetId`, from its where-held lookup (one targeted
- * request, not a scan of every portfolio); undefined until known.
+ * The portfolios holding `assetId` and what each has of it, from its where-held
+ * lookup (one targeted request, not a scan of every portfolio); undefined until known.
  */
+export function useAccountHoldings(assetId: string | undefined): {
+  held: { id: string; balance: number }[] | undefined
+  failed: boolean
+} {
+  const key = assetId ? assetPositionsKey(assetId) : null
+  const { data, error } = useSWR<AssetPositionsResponse>(
+    key,
+    simpleFetcher(key ?? ""),
+  )
+  return {
+    held:
+      data &&
+      data.data.flatMap(({ portfolio, balance }) =>
+        portfolio ? { id: portfolio.id, balance } : [],
+      ),
+    failed: error !== undefined && data === undefined,
+  }
+}
+
+/** The portfolios holding `assetId`; undefined until known. */
 export function useHoldingPortfolioIds(assetId: string | undefined): {
   ids: string[] | undefined
   failed: boolean
 } {
-  const key = assetId ? assetPositionsKey(assetId) : null
-  const { data, error } = useSWR<{
-    data?: Array<{ portfolio?: { id: string } }>
-  }>(key, simpleFetcher(key ?? ""))
-  return {
-    ids: data && (data.data ?? []).flatMap((p) => p.portfolio?.id ?? []),
-    failed: error !== undefined && data === undefined,
-  }
+  const { held, failed } = useAccountHoldings(assetId)
+  return { ids: held?.map((h) => h.id), failed }
 }
 
 /** The first portfolio holding `assetId`, or "" until known or when none. */

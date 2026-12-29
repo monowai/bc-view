@@ -3,18 +3,20 @@ import useSwr from "swr"
 import { ccyKey, simpleFetcher } from "@utils/api/fetchHelper"
 import type { Currency } from "types/beancounter"
 
-/** The currency of a portfolio the import creates. */
+/** The currency of a portfolio or an account being created. */
 export default function CurrencySelect({
   id,
   value,
   disabled,
   className,
+  help = "The new portfolio reports and keeps its costs in this currency.",
   onChange,
 }: {
   id: string
   value: string
   disabled: boolean
   className: string
+  help?: string
   onChange: (currency: string) => void
 }): React.ReactElement {
   const { data, error } = useSwr<{ data: Currency[] }, Error>(
@@ -45,9 +47,7 @@ export default function CurrencySelect({
           </option>
         ))}
       </select>
-      <p className="text-xs text-gray-500 mt-1">
-        The new portfolio reports and keeps its costs in this currency.
-      </p>
+      <p className="text-xs text-gray-500 mt-1">{help}</p>
       {error && (
         <p role="alert" className="text-xs text-red-600 mt-1">
           {`The currencies could not be loaded, so only ${value} can be chosen. Reload the page to choose another.`}

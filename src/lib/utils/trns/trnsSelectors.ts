@@ -137,6 +137,7 @@ function denormalizeTrn(
     modelId: dto.modelId ?? undefined,
     subAccounts: dto.subAccounts ?? undefined,
     costDate: dto.costDate ?? undefined,
+    cashPortfolioId: dto.cashPortfolioId ?? undefined,
   }
 }
 

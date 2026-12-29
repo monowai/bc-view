@@ -305,6 +305,8 @@ export interface TradeFormValues {
   brokerId: string
   /** ADD only: when it was paid for. Blank means the trade date. */
   costDate?: string
+  /** EXPENSE and INCOME only: the portfolio whose cash it moves. None leaves it to the server. */
+  cashPortfolioId?: string
 }
 
 /**
@@ -558,6 +560,7 @@ export const resolveBrokerSettlementAccount = (params: {
     value: bankAccount.id,
     label: accountLabel(bankAccount),
     currency: getAssetCurrency(bankAccount),
+    market: "PRIVATE",
   }
 }
 

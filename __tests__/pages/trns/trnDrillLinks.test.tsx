@@ -99,6 +99,7 @@ const ladderView = (trns: object[]): void => {
   stubSwr({
     "cash-ladder": { data: trns },
     "/assets/": { data: cashAsset },
+    "/portfolios?inactive": { data: [{ id: "p7", code: "CHOSEN" }] },
     "/portfolios/fund": { data: { id: "fund", code: "FUND" } },
     "/portfolios/": {
       data: { id: "p1", code: "PF1", cashPortfolioId: "fund" },
@@ -246,6 +247,21 @@ describe("cash ladder: an auto-settle leg folds into its trade", () => {
       screen.getAllByRole("link", { name: "Buy 2 Apple Inc · CB" }).length,
     ).toBeGreaterThan(0)
     expect(screen.getAllByText("· from FUND").length).toBeGreaterThan(0)
+  })
+
+  it("names the portfolio chosen to pay for the trade, not the usual one", () => {
+    const [leg, trade] = pair()
+    ladderView([leg, { ...trade, cashPortfolioId: "p7" }])
+    render(<CashLadder />)
+
+    expect(screen.getAllByText("· from CHOSEN").length).toBeGreaterThan(0)
+    expect(screen.queryByText("· from FUND")).not.toBeInTheDocument()
+
+    expand()
+    expect(
+      screen.getAllByRole("button", { name: "Settles this BUY · from CHOSEN" })
+        .length,
+    ).toBeGreaterThan(0)
   })
 
   it("shows the cash the trade moved, unsigned, as it passes straight through", () => {

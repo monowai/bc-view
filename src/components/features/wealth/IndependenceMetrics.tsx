@@ -31,7 +31,6 @@ import {
 import RetiredMetrics from "@components/features/wealth/RetiredMetrics"
 import WorkingMetrics from "@components/features/wealth/WorkingMetrics"
 import { useRetiredMetricsData } from "@components/features/wealth/useRetiredMetricsData"
-import SpendLogDialog from "@components/features/wealth/SpendLogDialog"
 
 interface MonthlyInvestmentData {
   startDate: string
@@ -57,32 +56,31 @@ interface IndependenceMetricsProps {
   displayCurrency: Currency | null
   collapsed: boolean
   onToggle: () => void
+  onLogSpend: () => void
 }
 
 /** Drawdown cards, fed by the data only a retired owner needs. */
 function RetiredMetricsSection({
   basis,
   displayCurrency,
+  onLogSpend,
 }: {
   basis: RetiredBasis
   displayCurrency: Currency | null
+  onLogSpend: () => void
 }): React.ReactElement {
   const cardData = useRetiredMetricsData(basis)
-  const [showSpend, setShowSpend] = useState(false)
   const currencySymbol =
     displayCurrency?.code === basis.currency
       ? displayCurrency.symbol
       : `${basis.currency} `
   return (
-    <>
-      <RetiredMetrics
-        basis={basis}
-        currencySymbol={currencySymbol}
-        onLogSpend={() => setShowSpend(true)}
-        {...cardData}
-      />
-      {showSpend && <SpendLogDialog onClose={() => setShowSpend(false)} />}
-    </>
+    <RetiredMetrics
+      basis={basis}
+      currencySymbol={currencySymbol}
+      onLogSpend={onLogSpend}
+      {...cardData}
+    />
   )
 }
 
@@ -94,16 +92,19 @@ function JourneyRetiredSection({
   journey,
   projection,
   displayCurrency,
+  onLogSpend,
 }: {
   journey: IndependencePlan
   projection: CompositeProjectionResult
   displayCurrency: Currency | null
+  onLogSpend: () => void
 }): React.ReactElement {
   const { settings } = useIndependenceSettings()
   return (
     <RetiredMetricsSection
       basis={journeyRetiredBasis(journey, projection, settings?.lifeExpectancy)}
       displayCurrency={displayCurrency}
+      onLogSpend={onLogSpend}
     />
   )
 }
@@ -131,9 +132,9 @@ export default function IndependenceMetrics({
   displayCurrency,
   collapsed,
   onToggle,
+  onLogSpend,
 }: IndependenceMetricsProps): React.ReactElement {
   const [showInvestmentModal, setShowInvestmentModal] = useState(false)
-  const [showSpend, setShowSpend] = useState(false)
 
   // The journey speaks for the owner; the phase only when there is no journey
   // projection to ask. Until the journey answers, hold the loading state
@@ -186,6 +187,7 @@ export default function IndependenceMetrics({
           journey={view.journey}
           projection={view.projection}
           displayCurrency={displayCurrency}
+          onLogSpend={onLogSpend}
         />
       )
     }
@@ -197,21 +199,19 @@ export default function IndependenceMetrics({
             unlinkedPlanChoice(primaryPlan, journey),
           )}
           displayCurrency={displayCurrency}
+          onLogSpend={onLogSpend}
         />
       )
     }
     return (
-      <>
-        <WorkingMetrics
-          basis={view.basis}
-          loading={projectionLoading}
-          invested={monthlyInvestmentData?.totalInvested}
-          displayCurrency={displayCurrency}
-          onShowInvestments={() => setShowInvestmentModal(true)}
-          onLogSpend={() => setShowSpend(true)}
-        />
-        {showSpend && <SpendLogDialog onClose={() => setShowSpend(false)} />}
-      </>
+      <WorkingMetrics
+        basis={view.basis}
+        loading={projectionLoading}
+        invested={monthlyInvestmentData?.totalInvested}
+        displayCurrency={displayCurrency}
+        onShowInvestments={() => setShowInvestmentModal(true)}
+        onLogSpend={onLogSpend}
+      />
     )
   })()
 

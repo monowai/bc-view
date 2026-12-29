@@ -37,6 +37,8 @@ export type BankStatementLine = Omit<StatementLine, "purpose"> & {
 
 export interface BankStatementAccount {
   lastFour: string | null
+  /** The whole number, when the statement prints it. */
+  accountNumber?: string | null
   currency: string | null
   /** The printed closing balance; negative when overdrawn. */
   closingBalance: number | null
@@ -56,6 +58,8 @@ export interface BankStatementProposal {
 
 export interface StatementCard {
   lastFour: string | null
+  /** A bank account's whole number, when its statement prints it. */
+  accountNumber?: string | null
   /** The card's printed total of new transactions; null when not printed. */
   subTotal: number | null
   /** The card's printed closing balance; absent for a recorded statement continued. */
