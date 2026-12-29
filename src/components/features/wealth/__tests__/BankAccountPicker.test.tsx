@@ -351,15 +351,15 @@ describe("BankAccountPicker", () => {
   })
 
   it("keeps what was typed and says why when the account is refused", async () => {
-    refusal = { status: 400, message: "Unable to resolve asset UOB-1234" }
+    const inUse =
+      "You already have an asset with the code RAINY-DAY. Use another name or code."
+    refusal = { status: 409, message: inUse }
     show()
     press("New account")
     typeName("Rainy day")
     press("Create")
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /already have one with this name/,
-    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(inUse)
     expect(screen.getByLabelText("Name")).toHaveValue("Rainy day")
     expect(screen.getByTestId("account")).toBeEmptyDOMElement()
 
