@@ -132,6 +132,8 @@ export interface CompositeProjectionResult {
    * today; null when it is never reached. Absent from an older svc-retire.
    */
   fiAchievementAge?: number | null
+  /** The rate {@link fiNumber} rises by for that, as a fraction. */
+  fiInflationRate?: number | null
   /** Years until {@link fiAchievementAge}. Absent from an older svc-retire. */
   realYearsToFi?: number | null
   /** Progress toward fiNumber as %; unclamped (can exceed 100). */

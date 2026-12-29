@@ -263,6 +263,11 @@ export interface FiMetrics {
   netMonthlyExpenses: number
   /** Total monthly income (pension + social security + other + rental) */
   totalMonthlyIncome: number
+  /**
+   * The part of {@link totalMonthlyIncome} that is paid now, which
+   * {@link netMonthlyExpenses} takes off. Absent from an older svc-retire.
+   */
+  incomeInPaymentMonthly?: number | null
   /** Savings rate as percentage of working income (null if not working) */
   savingsRate?: number
   /** Estimated years to reach FI using nominal returns (null if already FI or no savings) */

@@ -30,7 +30,7 @@ import {
   yearsOf,
   yearsOpening,
 } from "@lib/independence/fiTrajectory"
-import { fiStanding } from "@lib/independence/fiCalculations"
+import { fiStanding, incomePaidNow } from "@lib/independence/fiCalculations"
 import { deriveFiStack } from "@lib/independence/fiStack"
 import Spinner from "@components/ui/Spinner"
 import type { RetirementPlan, RetirementProjection } from "types/independence"
@@ -147,6 +147,10 @@ export default function PlanFiOverviewTab({
   // Tells the user their return assumptions are below the implied 4% SWR.
   const dipsBelow = dipBelowTarget(points, fiAge).dipBelowAge !== null
 
+  const incomeNow = fiMetrics
+    ? incomePaidNow(fiMetrics, inputs?.monthlyExpenses)
+    : null
+
   const hasMc = Boolean(mcResult)
   const mcSuccessRate = mcResult?.successRate
 
@@ -244,7 +248,7 @@ export default function PlanFiOverviewTab({
                     )}
               </span>
             </div>
-            {fiMetrics.totalMonthlyIncome > 0 && (
+            {incomeNow !== 0 && (
               <div className="flex items-baseline justify-between gap-2 pl-4">
                 <span className="text-xs text-gray-500">
                   <span className="text-gray-500 mr-1.5">−</span>
@@ -253,7 +257,10 @@ export default function PlanFiOverviewTab({
                 <span className="tabular-nums font-medium text-sm text-green-700">
                   {hideValues
                     ? HIDDEN_VALUE
-                    : `−${fmtFull(fiMetrics.totalMonthlyIncome, effectiveCurrency)}`}
+                    : formatKnown(
+                        incomeNow,
+                        (income) => `−${fmtFull(income, effectiveCurrency)}`,
+                      )}
                 </span>
               </div>
             )}

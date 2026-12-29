@@ -63,7 +63,9 @@ function crossing(
 ): Pick<CompositeAnswers, "points" | "isRising" | "fiCrossingAge"> {
   const { fiAchievementAge } = projection
   if (fiAchievementAge !== undefined) {
-    const inflation = projection.phases[0]?.assumptions?.inflationRate
+    const inflation =
+      projection.fiInflationRate ??
+      projection.phases[0]?.assumptions?.inflationRate
     return {
       points: yearsOpening(
         yearsOf(projection),

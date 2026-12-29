@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import PlanFiOverviewTab from "@components/features/independence/PlanFiOverviewTab"
 import type {
+  FiMetrics,
   PlanInputs,
   RetirementPlan,
   RetirementProjection,
@@ -265,6 +266,50 @@ describe("svc-retire's own answers", () => {
   it("names no age when svc-retire found none", () => {
     renderTab({ projection: crossing })
     expect(screen.queryByText("FI at age")).not.toBeInTheDocument()
+  })
+
+  const incomeRow = (fiMetrics: Partial<FiMetrics>): HTMLElement | null => {
+    renderTab({
+      projection: {
+        ...baseProjection,
+        planInputs: { monthlyExpenses: 3_000 } as PlanInputs,
+        fiMetrics: { ...baseProjection.fiMetrics!, ...fiMetrics },
+      },
+    })
+    fireEvent.click(screen.getByText("How your FI Target is calculated"))
+    return screen.queryByText(/Guaranteed income/)?.closest("div") ?? null
+  }
+
+  it("takes off only the income that is paid now", () => {
+    const row = incomeRow({
+      totalMonthlyIncome: 1_800,
+      incomeInPaymentMonthly: 500,
+      netMonthlyExpenses: 2_500,
+    })
+    expect(row).toHaveTextContent("−S$500")
+  })
+
+  it("keeps all the income where the figures add up without svc-retire's own", () => {
+    const row = incomeRow({
+      totalMonthlyIncome: 1_800,
+      netMonthlyExpenses: 1_200,
+    })
+    expect(row).toHaveTextContent("−S$1,800")
+  })
+
+  it("shows a dash where all the income contradicts the need below it", () => {
+    const row = incomeRow({
+      totalMonthlyIncome: 1_800,
+      netMonthlyExpenses: 2_500,
+    })
+    expect(row).toHaveTextContent("–")
+    expect(row).not.toHaveTextContent("1,800")
+  })
+
+  it("has no row for income when none is paid now", () => {
+    expect(
+      incomeRow({ totalMonthlyIncome: 1_800, incomeInPaymentMonthly: 0 }),
+    ).toBeNull()
   })
 
   it("starts the working from the expenses svc-retire used", () => {

@@ -114,3 +114,18 @@ export function yearsAgreeing(
   if (fiAge === undefined || currentAge == null) return whole
   return currentAge + whole === fiAge ? whole : null
 }
+
+/**
+ * The monthly income that lowers the expenses to what the portfolio must pay.
+ * An older svc-retire answers only all income, also what starts later: null,
+ * not known, where that does not lead from the expenses to the net need.
+ */
+export function incomePaidNow(
+  { incomeInPaymentMonthly, totalMonthlyIncome, netMonthlyExpenses }: FiMetrics,
+  monthlyExpenses: number | undefined,
+): number | null {
+  if (incomeInPaymentMonthly != null) return incomeInPaymentMonthly
+  if (monthlyExpenses === undefined) return totalMonthlyIncome
+  const net = Math.max(0, monthlyExpenses - totalMonthlyIncome)
+  return Math.abs(net - netMonthlyExpenses) < 1 ? totalMonthlyIncome : null
+}

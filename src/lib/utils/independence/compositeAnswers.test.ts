@@ -186,6 +186,14 @@ describe("compositeAnswers with svc-retire's own age", () => {
     expect(crossed?.age).toBe(62)
   })
 
+  it("raises the number by the rate svc-retire names", () => {
+    const { points } = compositeAnswers(
+      answered({ fiInflationRate: 0.05 }),
+      60,
+    )!
+    expect(points[1].target).toBeCloseTo(1_050_000)
+  })
+
   it("finds the dip against the number risen with prices", () => {
     const a = compositeAnswers(answered(), 60)!
     expect(a.dipBelowAge).toBe(63)
