@@ -85,13 +85,16 @@ export const withoutCost = ({ asset }: Position): LeftOut => ({
   reason: NO_COST,
 })
 
-/** Whether what a holding cost, paid and gained in `view` is all known. */
+/**
+ * Whether what a holding cost, paid and gained in `view` is all known. Nothing
+ * shown counts what was paid into a cash account, so that is not asked for.
+ */
 export function hasKnownGain(
-  { moneyValues }: Pick<Position, "moneyValues">,
+  { asset, moneyValues }: Pick<Position, "asset" | "moneyValues">,
   view: ValueInOption,
 ): boolean {
   const { totalGain, purchases } = moneyValues[view]
-  return totalGain !== null && purchases !== null
+  return totalGain !== null && (purchases !== null || holdsCash(asset))
 }
 
 /** Why a holding that has a value has no gain; null when it has one, or no value. */

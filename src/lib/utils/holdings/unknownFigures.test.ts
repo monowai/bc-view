@@ -19,6 +19,7 @@ import {
   SGD,
   USD,
   makeAsset,
+  makeCashAsset,
   makeHoldingGroup,
   makePortfolio,
   makePortfolioBreakdown,
@@ -122,6 +123,22 @@ describe("totals with a pension whose contributions were not recorded", () => {
       unrealisedGain: 200,
       totalGain: 200,
       leftOut: [{ assetId: "PENSION", reason: "NO_COST" }],
+    })
+  })
+
+  it("are not a cash account whose payments in alone are not known", () => {
+    const account = position("ACCOUNT", {
+      marketValue: 300,
+      costValue: 300,
+      purchases: null,
+      totalGain: 0,
+    })
+    account.asset = makeCashAsset()
+    expect(totalOf(shares, account)).toMatchObject({
+      marketValue: 1_500,
+      purchases: 1_000,
+      totalGain: 200,
+      leftOut: [],
     })
   })
 
