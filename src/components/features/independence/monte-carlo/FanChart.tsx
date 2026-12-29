@@ -7,15 +7,13 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip as ChartTooltip,
-  Legend,
-  ReferenceLine,
 } from "recharts"
+import AgeMarkers, {
+  saleMarkers,
+} from "@components/features/independence/AgeMarkers"
+import LegendSwatch from "@components/features/independence/LegendSwatch"
 import ChartFrame from "@components/features/independence/ChartFrame"
 import { MonteCarloResult, RetirementProjection } from "types/independence"
-import {
-  propertySaleLabel,
-  propertySales,
-} from "@lib/independence/propertySales"
 import { formatCurrencySymbol } from "@lib/formatters"
 import { INDEPENDENCE } from "@lib/chartPalette"
 
@@ -40,16 +38,14 @@ export function FanChart({
   // The projection's own sales when there is one (single-plan view), else the
   // middle age of the runs that sold.
   const saleMarks = deterministicProjection
-    ? propertySales(deterministicProjection).map((sale) => ({
-        age: sale.age,
-        label: propertySaleLabel(sale),
-      }))
+    ? saleMarkers(deterministicProjection)
     : medianLiquidationAge == null
       ? []
       : [
           {
             age: medianLiquidationAge,
             label: `Home sold (median ${medianLiquidationAge})`,
+            color: INDEPENDENCE[700],
           },
         ]
 
@@ -88,7 +84,7 @@ export function FanChart({
       <ChartFrame heightClass="h-56 sm:h-72">
         <ComposedChart
           data={fanChartData}
-          margin={{ top: 30, right: 30, left: 20, bottom: 40 }}
+          margin={{ top: 10, right: 30, left: 20, bottom: 20 }}
         >
           <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
           <XAxis
@@ -169,19 +165,6 @@ export function FanChart({
               )
             }}
           />
-          <Legend
-            verticalAlign="bottom"
-            wrapperStyle={{ paddingTop: "20px" }}
-            formatter={(value: string) => {
-              const labels: Record<string, string> = {
-                p95: "p5-p95 Band",
-                p75: "p25-p75 Band",
-                p50: "Median (p50)",
-                deterministic: "Deterministic",
-              }
-              return labels[value] ?? value
-            }}
-          />
           {/* Outer band: p5-p95 */}
           <Area
             dataKey="p95"
@@ -237,25 +220,23 @@ export function FanChart({
               connectNulls={false}
             />
           )}
-          {/* Property liquidation marker */}
-          {saleMarks.map(({ age, label }) => (
-            <ReferenceLine
-              key={label}
-              x={age}
-              stroke={INDEPENDENCE[700]}
-              strokeDasharray="4 4"
-              strokeWidth={1.5}
-              label={{
-                value: label,
-                position: "top",
-                fill: INDEPENDENCE[700],
-                fontSize: 11,
-                fontWeight: 500,
-              }}
-            />
-          ))}
+          <AgeMarkers
+            markers={saleMarks}
+            domain={[
+              fanChartData[0].age,
+              fanChartData[fanChartData.length - 1].age,
+            ]}
+          />
         </ComposedChart>
       </ChartFrame>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-600">
+        <LegendSwatch color="#fee2c7" label="p5-p95 Band" />
+        <LegendSwatch color="#fba764" label="p25-p75 Band" />
+        <LegendSwatch color="#ea580c" label="Median (p50)" line />
+        {deterministicProjection && (
+          <LegendSwatch color="#3b82f6" label="Deterministic" dashed />
+        )}
+      </div>
     </div>
   )
 }

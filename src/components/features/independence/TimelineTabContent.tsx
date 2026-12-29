@@ -13,15 +13,15 @@ import {
   Legend,
 } from "recharts"
 import type { XAxisProps, YAxisProps } from "recharts"
+import AgeMarkers, {
+  type AgeMarker,
+  saleMarkers,
+} from "@components/features/independence/AgeMarkers"
 import ChartFrame from "@components/features/independence/ChartFrame"
 import CollapsibleSection from "@components/ui/CollapsibleSection"
 import { RetirementProjection, YearlyProjection } from "types/independence"
 import { HIDDEN_VALUE } from "@lib/independence/planHelpers"
 import { netHousingValue } from "@lib/independence/wealthJourneyChartData"
-import {
-  propertySaleLabel,
-  propertySales,
-} from "@lib/independence/propertySales"
 import { ageAxisDomain, ageAxisTicks } from "@lib/independence/ageAxis"
 import { deriveBridgeWindow } from "@lib/independence/bridgeWindow"
 import {
@@ -33,7 +33,7 @@ import { IncomeBreakdownTable } from "@components/features/independence"
 import Spinner from "@components/ui/Spinner"
 import { usePlanExpenses } from "@components/features/independence/usePlanExpenses"
 import { expenseShares } from "@lib/independence/yearFlows"
-import { CHART_PALETTE, GRAY, INDEPENDENCE } from "@lib/chartPalette"
+import { CHART_PALETTE, GRAY } from "@lib/chartPalette"
 import dynamic from "next/dynamic"
 import { ChartModalPlaceholder } from "@components/ui/ChartPlaceholder"
 
@@ -292,6 +292,40 @@ export default function TimelineTabContent({
     )
   }
 
+  const isTraditional = timelineViewMode === "traditional"
+  // The ages worth naming, in the order they are written down the chart. The
+  // CPF lock is where savings move from spendable (OA/SA) into the locked CPF
+  // LIFE annuity: slate, as the grey band it opens.
+  const markers: AgeMarker[] = [
+    isTraditional &&
+      retirementAge && {
+        age: retirementAge,
+        label: `Independence (${retirementAge})`,
+        color: "#c2410c",
+      },
+    !isTraditional &&
+      fiAchievementAge && {
+        age: fiAchievementAge,
+        label: "FI",
+        color: CHART_PALETTE.gain,
+      },
+    isTraditional &&
+      hasAnnuitizedLayer &&
+      cpfLockAge && {
+        age: cpfLockAge,
+        label: `CPF LIFE (${cpfLockAge})`,
+        color: GRAY[500],
+      },
+    isTraditional &&
+      showBridgeWindow &&
+      bridgeToAge && {
+        age: bridgeToAge,
+        label: `Income starts (${bridgeToAge})`,
+        color: "#b45309",
+      },
+    ...saleMarkers(projection),
+  ].filter((marker) => !!marker)
+
   return (
     <div className="space-y-4">
       <CollapsibleSection
@@ -362,7 +396,7 @@ export default function TimelineTabContent({
             />
             <Legend
               verticalAlign="top"
-              height={36}
+              wrapperStyle={{ paddingBottom: 8 }}
               formatter={(value) =>
                 value === "liquidValue"
                   ? "Liquid (spendable)"
@@ -389,37 +423,8 @@ export default function TimelineTabContent({
                 strokeOpacity={0.3}
               />
             )}
-            {/* Retirement age transition line - show in traditional view */}
-            {timelineViewMode === "traditional" && retirementAge && (
-              <ReferenceLine
-                x={retirementAge}
-                stroke="#f97316"
-                strokeDasharray="5 5"
-                strokeWidth={2}
-                label={{
-                  value: `Independence (${retirementAge})`,
-                  position: "top",
-                  fill: "#f97316",
-                  fontSize: 11,
-                }}
-              />
-            )}
-            {/* FI achievement age line - show in FIRE view */}
-            {timelineViewMode === "fire" && fiAchievementAge && (
-              <ReferenceLine
-                x={fiAchievementAge}
-                stroke={CHART_PALETTE.gain}
-                strokeDasharray="3 3"
-                strokeWidth={2}
-                label={{
-                  value: "FI",
-                  position: "top",
-                  fill: CHART_PALETTE.gain,
-                  fontSize: 11,
-                }}
-              />
-            )}
-            {/* Life event markers */}
+            <AgeMarkers markers={markers} domain={ageAxis.domain} />
+            {/* Life event amounts, at the foot: the ages are named at the top. */}
             {lifeEventAges.map((event) => (
               <ReferenceLine
                 key={`life-event-${event.age}`}
@@ -433,7 +438,7 @@ export default function TimelineTabContent({
                 strokeWidth={1.5}
                 label={{
                   value: `${event.type === "expense" ? "-" : "+"}$${Math.abs(Math.round(event.amount / 1000))}k`,
-                  position: "insideTopRight",
+                  position: "insideBottomRight",
                   fill:
                     event.type === "expense"
                       ? CHART_PALETTE.loss
@@ -442,50 +447,11 @@ export default function TimelineTabContent({
                 }}
               />
             ))}
-            {/* Property liquidation marker */}
-            {propertySales(projection).map((sale) => (
-              <ReferenceLine
-                key={`${sale.age}-${sale.reason}`}
-                x={sale.age}
-                stroke={INDEPENDENCE[700]}
-                strokeDasharray="4 4"
-                strokeWidth={1.5}
-                label={{
-                  value: propertySaleLabel(sale),
-                  position: "top",
-                  fill: INDEPENDENCE[700],
-                  fontSize: 11,
-                  fontWeight: 500,
-                }}
-              />
-            ))}
-            {/* CPF LIFE lock marker — the age savings move from spendable
-                  CPF (OA/SA) into the locked CPF LIFE annuity (RA). Slate to
-                  match the grey annuitized band so the dip + the band read as
-                  the same event. Traditional view only (the band is hidden in
-                  FIRE view). */}
-            {timelineViewMode === "traditional" &&
-              hasAnnuitizedLayer &&
-              cpfLockAge != null && (
-                <ReferenceLine
-                  x={cpfLockAge}
-                  stroke={GRAY[500]}
-                  strokeDasharray="4 4"
-                  strokeWidth={1.5}
-                  label={{
-                    value: `🔒 CPF LIFE (${cpfLockAge})`,
-                    position: "insideTopLeft",
-                    fill: GRAY[500],
-                    fontSize: 11,
-                    fontWeight: 500,
-                  }}
-                />
-              )}
             {/* Bridge window — the years from independence until deferred
                   guaranteed income (Social Security / CPF LIFE) starts, funded
-                  from liquid alone. Amber shade for the self-funded gap, solid
-                  line + label where the income kicks in. Traditional view only
-                  (ages are the independence journey, hidden in FIRE view). */}
+                  from liquid alone. Amber shade for the self-funded gap.
+                  Traditional view only (ages are the independence journey,
+                  hidden in FIRE view). */}
             {timelineViewMode === "traditional" &&
               showBridgeWindow &&
               bridgeToAge != null && (
@@ -496,23 +462,6 @@ export default function TimelineTabContent({
                   fillOpacity={0.12}
                   stroke={CHART_PALETTE.warning}
                   strokeOpacity={0.25}
-                />
-              )}
-            {timelineViewMode === "traditional" &&
-              showBridgeWindow &&
-              bridgeToAge != null && (
-                <ReferenceLine
-                  x={bridgeToAge}
-                  stroke={CHART_PALETTE.warning}
-                  strokeDasharray="4 4"
-                  strokeWidth={2}
-                  label={{
-                    value: `💰 Income starts (${bridgeToAge})`,
-                    position: "insideTopRight",
-                    fill: CHART_PALETTE.warning,
-                    fontSize: 11,
-                    fontWeight: 500,
-                  }}
                 />
               )}
             {/* Stacked wealth journey — bottom-up: Liquid (spendable),

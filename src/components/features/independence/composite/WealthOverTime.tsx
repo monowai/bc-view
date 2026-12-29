@@ -10,6 +10,10 @@ import {
   ReferenceLine,
   ReferenceArea,
 } from "recharts"
+import AgeMarkers, {
+  saleMarkers,
+} from "@components/features/independence/AgeMarkers"
+import LegendSwatch from "@components/features/independence/LegendSwatch"
 import ChartFrame from "@components/features/independence/ChartFrame"
 import {
   WEALTH_AGE_AXIS_PROPS,
@@ -28,10 +32,6 @@ import {
   stressPropertyStory,
 } from "@lib/independence/stressPropertyStory"
 import {
-  propertySaleLabel,
-  propertySales,
-} from "@lib/independence/propertySales"
-import {
   buildWealthJourneyChartData,
   WealthJourneyChartRow,
 } from "@lib/independence/wealthJourneyChartData"
@@ -43,13 +43,7 @@ import { formatCompact, formatShare, formatWholePercent } from "@lib/formatters"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
 import WealthPointTooltip from "./WealthPointTooltip"
 import { badMarketsLabel } from "@lib/independence/messages"
-import {
-  CHART_PALETTE,
-  CHART_SERIES,
-  GRAY,
-  INDEPENDENCE,
-  INVEST,
-} from "@lib/chartPalette"
+import { CHART_PALETTE, CHART_SERIES, GRAY, INVEST } from "@lib/chartPalette"
 
 const HIDDEN_VALUE = "****"
 
@@ -345,22 +339,21 @@ export default function WealthOverTime(): React.ReactElement | null {
               />
             ))}
 
-            {propertySales(projection).map((sale) => (
-              <ReferenceLine
-                key={`${sale.age}-${sale.reason}`}
-                x={sale.age}
-                stroke={INDEPENDENCE[700]}
-                strokeDasharray="4 4"
-                strokeWidth={2}
-                label={{
-                  value: propertySaleLabel(sale),
-                  position: "insideTopRight",
-                  fill: INDEPENDENCE[700],
-                  fontSize: 11,
-                  fontWeight: 600,
-                }}
-              />
-            ))}
+            <AgeMarkers
+              markers={[
+                ...(lens === "lasts" && crossingAge != null
+                  ? [
+                      {
+                        age: crossingAge,
+                        label: `Age ${crossingAge}`,
+                        color: GRAY[500],
+                      },
+                    ]
+                  : []),
+                ...saleMarkers(projection),
+              ]}
+              domain={ageAxis.domain}
+            />
 
             {lens === "lasts" && (
               <>
@@ -385,22 +378,6 @@ export default function WealthOverTime(): React.ReactElement | null {
                       fontSize: 11,
                       fill: "#c2410c",
                       fontWeight: 600,
-                    }}
-                  />
-                )}
-
-                {crossingAge != null && (
-                  <ReferenceLine
-                    x={crossingAge}
-                    stroke={CHART_PALETTE.strokeMuted}
-                    strokeDasharray="4 3"
-                    strokeWidth={1}
-                    label={{
-                      value: `Age ${crossingAge}`,
-                      position: "insideTopLeft",
-                      fontSize: 11,
-                      fill: GRAY[500],
-                      fontWeight: 500,
                     }}
                   />
                 )}
@@ -651,39 +628,6 @@ export default function WealthOverTime(): React.ReactElement | null {
         )}
       </div>
     </section>
-  )
-}
-
-function LegendSwatch({
-  color,
-  label,
-  line = false,
-  dashed = false,
-}: {
-  color: string
-  label: string
-  line?: boolean
-  dashed?: boolean
-}): React.ReactElement {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span
-        aria-hidden="true"
-        className={
-          line || dashed
-            ? "inline-block h-0.5 w-6"
-            : "inline-block h-3 w-3 rounded-sm"
-        }
-        style={
-          dashed
-            ? {
-                backgroundImage: `repeating-linear-gradient(to right, ${color} 0 6px, transparent 6px 10px)`,
-              }
-            : { backgroundColor: color }
-        }
-      />
-      {label}
-    </span>
   )
 }
 
