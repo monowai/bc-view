@@ -10,7 +10,7 @@ import {
   signClass,
   signOf,
 } from "@lib/formatters"
-import { addKnown, lessKnown, partOf } from "@lib/known"
+import { addKnown, lessKnown, partOf, timesKnown } from "@lib/known"
 import { gainLeftOut } from "@lib/leftOut"
 import type { TodayChange } from "@lib/wealth/liquidityGroups"
 
@@ -74,6 +74,22 @@ const Term: React.FC<{
 )
 
 /**
+ * The day's move as a fraction, null when there is nothing to measure it
+ * against. An older svc-position does not send it: it is then measured against
+ * yesterday's net worth, which backs out both the move and the external cash
+ * flows, so today's spending does not distort it.
+ */
+function gainFraction({
+  totalValue,
+  totalGainOnDay: gain,
+  gainOnDayPercent,
+  flowsOnDay: flows,
+}: TodayChange): number | null {
+  if (gainOnDayPercent !== undefined) return timesKnown(gainOnDayPercent, 0.01)
+  return partOf(gain, lessKnown(lessKnown(totalValue, gain), flows))
+}
+
+/**
  * Today's change of the net worth, as the wealth page and the home page show
  * it: the market's move with its percent, and when cash moved, Markets + Cash
  * flow = Net. A holding restated today is not in it, and is named. Nothing
@@ -81,30 +97,26 @@ const Term: React.FC<{
  * known shows a dash.
  */
 const NetWorthToday: React.FC<{ change: TodayChange; symbol: string }> = ({
-  change: {
-    totalValue,
+  change,
+  symbol,
+}) => {
+  const {
     totalGainOnDay: gain,
     flowsOnDay: flows,
     flowsInOnDay,
     flowsOutOnDay,
     leftOut,
-  },
-  symbol,
-}) => {
+  } = change
   const { hideValues } = usePrivacyMode()
   const changeLeftOut = gainLeftOut(leftOut)
   const isStill = gain === 0 && flows === 0 && changeLeftOut.length === 0
   if (isStill || hideValues) return null
-  // Today's change = market movement (gain, cash excluded) + external cash
-  // flows (deposits, income, withdrawals, spending). Yesterday's net worth backs
-  // both out, so the market percent is not distorted by today's spending.
-  const previousValue = lessKnown(lessKnown(totalValue, gain), flows)
-  const gainPercent =
-    previousValue !== null && previousValue > 0 ? (
-      <span className="ml-1.5 font-normal">
-        ({formatSignedPercent(partOf(gain, previousValue))})
-      </span>
-    ) : null
+  const fraction = gainFraction(change)
+  const gainPercent = fraction !== null && (
+    <span className="ml-1.5 font-normal">
+      ({formatSignedPercent(fraction)})
+    </span>
+  )
 
   return (
     <p

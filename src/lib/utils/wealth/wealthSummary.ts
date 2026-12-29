@@ -80,6 +80,8 @@ function comparePortfolioRows(
 export function toTodayChange({
   totalValue,
   gainOnDay,
+  gainOnDayValue,
+  gainOnDayPercent,
   flowsOnDay = 0,
   flowsInOnDay = 0,
   flowsOutOnDay = 0,
@@ -88,6 +90,8 @@ export function toTodayChange({
   return {
     totalValue,
     totalGainOnDay: gainOnDay,
+    gainOnDayPercent:
+      gainOnDayValue === undefined ? undefined : gainOnDayPercent,
     flowsOnDay,
     flowsInOnDay,
     flowsOutOnDay,

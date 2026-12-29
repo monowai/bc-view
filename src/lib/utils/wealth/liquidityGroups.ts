@@ -38,6 +38,7 @@ export type TodayChange = Pick<
   WealthSummary,
   | "totalValue"
   | "totalGainOnDay"
+  | "gainOnDayPercent"
   | "flowsOnDay"
   | "flowsInOnDay"
   | "flowsOutOnDay"
@@ -48,6 +49,11 @@ export interface WealthSummary {
   // Null wherever nothing of it is known.
   totalValue: number | null
   totalGainOnDay: number | null
+  /**
+   * totalGainOnDay in percentage points, of the holdings it counts. Absent when
+   * svc-position does not say what those are worth.
+   */
+  gainOnDayPercent?: number | null
   // Today's external cash flows (deposits, income, withdrawals, spending).
   // They move totalValue but not totalGainOnDay, which is market movement only.
   flowsOnDay: number | null

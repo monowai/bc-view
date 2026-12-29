@@ -60,6 +60,24 @@ describe("NetWorthToday", () => {
   })
 })
 
+describe("NetWorthToday — the percent svc-position sends", () => {
+  beforeEach(() => mockHideValues.mockReturnValue(false))
+
+  it("shows it as sent, not one worked out against the whole total", () => {
+    renderToday(change({ gainOnDayPercent: 0.42 }))
+    expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
+      /^Today\s*\+\$260\s*\(\+0\.42%\)$/,
+    )
+  })
+
+  it("shows none when it is sent as not known", () => {
+    renderToday(change({ gainOnDayPercent: null }))
+    expect(screen.getByTestId("net-worth-today")).toHaveTextContent(
+      /^Today\s*\+\$260$/,
+    )
+  })
+})
+
 describe("NetWorthToday — not known", () => {
   beforeEach(() => mockHideValues.mockReturnValue(false))
 

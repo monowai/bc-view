@@ -97,6 +97,16 @@ export interface NetWorth {
   standaloneCompositeValue: number | null
   healthcareReserve: number | null
   gainOnDay: number | null
+  /**
+   * What the holdings counted in gainOnDay are worth, cash included: a balance
+   * restated today is not in it. Absent from an older svc-position.
+   */
+  gainOnDayValue?: number | null
+  /**
+   * gainOnDay in percentage points, against gainOnDayValue less gainOnDay. An
+   * svc-position that sends no gainOnDayValue measures it against totalValue.
+   */
+  gainOnDayPercent?: number | null
   /** Money into the portfolios today (>= 0): deposits and income. Absent from an older svc-position. */
   flowsInOnDay?: number | null
   /** Money out of the portfolios today (<= 0): withdrawals, deductions and expenses. */
