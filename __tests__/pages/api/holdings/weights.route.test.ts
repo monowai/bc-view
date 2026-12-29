@@ -64,6 +64,7 @@ const position = (
     PORTFOLIO: { marketValue },
     TRADE: { priceData: { close: 10 }, currency: { code: "USD" } },
   },
+  quantityValues: { total: 10 },
 })
 
 function okJson(body: unknown): Response {

@@ -17,6 +17,7 @@ jest.mock("@utils/api/client/fx", () => ({
 }))
 const mockTransform = jest.fn()
 jest.mock("@lib/allocation/aggregateHoldings", () => ({
+  ...jest.requireActual("@lib/allocation/aggregateHoldings"),
   transformToAllocationSlices: (...a: unknown[]) => mockTransform(...a),
 }))
 jest.mock("@components/features/allocation/AllocationChart", () => ({
