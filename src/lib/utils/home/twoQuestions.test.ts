@@ -149,20 +149,20 @@ describe("wealthSplit", () => {
       { weight: 110, color: "#3B82F6" },
       { weight: 0, color: "#10B981" },
     ])
-    expect(split?.legend[1]).toEqual({ text: "Cash", figure: "-10%" })
+    expect(split?.legend[1]).toEqual({ text: "Cash", figure: "-10.0%" })
   })
 
-  it("names each group with its whole percentage", () => {
+  it("gives the shares to one place, as the wealth page does, so that together they read as 100%", () => {
     expect(wealthSplit(breakdown)?.legend).toEqual([
-      { text: "Investment", figure: "58%" },
-      { text: "Property", figure: "27%" },
-      { text: "Mystery", figure: "0%" },
+      { text: "Investment", figure: "57.6%" },
+      { text: "Property", figure: "27.2%" },
+      { text: "Mystery", figure: "0.3%" },
     ])
   })
 
   it("labels the bar in words", () => {
     expect(wealthSplit(breakdown)?.label).toBe(
-      "Investment 58 percent, Property 27 percent, Mystery 0 percent",
+      "Investment 57.6 percent, Property 27.2 percent, Mystery 0.3 percent",
     )
   })
 })
@@ -450,7 +450,7 @@ describe("wealthSplit with a share that is not known", () => {
       { ...second, percentage: 40 },
     ])
     expect(split?.segments).toEqual([])
-    expect(split?.legend.map((item) => item.figure)).toEqual(["–", "40%"])
+    expect(split?.legend.map((item) => item.figure)).toEqual(["–", "40.0%"])
     expect(split?.label).toContain(`${first.classification} without a share`)
   })
 })

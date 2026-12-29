@@ -99,14 +99,14 @@ export function wealthSplit(
   if (breakdown.length === 0) return null
   const legend = breakdown.map((group) => ({
     text: group.classification,
-    figure: formatPercentValue(group.percentage, 0),
+    figure: formatPercentValue(group.percentage),
   }))
   return {
     label: breakdown
       .map(({ classification, percentage }) =>
         percentage === null
           ? `${classification} without a share`
-          : `${classification} ${percentage.toFixed(0)} percent`,
+          : `${classification} ${percentage.toFixed(1)} percent`,
       )
       .join(", "),
     legend,

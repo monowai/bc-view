@@ -813,7 +813,7 @@ describe("/ — two questions, once set up", () => {
       const wealth = panel("Wealth")
       expect(
         wealth.getByRole("img", {
-          name: "Investment 58 percent, Property 27 percent, Cash 15 percent",
+          name: "Investment 58.0 percent, Property 27.0 percent, Cash 15.0 percent",
         }),
       ).toBeInTheDocument()
       // One entry a group, each beside a mark of its segment's colour.
@@ -821,7 +821,7 @@ describe("/ — two questions, once set up", () => {
         within(wealth.getByTestId("home-split"))
           .getAllByRole("listitem")
           .map((entry) => entry.textContent),
-      ).toEqual(["Investment 58%", "Property 27%", "Cash 15%"])
+      ).toEqual(["Investment 58.0%", "Property 27.0%", "Cash 15.0%"])
     })
 
     it("hides every money figure in hide-values mode", () => {
