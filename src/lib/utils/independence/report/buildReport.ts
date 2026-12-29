@@ -6,6 +6,11 @@ import type {
 } from "types/independence"
 import { planNotes } from "../planNotes"
 import {
+  propertyNotes,
+  propertySaleSentence,
+  propertySales,
+} from "../propertySales"
+import {
   FIRE_LENS_CODES,
   REPORT_TEMPLATE_VERSION,
   findingPhrase,
@@ -42,6 +47,8 @@ export interface BuildReportInput {
   projection: RetirementProjection
   mc: MonteCarloResult | null
   ages: ReportAges
+  /** The owner's choice never to sell property for want of money. */
+  neverSell: boolean
   /** Display symbol, e.g. "S$". */
   currencySymbol: string
   /** Seed sent with the Monte Carlo request; printed so a reader can re-run it. */
@@ -236,7 +243,9 @@ function buildVerdict(
     headline: first?.title ?? "",
     detail: first?.detail ?? "",
     kpis,
-    sentence,
+    sentence: [sentence, ...propertyNotes(projection, input.neverSell)].join(
+      " ",
+    ),
   }
 }
 
@@ -278,15 +287,7 @@ function buildMilestones(
       phrases.MILESTONE_FI_AGE({ age: String(projection.fiAchievementAge) }),
     )
   }
-  const sold = projection.yearlyProjections?.some((r) => r.propertyLiquidated)
-  if (sold && has(projection.liquidationAge)) {
-    out.push(
-      phrases.MILESTONE_PROPERTY_SOLD({
-        age: String(projection.liquidationAge),
-        amount: money(projection.liquidBalanceAtLiquidation ?? 0, sym),
-      }),
-    )
-  }
+  out.push(...propertySales(projection).map(propertySaleSentence))
   if (has(projection.cpfLifeAge)) {
     out.push(phrases.MILESTONE_CPF_LIFE({ age: String(projection.cpfLifeAge) }))
   }

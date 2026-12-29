@@ -9,7 +9,7 @@
  *
  * Spec: bc-claude/INDEPENDENCE_REPORT.md → Narrative.
  */
-export const REPORT_TEMPLATE_VERSION = "0.3"
+export const REPORT_TEMPLATE_VERSION = "0.4"
 
 /** Finding codes svc-retire's FindingsService can emit today. */
 export const FINDING_CODES = [
@@ -125,8 +125,6 @@ export const phrases = {
     `You have ${s.fiProgress} of your independence number of ${s.fiNumber}. Your existing assets alone grow to it by age ${s.retirementAge}.`,
 
   MILESTONE_FI_AGE: (s: Slots<"age">) => `Independence at age ${s.age}.`,
-  MILESTONE_PROPERTY_SOLD: (s: Slots<"age" | "amount">) =>
-    `Property assumed sold at age ${s.age} releasing ${s.amount}.`,
   MILESTONE_CPF_LIFE: (s: Slots<"age">) =>
     `CPF LIFE payouts start at age ${s.age}.`,
   MILESTONE_PEAK_WEALTH: (s: Slots<"amount" | "age">) =>

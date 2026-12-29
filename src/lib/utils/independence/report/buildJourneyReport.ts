@@ -1,4 +1,5 @@
 import { planNotes } from "../planNotes"
+import { propertyNotes } from "../propertySales"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
 import type {
   CompositeProjectionResult,
@@ -32,6 +33,8 @@ export interface BuildJourneyReportInput {
   journeyName: string
   projection: CompositeProjectionResult
   mc: MonteCarloResult | null
+  /** The owner's choice never to sell property for want of money. */
+  neverSell: boolean
   /** Display symbol, e.g. "S$". */
   currencySymbol: string
   /** Seed sent with the Monte Carlo request; printed so a reader can re-run it. */
@@ -169,28 +172,37 @@ function buildVerdict(
     },
   ]
 
+  const withHome = (sentence: string): string =>
+    [sentence, ...propertyNotes(projection, input.neverSell)].join(" ")
+
   if (depletionAge !== null) {
     return {
       headline: phrases.JOURNEY_HEADLINE_SHORT({
         depletionAge: String(depletionAge),
       }),
       kpis,
-      sentence: phrases.JOURNEY_SHORTFALL({
-        depletionAge: String(depletionAge),
-        shortfallYears: String(Math.max(0, ages.lifeExpectancy - depletionAge)),
-        lifeExpectancy,
-      }),
+      sentence: withHome(
+        phrases.JOURNEY_SHORTFALL({
+          depletionAge: String(depletionAge),
+          shortfallYears: String(
+            Math.max(0, ages.lifeExpectancy - depletionAge),
+          ),
+          lifeExpectancy,
+        }),
+      ),
     }
   }
   return {
     headline: phrases.JOURNEY_HEADLINE_FUNDED({ lifeExpectancy }),
     kpis,
-    sentence: mc
-      ? phrases.VERDICT_FUNDED({
-          lifeExpectancy,
-          terminalP50: money(mc.terminalBalancePercentiles.p50, sym),
-        })
-      : phrases.VERDICT_FUNDED_NO_MC({ lifeExpectancy }),
+    sentence: withHome(
+      mc
+        ? phrases.VERDICT_FUNDED({
+            lifeExpectancy,
+            terminalP50: money(mc.terminalBalancePercentiles.p50, sym),
+          })
+        : phrases.VERDICT_FUNDED_NO_MC({ lifeExpectancy }),
+    ),
   }
 }
 

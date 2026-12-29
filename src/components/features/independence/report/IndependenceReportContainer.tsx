@@ -5,6 +5,7 @@ import { reportSeed } from "@lib/independence/report/reportSeed"
 import { stableStringify } from "@lib/independence/report/inputKey"
 import type { ReportAges } from "@lib/independence/report/buildReport"
 import type { ScenarioState } from "../scenario/types"
+import type { PlanPropertyChoice } from "../usePlanPropertyChoice"
 import type { AssetBreakdown } from "../useAssetBreakdown"
 import type { RentalIncomeData } from "../useUnifiedProjection"
 import { useMonteCarloSimulation } from "../useMonteCarloSimulation"
@@ -32,6 +33,8 @@ export interface IndependenceReportContainerProps {
   planCurrency: string
   ages: ReportAges
   hideValues: boolean
+  /** Whether property may be sold for want of money. */
+  property?: Pick<PlanPropertyChoice, "neverSell" | "request">
 }
 
 export default function IndependenceReportContainer({
@@ -47,7 +50,9 @@ export default function IndependenceReportContainer({
   planCurrency,
   ages,
   hideValues,
+  property,
 }: IndependenceReportContainerProps): React.ReactElement {
+  const neverSell = property?.neverSell ?? false
   const seed = reportSeed(plan.id, projection.asOfDate)
   const { result, error, runSimulation } = useMonteCarloSimulation({
     plan,
@@ -56,6 +61,7 @@ export default function IndependenceReportContainer({
     scenario,
     rentalIncome,
     displayCurrency,
+    neverSellIlliquid: property?.request,
     seed,
   })
   // One seeded run per distinct set of inputs. `runSimulation` changes
@@ -71,6 +77,7 @@ export default function IndependenceReportContainer({
     monthlyInvestment,
     rentalIncome,
     displayCurrency,
+    neverSell,
   })
   const lastRunKey = useRef<string | null>(null)
   useEffect(() => {
@@ -94,6 +101,7 @@ export default function IndependenceReportContainer({
       baselineProjection={baselineProjection}
       mc={result}
       seed={seed}
+      neverSell={neverSell}
       ages={ages}
       effectiveCurrency={effectiveCurrency}
       hideValues={hideValues}

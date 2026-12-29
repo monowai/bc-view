@@ -25,6 +25,8 @@ export interface JourneyStageInsightsProps {
   /** The journey's display currency, so stage figures read in one currency. */
   displayCurrency: string
   hideValues: boolean
+  /** The journey's choice never to sell property for want of money. */
+  neverSell: boolean
 }
 
 export default function JourneyStageInsights({
@@ -33,11 +35,13 @@ export default function JourneyStageInsights({
   assets,
   displayCurrency,
   hideValues,
+  neverSell,
 }: JourneyStageInsightsProps): React.ReactElement {
   const { projection, isLoading, error } = useFiProjectionSimple({
     plan,
     assets,
     displayCurrency,
+    neverSellIlliquid: neverSell,
   })
   const { expenses } = usePlanExpenses(plan.id)
   const { labels } = useExpenseCategories()

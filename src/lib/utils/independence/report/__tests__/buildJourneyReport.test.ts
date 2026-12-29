@@ -1,9 +1,11 @@
+import type { CompositeProjectionResult } from "types/independence"
 import type { LeftOut } from "types/beancounter"
 import { buildJourneyReport } from "@lib/independence/report/buildJourneyReport"
 import { makeJourneyProjection } from "@lib/independence/report/__fixtures__/journeyProjection"
 import { fixtureMonteCarloResult } from "@components/features/independence/__fixtures__/monteCarloResult"
 
 const base = {
+  neverSell: false,
   journeyName: "Slow travel",
   mc: null,
   currencySymbol: "S$",
@@ -59,6 +61,47 @@ describe("buildJourneyReport", () => {
     expect(report.stages[0].endingBalance).toBe(
       `S$${lastSg[lastSg.length - 1].endingBalance.toLocaleString("en-US")}`,
     )
+  })
+
+  it("should say in the verdict what happens to the home", () => {
+    const projection = makeJourneyProjection()
+    const sentenceWith = (
+      overrides: Partial<CompositeProjectionResult>,
+      neverSell: boolean,
+    ): string =>
+      buildJourneyReport({
+        ...base,
+        neverSell,
+        projection: { ...projection, ...overrides },
+      }).verdict.sentence
+    expect(
+      sentenceWith(
+        {
+          yearlyProjections: projection.yearlyProjections.map((year) => ({
+            ...year,
+            propertySales:
+              year.age === 69 ? [{ reason: "OUT_OF_MONEY", amount: 1 }] : [],
+          })),
+        },
+        false,
+      ),
+    ).toBe(
+      "Your plan funds every year to age 90. Your home is sold at 69 to cover spending.",
+    )
+    expect(
+      sentenceWith(
+        {
+          depletionAge: 84,
+          isSustainable: false,
+          yearlyProjections: projection.yearlyProjections.map((year) => ({
+            ...year,
+            housingValue: 500_000,
+            propertySales: [],
+          })),
+        },
+        true,
+      ),
+    ).toMatch(/Your home is kept\.$/)
   })
 
   it("should say the money lasts when nothing depletes", () => {

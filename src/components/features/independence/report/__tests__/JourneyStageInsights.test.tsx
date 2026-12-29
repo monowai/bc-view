@@ -47,6 +47,7 @@ const props = {
   },
   displayCurrency: "SGD",
   hideValues: false,
+  neverSell: true,
 }
 
 describe("JourneyStageInsights", () => {
@@ -57,10 +58,14 @@ describe("JourneyStageInsights", () => {
     mockProjectionArgs.mockClear()
   })
 
-  it("should project the stage's own plan in the journey's display currency", () => {
+  it("should project the stage's own plan with the journey's currency and property choice", () => {
     render(<JourneyStageInsights {...props} />)
     expect(mockProjectionArgs).toHaveBeenCalledWith(
-      expect.objectContaining({ plan, displayCurrency: "SGD" }),
+      expect.objectContaining({
+        plan,
+        displayCurrency: "SGD",
+        neverSellIlliquid: true,
+      }),
     )
   })
 

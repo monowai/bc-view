@@ -45,18 +45,32 @@ export default function JourneyReportContainer({
   const { result, neverSellIlliquid, isRunning, error, runSimulation } =
     useCompositeMonteCarloSimulation()
   const { projection, phases, displayCurrency, isSettled } = projectionState
+  const { neverSell } = projectionState.property
 
   const seed = projection ? reportSeed(journeyId, projection.asOfDate) : null
   // One seeded run per distinct set of inputs; equal inputs never re-post.
   const inputKey =
-    seed === null ? null : stableStringify({ seed, phases, displayCurrency })
+    seed === null
+      ? null
+      : stableStringify({
+          seed,
+          phases,
+          displayCurrency,
+          neverSell,
+        })
   const lastRunKey = useRef<string | null>(null)
   useEffect(() => {
     if (inputKey === null || seed === null) return
     if (lastRunKey.current === inputKey) return
     lastRunKey.current = inputKey
-    void runSimulation({ iterations: 1000, phases, displayCurrency, seed })
-  }, [inputKey, seed, phases, displayCurrency, runSimulation])
+    void runSimulation({
+      iterations: 1000,
+      phases,
+      displayCurrency,
+      seed,
+      neverSellIlliquid: neverSell,
+    })
+  }, [inputKey, seed, phases, displayCurrency, neverSell, runSimulation])
 
   if (!isSettled || (!projection && !projectionState.error)) {
     return (
@@ -87,6 +101,7 @@ export default function JourneyReportContainer({
         journeyName={journeyName}
         projection={projection}
         mc={result}
+        neverSell={neverSell}
         seed={seed ?? undefined}
         mcError={error?.message ?? null}
         hideValues={hideValues}

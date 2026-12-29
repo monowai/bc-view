@@ -99,6 +99,18 @@ describe("IndependenceReportContainer", () => {
     expect(mockRunSimulation).toHaveBeenCalledTimes(2)
   })
 
+  it("should test with the owner's property choice, and again when it changes", () => {
+    const { rerender } = render(<IndependenceReportContainer {...props} />)
+    rerender(
+      <IndependenceReportContainer
+        {...props}
+        property={{ neverSell: true, request: true }}
+      />,
+    )
+    expect(capturedHookProps?.neverSellIlliquid).toBe(true)
+    expect(mockRunSimulation).toHaveBeenCalledTimes(2)
+  })
+
   it("should not re-run when rental income arrives with its currencies in a different order", () => {
     const rental = {
       monthlyNetByCurrency: { SGD: 2000, NZD: 1500 },

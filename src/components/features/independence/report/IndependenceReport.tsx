@@ -11,6 +11,7 @@ import {
   money,
   type ReportAges,
 } from "@lib/independence/report/buildReport"
+import { saleSentencesByAge } from "@lib/independence/propertySales"
 import VerdictBanner from "../VerdictBanner"
 import LifestyleSummary from "../LifestyleSummary"
 import TimelineTabContent from "../TimelineTabContent"
@@ -46,6 +47,8 @@ export interface IndependenceReportProps {
   mc: MonteCarloResult | null
   /** Seed sent with the Monte Carlo request; printed for reproducibility. */
   seed?: number
+  /** The owner's choice never to sell property for want of money. */
+  neverSell: boolean
   ages: ReportAges
   /** Display currency ISO code, e.g. "SGD". Symbol derived via currencySymbolFor. */
   effectiveCurrency: string
@@ -63,6 +66,7 @@ export default function IndependenceReport({
   baselineProjection,
   mc,
   seed,
+  neverSell,
   ages,
   effectiveCurrency,
   hideValues,
@@ -77,15 +81,17 @@ export default function IndependenceReport({
         projection,
         mc,
         ages,
+        neverSell,
         currencySymbol: currencySymbolFor(effectiveCurrency),
         seed,
       }),
-    [plan, projection, mc, ages, effectiveCurrency, seed],
+    [plan, projection, mc, ages, effectiveCurrency, seed, neverSell],
   )
   const sym = currencySymbolFor(effectiveCurrency)
   const m = (s: string): string => maskMoney(s, sym, hideValues)
   const firstFinding = projection.findings?.[0]
   const fiProgress = projection.fiMetrics?.fiProgress
+  const homeSold = saleSentencesByAge(projection)
   const yearRows: YearTableRow[] = [
     ...(projection.accumulationProjections ?? []).map((r) => ({
       key: `acc-${r.year}`,
@@ -96,6 +102,7 @@ export default function IndependenceReport({
       expenses: 0,
       ending: r.endingBalance,
       total: r.totalWealth,
+      notes: homeSold.get(r.age),
     })),
     ...projection.yearlyProjections.map((r) => ({
       key: `ret-${r.year}`,
@@ -106,6 +113,7 @@ export default function IndependenceReport({
       expenses: r.inflationAdjustedExpenses,
       ending: r.endingBalance,
       total: r.totalWealth ?? 0,
+      notes: r.age === undefined ? undefined : homeSold.get(r.age),
     })),
   ]
 
