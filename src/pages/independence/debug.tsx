@@ -15,6 +15,7 @@ import { useAssetBreakdown } from "@components/features/independence"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import Spinner from "@components/ui/Spinner"
 import Alert from "@components/ui/Alert"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import { plansKey, projectionKey } from "@utils/api/client/independence"
 import { throwIfFailed } from "@utils/api/client/request"
 import { planRetirementAge } from "@lib/independence/age"
@@ -301,7 +302,7 @@ function IndependenceDebug(): React.ReactElement {
   const [projection, setProjection] = useState<RetirementProjection | null>(
     null,
   )
-  const [projError, setProjError] = useState<string | null>(null)
+  const [projError, setProjError] = useState<Error | null>(null)
   const [projLoading, setProjLoading] = useState(false)
   // Last POSTed body — surfaced on the debug page so any viewer-scoped
   // value sneaking into a shared-plan projection request is visible
@@ -452,7 +453,7 @@ function IndependenceDebug(): React.ReactElement {
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return
         if (!controller.signal.aborted) {
-          setProjError(err instanceof Error ? err.message : String(err))
+          setProjError(err instanceof Error ? err : new Error(String(err)))
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -637,7 +638,12 @@ function IndependenceDebug(): React.ReactElement {
               <div>
                 {projError && (
                   <div className="mb-3">
-                    <Alert>{projError}</Alert>
+                    <Alert>
+                      <ProjectionFailure
+                        error={projError}
+                        isSharedPlan={isSharedPlan}
+                      />
+                    </Alert>
                   </div>
                 )}
 

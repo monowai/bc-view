@@ -51,6 +51,7 @@ import IndependenceSettingsPanel from "@components/features/independence/Indepen
 import ResourceShareInviteDialog from "@components/features/shares/ResourceShareInviteDialog"
 import PendingResourceSharesPanel from "@components/features/shares/PendingResourceSharesPanel"
 import Alert from "@components/ui/Alert"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
@@ -369,7 +370,14 @@ function PlanCard({
               {fallbackGauge.label}
             </span>
             <span className="text-xs text-gray-500">
-              {projectionError?.message ?? "Not yet projected"}
+              {projectionError ? (
+                <ProjectionFailure
+                  error={projectionError}
+                  isSharedPlan={isSharedPlan}
+                />
+              ) : (
+                "Not yet projected"
+              )}
             </span>
           </div>
         )}

@@ -6,7 +6,11 @@ import type {
   RetirementPlan,
   RetirementProjection,
 } from "types/independence"
-import { makePlan as basePlan } from "@test-fixtures/independence"
+import {
+  makePlan as basePlan,
+  retirementAgeMissing,
+} from "@test-fixtures/independence"
+import { ApiError } from "@utils/api/client/request"
 import type { AssetBreakdown } from "../useAssetBreakdown"
 import type { UseMonteCarloSimulationProps } from "../useMonteCarloSimulation"
 
@@ -15,6 +19,7 @@ const mockRunSimulation = jest.fn()
 let capturedHookProps: UseMonteCarloSimulationProps | undefined = undefined
 let mockHookResult: MonteCarloResult | null = null
 let mockIsRunning = false
+let mockError: Error | null = null
 
 jest.mock("../useMonteCarloSimulation", () => ({
   useMonteCarloSimulation: (props: UseMonteCarloSimulationProps) => {
@@ -22,7 +27,7 @@ jest.mock("../useMonteCarloSimulation", () => ({
     return {
       result: mockHookResult,
       isRunning: mockIsRunning,
-      error: null,
+      error: mockError,
       runSimulation: mockRunSimulation,
     }
   },
@@ -249,5 +254,40 @@ describe("MonteCarloTab property choice", () => {
   it("runs no test nobody asked for", () => {
     changeChoice()
     expect(mockRunSimulation).not.toHaveBeenCalled()
+  })
+})
+
+describe("MonteCarloTab — a refused stress test", () => {
+  beforeEach(() => {
+    mockHookResult = null
+    mockIsRunning = false
+    const { message, code } = retirementAgeMissing
+    mockError = new ApiError(400, message, code)
+  })
+  afterEach(() => {
+    mockError = null
+  })
+
+  it.each([
+    ["leads the owner to the age it needs", false, 1],
+    ["gives a reader of a shared plan only the reason", true, 0],
+  ])("%s", (_, isSharedPlan, links) => {
+    render(
+      <MonteCarloTab
+        plan={makePlan()}
+        assets={assets}
+        scenario={scenario}
+        hideValues={false}
+        currency="SGD"
+        displayProjection={displayProjection}
+        isSharedPlan={isSharedPlan}
+      />,
+    )
+    expect(
+      screen.getByText(retirementAgeMissing.message, { exact: false }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryAllByRole("link", { name: "Set it on your profile" }),
+    ).toHaveLength(links)
   })
 })

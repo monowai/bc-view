@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import {
   ComposedChart,
   Line,
@@ -107,6 +108,8 @@ interface PlanFiOverviewTabProps {
   hideValues: boolean
   /** Whether property may be sold for want of money. */
   property?: Pick<PlanPropertyChoice, "neverSell" | "request">
+  /** The plan is someone else's. */
+  isSharedPlan?: boolean
   /** When provided, renders a "Full stress test →" link that switches to the simulation tab. */
   onOpenStressTest?: () => void
 }
@@ -124,6 +127,7 @@ export default function PlanFiOverviewTab({
   isCalculating,
   hideValues,
   property,
+  isSharedPlan = false,
   onOpenStressTest,
 }: PlanFiOverviewTabProps): React.ReactElement | null {
   const [mcIterations, setMcIterations] = useState(1000)
@@ -610,7 +614,9 @@ export default function PlanFiOverviewTab({
         </div>
 
         {mcError && (
-          <p className="mt-3 text-sm text-red-600">{mcError.message}</p>
+          <p className="mt-3 text-sm text-red-600">
+            <ProjectionFailure error={mcError} isSharedPlan={isSharedPlan} />
+          </p>
         )}
 
         {hasMc && (

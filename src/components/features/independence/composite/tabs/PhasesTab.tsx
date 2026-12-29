@@ -8,6 +8,7 @@ import BenefitsStartPhasePicker from "../BenefitsStartPhasePicker"
 import DisplayCurrencyPicker from "../../DisplayCurrencyPicker"
 import Spinner from "@components/ui/Spinner"
 import Alert from "@components/ui/Alert"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useStageRateSource } from "@hooks/useStageRateSource"
 import { movePhase, setBoundaryAge } from "@utils/independence/phaseEdits"
@@ -156,7 +157,11 @@ export default function PhasesTab(): React.ReactElement {
         </div>
       )}
 
-      {error && <Alert>{error}</Alert>}
+      {error && (
+        <Alert>
+          <ProjectionFailure error={error} />
+        </Alert>
+      )}
 
       {!isLoading && scenarios && scenarios.scenarios.length > 0 && (
         <section className={PANEL_CLASS}>

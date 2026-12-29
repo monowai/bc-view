@@ -1,4 +1,5 @@
 import React, { useState } from "react"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import Link from "next/link"
 import useSwr from "swr"
 import { simpleFetcher } from "@utils/api/fetchHelper"
@@ -235,7 +236,11 @@ export default function IndependenceMetrics({
           </Link>
         }
       >
-        {failure && <p className="text-xs text-loss mb-3">{failure.message}</p>}
+        {failure && (
+          <p className="text-xs text-loss mb-3">
+            <ProjectionFailure error={failure} />
+          </p>
+        )}
         {phaseStandsIn && (
           <p className="text-xs text-gray-500 mb-3">
             Journey projection unavailable — figures are for the current phase

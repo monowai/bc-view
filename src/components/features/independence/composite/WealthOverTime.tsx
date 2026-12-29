@@ -23,6 +23,7 @@ import {
 } from "@components/features/independence/wealthChartProps"
 import JourneyRibbon from "@components/features/independence/ribbons/JourneyRibbon"
 import Alert from "@components/ui/Alert"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import Spinner from "@components/ui/Spinner"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { ageAxisDomain, ageAxisTicks } from "@lib/independence/ageAxis"
@@ -542,7 +543,7 @@ export default function WealthOverTime(): React.ReactElement | null {
 
         {mc.error && (
           <Alert variant="error" className="mt-3">
-            {mc.error.message}
+            <ProjectionFailure error={mc.error} />
           </Alert>
         )}
 

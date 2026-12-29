@@ -15,6 +15,7 @@ import {
   CompositeProjectionValue,
   useCompositeProjectionContext,
 } from "./composite/CompositeProjectionContext"
+import ProjectionFailure from "./ProjectionFailure"
 import PropertySaleChoice from "./PropertySaleChoice"
 import PlanVerdict from "./composite/PlanVerdict"
 import WealthOverTime from "./composite/WealthOverTime"
@@ -176,7 +177,12 @@ function PlanNarrative(): React.ReactElement {
   // One projection, so one failure message. Reported here rather than inside
   // each section: the verdict and the chart both read the same `error`, so
   // letting each render it printed the same sentence twice.
-  if (error) return <Alert>{error}</Alert>
+  if (error)
+    return (
+      <Alert>
+        <ProjectionFailure error={error} />
+      </Alert>
+    )
 
   // Stages exist but nothing came back and nothing is in flight — the
   // projection service is unreachable or refused the request. Previously this

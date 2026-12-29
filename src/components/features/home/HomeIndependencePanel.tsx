@@ -3,6 +3,7 @@ import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import type { PanelItem } from "@lib/home/homeState"
 import { independenceAnswer, oddsLine } from "@lib/home/twoQuestions"
 import type { SurvivalTone } from "@lib/independence/survivalTone"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import type { HomeDialog } from "./HomeActionControl"
 import HomePanel, {
   PanelLoading,
@@ -38,13 +39,13 @@ export default function HomeIndependencePanel({
   items: PanelItem[]
   onOpen: (dialog: HomeDialog) => void
 }): React.ReactElement {
-  const { projection, neverSell, failed, reason, test } = useHomeIndependence()
+  const { projection, neverSell, failed, error, test } = useHomeIndependence()
   const { hideValues } = usePrivacyMode()
   const answer = independenceAnswer({
     projection,
     neverSell,
     failed,
-    reason,
+    reason: error?.message,
     hidden: hideValues,
   })
   const odds = oddsLine(test)
@@ -56,7 +57,15 @@ export default function HomeIndependencePanel({
         <PanelQuestion>{answer.question}</PanelQuestion>
       )}
       {answer.kind === "unavailable" && (
-        <PanelUnavailable message={answer.message} />
+        <PanelUnavailable
+          message={
+            error && !projection ? (
+              <ProjectionFailure error={error} message={answer.message} />
+            ) : (
+              answer.message
+            )
+          }
+        />
       )}
       {answer.kind === "ready" && (
         <>

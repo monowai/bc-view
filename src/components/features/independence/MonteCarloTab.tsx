@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import Alert from "@components/ui/Alert"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import { RetirementPlan, RetirementProjection } from "types/independence"
 import type { ScenarioState } from "./scenario/types"
 import { AssetBreakdown } from "./useAssetBreakdown"
@@ -30,6 +31,8 @@ interface MonteCarloTabProps {
   displayProjection: RetirementProjection | null
   /** Whether property may be sold for want of money. A change tests again. */
   property?: Pick<PlanPropertyChoice, "neverSell" | "request">
+  /** The plan is someone else's. */
+  isSharedPlan?: boolean
 }
 
 const ITERATION_OPTIONS = [500, 1000, 2000, 5000]
@@ -45,6 +48,7 @@ export default function MonteCarloTab({
   currency,
   displayProjection,
   property,
+  isSharedPlan = false,
 }: MonteCarloTabProps): React.ReactElement {
   const [iterations, setIterations] = useState(1000)
 
@@ -116,7 +120,7 @@ export default function MonteCarloTab({
         {error && (
           <Alert variant="error" className="mt-3">
             <i className="fas fa-exclamation-circle mr-2"></i>
-            {error.message}
+            <ProjectionFailure error={error} isSharedPlan={isSharedPlan} />
           </Alert>
         )}
       </div>

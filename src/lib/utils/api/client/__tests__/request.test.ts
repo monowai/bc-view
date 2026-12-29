@@ -3,6 +3,7 @@ import {
   dataOrThrow,
   jsonInit,
   readServerMessage,
+  throwIfFailed,
 } from "@utils/api/client/request"
 
 function response(status: number, body: unknown): Response {
@@ -50,6 +51,22 @@ describe("ApiError", () => {
     expect(err).toBeInstanceOf(Error)
     expect(err.status).toBe(409)
     expect(err.message).toBe("conflict")
+  })
+})
+
+describe("throwIfFailed", () => {
+  it("keeps the server's reason and its code", async () => {
+    await expect(
+      throwIfFailed(response(400, { message: "m", code: "NO_AGE" }), "broken"),
+    ).rejects.toMatchObject({ status: 400, message: "m", code: "NO_AGE" })
+  })
+
+  it("falls back when the body says nothing", async () => {
+    const err = await throwIfFailed(response(500, undefined), "broken").catch(
+      (e: unknown) => e,
+    )
+    expect(err).toEqual(new ApiError(500, "broken"))
+    expect((err as ApiError).code).toBeUndefined()
   })
 })
 

@@ -377,7 +377,7 @@ describe("CompositeTab", () => {
   })
 
   it("surfaces a projection error", () => {
-    mockProjection({ error: "svc-retire said no" })
+    mockProjection({ error: new Error("svc-retire said no") })
     render(<CompositeTab plans={plans} settings={settings} />)
     expect(screen.getByText("svc-retire said no")).toBeInTheDocument()
   })

@@ -78,7 +78,7 @@ export interface CompositeProjectionValue {
   isLoading: boolean
   /** See useCompositeProjection — 'no answer yet' vs 'asked and got nothing'. */
   isSettled: boolean
-  error: string | null
+  error: Error | null
 
   /** The one stress run shared by the verdict and the chart. */
   mc: CompositeMonteCarloState

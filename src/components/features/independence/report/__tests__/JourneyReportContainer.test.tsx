@@ -15,7 +15,7 @@ import type {
 const mockRun = jest.fn().mockResolvedValue(undefined)
 let mockProjection: CompositeProjectionResult | undefined
 let mockSettled = true
-let mockError: string | null = null
+let mockError: Error | null = null
 let mockPhases: CompositePhase[] = []
 let mockProperty = makePropertyChoice()
 
@@ -139,7 +139,7 @@ describe("JourneyReportContainer", () => {
 
   it("should show the projection error instead of an empty report", () => {
     mockProjection = undefined
-    mockError = "Composite projection failed"
+    mockError = new Error("Composite projection failed")
     render(<JourneyReportContainer {...props} />)
     expect(screen.getByText(/Composite projection failed/)).toBeInTheDocument()
     expect(screen.queryByTestId("journey-report")).not.toBeInTheDocument()

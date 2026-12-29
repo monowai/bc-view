@@ -15,7 +15,6 @@ import type {
   CompositeScenarioComparison,
 } from "types/independence"
 import { useIndependencePlans } from "@hooks/useIndependencePlans"
-import { toErrorMessage } from "@lib/formatters"
 import { currentAgeFromSettings } from "@lib/independence/age"
 import { startFirstPhaseNowIfRetired } from "@lib/independence/phaseEdits"
 import { landingPlan } from "@lib/independence/journeyPhases"
@@ -31,6 +30,7 @@ import {
   runCompositeProjection,
   runCompositeScenarios,
 } from "@utils/api/client/independence"
+import { throwIfFailed } from "@utils/api/client/request"
 
 const DEBOUNCE_MS = 500
 const SAVE_DEBOUNCE_MS = 1000
@@ -70,7 +70,7 @@ export interface UseCompositeProjectionResult {
    * identical to a failed projection.
    */
   isSettled: boolean
-  error: string | null
+  error: Error | null
 }
 
 /**
@@ -224,7 +224,7 @@ export function useCompositeProjection(
   // and reading that gap as failure put a failure notice on screen for a
   // request that had not been made yet.
   const [hasAttempted, setHasAttempted] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Error | null>(null)
   // Bumped by `refreshProjection`. The fetch below keys off the request
   // (phases, currency, work scenario) and knows nothing of the plans' own
   // fields — a lever that edits a stage plan in place changes the answer
@@ -367,31 +367,13 @@ export function useCompositeProjection(
         neverSell,
       )
 
-      // Reset result state to an error with the given message. Used for
-      // both expected HTTP-non-OK responses and unexpected network errors
-      // so we don't duplicate setter calls in two branches.
-      const reportError = (message: string): void => {
-        setError(message)
-        setProjection(undefined)
-        setScenarios(undefined)
-      }
-
       try {
         const [projRes, scenRes] = await Promise.all([
           runCompositeProjection(request),
           runCompositeScenarios(request),
         ])
 
-        // Expected-failure path: the projection endpoint returned non-2xx.
-        // Handle it inline instead of throwing-and-catching-locally, which
-        // is an anti-pattern (sonarjs S3696 / similar).
-        if (!projRes.ok) {
-          const errData = await projRes.json().catch(() => ({}))
-          reportError(
-            errData.message || `Projection failed (${projRes.status})`,
-          )
-          return
-        }
+        await throwIfFailed(projRes, `Projection failed (${projRes.status})`)
 
         const projData = await projRes.json()
         setProjection(projData.data)
@@ -401,11 +383,11 @@ export function useCompositeProjection(
           setScenarios(scenData.data)
         }
       } catch (err) {
-        // Only genuinely unexpected errors reach here — fetch rejection
-        // (network down, DNS failure, CORS), response.json() parse errors
-        // on a body that claimed to be JSON but wasn't, etc.
-        const message = toErrorMessage(err, "Failed to fetch projection")
-        reportError(message)
+        setError(
+          err instanceof Error ? err : new Error("Failed to fetch projection"),
+        )
+        setProjection(undefined)
+        setScenarios(undefined)
       } finally {
         setHasAttempted(true)
         setIsLoading(false)

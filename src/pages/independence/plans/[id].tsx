@@ -64,6 +64,7 @@ import {
 } from "@lib/independence/blendedReturn"
 import { mergeLeftOut } from "@lib/leftOut"
 import Alert from "@components/ui/Alert"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import Spinner from "@components/ui/Spinner"
 import {
   parseManualAssets,
@@ -906,7 +907,11 @@ function PlanView(): React.ReactElement {
         return (
           <div className="py-12 text-center text-gray-600">
             <p>
-              The projection could not be calculated: {projectionError.message}
+              The projection could not be calculated:{" "}
+              <ProjectionFailure
+                error={projectionError}
+                isSharedPlan={isSharedPlan}
+              />
             </p>
             {backLink}
           </div>
@@ -979,7 +984,11 @@ function PlanView(): React.ReactElement {
           {projectionError && (
             <div className="mb-4">
               <Alert>
-                {`The projection could not be calculated: ${projectionError.message}`}
+                The projection could not be calculated:{" "}
+                <ProjectionFailure
+                  error={projectionError}
+                  isSharedPlan={isSharedPlan}
+                />
               </Alert>
             </div>
           )}
@@ -1124,6 +1133,7 @@ function PlanView(): React.ReactElement {
                   isCalculating={isCalculating}
                   hideValues={hideValues}
                   property={property}
+                  isSharedPlan={isSharedPlan}
                   onOpenStressTest={() => {
                     setActiveTab("path")
                     setStressOpen(true)
@@ -1219,6 +1229,7 @@ function PlanView(): React.ReactElement {
                     currency={effectiveCurrency}
                     displayProjection={adjustedProjection}
                     property={property}
+                    isSharedPlan={isSharedPlan}
                   />
                 </div>
               </details>

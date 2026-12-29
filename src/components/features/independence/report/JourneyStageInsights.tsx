@@ -1,4 +1,5 @@
 import React, { useMemo } from "react"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import type { RetirementPlan } from "types/independence"
 import { currencySymbolFor } from "@lib/formatters"
 import { buildLifestyleSummary } from "@lib/independence/lifestyleSummary"
@@ -83,7 +84,7 @@ export default function JourneyStageInsights({
     if (error) {
       return (
         <p className="text-red-700">
-          This stage could not be projected: {error.message}
+          This stage could not be projected: <ProjectionFailure error={error} />
         </p>
       )
     }

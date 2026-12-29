@@ -5,6 +5,7 @@ import type {
   MonteCarloResult,
 } from "types/independence"
 import { runCompositeMonteCarlo } from "@utils/api/client/independence"
+import { throwIfFailed } from "@utils/api/client/request"
 
 export interface CompositeMonteCarloRunArgs {
   iterations: number
@@ -69,15 +70,10 @@ export function useCompositeMonteCarloSimulation(): UseCompositeMonteCarloSimula
 
         const response = await runCompositeMonteCarlo(requestBody)
 
-        if (run !== latestRun.current) return
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}))
-          const message =
-            errData.message ||
-            `Composite Monte Carlo simulation failed (${response.status})`
-          setError(new Error(message))
-          return
-        }
+        await throwIfFailed(
+          response,
+          `Composite Monte Carlo simulation failed (${response.status})`,
+        )
 
         const data: MonteCarloResponse = await response.json()
         if (run !== latestRun.current) return

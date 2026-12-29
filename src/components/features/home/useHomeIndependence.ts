@@ -17,7 +17,7 @@ export function useHomeIndependence(): {
   /** The projection will not arrive. */
   failed: boolean
   /** Why not, where the service said. */
-  reason: string | undefined
+  error: Error | undefined
   /** Null until there is a projection to test. */
   test: { successRate: number | undefined; failed: boolean } | null
 } {
@@ -33,7 +33,7 @@ export function useHomeIndependence(): {
     projection,
     neverSell: journey?.neverSellIlliquid ?? false,
     failed: error !== undefined || (resolved && !journey),
-    reason: error?.message,
+    error,
     test: simulation
       ? {
           successRate: monteCarlo?.successRate,

@@ -4,6 +4,7 @@ import type {
   UserIndependenceSettings,
 } from "types/independence"
 import Alert from "@components/ui/Alert"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import Spinner from "@components/ui/Spinner"
 import { useCompositeProjection } from "@components/features/independence/useCompositeProjection"
 import { useCompositeMonteCarloSimulation } from "@components/features/independence/useCompositeMonteCarloSimulation"
@@ -72,7 +73,8 @@ export default function JourneyReportContainer({
     })
   }, [inputKey, seed, phases, displayCurrency, neverSell, runSimulation])
 
-  if (!isSettled || (!projection && !projectionState.error)) {
+  const { error: projectionError } = projectionState
+  if (!isSettled || (!projection && !projectionError)) {
     return (
       <div className="py-12 text-center">
         <Spinner label="Preparing report..." size="lg" />
@@ -81,7 +83,10 @@ export default function JourneyReportContainer({
   }
   if (!projection) {
     return (
-      <Alert>The journey could not be projected: {projectionState.error}</Alert>
+      <Alert>
+        The journey could not be projected:{" "}
+        {projectionError && <ProjectionFailure error={projectionError} />}
+      </Alert>
     )
   }
 
