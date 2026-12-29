@@ -17,6 +17,12 @@ jest.mock("@hooks/useCountries", () => ({
   },
 }))
 
+let mockNumbers: Record<string, string> | undefined
+const mockSaveNumber = jest.fn()
+jest.mock("@hooks/useAccountNumbers", () => ({
+  useAccountNumbers: () => ({ numbers: mockNumbers, save: mockSaveNumber }),
+}))
+
 const mockGetAssetConfig = jest.fn()
 const mockSaveAssetConfig = jest.fn()
 const mockGetPlans = jest.fn()
@@ -355,6 +361,58 @@ describe("EditAccountDialog", () => {
         await user.click(screen.getByRole("button", { name: "Save" }))
         await waitFor(() => expect(onSave).toHaveBeenCalled())
         expect(savedInstitution(onSave)).toBeUndefined()
+      })
+    })
+
+    describe("the account number", () => {
+      beforeEach(() => {
+        mockNumbers = { a1: "000-123456-7" }
+        mockSaveNumber.mockReset().mockResolvedValue(undefined)
+      })
+      const field = (): HTMLElement => screen.getByLabelText("Account number")
+
+      it("is shown, and saved when it is changed", async () => {
+        const { user, onSave } = renderDialog()
+        expect(field()).toHaveValue("000-123456-7")
+
+        await typeInto(user, field(), "000-999999-9")
+        await user.click(screen.getByRole("button", { name: /save/i }))
+
+        await waitFor(() =>
+          expect(mockSaveNumber).toHaveBeenCalledWith("a1", "000-999999-9"),
+        )
+        expect(onSave).toHaveBeenCalled()
+      })
+
+      it("is not saved when it was left alone", async () => {
+        const { user, onSave } = renderDialog()
+        await user.click(screen.getByRole("button", { name: /save/i }))
+
+        await waitFor(() => expect(onSave).toHaveBeenCalled())
+        expect(mockSaveNumber).not.toHaveBeenCalled()
+      })
+
+      it("cannot be typed over before it is known", () => {
+        mockNumbers = undefined
+        renderDialog()
+
+        expect(field()).toBeDisabled()
+      })
+
+      it("is asked only of a bank account", () => {
+        renderDialog(reAsset)
+
+        expect(screen.queryByLabelText("Account number")).toBeNull()
+      })
+
+      it("says why it was not saved", async () => {
+        mockSaveNumber.mockRejectedValue(new Error("Not an account number"))
+        const { user, onClose } = renderDialog()
+        await typeInto(user, field(), "?")
+        await user.click(screen.getByRole("button", { name: /save/i }))
+
+        expect(await screen.findByText("Not an account number")).toBeVisible()
+        expect(onClose).not.toHaveBeenCalled()
       })
     })
 

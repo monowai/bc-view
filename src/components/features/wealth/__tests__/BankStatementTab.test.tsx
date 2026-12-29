@@ -149,10 +149,13 @@ let listed: unknown[]
 let foodTyped: number | null
 /** The accounts whose statements post every line; svc-retire lists those with a statement or a choice. */
 let settings: unknown[]
+/** The numbers kept, by account; null when they cannot be read. */
+let numbers: Record<string, string> | null
 let calls: Array<{ url: string; body: any }>
 
 beforeEach(() => {
   calls = []
+  numbers = {}
   statementRead = statement
   listed = []
   foodTyped = null
@@ -181,6 +184,8 @@ beforeEach(() => {
         url,
         body: typeof init.body === "string" ? JSON.parse(init.body) : init.body,
       })
+    if (url === "/api/assets/account-numbers")
+      return numbers ? ok({ data: numbers }) : fail("Down")
     if (url === "/api/independence/categories")
       return ok({
         data: [{ id: "food", ownerId: "u", name: "Food", sortOrder: 1 }],
@@ -434,6 +439,49 @@ describe("StatementTab, of a bank account", () => {
       },
     ])
     expect(to("/api/cash/statements/commit")).toEqual([])
+  })
+
+  describe("whose number is printed", () => {
+    const NUMBER = "/api/assets/bank1/account-number"
+    const record = async (): Promise<void> => {
+      statementRead = {
+        ...statement,
+        accounts: [
+          { ...statement.accounts[0], accountNumber: "000-123400-01" },
+        ],
+      }
+      await review()
+      await chooseAccount()
+      await waitFor(() => expect(button("Save progress")).toBeEnabled())
+      expect(to(NUMBER)).toEqual([])
+      fireEvent.click(button("Save progress"))
+      await waitFor(() =>
+        expect(to("/api/independence/spend/statements")).toHaveLength(1),
+      )
+      await act(() => jest.advanceTimersByTimeAsync(0))
+    }
+
+    it("keeps it with an account that has none, once recorded, and sends it nowhere else", async () => {
+      await record()
+
+      expect(to(NUMBER)).toEqual([{ accountNumber: "000-123400-01" }])
+      const others = calls.filter((c) => c.url !== NUMBER)
+      expect(JSON.stringify(others)).not.toContain("000-123400-01")
+    })
+
+    it("never replaces one the account has", async () => {
+      numbers = { bank1: "000-999999-9" }
+      await record()
+
+      expect(to(NUMBER)).toEqual([])
+    })
+
+    it("keeps none when it is not known what the account has", async () => {
+      numbers = null
+      await record()
+
+      expect(to(NUMBER)).toEqual([])
+    })
   })
 
   it("posts the lines and settles the payslip once every line is confirmed, then records the spend", async () => {

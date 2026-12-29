@@ -107,6 +107,7 @@ import RecordedStatements, { titleOf } from "./RecordedStatements"
 import { money, shortDate } from "./statementFormat"
 import type { SpendAccount } from "./useSpendLog"
 import BankAccountPicker from "./BankAccountPicker"
+import { useAccountNumbers } from "@hooks/useAccountNumbers"
 import StatementKindIcon, { kindName } from "./StatementKindIcon"
 import ImageConsent from "./ImageConsent"
 import UnknownCard from "./UnknownCard"
@@ -329,6 +330,7 @@ export default function StatementTab({
     settingOf,
     unavailable: settingsUnavailable,
   } = useStatementAccounts()
+  const { numbers, save: saveNumber } = useAccountNumbers()
   const nameOfAccount = (id: string): string | undefined =>
     accounts.find((a) => a.id === id)?.name
   const categoryData =
@@ -796,6 +798,10 @@ export default function StatementTab({
         return
       }
       const done = (await res.json()) as StatementRecordResponse
+      // The statement's number is the account's when it has none. Not kept, the next statement brings it again.
+      const accountNumber = bank && proposal.cards[0]?.accountNumber
+      if (accountNumber && numbers && !numbers[account.cashAssetId])
+        void saveNumber(account.cashAssetId, accountNumber).catch(() => {})
       // Back to the accounts still to record, else to the first screen, the file kept as recorded.
       startReview(null)
       setRecorded({
@@ -1073,6 +1079,7 @@ export default function StatementTab({
                 suggestedName={[proposal.issuer, proposal.cards[0]?.lastFour]
                   .filter(Boolean)
                   .join(" ")}
+                accountNumber={proposal.cards[0]?.accountNumber}
                 onChange={chooseAccount}
                 onCurrency={(chosen) => void takeCurrency(chosen)}
               />

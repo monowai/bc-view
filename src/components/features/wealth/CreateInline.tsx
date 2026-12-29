@@ -10,7 +10,7 @@ const MAX_NAME = 50
 
 /**
  * Makes what a list does not offer yet, beside that list: its name and its currency, which is only
- * shown when it is [currencyFixed]. [onCreate] throws the reason when it cannot be made.
+ * shown when it is [currencyFixed], and a [note] on what else is kept. [onCreate] throws the reason when it cannot be made.
  */
 export default function CreateInline({
   title,
@@ -18,6 +18,7 @@ export default function CreateInline({
   suggestedCurrency,
   currencyFixed = false,
   currencyHelp,
+  note,
   onCreate,
   onCancel,
 }: {
@@ -26,6 +27,7 @@ export default function CreateInline({
   suggestedCurrency: string
   currencyFixed?: boolean
   currencyHelp?: string
+  note?: string
   onCreate: (name: string, currency: string) => Promise<void>
   onCancel: () => void
 }): React.ReactElement {
@@ -79,6 +81,7 @@ export default function CreateInline({
           onChange={setCurrency}
         />
       )}
+      {note && <p className="text-xs text-gray-600">{note}</p>}
       {error && (
         <p role="alert" className="text-sm text-loss">
           {error}

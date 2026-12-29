@@ -17,6 +17,8 @@ import {
 } from "@components/features/brokers/statementImport/newPortfolio"
 import CreateInline from "./CreateInline"
 import { newBankAccountRequest } from "./newBankAccount"
+import { useAccountNumbers } from "@hooks/useAccountNumbers"
+import { sameAccountNumber } from "@lib/assets/accountNumber"
 import { activePortfolios, solePortfolioId } from "@lib/user/zenMode"
 
 const SELECT =
@@ -30,7 +32,8 @@ const NEW =
  * [accounts] in [currency] are offered, as spend is never converted. When that is not known (null),
  * all are, and [onCurrency] is told that of the one chosen. The portfolio holding the account is
  * chosen with it; the user picks when several do, or none does. An account or a portfolio that is
- * missing can be created here, and is then the one chosen. A [fixed] choice is only shown.
+ * missing can be created here, and is then the one chosen. A [fixed] choice is only shown. The one
+ * account recorded with the statement's [accountNumber] is chosen until the user chooses another.
  */
 export default function BankAccountPicker({
   accounts,
@@ -38,6 +41,7 @@ export default function BankAccountPicker({
   value,
   fixed = false,
   suggestedName,
+  accountNumber,
   onChange,
   onCurrency,
 }: {
@@ -47,6 +51,8 @@ export default function BankAccountPicker({
   fixed?: boolean
   /** What a new account is called unless the user says otherwise. */
   suggestedName?: string
+  /** The whole number of the statement's account, when it prints one. */
+  accountNumber?: string | null
   onChange: (value: SpendAccountRef) => void
   onCurrency?: (currency: string) => void
 }): React.ReactElement {
@@ -83,6 +89,22 @@ export default function BankAccountPicker({
     if (currency === null && ccy) onCurrency?.(ccy)
   }
 
+  const { numbers, save: saveNumber } = useAccountNumbers()
+  const numbered = accountNumber
+    ? offered.filter((a) => {
+        const kept = numbers?.[a.id]
+        return kept && sameAccountNumber(kept, accountNumber)
+      })
+    : []
+  // One number can be that of an account in each of several currencies: the user then says which.
+  const known = !fixed && numbered.length === 1 ? numbered[0] : null
+  const chosenId = value.cashAssetId
+  const chooseKnown = React.useEffectEvent(() => {
+    if (known && !chosenId) chooseAccount(known.id, known.currency)
+  })
+  const knownId = known?.id
+  React.useEffect(() => chooseKnown(), [knownId, chosenId])
+
   const createAccount = async (name: string, ccy: string): Promise<void> => {
     const res = await createAssets(newBankAccountRequest(name, ccy))
     // svc-data refuses a code in use without saying so.
@@ -94,6 +116,9 @@ export default function BankAccountPicker({
       res,
       "The account could not be created.",
     )
+    const [{ id }] = Object.values(made)
+    // Not kept, it is tried again when the statement is recorded.
+    if (accountNumber) await saveNumber(id, accountNumber).catch(() => {})
     // Listed at once, so that it can be shown as chosen.
     await mutate(
       accountsKey,
@@ -101,7 +126,7 @@ export default function BankAccountPicker({
         now && { data: { ...now.data, ...made } },
     )
     setCreating(null)
-    chooseAccount(Object.values(made)[0].id, ccy)
+    chooseAccount(id, ccy)
   }
 
   const createPortfolio = async (name: string, ccy: string): Promise<void> => {
@@ -198,6 +223,9 @@ export default function BankAccountPicker({
           </button>
         )}
       </fieldset>
+      {!fixed && accountNumber && numbers && chosenId && !creating && (
+        <NumberCheck printed={accountNumber} kept={numbers[chosenId]} />
+      )}
       {creating === "account" && (
         <CreateInline
           title="New bank account"
@@ -205,6 +233,11 @@ export default function BankAccountPicker({
           suggestedCurrency={usual}
           currencyFixed={currency !== null}
           currencyHelp="The currency the account is kept in."
+          note={
+            accountNumber
+              ? `Account number ${accountNumber} is kept with it.`
+              : undefined
+          }
           onCreate={createAccount}
           onCancel={() => setCreating(null)}
         />
@@ -218,5 +251,29 @@ export default function BankAccountPicker({
         />
       )}
     </div>
+  )
+}
+
+/** What the statement's number says of the account chosen: that it is another's, or is to be kept with it. */
+function NumberCheck({
+  printed,
+  kept,
+}: {
+  printed: string
+  kept: string | undefined
+}): React.ReactElement | null {
+  if (!kept)
+    return (
+      <p className="text-sm text-gray-600">
+        Account number {printed} is kept with this account when you record the
+        statement.
+      </p>
+    )
+  if (sameAccountNumber(kept, printed)) return null
+  return (
+    <p role="alert" className="text-sm text-amber-700">
+      This statement is of account {printed}, but this account is {kept}. Check
+      that you chose the right one.
+    </p>
   )
 }

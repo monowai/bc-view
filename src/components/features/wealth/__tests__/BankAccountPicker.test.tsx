@@ -26,6 +26,9 @@ let holding: "known" | "failed" | "pending"
 /** What was sent to be created, and how svc-data answers. */
 let created: Array<{ url: string; data: unknown }>
 let refusal: { status: number; message: string } | null
+/** The numbers kept, by account, and those sent to be. */
+let numbers: Record<string, string>
+let saved: Array<{ url: string; accountNumber: string }>
 /** The currency told of when the statement's was not read. */
 let told: string[]
 
@@ -34,11 +37,13 @@ function Picker({
   start,
   fixed,
   currency = "SGD",
+  accountNumber,
 }: {
   accounts: SpendAccount[]
   start: SpendAccountRef
   fixed: boolean
   currency?: string | null
+  accountNumber?: string
 }): React.ReactElement {
   const [value, setValue] = React.useState(start)
   // As the spend log reads them: a created account joins this list.
@@ -62,6 +67,7 @@ function Picker({
         value={value}
         fixed={fixed}
         suggestedName="UOB 1234"
+        accountNumber={accountNumber}
         onChange={setValue}
         onCurrency={(ccy) => told.push(ccy)}
       />
@@ -75,6 +81,7 @@ const show = (
   start: SpendAccountRef = { portfolioId: "", cashAssetId: "" },
   fixed = false,
   currency: string | null = "SGD",
+  accountNumber?: string,
 ): ReturnType<typeof render> =>
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
@@ -83,6 +90,7 @@ const show = (
         start={start}
         fixed={fixed}
         currency={currency}
+        accountNumber={accountNumber}
       />
     </SWRConfig>,
   )
@@ -105,8 +113,19 @@ describe("BankAccountPicker", () => {
     created = []
     refusal = null
     told = []
+    numbers = {}
+    saved = []
     let savings: Record<string, Asset> = {}
     global.fetch = jest.fn((url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        saved.push({ url, ...JSON.parse(init.body as string) })
+        return Promise.resolve({ ok: true, status: 204 })
+      }
+      if (url === "/api/assets/account-numbers")
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ data: numbers }),
+        })
       if (init?.method === "POST") {
         const { data } = JSON.parse(init.body as string)
         created.push({ url, data })
@@ -312,6 +331,84 @@ describe("BankAccountPicker", () => {
 
     press("Cancel")
     expect(screen.queryByLabelText("Name")).toBeNull()
+  })
+
+  describe("when the statement prints its account's number", () => {
+    const PRINTED = "000-123456-7"
+    const showNumbered = (
+      currency: string | null = "SGD",
+      accounts?: SpendAccount[],
+    ): ReturnType<typeof render> =>
+      show(accounts, undefined, false, currency, PRINTED)
+
+    it("chooses the account that has it, however it is spaced, and lets the user choose another", async () => {
+      numbers = { bank1: "000 1234567" }
+      const spare = { id: "bank3", name: "Spare", currency: "SGD" }
+      showNumbered("SGD", [everyday, spare])
+
+      await waitFor(() =>
+        expect(screen.getByLabelText("Account")).toHaveValue("bank1"),
+      )
+      expect(
+        screen.queryByText(/Account number|This statement is of/),
+      ).toBeNull()
+
+      fireEvent.change(screen.getByLabelText("Account"), {
+        target: { value: "bank3" },
+      })
+      await act(async () => {})
+      expect(screen.getByLabelText("Account")).toHaveValue("bank3")
+    })
+
+    it("tells the currency of the account it chooses when none was read", async () => {
+      numbers = { bank2: PRINTED }
+      showNumbered(null)
+
+      await waitFor(() => expect(told).toEqual(["USD"]))
+    })
+
+    it("chooses none when accounts in two currencies have it", async () => {
+      numbers = { bank1: PRINTED, bank2: PRINTED }
+      showNumbered(null)
+      await act(async () => {})
+
+      expect(screen.getByLabelText("Account")).toHaveValue("")
+    })
+
+    it("says it is to be kept with an account that has none", async () => {
+      showNumbered()
+      await act(async () => {})
+      choose()
+
+      expect(
+        await screen.findByText(/000-123456-7 is kept with this account/),
+      ).toBeVisible()
+      expect(saved).toEqual([])
+    })
+
+    it("warns when the account chosen has another", async () => {
+      numbers = { bank1: "000-999999-9" }
+      showNumbered()
+      await act(async () => {})
+      choose()
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /of account 000-123456-7, but this account is 000-999999-9/,
+      )
+    })
+
+    it("keeps it with the account created for the statement", async () => {
+      showNumbered("SGD", [overseas])
+      await act(async () => {})
+      press("New account")
+      expect(screen.getByText(/000-123456-7 is kept with it/)).toBeVisible()
+      press("Create")
+
+      expect(await screen.findByLabelText("Account")).toHaveValue("made")
+      expect(saved).toEqual([
+        { url: "/api/assets/made/account-number", accountNumber: PRINTED },
+      ])
+    })
   })
 
   it("creates a portfolio for an account that none holds, and chooses it", async () => {
