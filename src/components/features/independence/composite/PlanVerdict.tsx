@@ -9,7 +9,7 @@ import {
 import { propertyNotes } from "@lib/independence/propertySales"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
 import { survivalTone } from "@lib/independence/survivalTone"
-import { formatCompact, formatWholePercent } from "@lib/formatters"
+import { formatCompact, formatKnown, formatWholePercent } from "@lib/formatters"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
 
 const HIDDEN_VALUE = "****"
@@ -45,8 +45,10 @@ export default function PlanVerdict(): React.ReactElement | null {
   const answers = compositeAnswers(projection, currentAge)
   if (!outlook || !answers || !projection) return null
 
-  const money = (v: number): string =>
-    hideValues ? HIDDEN_VALUE : formatCompact(v, displayCurrency)
+  const money = (v: number | null): string =>
+    hideValues
+      ? HIDDEN_VALUE
+      : formatKnown(v, (known) => formatCompact(known, displayCurrency))
 
   const successRate = mc.result?.successRate
   const trajectory = trajectoryStatement(outlook, answers)
@@ -212,7 +214,7 @@ export default function PlanVerdict(): React.ReactElement | null {
         ) : (
           <KpiCard
             label={answers.isAchieved ? "You're over by" : "Still to save"}
-            value={money(Math.abs(answers.gap))}
+            value={money(answers.gap === null ? null : Math.abs(answers.gap))}
             tone={answers.isAchieved ? "positive" : "default"}
             sub={answers.isAchieved ? "past the target" : "to reach the target"}
           />

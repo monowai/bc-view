@@ -3,13 +3,13 @@ import { render, screen, fireEvent } from "@testing-library/react"
 import type { FiMetrics as FiMetricsType } from "types/independence"
 import FiMetrics from "../FiMetrics"
 
-/** Build a minimal FiMetrics fixture for tests; non-required fields default. */
+/** What svc-retire sends for 5,000 a month and 500,000 held. */
 function mkFi(overrides: Partial<FiMetricsType> = {}): FiMetricsType {
   return {
-    fiNumber: 0,
-    fiProgress: 0,
-    gapToFi: 0,
-    netMonthlyExpenses: 0,
+    fiNumber: 1500000,
+    fiProgress: 33.33,
+    gapToFi: 1000000,
+    netMonthlyExpenses: 5000,
     totalMonthlyIncome: 0,
     isCoastFire: false,
     isFinanciallyIndependent: false,
@@ -62,6 +62,45 @@ describe("FiMetrics", () => {
     // The percentage is in a span, verify it's present
     const container = screen.getByText("Progress").closest(".flex")
     expect(container).toHaveTextContent("33.3%")
+  })
+
+  // Worked out here the gap would be 1,000,000 and the progress 33.3%.
+  it("shows the service's progress and gap where ours would differ", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        backendFiMetrics={mkFi({ fiProgress: 40, gapToFi: 900000 })}
+      />,
+    )
+    expect(screen.getByText("40.0%")).toBeInTheDocument()
+    expect(screen.getByText("NZD900,000")).toBeInTheDocument()
+  })
+
+  it("takes the service's 0 for a figure", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        backendFiMetrics={mkFi({ fiProgress: 0 })}
+      />,
+    )
+    expect(screen.getByText("0.0%")).toBeInTheDocument()
+    expect(screen.queryByText("33.3%")).not.toBeInTheDocument()
+  })
+
+  it("needs no FI number when income pays for everything", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        backendFiMetrics={mkFi({
+          fiNumber: 0,
+          fiProgress: 100,
+          gapToFi: -500000,
+          isFinanciallyIndependent: true,
+        })}
+      />,
+    )
+    expect(screen.getByText("FI Surplus")).toBeInTheDocument()
+    expect(screen.queryByText("NZD1,500,000")).not.toBeInTheDocument()
   })
 
   it("calculates savings rate when working income and monthly investment provided", () => {
@@ -225,6 +264,7 @@ describe("FiMetrics", () => {
             coastFiNumber: 197000,
             coastFiProgress: 50,
             fiProgress: 133,
+            isFinanciallyIndependent: true,
           })}
         />,
       )
@@ -668,7 +708,11 @@ describe("FiMetrics", () => {
         <FiMetrics
           {...defaultProps}
           liquidAssets={2_000_000}
-          backendFiMetrics={mkFi({ retirementAgeFiProgress: 150 })}
+          backendFiMetrics={mkFi({
+            fiProgress: 133,
+            isFinanciallyIndependent: true,
+            retirementAgeFiProgress: 150,
+          })}
         />,
       )
       // Classic banner wins; pension banner stays hidden to avoid duplication

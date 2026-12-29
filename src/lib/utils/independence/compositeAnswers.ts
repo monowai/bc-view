@@ -1,4 +1,5 @@
 import type { CompositeProjectionResult } from "types/independence"
+import { fiStanding } from "./fiCalculations"
 
 /**
  * The handful of numbers the composite plan page leads with.
@@ -12,12 +13,10 @@ import type { CompositeProjectionResult } from "types/independence"
  * from its own rows — nothing is re-modelled in the browser.
  */
 export interface CompositeAnswers {
-  /** Backend-authoritative FI number (25× duration-weighted net spend). */
-  fiNumber: number
-  /** Liquid (spendable) assets today, per the projection echo. */
-  currentLiquid: number
+  /** The service's FI number (25× duration-weighted net spend); null without one. */
+  fiNumber: number | null
   /** Distance to the FI number. Positive = still to go, negative = surplus. */
-  gap: number
+  gap: number | null
   /** True once liquid assets have reached the FI number. */
   isAchieved: boolean
   /** First projected age whose ending balance reaches the FI number. */
@@ -54,8 +53,10 @@ export function compositeAnswers(
 ): CompositeAnswers | null {
   if (!projection) return null
 
-  const fiNumber = projection.fiNumber ?? 0
-  const currentLiquid = projection.liquidAssets ?? 0
+  const standing = fiStanding(projection, {
+    liquidAssets: projection.liquidAssets,
+  })
+  const fiNumber = standing?.fiNumber ?? 0
   const rows = projection.yearlyProjections ?? []
 
   // One predicate for every crossing. The headline age and the "dips below"
@@ -84,10 +85,9 @@ export function compositeAnswers(
     ownerAge >= projection.retirementAge
 
   return {
-    fiNumber,
-    currentLiquid,
-    gap: fiNumber - currentLiquid,
-    isAchieved: fiNumber > 0 && currentLiquid >= fiNumber,
+    fiNumber: standing?.fiNumber ?? null,
+    gap: standing?.gapToFi ?? null,
+    isAchieved: standing?.isAchieved ?? false,
     fiCrossingAge,
     yearsToFi:
       fiCrossingAge != null && currentAge != null

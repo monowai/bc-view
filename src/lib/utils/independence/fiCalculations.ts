@@ -1,3 +1,5 @@
+import type { FiMetrics } from "types/independence"
+
 /**
  * Shared Financial Independence (FIRE) calculation utilities.
  * Single source of truth for FI metrics calculations across components.
@@ -9,52 +11,72 @@
  * @param fiNumber Target FI Number (25x annual expenses)
  * @returns Progress percentage (0-100+, can exceed 100 if FI achieved)
  */
-export function calculateFiProgress(
-  liquidAssets: number,
-  fiNumber: number,
-): number {
+function calculateFiProgress(liquidAssets: number, fiNumber: number): number {
   if (fiNumber <= 0) return 100 // Already FI if no expenses
   return (liquidAssets / fiNumber) * 100
 }
 
 /**
- * Calculate Gap to FI (or surplus if negative).
- * @param fiNumber Target FI Number
- * @param liquidAssets Current liquid assets
- * @returns Positive = gap remaining, Negative = surplus (FI achieved)
- */
-export function calculateGapToFi(
-  fiNumber: number,
-  liquidAssets: number,
-): number {
-  return fiNumber - liquidAssets
-}
-
-/**
- * Calculate FI Number using the 4% safe withdrawal rate (25x rule).
- * @param annualExpenses Annual expenses (net of income sources)
- * @returns FI Number
- */
-function calculateFiNumber(annualExpenses: number): number {
-  return annualExpenses * 25
-}
-
-/**
- * Calculate FI Number from monthly expenses.
+ * Calculate FI Number from monthly expenses, by the 4% safe withdrawal rate
+ * (25x rule).
  * @param monthlyExpenses Monthly expenses (net of income sources)
  * @returns FI Number
  */
-export function calculateFiNumberFromMonthly(monthlyExpenses: number): number {
-  return calculateFiNumber(monthlyExpenses * 12)
+function calculateFiNumberFromMonthly(monthlyExpenses: number): number {
+  return monthlyExpenses * 12 * 25
 }
 
+/** Where someone stands against their FI number. */
+export interface FiStanding {
+  fiNumber: number
+  /** Percent of the FI number held; above 100 once it is passed. */
+  fiProgress: number
+  /** What is still lacking; negative once the FI number is passed. */
+  gapToFi: number
+  isAchieved: boolean
+}
+
+type FiFigures = Partial<
+  Pick<
+    FiMetrics,
+    "fiNumber" | "fiProgress" | "gapToFi" | "isFinanciallyIndependent"
+  >
+>
+
 /**
- * Check if financially independent.
- * @param fiProgress FI progress percentage
- * @returns true if FI Progress >= 100%
+ * The FI number, the progress and the gap, for every place that shows them.
+ * The service's figures come first, and its 0 is a figure like any other. Only
+ * one it did not send is worked out here; null when there is no FI number.
  */
-export function isFinanciallyIndependent(fiProgress: number): boolean {
-  return fiProgress >= 100
+export function fiStanding(
+  service: FiFigures | undefined,
+  held: { liquidAssets: number; netMonthlyExpenses: number },
+): FiStanding
+export function fiStanding(
+  service: FiFigures | undefined,
+  held: { liquidAssets: number; netMonthlyExpenses?: number },
+): FiStanding | null
+export function fiStanding(
+  service: FiFigures | undefined,
+  {
+    liquidAssets,
+    netMonthlyExpenses,
+  }: { liquidAssets: number; netMonthlyExpenses?: number },
+): FiStanding | null {
+  const fiNumber =
+    service?.fiNumber ??
+    (netMonthlyExpenses === undefined
+      ? null
+      : calculateFiNumberFromMonthly(netMonthlyExpenses))
+  if (fiNumber === null) return null
+  const fiProgress =
+    service?.fiProgress ?? calculateFiProgress(liquidAssets, fiNumber)
+  return {
+    fiNumber,
+    fiProgress,
+    gapToFi: service?.gapToFi ?? fiNumber - liquidAssets,
+    isAchieved: service?.isFinanciallyIndependent ?? fiProgress >= 100,
+  }
 }
 
 /**

@@ -117,8 +117,8 @@ export function journeyWorkingBasis(
       propertySale: propertySales(projection)[0],
       depletionAge: projection.depletionAge ?? undefined,
       hasProperty: carried == null ? undefined : carried > 0,
-      fiNumber: projection.fiNumber ?? undefined,
-      gapToFi: projection.gapToFi ?? undefined,
+      fiNumber: answers?.fiNumber ?? undefined,
+      gapToFi: answers?.gap ?? undefined,
       savingsRate: projection.savingsRate ?? undefined,
     },
   }

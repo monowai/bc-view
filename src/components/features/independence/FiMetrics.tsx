@@ -12,10 +12,7 @@ import PrivateCurrency, {
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import PensionGauge from "./PensionGauge"
 import {
-  calculateFiProgress,
-  calculateGapToFi,
-  calculateFiNumberFromMonthly,
-  isFinanciallyIndependent,
+  fiStanding,
   calculateCoastFiNumber,
   calculateCoastFiProgress,
   isCoastFireAchieved,
@@ -36,6 +33,9 @@ import {
 } from "@utils/independence/gaugeTooltips"
 import { deriveFiStack } from "@utils/independence/fiStack"
 import FiAgeExplorer from "./FiAgeExplorer"
+
+const inYears = (years: number): string =>
+  years <= 1 ? "< 1 year" : `~${Math.round(years)} years`
 
 interface FiMetricsProps {
   /** Monthly expenses in retirement */
@@ -122,8 +122,6 @@ export default function FiMetrics({
   // to undefined when the backend hasn't computed a value; the render path
   // already handles that with local-calculation fallbacks where it matters.
   const {
-    fiNumber: backendFiNumber,
-    fiProgress: backendFiProgress,
     netMonthlyExpenses: backendNetMonthlyExpenses,
     coastFiNumber: backendCoastFiNumber,
     coastFiProgress: backendCoastFiProgress,
@@ -138,16 +136,16 @@ export default function FiMetrics({
   } = backendFiMetrics ?? {}
   const { hideValues } = usePrivacyMode()
 
-  // FI Number = Annual Expenses × 25 (based on 4% SWR)
-  // Use backend value if provided for consistency with PlanCard
-  const localFiNumber = calculateFiNumberFromMonthly(monthlyExpenses)
-  const fiNumber = backendFiNumber || localFiNumber
-
-  // FI Progress and Gap - use shared utilities
-  // Using || fallback to local calculation when backend returns 0
-  const localFiProgress = calculateFiProgress(liquidAssets, fiNumber)
-  const fiProgress = backendFiProgress || localFiProgress
-  const isFi = isFinanciallyIndependent(fiProgress)
+  const {
+    fiNumber,
+    fiProgress,
+    gapToFi,
+    isAchieved: isFi,
+  } = fiStanding(backendFiMetrics, {
+    liquidAssets,
+    netMonthlyExpenses: monthlyExpenses,
+  })
+  const gapColors = getGapColorScheme(gapToFi)
 
   // Stacked FI progress: the portfolio's own progress plus the extra bought by
   // guaranteed income (SS / CPF LIFE) as its present value. Same denominator, so
@@ -157,23 +155,20 @@ export default function FiMetrics({
     retirementAgeFiProgress: backendRetirementAgeFiProgress,
   })
 
-  // Always calculate Gap locally to ensure What-If changes are reflected
-  const gapToFi = calculateGapToFi(fiNumber, liquidAssets)
-  const gapColors = getGapColorScheme(gapToFi)
-
   // Savings Rate
-  const savingsRate = calculateSavingsRate(
-    monthlyInvestment ?? 0,
-    workingIncomeMonthly ?? 0,
-  )
+  const savingsRate =
+    backendFiMetrics?.savingsRate ??
+    calculateSavingsRate(monthlyInvestment ?? 0, workingIncomeMonthly ?? 0)
 
   // Calculate estimated years to FI using compound interest formula
-  const yearsToFi = calculateYearsToFiLocal(
-    liquidAssets,
-    (monthlyInvestment || 0) * 12,
-    fiNumber,
-    expectedReturnRate,
-  )
+  const yearsToFi =
+    backendFiMetrics?.yearsToFi ??
+    calculateYearsToFiLocal(
+      liquidAssets,
+      (monthlyInvestment || 0) * 12,
+      fiNumber,
+      expectedReturnRate,
+    )
 
   // Coast FIRE calculations
   const yearsToRetirement = calculateYearsToTarget(currentAge, retirementAge)
@@ -406,16 +401,10 @@ export default function FiMetrics({
                   <span className="font-semibold text-gray-900">
                     {hideValues
                       ? HIDDEN_VALUE
-                      : backendRealYearsToFi
-                        ? backendRealYearsToFi <= 1
-                          ? "< 1 year"
-                          : `~${Math.round(backendRealYearsToFi)} years`
-                        : yearsToFi <= 1
-                          ? "< 1 year"
-                          : `~${Math.round(yearsToFi)} years`}
+                      : inYears(backendRealYearsToFi ?? yearsToFi)}
                   </span>
                 </div>
-                {backendRealYearsToFi && !hideValues && (
+                {backendRealYearsToFi != null && !hideValues && (
                   <p className="text-xs text-gray-500 mt-1">
                     Using inflation-adjusted returns (nominal: ~
                     {Math.round(yearsToFi)} years)

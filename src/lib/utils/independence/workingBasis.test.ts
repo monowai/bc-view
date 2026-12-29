@@ -73,8 +73,17 @@ describe("journeyWorkingBasis", () => {
     const { independent } = journeyWorkingBasis({
       ...journey,
       liquidAssets: 1_000_000,
+      fiProgress: 100,
     }).outlook!
     expect(independent).toBe(true)
+  })
+
+  it("shows progress as not known when the journey states none", () => {
+    const { headline } = journeyWorkingBasis({
+      ...journey,
+      fiProgress: undefined,
+    }).outlook!
+    expect(headline.display).toBe("–")
   })
 
   it("echoes the journey's FI number, gap and savings rate", () => {

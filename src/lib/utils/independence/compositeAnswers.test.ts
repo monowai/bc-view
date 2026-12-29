@@ -46,6 +46,20 @@ describe("compositeAnswers", () => {
     expect(rich.isAchieved).toBe(true)
   })
 
+  it("gives the service's gap where the difference here is another", () => {
+    const a = compositeAnswers(projection({ gapToFi: 480_000 }), 60)!
+    expect(a.gap).toBe(480_000)
+  })
+
+  it("is achieved when income pays for everything and nothing is needed", () => {
+    const a = compositeAnswers(
+      projection({ fiNumber: 0, fiProgress: 100, gapToFi: -500_000 }),
+      60,
+    )!
+    expect(a.fiNumber).toBe(0)
+    expect(a.isAchieved).toBe(true)
+  })
+
   it("flags a trajectory that falls back under the FI line", () => {
     // "FI at 63" on its own would be a half-truth if the money dips back
     // below the target later — the page has to be able to say so.
@@ -102,7 +116,8 @@ describe("compositeAnswers", () => {
     // Older svc-retire responses omit fiNumber. Deriving a crossing against
     // zero would mark age 61 as "FI achieved" on every plan.
     const a = compositeAnswers(projection({ fiNumber: undefined }), 60)!
-    expect(a.fiNumber).toBe(0)
+    expect(a.fiNumber).toBeNull()
+    expect(a.gap).toBeNull()
     expect(a.fiCrossingAge).toBeNull()
     expect(a.isAchieved).toBe(false)
   })

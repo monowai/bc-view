@@ -302,6 +302,23 @@ describe("buildTrajectorySeries", () => {
 // =====================================================================
 
 describe("income basis collapsible", () => {
+  it("shows the service's gap, and none where it sent no FI figures", () => {
+    const fiMetrics = baseProjection.fiMetrics!
+    const { unmount } = renderTab({
+      projection: {
+        ...baseProjection,
+        fiMetrics: { ...fiMetrics, gapToFi: 777_000 },
+      },
+    })
+    expect(screen.getByText("Gap to FI").parentElement).toHaveTextContent("777")
+    unmount()
+    renderTab({ projection: { ...baseProjection, fiMetrics: undefined } })
+    expect(screen.getAllByText("FI Target")[0].parentElement).toHaveTextContent(
+      "–",
+    )
+    expect(screen.getByText("Gap to FI").parentElement).toHaveTextContent("–")
+  })
+
   it("renders the section title under the KPI row, collapsed by default", () => {
     renderTab()
     expect(

@@ -21,6 +21,7 @@ import {
   wealthMoneyAxisProps,
 } from "@components/features/independence/wealthChartProps"
 import { ageAxisDomain, ageAxisTicks } from "@lib/independence/ageAxis"
+import { fiStanding } from "@lib/independence/fiCalculations"
 import { deriveFiStack } from "@lib/independence/fiStack"
 import Spinner from "@components/ui/Spinner"
 import type { RetirementPlan, RetirementProjection } from "types/independence"
@@ -37,6 +38,7 @@ import {
   formatCompact,
   formatCurrencySymbol,
   formatWholePercent,
+  formatKnown,
 } from "@lib/formatters"
 import { CHART_PALETTE } from "@lib/chartPalette"
 
@@ -149,8 +151,6 @@ export default function PlanFiOverviewTab({
 
   const fiMetrics = projection?.fiMetrics
   const fiNumber = fiMetrics?.fiNumber ?? 0
-  const currentLiquid = projection?.liquidAssets ?? 0
-  const isAchieved = fiMetrics?.isFinanciallyIndependent ?? false
 
   // Build chart rows — accumulation prepended to drawdown, then MC bands overlaid
   const chartData = useMemo((): ChartRow[] => {
@@ -198,12 +198,11 @@ export default function PlanFiOverviewTab({
     }
   }, [chartData, currentAge, plan.lifeExpectancy, fiCrossingAge])
 
-  const gap = Math.abs(fiMetrics?.gapToFi ?? fiNumber - currentLiquid)
-  const fiProgress =
-    fiMetrics?.fiProgress ??
-    (fiNumber > 0
-      ? Math.min(100, Math.round((currentLiquid / fiNumber) * 100))
-      : 100)
+  const standing = fiStanding(fiMetrics, {
+    liquidAssets: projection?.liquidAssets ?? 0,
+  })
+  const isAchieved = standing?.isAchieved ?? false
+  const fiProgress = standing?.fiProgress ?? 0
 
   // Stacked FI: portfolio (fiProgress) + guaranteed income (Social Security) as
   // its present value, over the same portfolio-only fiNumber. Overflow shown.
@@ -255,6 +254,9 @@ export default function PlanFiOverviewTab({
 
   if (!projection) return null
 
+  const compact = (value: number): string =>
+    formatCompact(value, effectiveCurrency)
+
   const handleRunMc = (): void => {
     void runSimulation(mcIterations)
   }
@@ -268,14 +270,18 @@ export default function PlanFiOverviewTab({
           value={
             hideValues
               ? HIDDEN_VALUE
-              : formatCompact(fiNumber, effectiveCurrency)
+              : formatKnown(standing?.fiNumber ?? null, compact)
           }
           sub="25× annual net spend"
         />
         <KpiCard
           label={isAchieved ? "Surplus" : "Gap to FI"}
           value={
-            hideValues ? HIDDEN_VALUE : formatCompact(gap, effectiveCurrency)
+            hideValues
+              ? HIDDEN_VALUE
+              : formatKnown(standing?.gapToFi ?? null, (gap) =>
+                  compact(Math.abs(gap)),
+                )
           }
           sub={isAchieved ? "above target" : "remaining"}
           tone={isAchieved ? "positive" : "default"}

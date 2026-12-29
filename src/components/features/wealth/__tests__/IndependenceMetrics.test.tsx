@@ -433,7 +433,7 @@ describe("IndependenceMetrics — working-years tiles report on the journey", ()
   })
 
   it("reports independence once the journey's liquid assets reach its number", () => {
-    working({ liquidAssets: 1_000_000 })
+    working({ liquidAssets: 1_000_000, fiProgress: 100 })
     expect(screen.getByText("FI Achieved!")).toBeInTheDocument()
     expect(screen.getByText("Financially Independent!")).toBeInTheDocument()
   })
