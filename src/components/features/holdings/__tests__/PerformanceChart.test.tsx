@@ -180,6 +180,36 @@ describe("PerformanceChart", () => {
     expect(screen.getByText("without Pension")).toBeInTheDocument()
   })
 
+  it("says why there is no growth when all that is held is kept out of it", () => {
+    mockUseSwr.mockReturnValue({
+      data: {
+        data: {
+          ...mockPerformanceData.data,
+          series: mockPerformanceData.data.series.map((point) => ({
+            ...point,
+            growthOf1000: null,
+            cumulativeReturn: null,
+            netContributions: null,
+          })),
+          leftOut: [
+            { assetId: "h", code: "H", name: "House", reason: "NOT_MEASURED" },
+          ],
+        },
+      },
+      isLoading: false,
+      error: undefined,
+    } as ReturnType<typeof useSwr>)
+
+    render(<PerformanceChart portfolioCode="TEST" />)
+
+    expect(screen.getByTestId("no-growth")).toHaveTextContent(
+      /^No growth to showHouse is kept out of performance$/,
+    )
+    expect(screen.queryByText("TWR Return")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("area-investmentGain")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "1Y" })).toBeInTheDocument()
+  })
+
   it("shows gain chart by default", () => {
     mockUseSwr.mockReturnValue({
       data: mockPerformanceData,

@@ -5,7 +5,12 @@ import { debtsLeftOut, nameOf, namesOf } from "@lib/leftOut"
 
 const MAX_NAMED = 3
 
-const REASON: Record<LeftOut["reason"], string> = {
+const NOT_MEASURED = "NOT_MEASURED"
+
+const REASON: Record<
+  Exclude<LeftOut["reason"], typeof NOT_MEASURED>,
+  string
+> = {
   NO_PRICE: "no price",
   NO_RATE: "no exchange rate",
   NO_COST: "what was paid in is not known",
@@ -13,7 +18,8 @@ const REASON: Record<LeftOut["reason"], string> = {
   NO_VALUE: "no value to show",
 }
 
-const reasonOf = ({ reason }: LeftOut): string => REASON[reason] ?? "not known"
+const reasonOf = ({ reason }: LeftOut): string =>
+  (reason !== NOT_MEASURED && REASON[reason]) || "not known"
 
 /** Why there is no total: each debt it would leave out, by its own reason. */
 function noTotalText(debts: LeftOut[]): string {
@@ -24,11 +30,39 @@ function noTotalText(debts: LeftOut[]): string {
   return `No total: ${reasons.join(", ")}`
 }
 
+/** `short`, with `names` on hover; on tap too when `short` only counts them. */
+const Named: React.FC<{ short: string; names: string; isCount: boolean }> = ({
+  short,
+  names,
+  isCount,
+}) => {
+  const [open, setOpen] = useState(false)
+  if (!isCount) return <span title={names}>{short}</span>
+  return (
+    <>
+      <button
+        type="button"
+        title={names}
+        aria-expanded={open}
+        onClick={(event) => {
+          event.stopPropagation()
+          setOpen(!open)
+        }}
+        className="underline decoration-dotted underline-offset-2"
+      >
+        {short}
+      </button>
+      {open && <span className="block">{names}</span>}
+    </>
+  )
+}
+
 /**
  * What the total beside it leaves out: "without Acme", or "without 4
  * holdings" with the names on hover or tap. Without a debt there is no total,
- * and it says why. Nothing when it is complete, as when an older service sends
- * no list.
+ * and it says why. What its owner keeps out of performance is said to be, as
+ * nothing of it is missing. Nothing when it is complete, as when an older
+ * service sends no list.
  */
 export default function LeftOutNote({
   leftOut = [],
@@ -39,34 +73,35 @@ export default function LeftOutNote({
   noun?: string
   className?: string
 }): React.ReactElement | null {
-  const [open, setOpen] = useState(false)
   if (leftOut.length === 0) return null
-  const reasons = leftOut
-    .map((item) => `${nameOf(item)}: ${reasonOf(item)}`)
-    .join(", ")
-  const debts = debtsLeftOut(leftOut)
-  if (debts.length > 0 || leftOut.length <= MAX_NAMED) {
-    return (
-      <span className={className} title={reasons}>
-        {debts.length > 0 ? noTotalText(debts) : `without ${namesOf(leftOut)}`}
-      </span>
-    )
-  }
+  const missing = leftOut.filter(({ reason }) => reason !== NOT_MEASURED)
+  const kept = leftOut.filter(({ reason }) => reason === NOT_MEASURED)
+  const debts = debtsLeftOut(missing)
+  const shortOf = (items: LeftOut[]): string =>
+    items.length > MAX_NAMED ? countOf(items.length, noun) : namesOf(items)
   return (
     <span className={className}>
-      <button
-        type="button"
-        title={reasons}
-        aria-expanded={open}
-        onClick={(event) => {
-          event.stopPropagation()
-          setOpen(!open)
-        }}
-        className="underline decoration-dotted underline-offset-2"
-      >
-        {`without ${countOf(leftOut.length, noun)}`}
-      </button>
-      {open && <span className="block">{reasons}</span>}
+      {missing.length > 0 && (
+        <Named
+          short={
+            debts.length > 0
+              ? noTotalText(debts)
+              : `without ${shortOf(missing)}`
+          }
+          names={missing
+            .map((item) => `${nameOf(item)}: ${reasonOf(item)}`)
+            .join(", ")}
+          isCount={debts.length === 0 && missing.length > MAX_NAMED}
+        />
+      )}
+      {missing.length > 0 && kept.length > 0 && ". "}
+      {kept.length > 0 && (
+        <Named
+          short={`${shortOf(kept)} ${kept.length === 1 ? "is" : "are"} kept out of performance`}
+          names={namesOf(kept)}
+          isCount={kept.length > MAX_NAMED}
+        />
+      )}
     </span>
   )
 }

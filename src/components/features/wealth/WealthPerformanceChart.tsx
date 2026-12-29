@@ -17,6 +17,7 @@ import {
   gainLossClass,
 } from "@lib/formatters"
 import { useAggregatedPerformance } from "@hooks/useAggregatedPerformance"
+import NoGrowth, { hasNoGrowth } from "@components/features/holdings/NoGrowth"
 import { isLiquidPortfolio } from "@lib/wealth/liquidityGroups"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
@@ -82,6 +83,9 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
   const fmtCompact = (v: number): string => formatCompactSymbol(v, sym, 1)
   const knownCompact = (v: number | null): string => formatKnown(v, fmtCompact)
   const fmtFull = (v: number): string => formatFull(v, sym)
+
+  const isShown = !isLoading && !error && stats !== null
+  const isOutside = hasNoGrowth(series, leftOut)
 
   return (
     <WealthSection
@@ -152,7 +156,9 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
           </div>
         )}
 
-        {!isLoading && !error && series.length > 0 && stats && (
+        {isShown && isOutside && <NoGrowth leftOut={leftOut} />}
+
+        {isShown && !isOutside && (
           <>
             <LeftOutNote leftOut={leftOut} />
             {/* Key metrics row — stacks on mobile, 3 columns from sm up.

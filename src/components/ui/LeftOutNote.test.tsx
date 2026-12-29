@@ -127,3 +127,39 @@ describe("a total that leaves out a debt", () => {
     expect(screen.getByText("without NZD account")).toBeInTheDocument()
   })
 })
+
+describe("a holding its owner keeps out of performance", () => {
+  const kept = (name: string): LeftOut => leftOut(name, "NOT_MEASURED")
+
+  it.each([
+    ["one", [kept("House")], "House is kept out of performance"],
+    [
+      "two",
+      [kept("House"), kept("Boat")],
+      "House and Boat are kept out of performance",
+    ],
+    [
+      "a mortgage, which is no missing debt",
+      [{ ...kept("Mortgage"), debt: true }],
+      "Mortgage is kept out of performance",
+    ],
+    [
+      "one beside what is missing",
+      [kept("House"), leftOut("Acme")],
+      "without Acme. House is kept out of performance",
+    ],
+  ])("is said to be, and not to be missing: %s", (_what, items, note) => {
+    const { container } = render(<LeftOutNote leftOut={items} />)
+    expect(container).toHaveTextContent(new RegExp(`^${note}$`))
+  })
+
+  it("is counted among more than three, with the names on tap", async () => {
+    render(<LeftOutNote leftOut={["A", "B", "C", "D"].map(kept)} />)
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "4 holdings are kept out of performance",
+      }),
+    )
+    expect(screen.getByText("A, B, C and D")).toBeInTheDocument()
+  })
+})

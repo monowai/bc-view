@@ -123,6 +123,31 @@ describe("WealthPerformanceChart", () => {
     expect(screen.getByText("without Pension")).toBeInTheDocument()
   })
 
+  it("says why there is no growth when all that is held is kept out of it", () => {
+    setHookReturn({
+      series: mockSeries.map((point) => ({
+        ...point,
+        growthOf1000: null,
+        cumulativeReturn: null,
+        netContributions: null,
+        lifetimeContributions: null,
+        investmentGain: null,
+      })),
+      leftOut: [
+        { assetId: "h", code: "H", name: "House", reason: "NOT_MEASURED" },
+      ],
+      isLoading: false,
+      error: undefined,
+    })
+
+    render(<WealthPerformanceChart {...defaultProps} />)
+
+    expect(screen.getByTestId("no-growth")).toHaveTextContent(
+      /^No growth to showHouse is kept out of performance$/,
+    )
+    expect(screen.queryByText("Investment Return")).not.toBeInTheDocument()
+  })
+
   it("renders loading skeleton when loading", () => {
     setHookReturn({ series: [], isLoading: true, error: undefined })
 
