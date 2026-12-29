@@ -11,7 +11,7 @@ import {
   signOf,
 } from "@lib/formatters"
 import { addKnown, lessKnown, partOf, timesKnown } from "@lib/known"
-import { gainLeftOut } from "@lib/leftOut"
+import { changeLeftOut } from "@lib/leftOut"
 import type { TodayChange } from "@lib/wealth/liquidityGroups"
 
 /** "+$1,235" as plain text, for a tooltip: the symbol goes after the sign. */
@@ -108,8 +108,8 @@ const NetWorthToday: React.FC<{ change: TodayChange; symbol: string }> = ({
     leftOut,
   } = change
   const { hideValues } = usePrivacyMode()
-  const changeLeftOut = gainLeftOut(leftOut)
-  const isStill = gain === 0 && flows === 0 && changeLeftOut.length === 0
+  const notCounted = changeLeftOut(leftOut)
+  const isStill = gain === 0 && flows === 0 && notCounted.length === 0
   if (isStill || hideValues) return null
   const fraction = gainFraction(change)
   const gainPercent = fraction !== null && (
@@ -155,7 +155,7 @@ const NetWorthToday: React.FC<{ change: TodayChange; symbol: string }> = ({
           )}
         </>
       )}
-      <LeftOutNote leftOut={changeLeftOut} />
+      <LeftOutNote leftOut={notCounted} />
     </p>
   )
 }

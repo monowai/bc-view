@@ -206,6 +206,22 @@ describe("PortfoliosList ledger", () => {
       expect(summary()).not.toHaveTextContent("without")
     })
 
+    it("names a holding with an old price at the change on the day alone", () => {
+      renderList([
+        ...book,
+        {
+          ...partial("Growth", 1_000, missing("Acme", "NO_CHANGE")),
+          gainOnDay: 10,
+        },
+      ])
+      const row = rowOf(/Growth/)
+      expect(within(row).getAllByText("without Acme")).toHaveLength(1)
+      expect(row).toHaveTextContent("+1.01%without Acme+10.00%")
+      expect(summary()).toHaveTextContent(/2,000\.00\+.*todaywithout Acme/)
+      // Row, card and total.
+      expect(screen.getAllByText("without Acme")).toHaveLength(3)
+    })
+
     it("says why one that leaves out a debt has no value, nor the total", () => {
       renderList([
         ...book,

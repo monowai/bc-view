@@ -20,11 +20,14 @@ import {
   portfolioValue,
 } from "@lib/portfolio/portfolioFigures"
 import {
+  changeLeftOut,
   gainLeftOut,
+  leavesOutDebt,
   knownTotal,
   mergeLeftOut,
   namedOnly,
   valueLeftOut,
+  withoutKnownCost,
 } from "@lib/leftOut"
 import { NO_FIGURE, todayIso } from "@lib/formatters"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
@@ -157,6 +160,10 @@ const PortfolioReturn: React.FC<{ portfolio: Portfolio }> = ({ portfolio }) => {
     </>
   )
 }
+
+/** What a portfolio's change on the day leaves out, and its value does not. */
+const portfolioChangeLeftOut = ({ leftOut }: Portfolio): LeftOut[] =>
+  leavesOutDebt(leftOut) ? [] : changeLeftOut(withoutKnownCost(leftOut))
 
 /** Move on the day: the percent, with the amount on hover unless values are hidden. */
 const DayMove: React.FC<{
@@ -509,16 +516,25 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
   const totalLeftOut = leftOutOf(rows)
   // What has no value is named beside the value; the change names it again
   // only when it leaves out more.
+  const outOfChange = ({
+    portfolio,
+    value,
+    gain,
+    outOfTotal,
+  }: (typeof rows)[number]): LeftOut[] => {
+    if (value === null) return outOfTotal
+    return gain === null
+      ? [asLeftOut(portfolio, "NO_VALUE")]
+      : withoutKnownCost(portfolio.leftOut)
+  }
   const isChangeShort = rows.some(
-    (row) => row.gain === null && row.value !== null,
+    (row) =>
+      row.value !== null &&
+      (row.gain === null || portfolioChangeLeftOut(row.portfolio).length > 0),
   )
-  const changeLeftOut = namedOnly(
-    rows
-      .filter((row) => row.gain === null)
-      .flatMap(({ portfolio, value, outOfTotal }) =>
-        value === null ? outOfTotal : [asLeftOut(portfolio, "NO_VALUE")],
-      ),
-  )
+  const totalChangeLeftOut = mergeLeftOut([
+    namedOnly(rows.flatMap(outOfChange)),
+  ])
   const totalMarketValue = knownTotal(
     rows.map((row) => row.value),
     totalLeftOut,
@@ -632,7 +648,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                   {isChangeShort && (
                     <LeftOutOfTotal
                       portfolios={portfolios}
-                      leftOut={changeLeftOut}
+                      leftOut={totalChangeLeftOut}
                     />
                   )}
                 </span>
@@ -750,6 +766,10 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                         convertedGain={gain}
                         changedValue={portfolioChangedValue(portfolio)}
                         displayCurrency={displayCurrency}
+                      />
+                      <LeftOutNote
+                        leftOut={portfolioChangeLeftOut(portfolio)}
+                        className={ROW_NOTE_CLS}
                       />
                     </div>
                     <div className="text-sm">
@@ -891,6 +911,10 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                         convertedGain={gain}
                         changedValue={portfolioChangedValue(portfolio)}
                         displayCurrency={displayCurrency}
+                      />
+                      <LeftOutNote
+                        leftOut={portfolioChangeLeftOut(portfolio)}
+                        className={ROW_NOTE_CLS}
                       />
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm">

@@ -71,15 +71,31 @@ export const namedOnly = (leftOut: SentLeftOut): LeftOut[] =>
   (leftOut ?? []).map((item) => ({ ...item, debt: false }))
 
 /**
- * What a gain or a return leaves out, when the note on the value beside it does
- * not say so: it leaves out more, or there is no value.
+ * `leftOut` beside a figure next to a value, when the note on the value does not
+ * say so: the figure leaves out more, or there is no value.
  */
-export function gainLeftOut(leftOut: SentLeftOut): LeftOut[] {
-  const items = namedOnly(leftOut).filter(({ reason }) => reason !== NO_CHANGE)
-  return leavesOutDebt(leftOut) || items.some((i) => i.reason === NO_COST)
-    ? items
+const leftOutBeside = (leftOut: LeftOut[]): LeftOut[] =>
+  leavesOutDebt(leftOut) || valueLeftOut(leftOut).length < leftOut.length
+    ? namedOnly(leftOut)
     : []
-}
+
+/** What a gain or a return leaves out, unless the value beside it says so. */
+export const gainLeftOut = (leftOut: SentLeftOut): LeftOut[] =>
+  leftOutBeside((leftOut ?? []).filter(({ reason }) => reason !== NO_CHANGE))
+
+/**
+ * What a change on the day leaves out, unless the value beside it says so.
+ * `leftOut` is that of the change itself: see {@link withoutKnownCost}.
+ */
+export const changeLeftOut = (leftOut: SentLeftOut): LeftOut[] =>
+  leftOutBeside(leftOut ?? [])
+
+/**
+ * What a change on the day is known to leave out, by the list of all figures:
+ * that NO_COST leaves a holding out of the gain says nothing of its change.
+ */
+export const withoutKnownCost = (leftOut: SentLeftOut): LeftOut[] =>
+  (leftOut ?? []).filter(({ reason }) => reason !== NO_COST)
 
 /** The value when nothing is left out of it: only then is a share of it one to trade on. */
 export const completeValue = ({
@@ -116,8 +132,8 @@ const withoutChange = (position: Position, view: ValueInOption): LeftOut => ({
 
 /**
  * `leftOut` as svc-position sends it with the totals of `positions` in `view`.
- * It says NO_COST of a holding too that only the change on the day leaves out:
- * told apart here, so that the gain, which counts it, does not name it.
+ * An older one says NO_COST of a holding too that only the change on the day
+ * leaves out: told apart here, so that the gain, which counts it, does not name it.
  */
 export function readLeftOut(
   leftOut: LeftOut[] | undefined,

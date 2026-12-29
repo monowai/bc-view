@@ -116,6 +116,17 @@ describe("NetWorthToday — not known", () => {
     })
   })
 
+  it("names a holding with an old price, which the value counts", () => {
+    renderToday(
+      change({
+        leftOut: [
+          { assetId: "o", code: "OLD", name: "Old", reason: "NO_CHANGE" },
+        ],
+      }),
+    )
+    expect(screen.getByText("without Old")).toBeInTheDocument()
+  })
+
   it("does not repeat what the value beside it leaves out too", () => {
     renderToday(
       change({

@@ -11,8 +11,8 @@ export interface LeftOut {
    * cost, gain and return are not.
    *
    * NO_CHANGE: its value and its gain are in the total; what it changed on the
-   * day is not known, as its price is too old. bc-view's own: svc-position
-   * sends it as NO_COST.
+   * day is not known, as its price is too old. An older svc-position sends it
+   * as NO_COST.
    *
    * NO_VALUE: of a portfolio, there is no figure to show. bc-view's own.
    *
