@@ -12,3 +12,7 @@ export const portfolioValue = ({
 /** Its change on the day it was valued; not known without a value. */
 export const portfolioChange = (portfolio: Portfolio): number | null =>
   portfolioValue(portfolio) === null ? null : (portfolio.gainOnDay ?? null)
+
+/** Its return, as a fraction; not known without a value. */
+export const portfolioIrr = (portfolio: Portfolio): number | null =>
+  portfolioValue(portfolio) === null ? null : portfolio.irr

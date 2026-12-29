@@ -121,8 +121,11 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
           title="View all holdings contributing to your net worth"
           className="group inline-flex items-center rounded text-4xl font-bold tracking-tight tabular-nums text-gray-900 transition-colors hover:text-wealth-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-wealth-500 sm:text-5xl"
         >
-          {displayCurrency?.symbol}
-          <FormatValue value={summary.totalValue} scale={0} />
+          <FormatValue
+            symbol={displayCurrency?.symbol}
+            value={summary.totalValue}
+            scale={0}
+          />
           {zenHoldings && (
             <>
               <span className="sr-only">, view holdings</span>
@@ -160,8 +163,11 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
         >
           Includes Healthcare Reserve{" "}
           <span className="font-semibold tabular-nums text-gray-900">
-            {displayCurrency?.symbol}
-            <FormatValue value={summary.healthcareReserve} scale={0} />
+            <FormatValue
+              symbol={displayCurrency?.symbol}
+              value={summary.healthcareReserve}
+              scale={0}
+            />
           </span>
         </p>
       )}

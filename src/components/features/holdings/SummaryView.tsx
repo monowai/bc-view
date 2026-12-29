@@ -98,8 +98,7 @@ const Money: React.FC<{
     <>
       {signed && <Direction value={value} />}
       {signed ? signOf(value) : value < 0 ? "-" : ""}
-      {currencySymbol}
-      <FormatValue value={Math.abs(value)} />
+      <FormatValue symbol={currencySymbol} value={Math.abs(value)} />
     </>
   )
 
@@ -176,8 +175,7 @@ const CustomBarTooltip: React.FC<CustomTooltipProps> = ({
               />
               <span className="text-gray-700">{entry.name}:</span>
               <span className="font-medium">
-                {currencySymbol}
-                <FormatValue value={entry.value} />
+                <FormatValue symbol={currencySymbol} value={entry.value} />
               </span>
               <span className="text-gray-500">
                 ({formatPercentValue(percentage)})

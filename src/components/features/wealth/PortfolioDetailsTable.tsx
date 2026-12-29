@@ -134,8 +134,10 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                     <p className="text-sm text-gray-500">{portfolio.name}</p>
                   </td>
                   <td className="px-5 py-2.5 text-right text-sm font-medium tabular-nums text-gray-900">
-                    {displayCurrency?.symbol}
-                    <FormatValue value={portfolio.value} />
+                    <FormatValue
+                      symbol={displayCurrency?.symbol}
+                      value={portfolio.value}
+                    />
                     <LeftOutNote
                       leftOut={valueLeftOut(portfolio.leftOut)}
                       className="block text-xs font-normal text-gray-500"
@@ -160,8 +162,10 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                   Total
                 </td>
                 <td className="px-5 py-2.5 text-right text-sm font-semibold tabular-nums text-gray-900">
-                  {displayCurrency?.symbol}
-                  <FormatValue value={summary.totalValue} />
+                  <FormatValue
+                    symbol={displayCurrency?.symbol}
+                    value={summary.totalValue}
+                  />
                   <LeftOutNote
                     leftOut={valueLeftOut(summary.leftOut)}
                     className="block text-xs font-normal text-gray-500"

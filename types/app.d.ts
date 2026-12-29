@@ -15,6 +15,7 @@ interface FormatNumber {
   scale?: number
   multiplier?: number
   defaultValue?: string // for undefined; null (not known) shows a dash
+  symbol?: string // currency mark before the figure, and only before a figure
   suffix?: string // follows the figure, and only a figure ("%")
   isPublic?: boolean // If true, value is not hidden in privacy mode (e.g., percentages)
 }

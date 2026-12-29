@@ -86,7 +86,10 @@ describe("PortfoliosList ledger", () => {
         "not known",
         { marketValue: null, gainOnDay: null, valuedAt: "2024-03-14" },
       ],
-      ["never worked out", { gainOnDay: undefined, valuedAt: undefined }],
+      [
+        "never worked out",
+        { gainOnDay: undefined, valuedAt: undefined, irr: 0 },
+      ],
     ])("totals the others and names it: %s", (_why, figures) => {
       const summary = summaryOf({ ...growth, ...figures })
       expect(summary).toHaveTextContent(
@@ -94,6 +97,8 @@ describe("PortfoliosList ledger", () => {
       )
       const [row] = screen.getAllByRole("row", { name: /Growth/ })
       expect(row).not.toHaveTextContent("0.00")
+      // Its card on a phone says dashes too, without a currency mark.
+      expect(document.body).not.toHaveTextContent(/\b0\.00%|\$–/)
     })
 
     it("counts one that is worth nothing", () => {

@@ -11,25 +11,34 @@ export function FormatValue({
   scale,
   multiplier,
   defaultValue = " ",
+  symbol,
   suffix,
   isPublic = false,
 }: FormatNumber): ReactElement {
   const { hideValues } = usePrivacyMode()
 
   if (hideValues && !isPublic) {
-    return <span className="text-gray-500">{HIDDEN_VALUE}</span>
+    return (
+      <>
+        {symbol}
+        <span className="text-gray-500">{HIDDEN_VALUE}</span>
+      </>
+    )
   }
 
   if (typeof value === "number") {
     return (
-      <NumericFormat
-        value={value * (multiplier ? multiplier : 1)}
-        displayType={"text"}
-        decimalScale={scale ?? 2}
-        fixedDecimalScale={true}
-        thousandSeparator={true}
-        suffix={suffix}
-      />
+      <>
+        {symbol}
+        <NumericFormat
+          value={value * (multiplier ? multiplier : 1)}
+          displayType={"text"}
+          decimalScale={scale ?? 2}
+          fixedDecimalScale={true}
+          thousandSeparator={true}
+          suffix={suffix}
+        />
+      </>
     )
   }
   return <span>{value === null ? NO_FIGURE : defaultValue}</span>
@@ -45,13 +54,19 @@ export function ResponsiveFormatValue({
   scale,
   multiplier,
   defaultValue = " ",
+  symbol,
   suffix,
   isPublic = false,
 }: FormatNumber): ReactElement {
   const { hideValues } = usePrivacyMode()
 
   if (hideValues && !isPublic) {
-    return <span className="text-gray-500">{HIDDEN_VALUE}</span>
+    return (
+      <>
+        {symbol}
+        <span className="text-gray-500">{HIDDEN_VALUE}</span>
+      </>
+    )
   }
 
   if (typeof value !== "number") {
@@ -63,6 +78,7 @@ export function ResponsiveFormatValue({
 
   return (
     <>
+      {symbol}
       {/* Mobile portrait: No decimals (dollars only) */}
       <span className="sm:hidden">
         <NumericFormat

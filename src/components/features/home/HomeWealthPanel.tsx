@@ -46,8 +46,7 @@ export default function HomeWealthPanel({
               title="View all holdings contributing to your net worth"
               className={`rounded transition-colors hover:text-wealth-600 ${FOCUS}`}
             >
-              {symbol}
-              <FormatValue value={answer.total} scale={0} />
+              <FormatValue symbol={symbol} value={answer.total} scale={0} />
             </Link>
           </p>
           <LeftOutNote leftOut={valueLeftOut(netWorth?.leftOut)} />
@@ -61,8 +60,12 @@ export default function HomeWealthPanel({
                 className={`font-mono font-medium tabular-nums ${answer.change.tone}`}
               >
                 <span className="sr-only">{answer.change.word} </span>
-                <span aria-hidden="true">{answer.change.arrow}</span> {symbol}
-                <FormatValue value={answer.change.amount} scale={0} />{" "}
+                <span aria-hidden="true">{answer.change.arrow}</span>{" "}
+                <FormatValue
+                  symbol={symbol}
+                  value={answer.change.amount}
+                  scale={0}
+                />{" "}
               </span>
             )}
             {answer.spread.lead}{" "}

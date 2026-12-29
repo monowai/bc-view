@@ -15,6 +15,7 @@ import { convertAt } from "@lib/currency"
 import { compareKnown, lessKnown, percentOf, timesKnown } from "@lib/known"
 import {
   portfolioChange,
+  portfolioIrr,
   portfolioValue,
 } from "@lib/portfolio/portfolioFigures"
 import { knownTotal } from "@lib/leftOut"
@@ -253,7 +254,7 @@ function sortPortfolios(
       case "marketValue":
         return byFigure(portfolioValue)
       case "irr":
-        return byFigure((p) => p.irr)
+        return byFigure(portfolioIrr)
       case "gainOnDay":
         return byFigure(portfolioChange)
       case "gainOnDayPercent":
@@ -538,8 +539,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
               className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1"
             >
               <span className="text-3xl font-bold tracking-tight tabular-nums text-gray-900">
-                {mark}
-                <FormatValue value={totalMarketValue} />
+                <FormatValue symbol={mark} value={totalMarketValue} />
               </span>
               <LeftOutNote leftOut={valueLeftOut} noun="portfolio" />
               {totalMarketValue ? (
@@ -655,8 +655,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-base font-semibold tabular-nums text-gray-900">
-                      {mark}
-                      <FormatValue value={value} />
+                      <FormatValue symbol={mark} value={value} />
                     </div>
                     <div className="text-sm">
                       <DayMove
@@ -667,7 +666,9 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                       />
                     </div>
                     <div className="text-sm">
-                      <SignedPercent value={timesKnown(portfolio.irr, 100)} />
+                      <SignedPercent
+                        value={timesKnown(portfolioIrr(portfolio), 100)}
+                      />
                     </div>
                   </div>
                 </div>
@@ -804,7 +805,9 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                       />
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm">
-                      <SignedPercent value={timesKnown(portfolio.irr, 100)} />
+                      <SignedPercent
+                        value={timesKnown(portfolioIrr(portfolio), 100)}
+                      />
                     </td>
                     <td className="px-4 py-2.5 text-right text-sm text-gray-500 whitespace-nowrap hidden xl:table-cell">
                       <span
@@ -838,8 +841,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
                     {"Total"}: {displayCurrency?.code}
                   </td>
                   <td className="px-4 py-2.5 text-right text-sm font-semibold tabular-nums text-gray-900">
-                    {mark}
-                    <FormatValue value={totalMarketValue} />
+                    <FormatValue symbol={mark} value={totalMarketValue} />
                   </td>
                   <td></td>
                   <td className="px-4 py-2.5 text-right text-sm">
@@ -868,8 +870,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
             {effectiveSelected.size} {"selected"}
           </span>
           <span className="hidden sm:inline text-sm tabular-nums text-gray-600">
-            {mark}
-            <FormatValue value={selectedValue} />
+            <FormatValue symbol={mark} value={selectedValue} />
           </span>
           <LeftOutNote
             leftOut={without(selectedRows, "value")}

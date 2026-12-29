@@ -96,8 +96,7 @@ const AllocationLegend: React.FC<AllocationLegendProps> = ({
                 <span
                   className={`text-sm font-medium tabular-nums ${isExcluded ? "text-gray-500" : "text-gray-900"}`}
                 >
-                  {currencySymbol}
-                  <FormatValue value={slice.value} />
+                  <FormatValue symbol={currencySymbol} value={slice.value} />
                 </span>
                 <span className="text-sm w-14 text-right tabular-nums text-gray-500">
                   {isExcluded ? "-" : formatPercentValue(slice.percentage)}
@@ -114,8 +113,7 @@ const AllocationLegend: React.FC<AllocationLegendProps> = ({
             {excludedCategories.size > 0 ? "Filtered Total" : "Total"}
           </span>
           <span className="text-lg font-bold text-gray-900 tabular-nums">
-            {currencySymbol}
-            <FormatValue value={filteredTotal} />
+            <FormatValue symbol={currencySymbol} value={filteredTotal} />
           </span>
         </div>
         <div className="text-right">
@@ -125,8 +123,7 @@ const AllocationLegend: React.FC<AllocationLegendProps> = ({
           <div className="flex items-center justify-between mt-1">
             <span className="text-xs text-gray-500">Full Total</span>
             <span className="text-sm text-gray-500 tabular-nums">
-              {currencySymbol}
-              <FormatValue value={totalValue} />
+              <FormatValue symbol={currencySymbol} value={totalValue} />
             </span>
           </div>
         )}
