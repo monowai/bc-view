@@ -1,12 +1,18 @@
 import { useState, useEffect } from "react"
 import type { PensionProjection } from "@lib/independence/planHelpers"
+import {
+  monthlyPremium,
+  type PolicyAssumptions,
+} from "@lib/independence/policyAssumptions"
 import { projectLumpSum } from "@utils/api/client/independence"
+import type { PrivateAssetConfig } from "types/beancounter"
 
 interface LumpSumAssetConfig {
   assetId: string
   payoutAge?: number
   expectedReturnRate?: number
   monthlyContribution?: number
+  contributionFrequency?: PrivateAssetConfig["contributionFrequency"]
   rentalCurrency?: string
 }
 
@@ -21,10 +27,12 @@ export interface UseIndependencePlanProjectionsResult {
   pensionProjections: PensionProjection[]
 }
 
+/** `assumptions` are those of the plan shown; nothing is projected before they are known. */
 export function useIndependencePlanProjections(
   lumpSumAssets: LumpSumAsset[],
   currentAge: number | undefined,
   planCurrency: string,
+  assumptions: PolicyAssumptions | undefined,
 ): UseIndependencePlanProjectionsResult {
   const [pensionProjections, setPensionProjections] = useState<
     PensionProjection[]
@@ -32,7 +40,7 @@ export function useIndependencePlanProjections(
 
   useEffect(() => {
     const fetchPensionProjections = async (): Promise<void> => {
-      if (!lumpSumAssets.length || currentAge === undefined) {
+      if (!lumpSumAssets.length || currentAge === undefined || !assumptions) {
         setPensionProjections([])
         return
       }
@@ -60,40 +68,26 @@ export function useIndependencePlanProjections(
         }
 
         try {
-          const response = await projectLumpSum({
-            monthlyContribution: config.monthlyContribution || 0,
+          const { projectedPayout } = await projectLumpSum({
+            monthlyContribution: monthlyPremium(
+              config.monthlyContribution,
+              config.contributionFrequency,
+            ),
             expectedReturnRate: config.expectedReturnRate,
-            currentAge: currentAge,
+            currentAge,
             payoutAge: config.payoutAge,
+            ...assumptions,
           })
 
-          if (!response.ok) {
-            // Fallback to current value when API fails
-            projections.push({
-              assetId: config.assetId,
-              assetName,
-              currentValue,
-              projectedValue: currentValue,
-              payoutAge: config.payoutAge,
-              currency: config.rentalCurrency || planCurrency,
-              category,
-            })
-            continue
-          }
-
-          const data = await response.json()
           const yearsToMaturity = config.payoutAge - currentAge
           const grownCurrentValue =
             currentValue *
             Math.pow(1 + config.expectedReturnRate, yearsToMaturity)
-          const contributionFV = data.data?.projectedPayout || 0
-          const totalProjected = grownCurrentValue + contributionFV
-
           projections.push({
             assetId: config.assetId,
             assetName,
             currentValue,
-            projectedValue: totalProjected,
+            projectedValue: grownCurrentValue + projectedPayout,
             payoutAge: config.payoutAge,
             currency: config.rentalCurrency || planCurrency,
             category,
@@ -120,7 +114,7 @@ export function useIndependencePlanProjections(
     }
 
     fetchPensionProjections()
-  }, [lumpSumAssets, currentAge, planCurrency])
+  }, [lumpSumAssets, currentAge, planCurrency, assumptions])
 
   return { pensionProjections }
 }

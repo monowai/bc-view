@@ -515,27 +515,6 @@ function PlanView(): React.ReactElement {
       .filter((item) => item.currentValue > 0)
   }, [assetConfigs, holdingsData])
 
-  // Fetch FV projections for lump sum pension/policy assets
-  const { pensionProjections } = useIndependencePlanProjections(
-    lumpSumAssets,
-    currentAge,
-    planCurrency,
-  )
-
-  // Calculate FV adjustment for pension/policy assets based on category selection
-  const excludedPensionFV = useMemo(() => {
-    return pensionProjections
-      .filter((p) => !effectiveSpendableCategories.includes(p.category))
-      .reduce((sum, p) => sum + p.projectedValue, 0)
-  }, [pensionProjections, effectiveSpendableCategories])
-
-  // Calculate the FV differential for included pension/policy assets
-  const includedPensionFvDifferential = useMemo(() => {
-    return pensionProjections
-      .filter((p) => effectiveSpendableCategories.includes(p.category))
-      .reduce((sum, p) => sum + (p.projectedValue - p.currentValue), 0)
-  }, [pensionProjections, effectiveSpendableCategories])
-
   // Calculate pre-retirement contributions (for passing to backend)
   const effectiveNetIncome =
     (plan?.workingIncomeMonthly ?? 0) +
@@ -594,6 +573,38 @@ function PlanView(): React.ReactElement {
   const displayCurrentAge = displayAges.currentAge
   const displayRetirementAge = displayAges.retirementAge
   const displayLifeExpectancy = displayAges.lifeExpectancy
+
+  // The assumptions the projection ran on, so both show the same policy.
+  const planInflation = adjustedProjection?.planInputs?.inflationRate
+  const planPolicyAssumptions = useMemo(
+    () =>
+      planInflation === undefined
+        ? undefined
+        : { inflationRate: planInflation, retirementAge: displayRetirementAge },
+    [planInflation, displayRetirementAge],
+  )
+
+  // Fetch FV projections for lump sum pension/policy assets
+  const { pensionProjections } = useIndependencePlanProjections(
+    lumpSumAssets,
+    displayCurrentAge,
+    planCurrency,
+    planPolicyAssumptions,
+  )
+
+  // Calculate FV adjustment for pension/policy assets based on category selection
+  const excludedPensionFV = useMemo(() => {
+    return pensionProjections
+      .filter((p) => !effectiveSpendableCategories.includes(p.category))
+      .reduce((sum, p) => sum + p.projectedValue, 0)
+  }, [pensionProjections, effectiveSpendableCategories])
+
+  // Calculate the FV differential for included pension/policy assets
+  const includedPensionFvDifferential = useMemo(() => {
+    return pensionProjections
+      .filter((p) => effectiveSpendableCategories.includes(p.category))
+      .reduce((sum, p) => sum + (p.projectedValue - p.currentValue), 0)
+  }, [pensionProjections, effectiveSpendableCategories])
 
   // Display totals: prefer the server's authoritative numbers from the
   // projection echo so composite assets (CPF sub-accounts, future ILP/

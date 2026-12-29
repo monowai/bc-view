@@ -1,6 +1,8 @@
 import { renderHook, waitFor } from "@testing-library/react"
 import { useIndependencePlanProjections } from "../useIndependencePlanProjections"
 
+const assumptions = { inflationRate: 0.03, retirementAge: 60 }
+
 // Stable empty array reference to avoid infinite re-render loop in useEffect
 const EMPTY_ASSETS: never[] = []
 
@@ -15,7 +17,12 @@ describe("useIndependencePlanProjections", () => {
 
   it("returns empty projections when no lump sum assets", () => {
     const { result } = renderHook(() =>
-      useIndependencePlanProjections(EMPTY_ASSETS, undefined, "NZD"),
+      useIndependencePlanProjections(
+        EMPTY_ASSETS,
+        undefined,
+        "NZD",
+        assumptions,
+      ),
     )
 
     expect(result.current.pensionProjections).toEqual([])
@@ -40,7 +47,12 @@ describe("useIndependencePlanProjections", () => {
     ]
 
     const { result } = renderHook(() =>
-      useIndependencePlanProjections(lumpSumAssets, undefined, "NZD"),
+      useIndependencePlanProjections(
+        lumpSumAssets,
+        undefined,
+        "NZD",
+        assumptions,
+      ),
     )
 
     expect(result.current.pensionProjections).toEqual([])
@@ -70,7 +82,7 @@ describe("useIndependencePlanProjections", () => {
     ]
 
     const { result } = renderHook(() =>
-      useIndependencePlanProjections(lumpSumAssets, 40, "NZD"),
+      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", assumptions),
     )
 
     await waitFor(() => {
@@ -81,11 +93,48 @@ describe("useIndependencePlanProjections", () => {
     expect(proj.assetId).toBe("a1")
     expect(proj.assetName).toBe("Pension Fund")
     expect(proj.currentValue).toBe(100000)
-    // projectedValue = grownCurrentValue + contributionFV
-    // grownCurrentValue = 100000 * (1.05)^25 = ~338635
-    // contributionFV = 150000
-    expect(proj.projectedValue).toBeGreaterThan(100000)
+    // 100000 grown at 5% for 25 years, and what the premiums come to.
+    expect(proj.projectedValue).toBeCloseTo(
+      100000 * Math.pow(1.05, 25) + 150000,
+      2,
+    )
     expect(proj.payoutAge).toBe(65)
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0]
+    expect(JSON.parse(init.body)).toEqual({
+      monthlyContribution: 500,
+      expectedReturnRate: 0.05,
+      currentAge: 40,
+      payoutAge: 65,
+      inflationRate: 0.03,
+      retirementAge: 60,
+    })
+  })
+
+  it("spreads a yearly premium over its months", async () => {
+    ;(global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ data: { projectedPayout: 1 } }),
+    })
+    const lumpSumAssets = [
+      {
+        config: {
+          assetId: "a1",
+          payoutAge: 65,
+          expectedReturnRate: 0.05,
+          monthlyContribution: 1200,
+          contributionFrequency: "ANNUAL" as const,
+        },
+        assetName: "Pension Fund",
+        currentValue: 100000,
+        category: "Policy",
+      },
+    ]
+    renderHook(() =>
+      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", assumptions),
+    )
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled())
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0]
+    expect(JSON.parse(init.body).monthlyContribution).toBe(100)
   })
 
   it("handles already-past-payout-age assets", async () => {
@@ -107,7 +156,7 @@ describe("useIndependencePlanProjections", () => {
     ]
 
     const { result } = renderHook(() =>
-      useIndependencePlanProjections(lumpSumAssets, 65, "NZD"),
+      useIndependencePlanProjections(lumpSumAssets, 65, "NZD", assumptions),
     )
 
     await waitFor(() => {
@@ -139,7 +188,7 @@ describe("useIndependencePlanProjections", () => {
     ]
 
     const { result } = renderHook(() =>
-      useIndependencePlanProjections(lumpSumAssets, 40, "NZD"),
+      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", assumptions),
     )
 
     await waitFor(() => {

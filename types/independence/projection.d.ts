@@ -628,3 +628,24 @@ export interface ScenarioResult {
 export interface ScenarioComparison {
   scenarios: ScenarioResult[]
 }
+
+/** What POST /projection/lump-sum takes: a lump sum policy and its premiums. */
+export interface LumpSumProjectionRequest {
+  monthlyContribution: number
+  /** Decimal fraction. */
+  expectedReturnRate: number
+  currentAge: number
+  payoutAge: number
+  /** Decimal fraction the premiums rise by each year; svc-retire takes 2.5% without it. */
+  inflationRate?: number
+  /** Premiums stop at this age; svc-retire takes them until the payout without it. */
+  retirementAge?: number
+}
+
+/** What those premiums come to when the policy pays. */
+export interface LumpSumProjection {
+  projectedPayout: number
+  totalContributions: number
+  interestEarned: number
+  yearsToMaturity: number
+}

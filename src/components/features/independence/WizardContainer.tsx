@@ -536,6 +536,7 @@ export default function WizardContainer({
             control={control}
             errors={errors}
             isEditMode={isEditMode}
+            journey={journey}
           />
         )
       case 4:

@@ -2,11 +2,16 @@ import React from "react"
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
-import useSWR from "swr"
+import useSWR, { SWRConfig } from "swr"
 import EditAccountDialog from "@components/features/accounts/EditAccountDialog"
+import type { PolicyAssumptions } from "@lib/independence/policyAssumptions"
 import { makeAsset } from "@test-fixtures/beancounter"
 
-jest.mock("swr", () => ({ __esModule: true, default: jest.fn() }))
+jest.mock("swr", () => ({
+  __esModule: true,
+  ...jest.requireActual("swr"),
+  default: jest.fn(),
+}))
 // svc-data's countries, without going through the mocked SWR.
 jest.mock("@hooks/useCountries", () => ({
   useCountries: () => {
@@ -19,7 +24,6 @@ jest.mock("@hooks/useCountries", () => ({
 
 const mockGetAssetConfig = jest.fn()
 const mockSaveAssetConfig = jest.fn()
-const mockGetPlans = jest.fn()
 const mockProjectLumpSum = jest.fn()
 const mockGetClassification = jest.fn()
 const mockGetTaxRates = jest.fn()
@@ -31,8 +35,12 @@ jest.mock("@utils/api/client/assets", () => ({
   saveAssetConfig: (...a: unknown[]) => mockSaveAssetConfig(...a),
 }))
 jest.mock("@utils/api/client/independence", () => ({
-  getPlans: (...a: unknown[]) => mockGetPlans(...a),
+  lumpSumProjectionUrl: "/api/projection/lump-sum",
   projectLumpSum: (...a: unknown[]) => mockProjectLumpSum(...a),
+}))
+let mockAssumptions: PolicyAssumptions = {}
+jest.mock("@components/features/independence/usePolicyAssumptions", () => ({
+  usePolicyAssumptions: () => mockAssumptions,
 }))
 jest.mock("@utils/api/client/classifications", () => ({
   getAssetClassification: (...a: unknown[]) => mockGetClassification(...a),
@@ -137,14 +145,16 @@ function renderDialog(
   const onSave = jest.fn().mockResolvedValue(undefined)
   const onClose = jest.fn()
   render(
-    <EditAccountDialog
-      asset={asset}
-      currencies={ccys}
-      categories={cats}
-      sectors={sectors}
-      onClose={onClose}
-      onSave={onSave}
-    />,
+    <SWRConfig value={{ provider: () => new Map() }}>
+      <EditAccountDialog
+        asset={asset}
+        currencies={ccys}
+        categories={cats}
+        sectors={sectors}
+        onClose={onClose}
+        onSave={onSave}
+      />
+    </SWRConfig>,
   )
   return { onSave, onClose, user: userEvent.setup() }
 }
@@ -184,8 +194,7 @@ describe("EditAccountDialog", () => {
     mockGetClassification.mockResolvedValue(ok({ data: [] }))
     mockGetAssetConfig.mockResolvedValue(ok({ data: undefined }))
     mockSaveAssetConfig.mockResolvedValue({ ok: true })
-    mockGetPlans.mockResolvedValue(ok({ data: [] }))
-    mockProjectLumpSum.mockResolvedValue(ok({ data: null }))
+    mockAssumptions = { inflationRate: 0.03, retirementAge: 60 }
   })
   afterEach(() => jest.restoreAllMocks())
 
@@ -802,18 +811,16 @@ describe("EditAccountDialog", () => {
     beforeEach(() => {
       mockPreferences = { yearOfBirth: yearsAgo(40), lifeExpectancy: 90 }
       mockGetAssetConfig.mockResolvedValue(ok({ data: policyConfig }))
-      mockGetPlans.mockResolvedValue(
-        ok({ data: [{ planningHorizonYears: 25 }] }),
-      )
-      mockProjectLumpSum.mockResolvedValue(
-        ok({
-          data: {
-            projectedPayout: 250000,
-            totalContributions: 150000,
-            interestEarned: 100000,
-            yearsToMaturity: 25,
-          },
-        }),
+      mockProjectLumpSum.mockResolvedValue({
+        projectedPayout: 250000,
+        totalContributions: 150000,
+        interestEarned: 100000,
+        yearsToMaturity: 25,
+      })
+      // Only the payout is really asked for; it is keyed by its request.
+      const actual = jest.requireActual("swr").default
+      ;(useSWR as jest.Mock).mockImplementation((key, ...rest) =>
+        Array.isArray(key) ? actual(key, ...rest) : { data: undefined },
       )
     })
 
@@ -861,7 +868,7 @@ describe("EditAccountDialog", () => {
       )
     })
 
-    it("projects the lump sum from the backend using the user's age", async () => {
+    it("projects the lump sum with the user's age and the plan's own inflation and retirement age", async () => {
       await openProjections()
       expect(
         await screen.findByText("$250,000", {}, { timeout: 3000 }),
@@ -873,6 +880,8 @@ describe("EditAccountDialog", () => {
         expectedReturnRate: 0.05,
         currentAge: 40,
         payoutAge: 65,
+        inflationRate: 0.03,
+        retirementAge: 60,
       })
     })
 
@@ -896,43 +905,11 @@ describe("EditAccountDialog", () => {
       )
     })
 
-    it("explains a backend projection failure", async () => {
-      mockProjectLumpSum.mockResolvedValue({
-        ok: false,
-        status: 500,
-        statusText: "Server Error",
-      })
-      await openProjections()
-      expect(
-        await screen.findByText(
-          /Projection failed: Backend 500: Server Error/,
-          {},
-          { timeout: 3000 },
-        ),
-      ).toBeInTheDocument()
-    })
-
-    it("explains a network projection failure", async () => {
+    it("explains why the payout could not be projected", async () => {
       mockProjectLumpSum.mockRejectedValue(new Error("offline"))
       await openProjections()
       expect(
-        await screen.findByText(
-          /Projection failed: offline/,
-          {},
-          { timeout: 3000 },
-        ),
-      ).toBeInTheDocument()
-    })
-
-    it("reports a projection that returns no data", async () => {
-      mockProjectLumpSum.mockResolvedValue(ok({}))
-      await openProjections()
-      expect(
-        await screen.findByText(
-          /Projection failed: Projection returned no data/,
-          {},
-          { timeout: 3000 },
-        ),
+        await screen.findByText(/Projection failed: offline/),
       ).toBeInTheDocument()
     })
 
@@ -1138,18 +1115,17 @@ describe("EditAccountDialog", () => {
       ).toBeInTheDocument()
     })
 
-    it("falls back to a retirement age of 65 when plans cannot be read", async () => {
-      mockGetPlans.mockResolvedValue({ ok: false })
-      const user = await openPlanning()
-      await user.click(screen.getByRole("tab", { name: "Projections" }))
-      expect(await screen.findByTestId("panel")).toBeInTheDocument()
-    })
-
-    it("copes with a plans lookup that throws", async () => {
-      mockGetPlans.mockRejectedValue(new Error("x"))
-      const user = await openPlanning()
-      await user.click(screen.getByRole("tab", { name: "Projections" }))
-      expect(await screen.findByTestId("panel")).toBeInTheDocument()
+    it("leaves out what no plan says, so the service assumes it", async () => {
+      mockAssumptions = {}
+      await openProjections()
+      await waitFor(() => expect(mockProjectLumpSum).toHaveBeenCalled())
+      expect(mockProjectLumpSum.mock.calls[0][0]).toEqual({
+        monthlyContribution: 500,
+        expectedReturnRate: 0.05,
+        currentAge: 40,
+        payoutAge: 65,
+      })
+      expect(screen.getByTestId("panel")).toBeInTheDocument()
     })
 
     it("switches between tabs", async () => {
