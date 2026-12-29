@@ -2,13 +2,16 @@ import { useEffect, useState } from "react"
 import type { FxResponse } from "types/beancounter"
 import { postFxRates } from "@utils/api/client/fx"
 
-/** The rates found, by "FROM:TO": the same few serve a whole page. */
-const found = new Map<string, { rate: number; timestamp: number }>()
+/** The rates asked for, by "FROM:TO": the same few serve a whole page. */
+const asked = new Map<
+  string,
+  { rate: Promise<number | null>; timestamp: number }
+>()
 const KEPT_FOR_MS = 5 * 60 * 1000
 
-/** Drops the rates found, so that the next use asks again. */
+/** Drops the rates asked for, so that the next use asks again. */
 export function forgetFxRates(): void {
-  found.clear()
+  asked.clear()
 }
 
 /** The rate of a pair, or null when there is no usable one: never 1. */
@@ -17,9 +20,6 @@ async function fetchFxRate(
   from: string,
   to: string,
 ): Promise<number | null> {
-  const known = found.get(pair)
-  if (known && Date.now() - known.timestamp < KEPT_FOR_MS) return known.rate
-
   try {
     const response = await postFxRates({
       rateDate: "today",
@@ -29,12 +29,29 @@ async function fetchFxRate(
     const rate = data?.rates?.[pair]?.rate
     // Zero or NaN would convert to a confident wrong amount.
     if (!Number.isFinite(rate) || rate <= 0) return null
-    found.set(pair, { rate, timestamp: Date.now() })
     return rate
   } catch (err) {
     console.error("Failed to fetch FX rate:", err)
     return null
   }
+}
+
+/** As {@link fetchFxRate}, asked once by all who want the pair. */
+function fxRateOf(
+  pair: string,
+  from: string,
+  to: string,
+): Promise<number | null> {
+  const known = asked.get(pair)
+  if (known && Date.now() - known.timestamp < KEPT_FOR_MS) return known.rate
+
+  const entry = { rate: fetchFxRate(pair, from, to), timestamp: Date.now() }
+  asked.set(pair, entry)
+  // No rate is not kept: the next to want it asks again.
+  void entry.rate.then((rate) => {
+    if (rate === null && asked.get(pair) === entry) asked.delete(pair)
+  })
+  return entry.rate
 }
 
 export interface PairRate {
@@ -64,7 +81,7 @@ export function useFxRate(
   useEffect(() => {
     if (!pair || !from || !to) return undefined
     let cancelled = false
-    void fetchFxRate(pair, from, to).then((rate) => {
+    void fxRateOf(pair, from, to).then((rate) => {
       if (!cancelled) setAnswer({ pair, rate })
     })
     return () => {

@@ -8,15 +8,23 @@ import { formatSignedPercent } from "@lib/formatters"
 import { headers, HEADER_INDICES } from "./Header"
 import { GRANDTOTAL_LAYOUT } from "./constants"
 
+interface GrandTotalProps extends HoldingsInCurrency {
+  /** Totals converted to a currency that is none of the "Value in" ones. */
+  isCustomCurrency?: boolean
+}
+
 // Totals all subtotal values.
 export default function GrandTotal({
   holdings,
   valueIn,
-}: HoldingsInCurrency): ReactElement {
+  isCustomCurrency = false,
+}: GrandTotalProps): ReactElement {
   if (!holdings.viewTotals) return <tbody />
 
   const totalsLabel =
-    holdings.totalsIn === valueIn ? valueIn : holdings.viewTotals.currency.code
+    holdings.totalsIn === valueIn && !isCustomCurrency
+      ? valueIn
+      : holdings.viewTotals.currency.code
 
   // GrandTotal data: skips first column (Price), maps to headers[1-12]
   const gainOnDay = holdings.viewTotals.gainOnDay

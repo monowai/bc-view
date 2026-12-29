@@ -3,6 +3,7 @@ import { Currency, Portfolio } from "types/beancounter"
 import { ccyKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { useHoldingState } from "@lib/holdings/holdingState"
 import { convertAt } from "@lib/currency"
+import { convertTotals, type Totals } from "@lib/holdings/convertTotals"
 import { useFxRate } from "@hooks/useFxRate"
 
 const SWR_CURRENCIES_CONFIG = {
@@ -16,6 +17,8 @@ export interface DisplayCurrencyConversion {
    * or the rate is not.
    */
   convert: (value: number | null) => number | null
+  /** The amounts of a total, and its currency, as {@link convert}. */
+  convertTotals: <T extends Totals>(totals: T) => T
   /**The effective currency symbol for display */
   currencySymbol: string
   /** The effective currency code for display */
@@ -111,6 +114,8 @@ export function useDisplayCurrencyConversion({
 
   return {
     convert,
+    convertTotals: (totals) =>
+      shownCurrency ? convertTotals(totals, convert, shownCurrency) : totals,
     currencySymbol,
     currencyCode,
     isCustomCurrency,

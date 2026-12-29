@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react"
+import React, { useEffect } from "react"
 import {
   corporateActionsFrom,
   dividendsFrom,
@@ -46,7 +46,10 @@ import {
 import { AlphaProgress } from "@components/ui/ProgressBar"
 import ChartIconButton from "@components/features/holdings/ChartIconButton"
 import WatchIcon from "@components/features/watchlists/WatchIcon"
-import { useDisplayCurrencyConversion } from "@lib/hooks/useDisplayCurrencyConversion"
+import {
+  type DisplayCurrencyConversion,
+  useDisplayCurrencyConversion,
+} from "@lib/hooks/useDisplayCurrencyConversion"
 import { getCellClasses } from "@lib/holdings/cellClasses"
 import {
   ActionsMenu,
@@ -193,6 +196,16 @@ const truncateText = (text: string, maxLength: number): string => {
   return text.substring(0, maxLength) + "..."
 }
 
+/** Gives each holding a conversion of its own: in trade currency they differ. */
+function InDisplayCurrency({
+  children,
+  ...from
+}: Parameters<typeof useDisplayCurrencyConversion>[0] & {
+  children: (conversion: DisplayCurrencyConversion) => React.ReactElement
+}): React.ReactElement {
+  return children(useDisplayCurrencyConversion(from))
+}
+
 export default function Rows({
   portfolio,
   holdingGroup,
@@ -266,24 +279,6 @@ export default function Rows({
     }
   }
 
-  // Source currency based on valueIn selection
-  const sourceCurrency = useMemo(() => {
-    if (valueIn === "PORTFOLIO") return portfolio.currency
-    if (valueIn === "BASE") return portfolio.base
-    // For TRADE, use the first position's currency as representative
-    return (
-      holdingGroup.positions[0]?.moneyValues?.TRADE?.currency ||
-      portfolio.currency
-    )
-  }, [valueIn, portfolio, holdingGroup])
-
-  // Use shared hook for display currency conversion
-  const { convert, currencySymbol: effectiveCurrencySymbol } =
-    useDisplayCurrencyConversion({
-      sourceCurrency,
-      portfolio,
-    })
-
   const columns = COPYABLE_HOLDING_COLUMNS
 
   useEffect(() => {
@@ -307,395 +302,415 @@ export default function Rows({
           },
           index,
         ) => (
-          <tr
+          <InDisplayCurrency
             key={`${groupBy}-${valueIn}-${index}`}
-            id={`asset-${asset.id}`}
-            className={`holding-row text-sm cursor-pointer border-l-2 border-l-transparent ${
-              index % 2 === 0 ? "bg-white" : "bg-slate-50/40"
-            }`}
-            onDoubleClick={() =>
-              asset.cashLike
-                ? router.push(`/trns/cash-ladder/${portfolio.id}/${asset.id}`)
-                : portfolioBreakdown && portfolioBreakdown.length > 0
-                  ? router.push(
-                      buildAggregatedTradesHref(
-                        asset.id,
-                        portfolioBreakdown.map((b) => b.portfolioId),
-                      ),
-                    )
-                  : router.push(buildTradesHref(portfolio.id, asset.id))
-            }
-            title={"Double-click to open"}
+            sourceCurrency={moneyValues[valueIn].currency}
+            portfolio={portfolio}
           >
-            <td className="px-1 py-1.5 sm:px-2 md:px-3 text-ellipsis min-w-0">
-              {/* Unified layout: code on top, name below for both mobile and desktop */}
-              <div className="flex items-start gap-1">
-                <div className="flex-1 min-w-0">
-                  <div
-                    className="font-semibold text-sm sm:text-base text-slate-900 flex items-center gap-1"
-                    title={asset.displayCode}
-                  >
-                    {getPositionDisplayName(asset)}
-                    <AssetReviewButton
-                      asset={asset}
-                      onShow={() => openReview(asset)}
-                      iconClassName="text-micro"
-                    />
-                    <WatchIcon
-                      assetId={asset.id}
-                      scale={priceDecimals(asset)}
-                      iconClassName="text-micro"
-                    />
-                  </div>
-                  {!isCash(asset) && asset.name && (
-                    <div
-                      className="text-micro xl:text-xs text-slate-500 truncate max-w-[100px] sm:max-w-[180px] xl:max-w-none"
-                      title={asset.name}
-                    >
-                      {truncateText(asset.name, 18)}
-                    </div>
-                  )}
-                  <div className="text-micro xl:text-xs text-slate-500">
-                    {missingGainLabel({ asset, moneyValues }, valueIn)}
-                  </div>
-                </div>
-                {!asset.cashLike &&
-                (onTrade ||
-                  onQuickSell ||
-                  onCorporateActions ||
-                  onCostAdjust ||
-                  onRecordIncome ||
-                  onRecordExpense ||
-                  (onSetPrice && asset.market?.code === "PRIVATE") ||
-                  (onSetBalance &&
-                    asset.market?.code === "PRIVATE" &&
-                    isConstantPrice(asset)) ||
-                  (asset.assetCategory?.id === "RE" &&
-                    (onRecordIncome || onRecordExpense)) ||
-                  onEditAsset ||
-                  onGoToPortfolio) ? (
-                  <div className="flex items-center">
-                    <ActionsMenu
-                      asset={asset}
-                      portfolioId={portfolio.id}
-                      portfolioCode={portfolio.code}
-                      fromDate={dividendsFrom(dateValues)}
-                      splitsFrom={corporateActionsFrom(dateValues)}
-                      closedDate={dateValues?.closed ?? undefined}
-                      quantity={quantityValues.total}
-                      price={
-                        // A trade is denominated in the asset's own currency,
-                        // so the dialog gets the trade-currency price — not
-                        // the row's display-converted one.
-                        moneyValues["TRADE"]?.priceData?.close ||
-                        moneyValues[valueIn].priceData?.close ||
-                        0
-                      }
-                      costBasis={moneyValues["TRADE"]?.costBasis ?? null}
-                      tradeCurrency={
-                        moneyValues["TRADE"]?.currency || portfolio.currency
-                      }
-                      valueIn={valueIn}
-                      held={held}
-                      fxRate={deriveTradeToPortfolioFxRate(moneyValues)}
-                      currentWeight={
-                        timesKnown(moneyValues[valueIn].weight, 100) ??
-                        undefined
-                      }
-                      onTrade={asset.cashLike ? undefined : onTrade}
-                      onQuickSell={asset.cashLike ? undefined : onQuickSell}
-                      onCorporateActions={
-                        asset.cashLike ? undefined : onCorporateActions
-                      }
-                      onSetPrice={onSetPrice}
-                      onSetBalance={onSetBalance}
-                      onSectorWeightings={onSectorWeightings}
-                      onCostAdjust={asset.cashLike ? undefined : onCostAdjust}
-                      onMovePosition={
-                        asset.cashLike ? undefined : onMovePosition
-                      }
-                      onRecordIncome={onRecordIncome}
-                      onRecordExpense={onRecordExpense}
-                      onEditAsset={onEditAsset}
-                      onGoToPortfolio={onGoToPortfolio}
-                      onAnalyseHolding={analyseHandler(
-                        asset,
-                        quantityValues.total,
-                        portfolioBreakdown,
-                      )}
-                    />
-                  </div>
-                ) : null}
-                {asset.cashLike &&
-                  (onSetCashBalance ||
-                    onCashTransfer ||
-                    onCashTransaction ||
-                    onRecordIncome ||
-                    onRecordExpense ||
-                    onGoToPortfolio ||
-                    (onEditAsset && asset.market?.code === "PRIVATE")) && (
-                    <div className="flex items-center">
-                      <CashActionsMenu
-                        asset={asset}
-                        portfolio={portfolio}
-                        // Cash is worth its own balance in its own currency.
-                        marketValue={
-                          moneyValues["TRADE"].marketValue ??
-                          quantityValues.total
-                        }
-                        tradeCurrency={
-                          moneyValues["TRADE"]?.currency || portfolio.currency
-                        }
-                        onSetCashBalance={onSetCashBalance}
-                        onCashTransfer={onCashTransfer}
-                        onCashTransaction={onCashTransaction}
-                        onRecordIncome={onRecordIncome}
-                        onRecordExpense={onRecordExpense}
-                        onEditAsset={onEditAsset}
-                        onGoToPortfolio={onGoToPortfolio}
-                      />
-                    </div>
-                  )}
-              </div>
-            </td>
-            <td className={getCellClasses(0)}>
-              {moneyValues[valueIn].priceData?.close === null ? (
-                <span className="text-slate-500">
-                  {missingPriceLabel(moneyValues)}
-                </span>
-              ) : !moneyValues[valueIn].priceData?.close ? (
-                " "
-              ) : (
-                <>
-                  {(() => {
-                    const isChartable = !!onPriceChart && asset.chartable
-                    const priceContent = (
-                      <>
-                        <span className="text-xs text-slate-500">
-                          {moneyValues[valueIn].currency.symbol}
-                        </span>
-                        <FormatValue
-                          value={moneyValues[valueIn].priceData.close}
-                          scale={priceDecimals(asset)}
-                          isPublic
-                        />
-                        <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
-                          {moneyValues[valueIn].priceData.priceDate}
-                        </span>
-                      </>
-                    )
-                    if (!isChartable) {
-                      return (
-                        <span className="relative group">{priceContent}</span>
+            {({ convert, currencySymbol: effectiveCurrencySymbol }) => (
+              <tr
+                id={`asset-${asset.id}`}
+                className={`holding-row text-sm cursor-pointer border-l-2 border-l-transparent ${
+                  index % 2 === 0 ? "bg-white" : "bg-slate-50/40"
+                }`}
+                onDoubleClick={() =>
+                  asset.cashLike
+                    ? router.push(
+                        `/trns/cash-ladder/${portfolio.id}/${asset.id}`,
                       )
+                    : portfolioBreakdown && portfolioBreakdown.length > 0
+                      ? router.push(
+                          buildAggregatedTradesHref(
+                            asset.id,
+                            portfolioBreakdown.map((b) => b.portfolioId),
+                          ),
+                        )
+                      : router.push(buildTradesHref(portfolio.id, asset.id))
+                }
+                title={"Double-click to open"}
+              >
+                <td className="px-1 py-1.5 sm:px-2 md:px-3 text-ellipsis min-w-0">
+                  {/* Unified layout: code on top, name below for both mobile and desktop */}
+                  <div className="flex items-start gap-1">
+                    <div className="flex-1 min-w-0">
+                      <div
+                        className="font-semibold text-sm sm:text-base text-slate-900 flex items-center gap-1"
+                        title={asset.displayCode}
+                      >
+                        {getPositionDisplayName(asset)}
+                        <AssetReviewButton
+                          asset={asset}
+                          onShow={() => openReview(asset)}
+                          iconClassName="text-micro"
+                        />
+                        <WatchIcon
+                          assetId={asset.id}
+                          scale={priceDecimals(asset)}
+                          iconClassName="text-micro"
+                        />
+                      </div>
+                      {!isCash(asset) && asset.name && (
+                        <div
+                          className="text-micro xl:text-xs text-slate-500 truncate max-w-[100px] sm:max-w-[180px] xl:max-w-none"
+                          title={asset.name}
+                        >
+                          {truncateText(asset.name, 18)}
+                        </div>
+                      )}
+                      <div className="text-micro xl:text-xs text-slate-500">
+                        {missingGainLabel({ asset, moneyValues }, valueIn)}
+                      </div>
+                    </div>
+                    {!asset.cashLike &&
+                    (onTrade ||
+                      onQuickSell ||
+                      onCorporateActions ||
+                      onCostAdjust ||
+                      onRecordIncome ||
+                      onRecordExpense ||
+                      (onSetPrice && asset.market?.code === "PRIVATE") ||
+                      (onSetBalance &&
+                        asset.market?.code === "PRIVATE" &&
+                        isConstantPrice(asset)) ||
+                      (asset.assetCategory?.id === "RE" &&
+                        (onRecordIncome || onRecordExpense)) ||
+                      onEditAsset ||
+                      onGoToPortfolio) ? (
+                      <div className="flex items-center">
+                        <ActionsMenu
+                          asset={asset}
+                          portfolioId={portfolio.id}
+                          portfolioCode={portfolio.code}
+                          fromDate={dividendsFrom(dateValues)}
+                          splitsFrom={corporateActionsFrom(dateValues)}
+                          closedDate={dateValues?.closed ?? undefined}
+                          quantity={quantityValues.total}
+                          price={
+                            // A trade is denominated in the asset's own currency,
+                            // so the dialog gets the trade-currency price — not
+                            // the row's display-converted one.
+                            moneyValues["TRADE"]?.priceData?.close ||
+                            moneyValues[valueIn].priceData?.close ||
+                            0
+                          }
+                          costBasis={moneyValues["TRADE"]?.costBasis ?? null}
+                          tradeCurrency={
+                            moneyValues["TRADE"]?.currency || portfolio.currency
+                          }
+                          valueIn={valueIn}
+                          held={held}
+                          fxRate={deriveTradeToPortfolioFxRate(moneyValues)}
+                          currentWeight={
+                            timesKnown(moneyValues[valueIn].weight, 100) ??
+                            undefined
+                          }
+                          onTrade={asset.cashLike ? undefined : onTrade}
+                          onQuickSell={asset.cashLike ? undefined : onQuickSell}
+                          onCorporateActions={
+                            asset.cashLike ? undefined : onCorporateActions
+                          }
+                          onSetPrice={onSetPrice}
+                          onSetBalance={onSetBalance}
+                          onSectorWeightings={onSectorWeightings}
+                          onCostAdjust={
+                            asset.cashLike ? undefined : onCostAdjust
+                          }
+                          onMovePosition={
+                            asset.cashLike ? undefined : onMovePosition
+                          }
+                          onRecordIncome={onRecordIncome}
+                          onRecordExpense={onRecordExpense}
+                          onEditAsset={onEditAsset}
+                          onGoToPortfolio={onGoToPortfolio}
+                          onAnalyseHolding={analyseHandler(
+                            asset,
+                            quantityValues.total,
+                            portfolioBreakdown,
+                          )}
+                        />
+                      </div>
+                    ) : null}
+                    {asset.cashLike &&
+                      (onSetCashBalance ||
+                        onCashTransfer ||
+                        onCashTransaction ||
+                        onRecordIncome ||
+                        onRecordExpense ||
+                        onGoToPortfolio ||
+                        (onEditAsset && asset.market?.code === "PRIVATE")) && (
+                        <div className="flex items-center">
+                          <CashActionsMenu
+                            asset={asset}
+                            portfolio={portfolio}
+                            // Cash is worth its own balance in its own currency.
+                            marketValue={
+                              moneyValues["TRADE"].marketValue ??
+                              quantityValues.total
+                            }
+                            tradeCurrency={
+                              moneyValues["TRADE"]?.currency ||
+                              portfolio.currency
+                            }
+                            onSetCashBalance={onSetCashBalance}
+                            onCashTransfer={onCashTransfer}
+                            onCashTransaction={onCashTransaction}
+                            onRecordIncome={onRecordIncome}
+                            onRecordExpense={onRecordExpense}
+                            onEditAsset={onEditAsset}
+                            onGoToPortfolio={onGoToPortfolio}
+                          />
+                        </div>
+                      )}
+                  </div>
+                </td>
+                <td className={getCellClasses(0)}>
+                  {moneyValues[valueIn].priceData?.close === null ? (
+                    <span className="text-slate-500">
+                      {missingPriceLabel(moneyValues)}
+                    </span>
+                  ) : !moneyValues[valueIn].priceData?.close ? (
+                    " "
+                  ) : (
+                    <>
+                      {(() => {
+                        const isChartable = !!onPriceChart && asset.chartable
+                        const priceContent = (
+                          <>
+                            <span className="text-xs text-slate-500">
+                              {moneyValues[valueIn].currency.symbol}
+                            </span>
+                            <FormatValue
+                              value={moneyValues[valueIn].priceData.close}
+                              scale={priceDecimals(asset)}
+                              isPublic
+                            />
+                            <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
+                              {moneyValues[valueIn].priceData.priceDate}
+                            </span>
+                          </>
+                        )
+                        if (!isChartable) {
+                          return (
+                            <span className="relative group">
+                              {priceContent}
+                            </span>
+                          )
+                        }
+                        const openChart = (e: React.MouseEvent): void => {
+                          e.stopPropagation()
+                          onPriceChart({
+                            asset,
+                            currencySymbol:
+                              moneyValues[valueIn].currency.symbol,
+                            portfolioId: portfolio.id,
+                          })
+                        }
+                        return (
+                          <span className="inline-flex items-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              aria-label={`Show price chart for ${asset.displayCode}`}
+                              className="relative group text-left cursor-pointer hover:text-wealth-700 hover:underline underline-offset-2 decoration-dotted"
+                              onClick={openChart}
+                            >
+                              {priceContent}
+                            </button>
+                            <ChartIconButton
+                              ariaLabel={`Open price chart for ${asset.displayCode}`}
+                              onClick={openChart}
+                            />
+                          </span>
+                        )
+                      })()}
+                    </>
+                  )}
+                </td>
+                <td className={getCellClasses(1)}>
+                  <DayPercent
+                    percent={dayPercentOf(
+                      { moneyValues, restatedOnDay },
+                      valueIn,
+                    )}
+                    gain={convert(moneyValues[valueIn].gainOnDay)}
+                    currencySymbol={effectiveCurrencySymbol}
+                    isCash={asset.cashLike}
+                  />
+                </td>
+                <td className={getCellClasses(2)}>
+                  {hideValue(moneyValues[valueIn].priceData) ? (
+                    " "
+                  ) : (
+                    <ResponsiveFormatValue
+                      value={convert(moneyValues[valueIn].gainOnDay)}
+                    />
+                  )}
+                </td>
+
+                <td className={getCellClasses(3)}>
+                  {(() => {
+                    if (
+                      asset.cashLike ||
+                      hideValue(moneyValues[valueIn].priceData)
+                    ) {
+                      return " "
                     }
-                    const openChart = (e: React.MouseEvent): void => {
-                      e.stopPropagation()
-                      onPriceChart({
-                        asset,
-                        currencySymbol: moneyValues[valueIn].currency.symbol,
-                        portfolioId: portfolio.id,
-                      })
-                    }
-                    return (
-                      <span className="inline-flex items-center whitespace-nowrap">
+                    const quantity = (
+                      <PrivateQuantity
+                        value={quantityValues.total}
+                        precision={quantityValues.precision}
+                      />
+                    )
+                    const isBreakdownable =
+                      !!onPortfolioBreakdown &&
+                      !!portfolioBreakdown &&
+                      portfolioBreakdown.length > 0
+                    if (isBreakdownable) {
+                      return (
                         <button
                           type="button"
-                          aria-label={`Show price chart for ${asset.displayCode}`}
-                          className="relative group text-left cursor-pointer hover:text-wealth-700 hover:underline underline-offset-2 decoration-dotted"
-                          onClick={openChart}
+                          aria-label={`Show portfolios holding ${asset.displayCode}`}
+                          className="cursor-pointer hover:text-wealth-700 hover:underline underline-offset-2 decoration-dotted"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onPortfolioBreakdown!({
+                              asset,
+                              breakdown: portfolioBreakdown!,
+                            })
+                          }}
                         >
-                          {priceContent}
+                          {quantity}
                         </button>
-                        <ChartIconButton
-                          ariaLabel={`Open price chart for ${asset.displayCode}`}
-                          onClick={openChart}
-                        />
-                      </span>
-                    )
+                      )
+                    }
+                    if (held && Object.keys(held).length > 1) {
+                      return (
+                        <span className="relative group cursor-help">
+                          {quantity}
+                          <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
+                            {Object.entries(held).map(([broker, qty]) => (
+                              <div key={broker}>
+                                <i className="fas fa-university mr-1"></i>
+                                {broker}: {qty.toLocaleString()}
+                              </div>
+                            ))}
+                          </span>
+                        </span>
+                      )
+                    }
+                    return quantity
                   })()}
-                </>
-              )}
-            </td>
-            <td className={getCellClasses(1)}>
-              <DayPercent
-                percent={dayPercentOf({ moneyValues, restatedOnDay }, valueIn)}
-                gain={convert(moneyValues[valueIn].gainOnDay)}
-                currencySymbol={effectiveCurrencySymbol}
-                isCash={asset.cashLike}
-              />
-            </td>
-            <td className={getCellClasses(2)}>
-              {hideValue(moneyValues[valueIn].priceData) ? (
-                " "
-              ) : (
-                <ResponsiveFormatValue
-                  value={convert(moneyValues[valueIn].gainOnDay)}
-                />
-              )}
-            </td>
-
-            <td className={getCellClasses(3)}>
-              {(() => {
-                if (
-                  asset.cashLike ||
-                  hideValue(moneyValues[valueIn].priceData)
-                ) {
-                  return " "
-                }
-                const quantity = (
-                  <PrivateQuantity
-                    value={quantityValues.total}
-                    precision={quantityValues.precision}
-                  />
-                )
-                const isBreakdownable =
-                  !!onPortfolioBreakdown &&
-                  !!portfolioBreakdown &&
-                  portfolioBreakdown.length > 0
-                if (isBreakdownable) {
-                  return (
-                    <button
-                      type="button"
-                      aria-label={`Show portfolios holding ${asset.displayCode}`}
-                      className="cursor-pointer hover:text-wealth-700 hover:underline underline-offset-2 decoration-dotted"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onPortfolioBreakdown!({
-                          asset,
-                          breakdown: portfolioBreakdown!,
-                        })
-                      }}
-                    >
-                      {quantity}
-                    </button>
-                  )
-                }
-                if (held && Object.keys(held).length > 1) {
-                  return (
+                </td>
+                <td className={getCellClasses(4)}>
+                  <span className="relative group">
+                    <ResponsiveFormatValue
+                      value={convert(moneyValues[valueIn].costValue)}
+                    />
+                    <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
+                      Average:{" "}
+                      {formatKnown(
+                        convert(moneyValues[valueIn].averageCost),
+                        (cost) => cost.toLocaleString(),
+                      )}
+                    </span>
+                  </span>
+                </td>
+                <td className={getCellClasses(5)}>
+                  {moneyValues[valueIn].earmarked !== 0 ? (
                     <span className="relative group cursor-help">
-                      {quantity}
+                      <ResponsiveFormatValue
+                        value={convert(moneyValues[valueIn].marketValue)}
+                      />
                       <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
-                        {Object.entries(held).map(([broker, qty]) => (
-                          <div key={broker}>
-                            <i className="fas fa-university mr-1"></i>
-                            {broker}: {qty.toLocaleString()}
-                          </div>
-                        ))}
+                        Current {effectiveCurrencySymbol}
+                        {twoPlaces(convert(moneyValues[valueIn].marketValue))} +
+                        Earmarked {effectiveCurrencySymbol}
+                        {twoPlaces(convert(moneyValues[valueIn].earmarked))} =
+                        Nominal {effectiveCurrencySymbol}
+                        {twoPlaces(
+                          addKnown(
+                            convert(moneyValues[valueIn].marketValue),
+                            convert(moneyValues[valueIn].earmarked),
+                          ),
+                        )}
                       </span>
                     </span>
-                  )
-                }
-                return quantity
-              })()}
-            </td>
-            <td className={getCellClasses(4)}>
-              <span className="relative group">
-                <ResponsiveFormatValue
-                  value={convert(moneyValues[valueIn].costValue)}
-                />
-                <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
-                  Average:{" "}
-                  {formatKnown(
-                    convert(moneyValues[valueIn].averageCost),
-                    (cost) => cost.toLocaleString(),
+                  ) : (
+                    <ResponsiveFormatValue
+                      value={convert(moneyValues[valueIn].marketValue)}
+                    />
                   )}
-                </span>
-              </span>
-            </td>
-            <td className={getCellClasses(5)}>
-              {moneyValues[valueIn].earmarked !== 0 ? (
-                <span className="relative group cursor-help">
-                  <ResponsiveFormatValue
-                    value={convert(moneyValues[valueIn].marketValue)}
-                  />
-                  <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
-                    Current {effectiveCurrencySymbol}
-                    {twoPlaces(convert(moneyValues[valueIn].marketValue))} +
-                    Earmarked {effectiveCurrencySymbol}
-                    {twoPlaces(convert(moneyValues[valueIn].earmarked))} =
-                    Nominal {effectiveCurrencySymbol}
-                    {twoPlaces(
-                      addKnown(
-                        convert(moneyValues[valueIn].marketValue),
-                        convert(moneyValues[valueIn].earmarked),
-                      ),
-                    )}
+                </td>
+                <td className={getCellClasses(6)}>
+                  {!asset.cashLike && (
+                    <span
+                      className={`relative group tabular-nums ${signTone(moneyValues[valueIn].irr)}`}
+                    >
+                      {moneyValues[valueIn].irr === null
+                        ? NO_FIGURE
+                        : formatPercent(Math.abs(moneyValues[valueIn].irr))}
+                      <span
+                        data-testid="irr-tooltip"
+                        className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg"
+                      >
+                        <IrrTooltipLines moneyValues={moneyValues[valueIn]} />
+                      </span>
+                    </span>
+                  )}
+                </td>
+                <td className={getCellClasses(7)}>
+                  <span className="relative group">
+                    <Link
+                      href={`/trns/events`}
+                      as={`/trns/events/${portfolio.id}/${asset.id}`}
+                      className="text-blue-600 hover:text-blue-800 hover:underline"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <ResponsiveFormatValue
+                        value={convert(moneyValues[valueIn].dividends)}
+                      />
+                    </Link>
+                    <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
+                      Last Event: {dateValues?.lastDividend || "N/A"}
+                    </span>
                   </span>
-                </span>
-              ) : (
-                <ResponsiveFormatValue
-                  value={convert(moneyValues[valueIn].marketValue)}
-                />
-              )}
-            </td>
-            <td className={getCellClasses(6)}>
-              {!asset.cashLike && (
-                <span
-                  className={`relative group tabular-nums ${signTone(moneyValues[valueIn].irr)}`}
-                >
-                  {moneyValues[valueIn].irr === null
-                    ? NO_FIGURE
-                    : formatPercent(Math.abs(moneyValues[valueIn].irr))}
-                  <span
-                    data-testid="irr-tooltip"
-                    className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg"
-                  >
-                    <IrrTooltipLines moneyValues={moneyValues[valueIn]} />
-                  </span>
-                </span>
-              )}
-            </td>
-            <td className={getCellClasses(7)}>
-              <span className="relative group">
-                <Link
-                  href={`/trns/events`}
-                  as={`/trns/events/${portfolio.id}/${asset.id}`}
-                  className="text-blue-600 hover:text-blue-800 hover:underline"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                </td>
+                <td className={getCellClasses(8)}>
                   <ResponsiveFormatValue
-                    value={convert(moneyValues[valueIn].dividends)}
+                    value={convert(moneyValues[valueIn].unrealisedGain)}
                   />
-                </Link>
-                <span className="absolute right-0 transform -translate-y-full mb-1 bg-slate-800 text-white text-xs rounded py-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap z-50 shadow-lg">
-                  Last Event: {dateValues?.lastDividend || "N/A"}
-                </span>
-              </span>
-            </td>
-            <td className={getCellClasses(8)}>
-              <ResponsiveFormatValue
-                value={convert(moneyValues[valueIn].unrealisedGain)}
-              />
-            </td>
-            <td className={getCellClasses(9)}>
-              <ResponsiveFormatValue
-                value={convert(moneyValues[valueIn].realisedGain)}
-              />
-            </td>
-            <td className={getCellClasses(10)}>
-              <Weight
-                weight={moneyValues[valueIn].weight}
-                onRebalance={rebalanceHandler({
-                  asset,
-                  moneyValues,
-                  quantityValues,
-                })}
-              />
-            </td>
-            <td className={`${getCellClasses(11)} relative overflow-visible`}>
-              <AlphaProgress
-                irr={moneyValues[valueIn].irr}
-                lastTradeDate={dateValues?.opened || undefined}
-                className="min-w-[80px]"
-              />
-            </td>
-            <td className={getCellClasses(12)}>
-              <ResponsiveFormatValue
-                value={convert(moneyValues[valueIn].totalGain)}
-              />
-            </td>
-          </tr>
+                </td>
+                <td className={getCellClasses(9)}>
+                  <ResponsiveFormatValue
+                    value={convert(moneyValues[valueIn].realisedGain)}
+                  />
+                </td>
+                <td className={getCellClasses(10)}>
+                  <Weight
+                    weight={moneyValues[valueIn].weight}
+                    onRebalance={rebalanceHandler({
+                      asset,
+                      moneyValues,
+                      quantityValues,
+                    })}
+                  />
+                </td>
+                <td
+                  className={`${getCellClasses(11)} relative overflow-visible`}
+                >
+                  <AlphaProgress
+                    irr={moneyValues[valueIn].irr}
+                    lastTradeDate={dateValues?.opened || undefined}
+                    className="min-w-[80px]"
+                  />
+                </td>
+                <td className={getCellClasses(12)}>
+                  <ResponsiveFormatValue
+                    value={convert(moneyValues[valueIn].totalGain)}
+                  />
+                </td>
+              </tr>
+            )}
+          </InDisplayCurrency>
         ),
       )}
       {reviewPopup && (

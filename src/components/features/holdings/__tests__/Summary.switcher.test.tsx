@@ -19,6 +19,7 @@ jest.mock("@lib/holdings/holdingState", () => ({
   useHoldingState: () => ({
     asAt: new Date("2024-01-01"),
     setAsAt: jest.fn(),
+    displayCurrency: { mode: "PORTFOLIO" },
   }),
 }))
 

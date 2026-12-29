@@ -8,6 +8,7 @@ import GroupBar from "@components/features/holdings/GroupBar"
 import GrandTotal from "@components/features/holdings/GrandTotal"
 import { getGroupComparator } from "@lib/categoryMapping"
 import { completeValue } from "@lib/leftOut"
+import { useDisplayCurrencyConversion } from "@lib/hooks/useDisplayCurrencyConversion"
 import { SortConfig } from "@lib/holdings/sortHoldings"
 import { useStickyHeaderOffset } from "@lib/holdings/useStickyHeaderOffset"
 import {
@@ -91,6 +92,11 @@ export default function HoldingsTable({
   onSort,
   rowActions,
 }: HoldingsTableProps): React.ReactElement {
+  // Every total of a view is in the same currency.
+  const { convertTotals, isCustomCurrency } = useDisplayCurrencyConversion({
+    sourceCurrency: holdings.currency,
+    portfolio,
+  })
   return (
     <div
       ref={gridRef}
@@ -108,11 +114,15 @@ export default function HoldingsTable({
           .map((groupKey) => {
             const isCollapsed = collapsedGroups.has(groupKey)
             const holdingGroup = holdings.holdingGroups[groupKey]
+            const subTotals = {
+              ...holdingGroup.subTotals,
+              [valueIn]: convertTotals(holdingGroup.subTotals[valueIn]),
+            }
             return (
               <React.Fragment key={groupKey}>
                 <GroupBar
                   groupBy={groupKey}
-                  subTotals={holdingGroup.subTotals}
+                  subTotals={subTotals}
                   valueIn={valueIn}
                   isCollapsed={isCollapsed}
                   onToggleCollapse={() => toggleGroup(groupKey)}
@@ -136,7 +146,7 @@ export default function HoldingsTable({
                     />
                     <SubTotal
                       groupBy={groupKey}
-                      subTotals={holdingGroup.subTotals}
+                      subTotals={subTotals}
                       valueIn={valueIn}
                       positionCount={holdingGroup.positions.length}
                     />
@@ -145,7 +155,14 @@ export default function HoldingsTable({
               </React.Fragment>
             )
           })}
-        <GrandTotal holdings={holdings} valueIn={valueIn} />
+        <GrandTotal
+          holdings={{
+            ...holdings,
+            viewTotals: convertTotals(holdings.viewTotals),
+          }}
+          valueIn={valueIn}
+          isCustomCurrency={isCustomCurrency}
+        />
       </table>
     </div>
   )

@@ -292,15 +292,7 @@ export default function SummaryHeader({
   portfolios,
 }: SummaryHeaderProps): ReactElement {
   const asAtForm = useAsAtForm()
-  const holdingState = useHoldingState()
-  const displayCurrencyOption = holdingState.displayCurrency
-
-  // Get currency display for header - use custom display currency if set
-  const displayCurrency =
-    displayCurrencyOption?.mode === "CUSTOM" &&
-    displayCurrencyOption?.customCode
-      ? displayCurrencyOption.customCode
-      : portfolioSummary?.currency?.code || "Mixed"
+  const displayCurrency = portfolioSummary?.currency?.code || "Mixed"
   const currencyTotals = portfolioSummary?.totals !== undefined
   const totals = portfolioSummary?.totals
 
@@ -449,16 +441,7 @@ export function SummaryRowMobile({
   totals,
   currency,
 }: PortfolioSummary): ReactElement {
-  const holdingState = useHoldingState()
-  const displayCurrencyOption = holdingState.displayCurrency
   const currencyTotals = totals !== undefined
-
-  // Get effective display currency code
-  const displayCurrencyCode =
-    displayCurrencyOption?.mode === "CUSTOM" &&
-    displayCurrencyOption?.customCode
-      ? displayCurrencyOption.customCode
-      : currency?.code
 
   const irrColorClass = signColorClass(totals?.irr)
   const gainColorClass = signColorClass(totals?.gain)
@@ -484,9 +467,9 @@ export function SummaryRowMobile({
                   "-"
                 )}
               </div>
-              {displayCurrencyCode && (
+              {currency?.code && (
                 <div className="text-micro md:text-xs text-slate-400 mt-0.5">
-                  {displayCurrencyCode}
+                  {currency.code}
                 </div>
               )}
               <LeftOutNote
