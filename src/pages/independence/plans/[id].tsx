@@ -1116,6 +1116,7 @@ function PlanView(): React.ReactElement {
                 excludedPensionFV={pensionPayouts.excluded}
                 includedPensionFvDifferential={pensionPayouts.gainOfSpendable}
                 pensionNotProjected={pensionPayouts.notProjected}
+                isSharedPlan={isSharedPlan}
               />
 
               {/* The FI target used to be a tab of its own, one across from

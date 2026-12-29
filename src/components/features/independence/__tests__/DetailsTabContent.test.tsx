@@ -321,6 +321,24 @@ describe("DetailsTabContent", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("does not ask the reader of a shared plan for a date of birth", () => {
+    render(
+      <DetailsTabContent
+        {...defaultProps}
+        currentAge={undefined}
+        isSharedPlan
+      />,
+    )
+    expect(screen.queryByText(/add your date of birth/i)).toBeNull()
+    expect(screen.getByText("Net monthly need")).toBeInTheDocument()
+  })
+
+  it("dashes the projected funds while there is no projection", () => {
+    render(<DetailsTabContent {...defaultProps} projection={null} />)
+    const tile = screen.getByText("Projected funds at retirement").parentElement
+    expect(tile).toHaveTextContent("Projected funds at retirement–")
+  })
+
   it("dashes the funds that need a payout nobody could project, and says why", () => {
     render(
       <DetailsTabContent

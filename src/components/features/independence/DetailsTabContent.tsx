@@ -55,6 +55,8 @@ interface DetailsTabContentProps {
   includedPensionFvDifferential: number | null
   /** Which policy could not be projected, and why. */
   pensionNotProjected: string | undefined
+  /** The plan is someone else's: its owner's settings are not the reader's to fill in. */
+  isSharedPlan?: boolean
 }
 
 export default function DetailsTabContent({
@@ -73,6 +75,7 @@ export default function DetailsTabContent({
   excludedPensionFV,
   includedPensionFvDifferential,
   pensionNotProjected,
+  isSharedPlan = false,
 }: DetailsTabContentProps): React.ReactElement {
   const { hideValues } = usePrivacyMode()
   const { plans: journeys } = useIndependencePlans()
@@ -135,16 +138,18 @@ export default function DetailsTabContent({
 
   // --- Tile 1: Projected funds at retirement ---
   // Logic mirrors SpendableAtIndependenceCard.
-  const fundsTileValue = projection?.preRetirementAccumulation
-    ?.liquidAssetsAtRetirement
-    ? lessKnown(
-        projection.preRetirementAccumulation.liquidAssetsAtRetirement,
-        timesKnown(excludedPensionFV, effectiveFxRate),
-      )
-    : timesKnown(
-        addKnown(liquidAssets, includedPensionFvDifferential),
-        effectiveFxRate,
-      )
+  const fundsTileValue = ((): number | null => {
+    // Today's assets are no answer to what a projection would come to.
+    if (!projection) return null
+    const atRetirement =
+      projection.preRetirementAccumulation?.liquidAssetsAtRetirement
+    return atRetirement
+      ? lessKnown(atRetirement, timesKnown(excludedPensionFV, effectiveFxRate))
+      : timesKnown(
+          addKnown(liquidAssets, includedPensionFvDifferential),
+          effectiveFxRate,
+        )
+  })()
 
   const fundsSub = ((): string | undefined => {
     if (currentAge == null) return undefined
@@ -208,7 +213,7 @@ export default function DetailsTabContent({
         )}
 
       {/* Tile row (or DOB notice when age is unknown) */}
-      {currentAge == null ? (
+      {currentAge == null && !isSharedPlan ? (
         <SetDateOfBirthNotice />
       ) : (
         <div className="bg-white rounded-xl shadow-md p-6">

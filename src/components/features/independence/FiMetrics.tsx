@@ -658,7 +658,7 @@ function PensionStrategySection({
   active,
   hideValues,
 }: PensionStrategySectionProps): React.ReactElement {
-  const gauges: PensionGaugeProps[] = []
+  const gauges: (PensionGaugeProps & { value: number })[] = []
 
   if (retirementAgeFiProgress != null) {
     gauges.push({
