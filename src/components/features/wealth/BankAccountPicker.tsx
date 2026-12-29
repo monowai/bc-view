@@ -22,17 +22,18 @@ import { sameAccountNumber } from "@lib/assets/accountNumber"
 import { activePortfolios, solePortfolioId } from "@lib/user/zenMode"
 
 const SELECT =
-  "rounded border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-independence-500"
+  "min-w-0 max-w-full rounded border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-independence-500"
 
 const NEW =
-  "rounded px-2 py-1 font-medium text-independence-700 hover:bg-independence-50 disabled:opacity-50"
+  "shrink-0 rounded px-2 py-1 font-medium text-independence-700 hover:bg-independence-50 disabled:opacity-50"
 
 /**
  * Which bank account spend leaves, or a statement is of: one list wherever the spend log asks. Only
  * [accounts] in [currency] are offered, as spend is never converted. When that is not known (null),
- * all are, and [onCurrency] is told that of the one chosen. The portfolio holding the account is
- * chosen with it; the user picks when several do, or none does. An account or a portfolio that is
- * missing can be created here, and is then the one chosen. A [fixed] choice is only shown. The one
+ * all are, and [onCurrency] is told that of the one chosen. The one portfolio
+ * holding the account is taken without asking, or the user's only one when none does; the user picks
+ * when several hold it, or none of several does. An account or a portfolio that is missing can be
+ * created here, and is then the one chosen. A [fixed] choice is only shown. The one
  * account recorded with the statement's [accountNumber] is chosen until the user chooses another.
  */
 export default function BankAccountPicker({
@@ -72,17 +73,26 @@ export default function BankAccountPicker({
   const offered = accounts.filter(
     (a) => fixed || currency === null || a.currency === currency,
   )
-  // One that no portfolio holds can go into a new one; with no portfolio at all, there is nothing to wait for.
   const noPortfolio = data !== undefined && portfolios.length === 0
+  // The portfolio there is nothing to ask about: none is taken before it is known who holds the account.
+  const settled =
+    holders.ids &&
+    (holding.length === 0
+      ? solePortfolioId(portfolios)
+      : holding.length === 1
+        ? holding[0].id
+        : "")
+  const asksPortfolio = fixed
+    ? portfolios.length > 1
+    : settled === "" && portfolios.length > 0
+  // One that no portfolio holds can go into a new one; with no portfolio at all, there is nothing to wait for.
   const canAddPortfolio =
-    !fixed && (noPortfolio || (data && holders.ids && holding.length === 0))
-  // No portfolio is taken before it is known who holds the account.
-  const suggested =
-    holders.ids && (holding[0]?.id ?? solePortfolioId(portfolios))
+    !fixed && (noPortfolio || (asksPortfolio && holding.length === 0))
   React.useEffect(() => {
-    if (!fixed && value.cashAssetId && !value.portfolioId && suggested)
-      onChange({ ...value, portfolioId: suggested })
-  }, [fixed, value, suggested, onChange])
+    // Replaces an earlier choice too: a portfolio not shown could not be put right by the user.
+    if (!fixed && value.cashAssetId && settled && value.portfolioId !== settled)
+      onChange({ ...value, portfolioId: settled })
+  }, [fixed, value, settled, onChange])
 
   const chooseAccount = (cashAssetId: string, ccy?: string): void => {
     onChange({ cashAssetId, portfolioId: "" })
@@ -168,59 +178,63 @@ export default function BankAccountPicker({
             You have no bank account{currency && ` in ${currency}`} yet.
           </p>
         )}
-        {(offered.length > 0 || fixed) && (
-          <label className="flex items-center gap-2">
-            Account
-            <select
-              id="spend-account"
-              value={value.cashAssetId}
-              onChange={(e) => {
-                const chosen = offered.find((a) => a.id === e.target.value)
-                chooseAccount(chosen?.id ?? "", chosen?.currency)
-              }}
-              className={SELECT}
-            >
-              <option value="">Choose an account</option>
-              {offered.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} ({a.currency})
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!fixed && (
-          <button
-            type="button"
-            onClick={() => setCreating("account")}
-            className={NEW}
-          >
-            New account
-          </button>
-        )}
-        {portfolios.length > 1 && (fixed || holders.ids) && (
-          <label className="flex items-center gap-2">
-            Portfolio
-            <PayslipPortfolioSelect
-              id="spend-account-portfolio"
-              value={value.portfolioId}
-              onChange={(portfolioId) => onChange({ ...value, portfolioId })}
-              className={SELECT}
-              portfolios={choices}
+        <div className="flex items-center gap-1">
+          {(offered.length > 0 || fixed) && (
+            <label className="flex min-w-0 items-center gap-2">
+              Account
+              <select
+                id="spend-account"
+                value={value.cashAssetId}
+                onChange={(e) => {
+                  const chosen = offered.find((a) => a.id === e.target.value)
+                  chooseAccount(chosen?.id ?? "", chosen?.currency)
+                }}
+                className={SELECT}
+              >
+                <option value="">Choose an account</option>
+                {offered.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({a.currency})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!fixed && (
+            <NewButton
+              label="New account"
+              short={offered.length > 0}
+              onClick={() => setCreating("account")}
             />
-          </label>
-        )}
+          )}
+        </div>
         {noPortfolio && (
           <p className="text-amber-700">You have no portfolio yet.</p>
         )}
-        {canAddPortfolio && (
-          <button
-            type="button"
-            onClick={() => setCreating("portfolio")}
-            className={NEW}
-          >
-            New portfolio
-          </button>
+        {(asksPortfolio || canAddPortfolio) && (
+          <div className="flex items-center gap-1">
+            {asksPortfolio && (
+              <label className="flex min-w-0 items-center gap-2">
+                Portfolio
+                <PayslipPortfolioSelect
+                  id="spend-account-portfolio"
+                  value={value.portfolioId}
+                  onChange={(portfolioId) =>
+                    onChange({ ...value, portfolioId })
+                  }
+                  className={SELECT}
+                  portfolios={choices}
+                />
+              </label>
+            )}
+            {canAddPortfolio && (
+              <NewButton
+                label="New portfolio"
+                short={asksPortfolio}
+                onClick={() => setCreating("portfolio")}
+              />
+            )}
+          </div>
         )}
       </fieldset>
       {!fixed && accountNumber && numbers && chosenId && !creating && (
@@ -251,6 +265,23 @@ export default function BankAccountPicker({
         />
       )}
     </div>
+  )
+}
+
+/** Makes what the list beside it lacks: just "New" there, its whole [label] when there is no list. */
+function NewButton({
+  label,
+  short,
+  onClick,
+}: {
+  label: string
+  short: boolean
+  onClick: () => void
+}): React.ReactElement {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} className={NEW}>
+      {short ? "New" : label}
+    </button>
   )
 }
 

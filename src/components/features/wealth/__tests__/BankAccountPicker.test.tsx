@@ -199,19 +199,52 @@ describe("BankAccountPicker", () => {
     expect(screen.queryByLabelText("Portfolio")).toBeNull()
   })
 
-  it("takes the portfolio holding the account, and offers no other", async () => {
+  it("takes the one portfolio holding the account without asking", async () => {
     portfolios = [live, other]
     holders = [other]
     show()
     choose()
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Portfolio")).toHaveValue("other"),
+      expect(screen.getByRole("status")).toHaveTextContent("other"),
     )
+    expect(screen.queryByLabelText("Portfolio")).toBeNull()
+  })
+
+  it("asks among the portfolios holding the account when several do", async () => {
+    const third = makePortfolio({ id: "third", code: "THIRD" })
+    portfolios = [live, other, third]
+    holders = [other, third]
+    show()
+    choose()
+
+    expect(await screen.findByLabelText("Portfolio")).toHaveValue("")
     expect(options("Portfolio")).toEqual([
       "Select a portfolio...",
       expect.stringContaining("OTHER"),
+      expect.stringContaining("THIRD"),
     ])
+    expect(screen.queryByRole("button", { name: "New portfolio" })).toBeNull()
+  })
+
+  it("corrects an earlier choice of a portfolio that no longer holds the account", async () => {
+    portfolios = [live, other]
+    holders = [other]
+    show(undefined, { portfolioId: "live", cashAssetId: "bank1" })
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("other"),
+    )
+  })
+
+  it("offers no new portfolio to a user with one", async () => {
+    show()
+    choose()
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("live"),
+    )
+    expect(screen.queryByRole("button", { name: "New portfolio" })).toBeNull()
   })
 
   it("asks for the portfolio when only an archived one holds the account", async () => {
@@ -441,7 +474,7 @@ describe("BankAccountPicker", () => {
     choose()
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Portfolio")).toHaveValue("other"),
+      expect(screen.getByRole("status")).toHaveTextContent("other"),
     )
     expect(screen.queryByRole("button", { name: "New portfolio" })).toBeNull()
   })
