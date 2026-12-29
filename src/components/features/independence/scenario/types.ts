@@ -22,8 +22,8 @@ export interface ScenarioState {
   /** Absolute life expectancy. Seeded from `settings.lifeExpectancy`. */
   lifeExpectancy: number | null
   /**
-   * Liquid (spendable) assets override in plan currency. `null` means use
-   * the value derived from live holdings via `useAssetBreakdown`.
+   * What-if amount of liquid (spendable) assets in plan currency. `null`
+   * means what is held.
    */
   liquidAssets: number | null
   /** Absolute monthly expenses in plan currency. */

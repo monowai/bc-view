@@ -73,6 +73,13 @@ const props = {
 }
 
 describe("IndependenceReportContainer", () => {
+  it("says on its cover that it is a what-if, and only then", () => {
+    const { rerender } = render(<IndependenceReportContainer {...props} />)
+    expect(screen.queryByText(/^What-if/)).not.toBeInTheDocument()
+    rerender(<IndependenceReportContainer {...props} isWhatIf />)
+    expect(screen.getAllByText(/^What-if/)).toHaveLength(2)
+  })
+
   beforeEach(() => {
     mockRunSimulation.mockClear()
     capturedHookProps = undefined

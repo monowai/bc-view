@@ -135,9 +135,11 @@ export function projectedAssets(
   if (!projection || lacksValuation(projection)) return NOT_KNOWN
   const inPlanCurrency = (amount: number): number =>
     amount / (projection.displayFxRate || 1)
-  const totalAssets = inPlanCurrency(projection.totalAssets)
-  const liquidAssets = inPlanCurrency(projection.liquidAssets)
-  const nonSpendableAssets = totalAssets - liquidAssets
+  const asked = inPlanCurrency(projection.liquidAssets)
+  const nonSpendableAssets = inPlanCurrency(projection.totalAssets) - asked
+  // A what-if amount is no answer to what is held.
+  const liquidAssets = projection.liquidAssetsWhatIf?.actual ?? asked
+  const totalAssets = liquidAssets + nonSpendableAssets
   return {
     liquidAssets,
     nonSpendableAssets,

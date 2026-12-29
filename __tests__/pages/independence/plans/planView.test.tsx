@@ -84,12 +84,14 @@ jest.mock("@utils/assets/usePrivateAssetConfigs", () => ({
 const mockSetScenario = jest.fn()
 const mockResetScenario = jest.fn()
 let mockScenarioDirty = false
+let mockLiquidAssets: number | null = null
 jest.mock("@components/features/independence/scenario/useScenario", () => ({
   useScenario: (
     _plan: unknown,
     settings?: { targetIndependenceAge: number },
   ) => ({
     scenario: {
+      liquidAssets: mockLiquidAssets,
       monthlyExpenses: 4000,
       inflation: 0.02,
       pensionMonthly: 0,
@@ -322,7 +324,7 @@ jest.mock("@components/features/independence", () => {
       view: string
       scenario: Record<string, unknown>
       retired?: boolean
-      derivedLiquidAssets: number | null
+      liquidRange: { actual: number; least: number } | null
       currency: string
     }) =>
       R.createElement(
@@ -337,7 +339,9 @@ jest.mock("@components/features/independence", () => {
         R.createElement(
           "span",
           null,
-          `slides from ${p.currency}${p.derivedLiquidAssets}`,
+          p.liquidRange
+            ? `slides from ${p.liquidRange.actual}, not under ${p.liquidRange.least}`
+            : "no liquid slider",
         ),
         R.createElement("button", { onClick: p.onSave }, "save-scenario"),
         R.createElement(
@@ -446,6 +450,7 @@ beforeEach(() => {
   mockAssetConfigs = []
   mockJourneys = []
   mockScenarioDirty = false
+  mockLiquidAssets = null
   jest.spyOn(console, "error").mockImplementation(() => {})
   setup()
 })
@@ -783,7 +788,6 @@ describe("plan view page", () => {
       expect(screen.getByText(/^overview:/)).toHaveTextContent(
         "overview:8000,3000,5000",
       )
-      expect(screen.getByText("slides from NZD3000")).toBeInTheDocument()
       await userEvent.click(screen.getByText("tab-path"))
       expect(screen.getByText("monte-carlo:8000,3000,5000")).toBeInTheDocument()
       await userEvent.click(screen.getByText("tab-setup"))
@@ -816,7 +820,44 @@ describe("plan view page", () => {
       expect(screen.getByText(/^overview:/)).toHaveTextContent(
         "overview:8000,3000,5000",
       )
-      expect(screen.getByText("slides from NZD3000")).toBeInTheDocument()
+    })
+
+    it("stays what it is while another amount is asked", async () => {
+      mockLiquidAssets = 9000
+      const asked = {
+        ...answer,
+        totalAssets: 14_000,
+        liquidAssets: 9000,
+        liquidAssetsWhatIf: { actual: 3000, least: 500 },
+      }
+      setup({}, {}, { adjustedProjection: asked })
+      render(<Page />)
+      expect(screen.getByText(/^overview:/)).toHaveTextContent(
+        "overview:8000,3000,5000",
+      )
+      expect(
+        screen.getByText("slides from 3000, not under 500"),
+      ).toBeInTheDocument()
+      await userEvent.click(screen.getByText("tab-setup"))
+      expect(screen.getByText("totals:8000,3000")).toBeInTheDocument()
+    })
+
+    it("has no slider with a service that asks for no other amount", () => {
+      setup({}, {}, { adjustedProjection: answer })
+      render(<Page />)
+      expect(screen.getByText("no liquid slider")).toBeInTheDocument()
+    })
+
+    it("has a slider on a client's plan, which goes by the amount sent", () => {
+      setup(
+        { clientId: "client-1" },
+        { isClientPlan: true },
+        { adjustedProjection: answer },
+      )
+      render(<Page />)
+      expect(
+        screen.getByText("slides from 3000, not under 0"),
+      ).toBeInTheDocument()
     })
 
     it("is being worked out until the projection arrives", async () => {
@@ -825,7 +866,7 @@ describe("plan view page", () => {
       expect(screen.getByText(/^overview:/)).toHaveTextContent(
         "overview:null,null,null",
       )
-      expect(screen.getByText("slides from NZDnull")).toBeInTheDocument()
+      expect(screen.getByText("no liquid slider")).toBeInTheDocument()
       await userEvent.click(screen.getByText("tab-setup"))
       expect(screen.getByText("working it out")).toBeInTheDocument()
       expect(screen.getByText("totals:null,null")).toBeInTheDocument()

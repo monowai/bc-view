@@ -455,20 +455,24 @@ function PlanView(): React.ReactElement {
   // What is held is the service's to say: it also counts what is in no
   // portfolio (CPF, pensions), which the holdings read here do not show.
   // Nothing is shown in its place while it is worked out, or when it failed.
-  const valued =
-    adjustedProjection && !lacksValuation(adjustedProjection)
-      ? adjustedProjection
-      : null
   // A what-if amount is no answer to what is held.
+  const heldProjection =
+    scenario.liquidAssets == null
+      ? adjustedProjection
+      : (baselineProjection ?? adjustedProjection)
+  const valued =
+    heldProjection && !lacksValuation(heldProjection) ? heldProjection : null
   const planAssets = useMemo(
-    () =>
-      projectedAssets(
-        scenario.liquidAssets == null
-          ? adjustedProjection
-          : (baselineProjection ?? adjustedProjection),
-      ),
-    [scenario.liquidAssets, adjustedProjection, baselineProjection],
+    () => projectedAssets(heldProjection),
+    [heldProjection],
   )
+  // On a client's plan the amount asked is what svc-retire goes by, as it holds
+  // none. An older one asks for no other amount: it names no range.
+  const liquidRange = isClientPlan
+    ? planAssets.liquidAssets === null
+      ? null
+      : { actual: planAssets.liquidAssets, least: 0 }
+    : (heldProjection?.liquidAssetsWhatIf ?? null)
   // The entered amounts of a plan come without a breakdown: they are its
   // categories. On a shared plan those held here are the reader's own.
   const displayCategorySlices = useMemo(() => {
@@ -759,6 +763,7 @@ function PlanView(): React.ReactElement {
             baselineProjection={baselineProjection}
             assets={planAssets}
             scenario={scenario}
+            isWhatIf={scenarioIsDirty}
             effectiveCurrency={planCurrency}
             planCurrency={planCurrency}
             ages={{
@@ -914,7 +919,7 @@ function PlanView(): React.ReactElement {
                   ? adjustedProjection?.effectiveHeadlineMetric
                   : undefined
               }
-              derivedLiquidAssets={planAssets.liquidAssets}
+              liquidRange={liquidRange}
               planInflation={plan.inflationRate}
               planCashRate={plan.cashReturnRate}
               planEquityRate={plan.equityReturnRate}
@@ -1084,8 +1089,8 @@ function PlanView(): React.ReactElement {
                 spendableCategories={spendableCategories}
                 onToggleCategory={toggleCategory}
                 pensionProjections={pensionProjections}
-                totalAssets={valued?.totalAssets ?? null}
-                liquidAssets={valued?.liquidAssets ?? null}
+                totalAssets={planAssets.totalAssets}
+                liquidAssets={planAssets.liquidAssets}
                 leftOut={valued?.leftOut}
                 isPending={
                   !adjustedProjection &&

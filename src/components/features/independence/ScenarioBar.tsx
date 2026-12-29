@@ -2,6 +2,7 @@ import React, { useState } from "react"
 import type {
   FiMetrics,
   HeadlineMetric,
+  LiquidAssetsWhatIf,
   PathToHorizon,
 } from "types/independence"
 import InfoTooltip from "@components/ui/Tooltip"
@@ -52,11 +53,10 @@ export interface ScenarioBarProps {
    */
   headlineMetric?: HeadlineMetric
   /**
-   * Live derived liquid assets from holdings. Acts as the slider default
-   * (when `scenario.liquidAssets` is null) and as the upper anchor for the
-   * slider's range.
+   * The liquid assets held, where the slider rests, and the least it goes to.
+   * Null offers no slider: another amount cannot be asked.
    */
-  derivedLiquidAssets: number | null
+  liquidRange: LiquidAssetsWhatIf | null
   /** Plan's own inflation rate, used to compute real return on Cash→Invest display. */
   planInflation: number
   /** Plan's cash return rate (e.g. 0.015 for 1.5%). */
@@ -98,7 +98,7 @@ export default function ScenarioBar({
   view,
   onViewChange,
   headlineMetric,
-  derivedLiquidAssets,
+  liquidRange,
   planInflation,
   planCashRate,
   planEquityRate,
@@ -118,8 +118,8 @@ export default function ScenarioBar({
   // success.
   const offTrack = pathToHorizon != null
 
-  const effectiveLiquidAssets = scenario.liquidAssets ?? derivedLiquidAssets
-  const liquidMax = Math.max((derivedLiquidAssets ?? 0) * 2, 100_000)
+  const liquidMax = Math.max((liquidRange?.actual ?? 0) * 2, 100_000)
+  const liquidStep = Math.max(1000, Math.round(liquidMax / 100))
 
   // Compute the expected blended return for the Cash→Invest shift display.
   const cashShift =
@@ -247,19 +247,22 @@ export default function ScenarioBar({
               unit="y"
               formatValue={(v) => `${v}y`}
             />
-            {/* Not known when something held has no value: nothing to slide from. */}
-            {effectiveLiquidAssets !== null && (
+            {liquidRange && (
               <WhatIfSlider
                 label="Liquid Assets"
-                value={effectiveLiquidAssets}
+                value={scenario.liquidAssets ?? liquidRange.actual}
                 onChange={(v) =>
                   onScenarioChange({
-                    liquidAssets: v === derivedLiquidAssets ? null : v,
+                    // The steps pass the amount held by; the nearest is it.
+                    liquidAssets:
+                      Math.abs(v - liquidRange.actual) < liquidStep / 2
+                        ? null
+                        : v,
                   })
                 }
-                min={0}
+                min={liquidRange.least}
                 max={liquidMax}
-                step={Math.max(1000, Math.round(liquidMax / 100))}
+                step={liquidStep}
                 unit=""
                 formatValue={(v) => `${currency}${N0(v)}`}
               />

@@ -471,11 +471,21 @@ export interface PathToHorizon {
   requiredReturnRate: number | null
 }
 
+/** What the liquid assets of a plan can be asked as; in the plan's currency. */
+export interface LiquidAssetsWhatIf {
+  /** What is held, whatever was asked. */
+  actual: number
+  /** The least that can be asked: accounts with rules of their own stay as held. */
+  least: number
+}
+
 export interface RetirementProjection {
   planId: string
   asOfDate: string
   totalAssets: number
   liquidAssets: number
+  /** Null when no other amount can be asked; an older svc-retire leaves it out. */
+  liquidAssetsWhatIf?: LiquidAssetsWhatIf | null
   monthlyExpenses: number
   runwayMonths: number
   runwayYears: number

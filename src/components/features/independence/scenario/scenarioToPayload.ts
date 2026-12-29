@@ -16,7 +16,7 @@ export interface ScenarioPayloadCtx {
   displayCurrency?: string
   /** Defined contribution override (svc-retire calculates from contributions otherwise). */
   definedContribution?: number
-  /** Liquid assets derived from live holdings (fallback when `scenario.liquidAssets` is null). */
+  /** Liquid assets derived from live holdings. */
   derivedLiquidAssets: number | null
   /** Non-spendable assets derived from live holdings. */
   derivedNonSpendableAssets: number | null
@@ -126,6 +126,14 @@ export function scenarioToPayload(
     payload.lifeExpectancy = scenario.lifeExpectancy ?? undefined
   }
 
+  // svc-retire reads what a client holds from the request alone, so there a
+  // what-if takes its place; elsewhere it is asked beside what is held.
+  const isClientPlan = ctx.plan.clientId != null
+  const whatIfLiquid = scenario.liquidAssets
+  if (whatIfLiquid !== null && !isClientPlan) {
+    payload.whatIfLiquidAssets = whatIfLiquid
+  }
+
   // For owned plans the viewer's holdings are correct projection inputs;
   // for shared plans they belong to the viewer, NOT the plan owner — let
   // svc-retire resolve them server-side via the M2M + ?systemUserId path.
@@ -133,11 +141,10 @@ export function scenarioToPayload(
     // An amount that is not known is left out, never sent as less than is
     // held: svc-retire then reads the holdings and says what is missing.
     payload.liquidAssets =
-      scenario.liquidAssets ?? ctx.derivedLiquidAssets ?? undefined
+      (isClientPlan ? whatIfLiquid : null) ??
+      ctx.derivedLiquidAssets ??
+      undefined
     payload.nonSpendableAssets = ctx.derivedNonSpendableAssets ?? undefined
-  } else if (scenario.liquidAssets != null) {
-    // Slider explicitly overrode liquid for what-if even on a shared plan.
-    payload.liquidAssets = scenario.liquidAssets
   }
 
   if (ctx.definedContribution != null) {

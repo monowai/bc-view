@@ -48,11 +48,12 @@ exports[`buildReport should match the golden snapshot 1`] = `
     "strategy": "HYBRID",
     "title": "Independence analysis",
     "valueBasis": "today's money",
+    "whatIf": null,
   },
   "footer": {
     "disclaimer": "Projections are estimates, not advice.",
-    "line": "Base plan · as of 2026-09-28 · report v0.4",
-    "templateVersion": "0.4",
+    "line": "Base plan · as of 2026-09-28 · report v0.5",
+    "templateVersion": "0.5",
   },
   "insights": {
     "empty": null,

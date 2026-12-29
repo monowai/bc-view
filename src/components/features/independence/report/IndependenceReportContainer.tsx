@@ -25,6 +25,8 @@ export interface IndependenceReportContainerProps {
   baselineProjection: RetirementProjection | null
   assets: AssetBreakdown
   scenario: ScenarioState
+  /** The scenario is not the saved plan. */
+  isWhatIf?: boolean
   effectiveCurrency: string
   planCurrency: string
   ages: ReportAges
@@ -41,6 +43,7 @@ export default function IndependenceReportContainer({
   baselineProjection,
   assets,
   scenario,
+  isWhatIf = false,
   effectiveCurrency,
   planCurrency,
   ages,
@@ -92,6 +95,7 @@ export default function IndependenceReportContainer({
       mc={result}
       seed={seed}
       neverSell={neverSell}
+      whatIf={isWhatIf ? scenario : undefined}
       ages={ages}
       effectiveCurrency={effectiveCurrency}
       hideValues={hideValues}

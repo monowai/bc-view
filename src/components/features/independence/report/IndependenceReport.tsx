@@ -8,6 +8,7 @@ import type {
 import type { LifestyleSummaryModel } from "@lib/independence/lifestyleSummary"
 import {
   buildReport,
+  type BuildReportInput,
   money,
   type ReportAges,
 } from "@lib/independence/report/buildReport"
@@ -49,6 +50,8 @@ export interface IndependenceReportProps {
   seed?: number
   /** The owner's choice never to sell property for want of money. */
   neverSell: boolean
+  /** Set when the figures are those of a what-if, not of the saved plan. */
+  whatIf?: BuildReportInput["whatIf"]
   ages: ReportAges
   /** Display currency ISO code, e.g. "SGD". Symbol derived via currencySymbolFor. */
   effectiveCurrency: string
@@ -67,6 +70,7 @@ export default function IndependenceReport({
   mc,
   seed,
   neverSell,
+  whatIf,
   ages,
   effectiveCurrency,
   hideValues,
@@ -82,10 +86,11 @@ export default function IndependenceReport({
         mc,
         ages,
         neverSell,
+        whatIf,
         currencySymbol: currencySymbolFor(effectiveCurrency),
         seed,
       }),
-    [plan, projection, mc, ages, effectiveCurrency, seed, neverSell],
+    [plan, projection, mc, ages, effectiveCurrency, seed, neverSell, whatIf],
   )
   const sym = currencySymbolFor(effectiveCurrency)
   const m = (s: string): string => maskMoney(s, sym, hideValues)
@@ -131,6 +136,11 @@ export default function IndependenceReport({
         currencyNote={model.cover.valueBasis}
       >
         Strategy <b className="text-gray-900">{model.cover.strategy}</b>
+        {model.cover.whatIf && (
+          <div className="font-medium text-amber-700">
+            {m(model.cover.whatIf)}
+          </div>
+        )}
       </ReportCover>
 
       {/* 1. Verdict */}

@@ -116,12 +116,32 @@ describe("scenarioToPayload", () => {
     expect(payload.nonSpendableAssets).toBe(600_000)
   })
 
-  it("uses scenario liquidAssets override when non-null", () => {
-    const payload = scenarioToPayload(
-      { ...scenario, liquidAssets: 400_000 },
-      ctx,
-    )
-    expect(payload.liquidAssets).toBe(400_000)
+  describe("a what-if amount of liquid assets", () => {
+    const moved = { ...scenario, liquidAssets: 400_000 }
+
+    it("is sent beside what is held", () => {
+      const payload = scenarioToPayload(moved, ctx)
+      expect(payload.whatIfLiquidAssets).toBe(400_000)
+      expect(payload.liquidAssets).toBe(250_000)
+    })
+
+    it("is sent alone on a shared plan", () => {
+      const payload = scenarioToPayload(moved, { ...ctx, isSharedPlan: true })
+      expect(payload.whatIfLiquidAssets).toBe(400_000)
+      expect(payload).not.toHaveProperty("liquidAssets")
+    })
+
+    it("takes the place of what is held on a client's plan", () => {
+      const client = { ...ctx, plan: { ...plan, clientId: "client-1" } }
+      const payload = scenarioToPayload(moved, client)
+      expect(payload.liquidAssets).toBe(400_000)
+      expect(payload).not.toHaveProperty("whatIfLiquidAssets")
+    })
+
+    it("is left out when the slider was not moved", () => {
+      const payload = scenarioToPayload(scenario, ctx)
+      expect(payload).not.toHaveProperty("whatIfLiquidAssets")
+    })
   })
 
   it("passes pension, SS and other income through as separate fields", () => {

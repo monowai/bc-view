@@ -49,6 +49,30 @@ describe("buildReport", () => {
     expect(JSON.stringify(report)).not.toContain("undefined")
   })
 
+  it("should say when the figures are those of a what-if", () => {
+    const scenario = (
+      liquidAssets: number | null,
+    ): { cover: string | null; row: string | undefined } => {
+      const report = buildReport({
+        plan,
+        projection: makeReportProjection({
+          liquidAssetsWhatIf: { actual: 250_000, least: 0 },
+        }),
+        mc: null,
+        ages,
+        neverSell: false,
+        whatIf: { liquidAssets },
+        currencySymbol: "S$",
+      })
+      const row = report.assumptions.find((r) => r.label === "Scenario")
+      return { cover: report.cover.whatIf, row: row?.value }
+    }
+    const asked =
+      "What-if, not the saved plan. Liquid assets of S$400,000 instead of the S$250,000 held."
+    expect(scenario(400_000)).toEqual({ cover: asked, row: asked })
+    expect(scenario(null).cover).toBe("What-if, not the saved plan.")
+  })
+
   it("should take the headline from the first finding", () => {
     const report = buildReport({
       plan,

@@ -4,6 +4,7 @@ import type {
   RetirementPlan,
   RetirementProjection,
 } from "types/independence"
+import type { ScenarioState } from "@components/features/independence/scenario/types"
 import { planNotes } from "../planNotes"
 import {
   propertyNotes,
@@ -52,6 +53,8 @@ export interface BuildReportInput {
   neverSell: boolean
   /** Display symbol, e.g. "S$". */
   currencySymbol: string
+  /** Set when the figures are those of a what-if, not of the saved plan. */
+  whatIf?: Pick<ScenarioState, "liquidAssets">
   /** Seed sent with the Monte Carlo request; printed so a reader can re-run it. */
   seed?: number
 }
@@ -83,6 +86,8 @@ export interface ReportModel {
     valueBasis: string
     strategy: string
     ageLine: string
+    /** Null for the saved plan. */
+    whatIf: string | null
   }
   verdict: {
     headline: string
@@ -366,10 +371,27 @@ export function buildInsights(
   }
 }
 
+function scenarioText(
+  { liquidAssetsWhatIf }: RetirementProjection,
+  whatIf: BuildReportInput["whatIf"],
+  sym: string,
+): string {
+  if (!whatIf) return phrases.SCENARIO_NONE()
+  if (whatIf.liquidAssets === null || !liquidAssetsWhatIf) {
+    return phrases.SCENARIO_WHAT_IF()
+  }
+  const liquid = phrases.SCENARIO_LIQUID_ASSETS({
+    asked: money(whatIf.liquidAssets, sym),
+    held: money(liquidAssetsWhatIf.actual, sym),
+  })
+  return `${phrases.SCENARIO_WHAT_IF()} ${liquid}`
+}
+
 function buildAssumptions(
   projection: RetirementProjection,
   ages: ReportAges,
   sym: string,
+  scenario: string,
 ): ReportRow[] {
   const inputs = projection.planInputs
   const rows: ReportRow[] = []
@@ -416,12 +438,13 @@ function buildAssumptions(
       value: projection.displayFxRate.toFixed(4),
     })
   }
-  rows.push({ label: "Scenario", value: phrases.SCENARIO_NONE() })
+  rows.push({ label: "Scenario", value: scenario })
   return rows
 }
 
 export function buildReport(input: BuildReportInput): ReportModel {
-  const { plan, projection, mc, ages, currencySymbol: sym } = input
+  const { plan, projection, mc, ages, whatIf, currencySymbol: sym } = input
+  const scenario = scenarioText(projection, whatIf, sym)
   const seed = mc && has(input.seed) ? input.seed : null
   return {
     cover: {
@@ -439,13 +462,14 @@ export function buildReport(input: BuildReportInput): ReportModel {
         lifeExpectancy: String(ages.lifeExpectancy),
         retirementAge: retirementAgeText(ages),
       }),
+      whatIf: whatIf ? scenario : null,
     },
     verdict: buildVerdict(input, sym),
     standing: { sentence: buildStanding(projection, ages, sym) },
     journey: { milestones: buildMilestones(projection, sym) },
     stress: buildStress(mc, seed, ages, sym),
     insights: buildInsights(projection),
-    assumptions: buildAssumptions(projection, ages, sym),
+    assumptions: buildAssumptions(projection, ages, sym, scenario),
     footer: {
       line: phrases.FOOTER({
         planName: plan.name,

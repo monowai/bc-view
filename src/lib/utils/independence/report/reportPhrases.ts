@@ -9,7 +9,7 @@
  *
  * Spec: bc-claude/INDEPENDENCE_REPORT.md → Narrative.
  */
-export const REPORT_TEMPLATE_VERSION = "0.4"
+export const REPORT_TEMPLATE_VERSION = "0.5"
 
 /** Finding codes svc-retire's FindingsService can emit today. */
 export const FINDING_CODES = [
@@ -146,6 +146,9 @@ export const phrases = {
   INSIGHTS_EMPTY: () =>
     "No findings. The engine raised no flags for this plan.",
   SCENARIO_NONE: () => "Base plan, no scenario applied.",
+  SCENARIO_WHAT_IF: () => "What-if, not the saved plan.",
+  SCENARIO_LIQUID_ASSETS: (s: Slots<"asked" | "held">) =>
+    `Liquid assets of ${s.asked} instead of the ${s.held} held.`,
 
   FOOTER: (s: Slots<"planName" | "asOfDate" | "templateVersion">) =>
     `${s.planName} · as of ${s.asOfDate} · report v${s.templateVersion}`,
