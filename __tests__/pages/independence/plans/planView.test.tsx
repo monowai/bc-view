@@ -74,6 +74,10 @@ jest.mock("@components/features/independence/useIndependenceSettings", () => ({
     settings: { yearOfBirth: 1970, targetIndependenceAge: 60 },
   }),
 }))
+let mockJourneys: Array<Record<string, unknown>> = []
+jest.mock("@hooks/useIndependencePlans", () => ({
+  useIndependencePlans: () => ({ plans: mockJourneys }),
+}))
 jest.mock("@hooks/usePrivacyMode", () => ({
   usePrivacyMode: () => ({ hideValues: false }),
 }))
@@ -391,6 +395,7 @@ beforeEach(() => {
   mockQuery = { id: "p1" }
   mockPlansData = { data: [{ id: "p1", systemUserId: "owner" }] }
   mockAssetConfigs = []
+  mockJourneys = []
   mockScenarioDirty = false
   jest.spyOn(console, "error").mockImplementation(() => {})
   setup()
@@ -533,6 +538,103 @@ describe("plan view page", () => {
     expect(mockUseUnifiedProjection).toHaveBeenLastCalledWith(
       expect.objectContaining({ enabled: false, isSharedPlan: false }),
     )
+  })
+
+  describe("the property choice", () => {
+    const tick = (): HTMLElement =>
+      screen.getByRole("checkbox", {
+        name: /never sell my property to cover spending/i,
+      })
+    const projectedWith = (): unknown =>
+      mockUseUnifiedProjection.mock.lastCall?.[0].property
+
+    it("is saved with a plan in no journey, and drives its projection", async () => {
+      setup({ neverSellIlliquid: false })
+      const saved = { data: { ...basePlan, neverSellIlliquid: true } }
+      mockUpdatePlan.mockResolvedValue(okJson(saved))
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-path"))
+      await userEvent.click(tick())
+
+      expect(mockUpdatePlan).toHaveBeenCalledWith(
+        "p1",
+        expect.objectContaining({ name: "My Plan", neverSellIlliquid: true }),
+      )
+      expect(mockMutatePlan).toHaveBeenCalledWith(saved, false)
+      expect(projectedWith()).toMatchObject({ neverSell: true, request: true })
+    })
+
+    it("follows the journey for one of its stages, and is changed there", async () => {
+      mockJourneys = [{ id: "j1", neverSellIlliquid: true }]
+      setup({ independencePlanId: "j1", neverSellIlliquid: false })
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-path"))
+
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+      expect(
+        screen.getByText(/Property is never sold to cover spending/),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole("link", { name: "Change it for your whole plan" }),
+      ).toHaveAttribute("href", "/independence?plan=j1")
+      expect(projectedWith()).toMatchObject({
+        neverSell: true,
+        request: undefined,
+      })
+    })
+
+    it("states the only journey's choice for an old plan with no link to it", async () => {
+      mockJourneys = [{ id: "j1", neverSellIlliquid: true }]
+      setup({ neverSellIlliquid: false })
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-path"))
+
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+      expect(projectedWith()).toMatchObject({ neverSell: true, request: true })
+    })
+
+    it("does not put a shared plan under the viewer's journey", async () => {
+      mockJourneys = [{ id: "j1", neverSellIlliquid: true }]
+      mockPlansData = {
+        data: [{ id: "p1", systemUserId: "owner" }],
+        sharedPlanIds: ["p1"],
+      }
+      setup({ neverSellIlliquid: false })
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-path"))
+
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+      expect(projectedWith()).toMatchObject({
+        neverSell: false,
+        request: undefined,
+      })
+    })
+
+    it("says nothing for a stage of a journey that cannot be seen", () => {
+      setup({ independencePlanId: "j-other" })
+      render(<Page />)
+      expect(projectedWith()).toBeUndefined()
+    })
+
+    it("says what happens to the home by the plan's verdict", () => {
+      setup(
+        { neverSellIlliquid: true },
+        {},
+        {
+          adjustedProjection: {
+            fiMetrics: {},
+            depletionAge: 74,
+            yearlyProjections: [
+              { age: 74, housingValue: 500_000, propertySales: [] },
+            ],
+          },
+        },
+      )
+      render(<Page />)
+      expect(
+        screen.getByText("Money runs out at 74. Your home is kept."),
+      ).toBeInTheDocument()
+    })
   })
 
   it("explains the owner-scoped projection for a shared plan without breakdown", async () => {

@@ -3,6 +3,7 @@ import type { CompositeYearlyProjection } from "types/independence"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
 import { usePlanExpenses } from "../usePlanExpenses"
+import { saleSentencesByAge } from "@lib/independence/propertySales"
 import { expenseShares } from "@lib/independence/yearFlows"
 import dynamic from "next/dynamic"
 import { ChartModalPlaceholder } from "@components/ui/ChartPlaceholder"
@@ -39,24 +40,6 @@ export default function YearByYearTable(): React.ReactElement | null {
   const { expenses } = usePlanExpenses(selected?.planId)
   const expenseMix = useMemo(() => expenseShares(expenses), [expenses])
 
-  // Index of the row where housing drops to 0 (property liquidated).
-  // CompositeYearlyProjection lacks the propertyLiquidated flag, so we detect
-  // from the housingValue transition. This is a warning event — it means
-  // liquid assets were depleted and property was force-sold.
-  const propertyLiquidationIndex = useMemo(() => {
-    if (!projection) return null
-    const rows = projection.yearlyProjections
-    for (let i = 1; i < rows.length; i++) {
-      if (
-        (rows[i - 1].housingValue ?? 0) > 0 &&
-        (rows[i].housingValue ?? 0) === 0
-      ) {
-        return i
-      }
-    }
-    return null
-  }, [projection])
-
   const hasHousingData = useMemo(
     () =>
       projection?.yearlyProjections.some((r) => (r.housingValue ?? 0) > 0) ??
@@ -65,6 +48,7 @@ export default function YearByYearTable(): React.ReactElement | null {
   )
 
   if (!projection) return null
+  const homeSold = saleSentencesByAge(projection)
 
   return (
     <>
@@ -107,21 +91,20 @@ export default function YearByYearTable(): React.ReactElement | null {
                   row.planId !== projection.yearlyProjections[idx - 1]?.planId
                 return (
                   <React.Fragment key={`${row.year}-${row.planId}`}>
-                    {propertyLiquidationIndex === idx && (
-                      <tr>
+                    {homeSold.get(row.age)?.map((sale) => (
+                      <tr key={sale}>
                         <td
                           colSpan={6}
                           className="border-b border-t border-amber-200 bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-900"
                         >
                           <i
                             aria-hidden="true"
-                            className="fas fa-exclamation-triangle mr-1.5"
+                            className="fas fa-home mr-1.5"
                           />
-                          Property sold — savings had run too low to keep
-                          spending from them
+                          {sale}
                         </td>
                       </tr>
-                    )}
+                    ))}
                     <tr
                       className={`border-b border-gray-50 dark:border-gray-800 ${
                         isPhaseStart

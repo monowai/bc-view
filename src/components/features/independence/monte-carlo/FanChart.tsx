@@ -12,6 +12,10 @@ import {
 } from "recharts"
 import ChartFrame from "@components/features/independence/ChartFrame"
 import { MonteCarloResult, RetirementProjection } from "types/independence"
+import {
+  propertySaleLabel,
+  propertySales,
+} from "@lib/independence/propertySales"
 import { formatCurrencySymbol } from "@lib/formatters"
 import { INDEPENDENCE } from "@lib/chartPalette"
 
@@ -33,15 +37,21 @@ export function FanChart({
   currency,
   hideValues,
 }: FanChartProps): React.ReactElement | null {
-  // Prefer the deterministic liquidation age (single-plan view); fall back to
-  // the Monte Carlo median (composite view, where no deterministic overlay exists).
-  const deterministicLiquidationAge =
-    deterministicProjection?.yearlyProjections?.find(
-      (y) => y.propertyLiquidated,
-    )?.age
-  const liquidationAge = deterministicLiquidationAge ?? medianLiquidationAge
-  const liquidationIsMedian =
-    deterministicLiquidationAge == null && medianLiquidationAge != null
+  // The projection's own sales when there is one (single-plan view), else the
+  // middle age of the runs that sold.
+  const saleMarks = deterministicProjection
+    ? propertySales(deterministicProjection).map((sale) => ({
+        age: sale.age,
+        label: propertySaleLabel(sale),
+      }))
+    : medianLiquidationAge == null
+      ? []
+      : [
+          {
+            age: medianLiquidationAge,
+            label: `Home sold (median ${medianLiquidationAge})`,
+          },
+        ]
 
   const fanChartData = yearlyBands.map((band) => {
     const deterministicYear = deterministicProjection?.yearlyProjections?.find(
@@ -228,23 +238,22 @@ export function FanChart({
             />
           )}
           {/* Property liquidation marker */}
-          {liquidationAge && (
+          {saleMarks.map(({ age, label }) => (
             <ReferenceLine
-              x={liquidationAge}
+              key={label}
+              x={age}
               stroke={INDEPENDENCE[700]}
               strokeDasharray="4 4"
               strokeWidth={1.5}
               label={{
-                value: liquidationIsMedian
-                  ? `Property sold (median ${liquidationAge})`
-                  : `Property sold (${liquidationAge})`,
+                value: label,
                 position: "top",
                 fill: INDEPENDENCE[700],
                 fontSize: 11,
                 fontWeight: 500,
               }}
             />
-          )}
+          ))}
         </ComposedChart>
       </ChartFrame>
     </div>

@@ -1,10 +1,11 @@
-import React, { useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import Alert from "@components/ui/Alert"
 import { RetirementPlan, RetirementProjection } from "types/independence"
 import type { ScenarioState } from "./scenario/types"
 import { AssetBreakdown } from "./useAssetBreakdown"
 import { RentalIncomeData } from "./useUnifiedProjection"
 import { useMonteCarloSimulation } from "./useMonteCarloSimulation"
+import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
 
@@ -27,6 +28,8 @@ interface MonteCarloTabProps {
   hideValues: boolean
   currency: string
   displayProjection: RetirementProjection | null
+  /** Whether property may be sold for want of money. A change tests again. */
+  property?: Pick<PlanPropertyChoice, "neverSell" | "request">
 }
 
 const ITERATION_OPTIONS = [500, 1000, 2000, 5000]
@@ -41,9 +44,9 @@ export default function MonteCarloTab({
   hideValues,
   currency,
   displayProjection,
+  property,
 }: MonteCarloTabProps): React.ReactElement {
   const [iterations, setIterations] = useState(1000)
-  const [neverSellIlliquid, setNeverSellIlliquid] = useState(false)
 
   const { result, isRunning, error, runSimulation } = useMonteCarloSimulation({
     plan,
@@ -52,8 +55,16 @@ export default function MonteCarloTab({
     scenario,
     rentalIncome,
     displayCurrency,
-    neverSellIlliquid,
+    neverSellIlliquid: property?.request,
   })
+
+  const neverSell = property?.neverSell
+  const testedWith = useRef(neverSell)
+  useEffect(() => {
+    if (testedWith.current === neverSell) return
+    testedWith.current = neverSell
+    if (result || isRunning) void runSimulation(iterations)
+  }, [neverSell, result, isRunning, iterations, runSimulation])
 
   return (
     <div className="space-y-6">
@@ -100,29 +111,6 @@ export default function MonteCarloTab({
               )}
             </button>
           </div>
-        </div>
-
-        {/* Stress-run modelling assumption */}
-        <div className="mt-4 pt-4 border-t border-gray-100">
-          <label className="flex items-start gap-3 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={neverSellIlliquid}
-              onChange={(e) => setNeverSellIlliquid(e.target.checked)}
-              disabled={isRunning}
-              aria-label="Never force-sell illiquid"
-              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-independence-700 focus:ring-independence-500"
-            />
-            <span>
-              <span className="text-sm font-medium text-gray-800">
-                Never force-sell illiquid assets
-              </span>
-              <span className="block text-xs text-gray-500 mt-0.5">
-                Keeps your property &amp; real-estate in place — models spending
-                from liquid savings only (CPF is already excluded)
-              </span>
-            </span>
-          </label>
         </div>
 
         {error && (

@@ -7,8 +7,9 @@ import type {
   CompositeProjectionResult,
   UserIndependenceSettings,
 } from "types/independence"
+import { fixtureMonteCarloResult } from "../__fixtures__/monteCarloResult"
 import { VALUATION_NOT_KNOWN } from "@lib/independence/compositeOutlook"
-import { makePlan } from "@test-fixtures/independence"
+import { makePlan, makePropertyChoice } from "@test-fixtures/independence"
 
 // Mock recharts: in JSDOM the real ResponsiveContainer has width/height 0
 // and logs "The width(-1) and height(-1) of chart should be greater than 0".
@@ -162,6 +163,7 @@ describe("CompositeTab", () => {
       compositeWorkScenarioId: undefined,
       setCompositeWorkScenarioId: jest.fn(),
       refreshProjection: jest.fn(),
+      property: makePropertyChoice(),
       currentAge: 58,
       projection: undefined,
       scenarios: undefined,
@@ -236,6 +238,83 @@ describe("CompositeTab", () => {
       screen.getByRole("button", { name: "Run the test" }),
     ).toBeInTheDocument()
     expect(screen.getAllByRole("combobox")).toHaveLength(1)
+  })
+
+  describe("the property choice", () => {
+    const tick = (): HTMLElement =>
+      screen.getByRole("checkbox", {
+        name: /never sell my property to cover spending/i,
+      })
+
+    const mockStressTest = (result: unknown): jest.Mock => {
+      const runSimulation = jest.fn()
+      jest
+        .requireMock(
+          "@components/features/independence/useCompositeMonteCarloSimulation",
+        )
+        .useCompositeMonteCarloSimulation.mockReturnValue({
+          result,
+          neverSellIlliquid: false,
+          isRunning: false,
+          error: null,
+          runSimulation,
+        })
+      return runSimulation
+    }
+    afterEach(() => mockStressTest(null))
+
+    it("is one tick, above both the projection's chart and the stress test", () => {
+      mockProjection({
+        projection: makeProjection(),
+        property: makePropertyChoice({ neverSell: true }),
+      })
+      render(<CompositeTab plans={plans} settings={settings} />)
+
+      expect(tick()).toBeChecked()
+      expect(screen.getAllByRole("checkbox")).toHaveLength(1)
+      expect(
+        tick().compareDocumentPosition(
+          screen.getByText("Your wealth over time"),
+        ),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    })
+
+    it("runs a stress test already on the page again", async () => {
+      const setNeverSell = jest.fn()
+      const runSimulation = mockStressTest(fixtureMonteCarloResult)
+      mockProjection({
+        projection: makeProjection(),
+        property: makePropertyChoice({ setNeverSell }),
+      })
+      render(<CompositeTab plans={plans} settings={settings} />)
+      await userEvent.click(tick())
+
+      expect(setNeverSell).toHaveBeenCalledWith(true)
+      expect(runSimulation).toHaveBeenCalledTimes(1)
+      expect(runSimulation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          iterations: fixtureMonteCarloResult.iterations,
+          neverSellIlliquid: true,
+        }),
+      )
+    })
+
+    it("runs no stress test nobody asked for", async () => {
+      const runSimulation = mockStressTest(null)
+      mockProjection({ projection: makeProjection() })
+      render(<CompositeTab plans={plans} settings={settings} />)
+      await userEvent.click(tick())
+      expect(runSimulation).not.toHaveBeenCalled()
+    })
+
+    it("says when it could not be saved", () => {
+      mockProjection({
+        projection: makeProjection(),
+        property: makePropertyChoice({ saveFailed: true }),
+      })
+      render(<CompositeTab plans={plans} settings={settings} />)
+      expect(screen.getByRole("alert")).toHaveTextContent(/could not be saved/)
+    })
   })
 
   it("keeps the year-by-year ledger closed until asked for", () => {

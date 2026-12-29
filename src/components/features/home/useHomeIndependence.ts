@@ -12,6 +12,8 @@ import { journeyMonteCarlo } from "@lib/independence/retiredBasis"
  */
 export function useHomeIndependence(): {
   projection: CompositeProjectionResult | null
+  /** The journey's stored choice never to sell property for want of money. */
+  neverSell: boolean
   /** The projection will not arrive. */
   failed: boolean
   /** Null until there is a projection to test. */
@@ -27,6 +29,7 @@ export function useHomeIndependence(): {
   const { monteCarlo, error: testError } = useSeededMonteCarlo(simulation)
   return {
     projection,
+    neverSell: journey?.neverSellIlliquid ?? false,
     failed: error !== undefined || (resolved && !journey),
     test: simulation
       ? {

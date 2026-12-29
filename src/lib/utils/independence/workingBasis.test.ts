@@ -94,9 +94,8 @@ describe("journeyWorkingBasis", () => {
   })
 
   it("reads the property sale from the journey", () => {
-    const { liquidationAge, hasProperty } =
-      journeyWorkingBasis(journey).outlook!
-    expect(liquidationAge).toBe(82)
+    const { propertySale, hasProperty } = journeyWorkingBasis(journey).outlook!
+    expect(propertySale).toEqual({ age: 82, reason: "OUT_OF_MONEY" })
     expect(hasProperty).toBe(true)
   })
 
@@ -166,7 +165,7 @@ describe("phaseWorkingBasis", () => {
       independent: false,
       yearsToFi: 11,
       fiAge: 61,
-      liquidationAge: 80,
+      propertySale: { age: 80, reason: "OUT_OF_MONEY" },
       hasProperty: true,
       fiNumber: 900_000,
       gapToFi: 300_000,

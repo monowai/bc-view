@@ -18,6 +18,10 @@ import CollapsibleSection from "@components/ui/CollapsibleSection"
 import { RetirementProjection, YearlyProjection } from "types/independence"
 import { HIDDEN_VALUE } from "@lib/independence/planHelpers"
 import { netHousingValue } from "@lib/independence/wealthJourneyChartData"
+import {
+  propertySaleLabel,
+  propertySales,
+} from "@lib/independence/propertySales"
 import { ageAxisDomain, ageAxisTicks } from "@lib/independence/ageAxis"
 import { deriveBridgeWindow } from "@lib/independence/bridgeWindow"
 import {
@@ -132,13 +136,6 @@ export default function TimelineTabContent({
       }
     }
     return events
-  }, [projection])
-
-  // Age at which illiquid assets (property) were liquidated
-  const liquidationAge = useMemo(() => {
-    if (!projection) return null
-    const year = projection.yearlyProjections.find((y) => y.propertyLiquidated)
-    return year?.age ?? null
   }, [projection])
 
   // Age at which CPF savings lock into the CPF LIFE annuity (Singapore's
@@ -446,21 +443,22 @@ export default function TimelineTabContent({
               />
             ))}
             {/* Property liquidation marker */}
-            {liquidationAge && (
+            {propertySales(projection).map((sale) => (
               <ReferenceLine
-                x={liquidationAge}
+                key={`${sale.age}-${sale.reason}`}
+                x={sale.age}
                 stroke={INDEPENDENCE[700]}
                 strokeDasharray="4 4"
                 strokeWidth={1.5}
                 label={{
-                  value: `Property sold (${liquidationAge})`,
+                  value: propertySaleLabel(sale),
                   position: "top",
                   fill: INDEPENDENCE[700],
                   fontSize: 11,
                   fontWeight: 500,
                 }}
               />
-            )}
+            ))}
             {/* CPF LIFE lock marker — the age savings move from spendable
                   CPF (OA/SA) into the locked CPF LIFE annuity (RA). Slate to
                   match the grey annuitized band so the dip + the band read as

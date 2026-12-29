@@ -38,9 +38,14 @@ export default function HomeIndependencePanel({
   items: PanelItem[]
   onOpen: (dialog: HomeDialog) => void
 }): React.ReactElement {
-  const { projection, failed, test } = useHomeIndependence()
+  const { projection, neverSell, failed, test } = useHomeIndependence()
   const { hideValues } = usePrivacyMode()
-  const answer = independenceAnswer({ projection, failed, hidden: hideValues })
+  const answer = independenceAnswer({
+    projection,
+    neverSell,
+    failed,
+    hidden: hideValues,
+  })
   const odds = oddsLine(test)
   return (
     <HomePanel area="independence" items={items} onOpen={onOpen}>

@@ -6,6 +6,7 @@ import {
   compositeOutlook,
   trajectoryStatement,
 } from "@lib/independence/compositeOutlook"
+import { propertyNotes } from "@lib/independence/propertySales"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
 import { survivalTone } from "@lib/independence/survivalTone"
 import { formatCompact, formatWholePercent } from "@lib/formatters"
@@ -26,7 +27,7 @@ const HIDDEN_VALUE = "****"
  * word and an icon, so the verdict survives a red/green colour deficiency.
  */
 export default function PlanVerdict(): React.ReactElement | null {
-  const { projection, isLoading, currentAge, displayCurrency, mc } =
+  const { projection, isLoading, currentAge, displayCurrency, property, mc } =
     useCompositeProjectionContext()
   const { hideValues } = usePrivacyMode()
 
@@ -48,10 +49,8 @@ export default function PlanVerdict(): React.ReactElement | null {
     hideValues ? HIDDEN_VALUE : formatCompact(v, displayCurrency)
 
   const successRate = mc.result?.successRate
-  const trajectory = trajectoryStatement(outlook, {
-    ...answers,
-    liquidationAge: projection.liquidationAge,
-  })
+  const trajectory = trajectoryStatement(outlook, answers)
+  const homeNotes = propertyNotes(projection, property.neverSell)
 
   // A retired owner is drawing down, so "still to save" and "you get there at"
   // answer a question they no longer have: the balance may well cross the
@@ -139,6 +138,15 @@ export default function PlanVerdict(): React.ReactElement | null {
           >
             {hideValues ? "Your plan is hidden." : outlook.headline}
           </h2>
+          {!hideValues && homeNotes.length > 0 && (
+            <p className="mt-1.5 max-w-prose font-medium text-gray-900 dark:text-gray-100">
+              <i
+                aria-hidden="true"
+                className="fas fa-home mr-2 text-independence-700 dark:text-independence-300"
+              />
+              {homeNotes.join(" ")}
+            </p>
+          )}
           <p className="mt-1.5 max-w-prose text-sm text-gray-600 dark:text-gray-400">
             {hideValues
               ? "Turn off privacy mode to see where this plan lands."

@@ -9,6 +9,7 @@ import {
   type WealthAnswer,
 } from "./twoQuestions"
 import { VALUATION_NOT_KNOWN } from "@lib/independence/compositeOutlook"
+import type { PropertySaleReason } from "types/independence"
 import { makeNetWorth } from "@test-fixtures/portfolio"
 import { makeCompositeProjection } from "@test-fixtures/independence"
 
@@ -193,19 +194,32 @@ const RETIRED = { ...WORKING, currentAge: 61 }
 const planOf = (
   projection: typeof WORKING,
   hidden = false,
+  neverSell = false,
 ): Extract<IndependenceAnswer, { kind: "ready" }> =>
-  readyPlan(independenceAnswer({ projection, failed: false, hidden }))
+  readyPlan(
+    independenceAnswer({ projection, neverSell, failed: false, hidden }),
+  )
 
 describe("independenceAnswer", () => {
   it("is loading until the projection arrives", () => {
     expect(
-      independenceAnswer({ projection: null, failed: false, hidden: false }),
+      independenceAnswer({
+        projection: null,
+        neverSell: false,
+        failed: false,
+        hidden: false,
+      }),
     ).toEqual({ kind: "loading" })
   })
 
   it("keeps the question and says so when the plan could not be projected", () => {
     expect(
-      independenceAnswer({ projection: null, failed: true, hidden: false }),
+      independenceAnswer({
+        projection: null,
+        neverSell: false,
+        failed: true,
+        hidden: false,
+      }),
     ).toEqual({
       kind: "unavailable",
       question: "Can I stop working?",
@@ -219,6 +233,7 @@ describe("independenceAnswer", () => {
         projection: makeCompositeProjection({
           warnings: ["VALUATION_UNAVAILABLE"],
         }),
+        neverSell: false,
         failed: false,
         hidden: false,
       }),
@@ -239,6 +254,42 @@ describe("independenceAnswer", () => {
     expect(answer.sentence).toBe(
       "Your money lasts to age 95. Worked out without Acme, as its value is not known.",
     )
+  })
+
+  it("says with the verdict when the home is sold, and why", () => {
+    const [year] = WORKING.yearlyProjections
+    const soldFor = (reason: PropertySaleReason): string =>
+      planOf({
+        ...WORKING,
+        yearlyProjections: [
+          { ...year, propertySales: [{ reason, amount: 1 }] },
+        ],
+      }).sentence
+    expect(soldFor("OUT_OF_MONEY")).toBe(
+      `Your money lasts to age ${year.age}. Your home is sold at ${year.age} to cover spending.`,
+    )
+    expect(soldFor("PLANNED")).toBe(
+      `Your money lasts to age ${year.age}. Your home is sold at ${year.age}, as planned.`,
+    )
+  })
+
+  it("says the home is kept when money runs out and it is never sold", () => {
+    const [year] = WORKING.yearlyProjections
+    const { age } = year
+    expect(
+      planOf(
+        {
+          ...WORKING,
+          isSustainable: false,
+          depletionAge: age,
+          yearlyProjections: [
+            { ...year, housingValue: 500_000, propertySales: [] },
+          ],
+        },
+        false,
+        true,
+      ).sentence,
+    ).toBe(`Your money runs out at age ${age}. Your home is kept.`)
   })
 
   it("says with the verdict that the pension settings are left out", () => {

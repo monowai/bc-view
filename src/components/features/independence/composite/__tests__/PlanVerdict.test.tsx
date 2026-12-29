@@ -2,7 +2,10 @@ import React from "react"
 import { render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import type { CompositeProjectionResult } from "types/independence"
-import { makeCompositeCtx } from "@test-fixtures/independence"
+import {
+  makeCompositeCtx,
+  makePropertyChoice,
+} from "@test-fixtures/independence"
 import {
   CompositeProjectionProvider,
   type CompositeProjectionValue,
@@ -148,8 +151,35 @@ describe("PlanVerdict dip below the target", () => {
     renderWithCtx({ projection: projection({ liquidationAge: 80 }) })
 
     expect(
-      screen.getByText(/sells your property at age 80/i),
+      screen.getByText("Your home is sold at 80 to cover spending."),
     ).toBeInTheDocument()
+  })
+
+  const runsOut = projection({
+    isSustainable: false,
+    depletionAge: 63,
+    yearlyProjections: [
+      { ...(row(63, 0) as object), housingValue: 500_000, propertySales: [] },
+    ] as never,
+  })
+
+  it("says the home is kept when money runs out and it is never sold", () => {
+    renderWithCtx({
+      projection: runsOut,
+      property: makePropertyChoice({ neverSell: true }),
+    })
+    expect(
+      screen.getByText("Your money runs out at age 63."),
+    ).toBeInTheDocument()
+    expect(screen.getByText("Your home is kept.")).toBeInTheDocument()
+  })
+
+  it("hides what happens to the home in privacy mode", () => {
+    jest
+      .requireMock("@hooks/usePrivacyMode")
+      .usePrivacyMode.mockReturnValueOnce({ hideValues: true })
+    renderWithCtx({ projection: projection({ liquidationAge: 80 }) })
+    expect(screen.queryByText(/your home/i)).not.toBeInTheDocument()
   })
 })
 

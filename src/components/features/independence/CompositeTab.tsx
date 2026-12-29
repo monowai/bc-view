@@ -15,6 +15,7 @@ import {
   CompositeProjectionValue,
   useCompositeProjectionContext,
 } from "./composite/CompositeProjectionContext"
+import PropertySaleChoice from "./PropertySaleChoice"
 import PlanVerdict from "./composite/PlanVerdict"
 import WealthOverTime from "./composite/WealthOverTime"
 import PhaseSpendList from "./composite/PhaseSpendList"
@@ -73,9 +74,23 @@ export default function CompositeTab({
   const { result, neverSellIlliquid, isRunning, error, runSimulation } =
     useCompositeMonteCarloSimulation()
 
+  const { phases, displayCurrency, property } = projectionState
+  const setNeverSell = (neverSell: boolean): void => {
+    property.setNeverSell(neverSell)
+    if (result) {
+      void runSimulation({
+        iterations: result.iterations,
+        phases,
+        displayCurrency,
+        neverSellIlliquid: neverSell,
+      })
+    }
+  }
+
   const contextValue: CompositeProjectionValue = {
     plans,
     ...projectionState,
+    property: { ...property, setNeverSell },
     mc: { result, neverSellIlliquid, isRunning, error, run: runSimulation },
   }
 
@@ -113,7 +128,7 @@ function renderMode(mode: CompositeMode): React.ReactElement {
 }
 
 function PlanNarrative(): React.ReactElement {
-  const { projection, phases, isLoading, isSettled, error } =
+  const { projection, phases, isLoading, isSettled, error, property, mc } =
     useCompositeProjectionContext()
   const hasRows = (projection?.yearlyProjections?.length ?? 0) > 0
 
@@ -183,6 +198,7 @@ function PlanNarrative(): React.ReactElement {
     <div className="space-y-8">
       {projection && <PlanWarnings projection={projection} />}
       <PlanVerdict />
+      <PropertySaleChoice choice={property} disabled={mc.isRunning} />
       <WealthOverTime />
 
       {hasRows && (

@@ -1,10 +1,12 @@
 import React from "react"
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import type {
   CompositeProjectionResult,
   MonteCarloResult,
 } from "types/independence"
+import { makePropertyChoice } from "@test-fixtures/independence"
 import { fixtureMonteCarloResult } from "@components/features/independence/__fixtures__/monteCarloResult"
 import {
   CompositeProjectionProvider,
@@ -105,6 +107,7 @@ function renderWithCtx(
     isLoading: false,
     isSettled: true,
     error: null,
+    property: makePropertyChoice(),
     mc: {
       result: null,
       neverSellIlliquid: false,
@@ -168,12 +171,12 @@ describe("WealthOverTime stress test results", () => {
     stressed({ depletionAgeDistribution: depleted(170) }, withProperty, true)
     expect(screen.getByText("Savings ran out")).toBeInTheDocument()
     expect(
-      screen.getByText(/your property was kept in every market/i),
+      screen.getByText(/your home was kept in every market/i),
     ).toBeInTheDocument()
   })
 
   it("asks for a re-run when the property setting no longer matches", () => {
-    // The checkbox starts unticked; these results kept the property.
+    // The choice is "may be sold"; these results kept the property.
     stressed({ depletionAgeDistribution: depleted(170) }, withProperty, true)
     expect(
       screen.getByText(/run again to apply the property setting/i),
@@ -212,21 +215,74 @@ describe("WealthOverTime stress test results", () => {
     stressed({ liquidatedCount: 170, medianLiquidationAge: 86 })
     expect(
       screen.getByText(
-        'Property sold to cover spending in 17% of markets, typically around age 86. "Ran out" counts markets where the money ran out even after the sale.',
+        'Your home is sold to cover spending in 170 of 1,000 runs, typically at 86. "Ran out" counts markets where the money ran out even after the sale.',
       ),
     ).toBeInTheDocument()
   })
 
-  it("does not round a handful of property sales down to 0%", () => {
+  it("counts a handful of property sales", () => {
     stressed({ liquidatedCount: 2, medianLiquidationAge: 91 })
-    expect(screen.getByText(/Property sold/)).toHaveTextContent(
-      "in <1% of markets",
+    expect(screen.getByText(/home is sold/)).toHaveTextContent(
+      "in 2 of 1,000 runs",
     )
   })
 
   it("says nothing about a property sale when no market sold", () => {
     stressed({ liquidatedCount: 0, medianLiquidationAge: undefined })
-    expect(screen.queryByText(/Property sold/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/home is sold/)).not.toBeInTheDocument()
+  })
+})
+
+describe("WealthOverTime property sales", () => {
+  const sold = projection({
+    yearlyProjections: [
+      { ...(row(61, 1_000_000) as object), propertySales: [] },
+      {
+        ...(row(62, 1_900_000) as object),
+        propertySales: [{ reason: "OUT_OF_MONEY", amount: 400_000 }],
+      },
+      {
+        ...(row(63, 2_000_000) as object),
+        propertySales: [{ reason: "PLANNED", amount: 0 }],
+      },
+    ] as never,
+  })
+
+  it("marks each sale on both views of the chart", async () => {
+    renderWithCtx({ projection: sold })
+    expect(screen.getByText("Home sold at 62")).toBeInTheDocument()
+    expect(screen.getByText("Home sold at 63, as planned")).toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "What it's made of" }),
+    )
+    expect(screen.getByText("Home sold at 62")).toBeInTheDocument()
+  })
+
+  it("has no property choice of its own", () => {
+    renderWithCtx({ projection: sold })
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+  })
+
+  it("tests with the choice it is given", async () => {
+    const run = jest.fn()
+    const property = makePropertyChoice({ neverSell: true })
+    renderWithCtx({
+      projection: sold,
+      phases: [{ planId: "p1", fromAge: 61 }],
+      property,
+      mc: {
+        result: null,
+        neverSellIlliquid: false,
+        isRunning: false,
+        error: null,
+        run,
+      },
+    })
+    await userEvent.click(screen.getByRole("button", { name: "Run the test" }))
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({ neverSellIlliquid: true }),
+    )
   })
 })
 

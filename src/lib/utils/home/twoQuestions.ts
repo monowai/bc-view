@@ -25,6 +25,7 @@ import {
   compositeOutlook,
   lacksValuation,
 } from "@lib/independence/compositeOutlook"
+import { propertyNotes } from "@lib/independence/propertySales"
 import { planWarnings } from "@lib/independence/planNotes"
 import { isJourneyRetired } from "@lib/independence/retiredMetrics"
 import { survivalTone, type SurvivalTone } from "@lib/independence/survivalTone"
@@ -224,10 +225,13 @@ function verdictHeadline(
  */
 export function independenceAnswer({
   projection,
+  neverSell,
   failed,
   hidden,
 }: {
   projection: CompositeProjectionResult | null
+  /** The owner's choice never to sell property for want of money. */
+  neverSell: boolean
   failed: boolean
   hidden: boolean
 }): IndependenceAnswer {
@@ -262,7 +266,11 @@ export function independenceAnswer({
     kind: "ready",
     question,
     headline: verdictHeadline(projection, retired),
-    sentence: [outlook.headline, ...planWarnings(projection)].join(" "),
+    sentence: [
+      outlook.headline,
+      ...propertyNotes(projection, neverSell),
+      ...planWarnings(projection),
+    ].join(" "),
     stages: stageBar(projection.phases),
   }
 }

@@ -3,6 +3,10 @@ import type {
   RetirementPlan,
   RetirementProjection,
 } from "types/independence"
+import {
+  propertySales,
+  type PropertySaleAge,
+} from "@lib/independence/propertySales"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
 import {
   type HeadlineGauge,
@@ -17,8 +21,10 @@ export interface WorkingOutlook {
   /** Whole years until independence; null when the projection never gets there. */
   yearsToFi: number | null
   fiAge: number | null
-  /** Age at which property is sold to fund spending; undefined when it never is. */
-  liquidationAge: number | undefined
+  /** The first sale of property; undefined when it is never sold. */
+  propertySale: PropertySaleAge | undefined
+  /** Age the money runs out; undefined when it lasts. */
+  depletionAge: number | undefined
   /** Whether any non-spendable value is carried into retirement; undefined when not stated. */
   hasProperty: boolean | undefined
   /** The independence number, in the basis currency; undefined when not stated. */
@@ -77,9 +83,8 @@ export function phaseWorkingBasis(
       yearsToFi:
         fi?.realYearsToFi != null ? Math.round(fi.realYearsToFi) : null,
       fiAge: projection.fiAchievementAge ?? null,
-      liquidationAge: projection.yearlyProjections?.find(
-        (year) => year.propertyLiquidated,
-      )?.age,
+      propertySale: propertySales(projection)[0],
+      depletionAge: projection.depletionAge ?? undefined,
       hasProperty: (projection.nonSpendableAtRetirement ?? 0) > 0,
       fiNumber: fi?.fiNumber,
       gapToFi: fi?.gapToFi,
@@ -109,7 +114,8 @@ export function journeyWorkingBasis(
       independent: answers?.isAchieved ?? false,
       yearsToFi: answers?.yearsToFi ?? null,
       fiAge: answers?.fiCrossingAge ?? null,
-      liquidationAge: projection.liquidationAge,
+      propertySale: propertySales(projection)[0],
+      depletionAge: projection.depletionAge ?? undefined,
       hasProperty: carried == null ? undefined : carried > 0,
       fiNumber: projection.fiNumber ?? undefined,
       gapToFi: projection.gapToFi ?? undefined,

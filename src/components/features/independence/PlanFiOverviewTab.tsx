@@ -23,6 +23,7 @@ import type { RetirementPlan, RetirementProjection } from "types/independence"
 import type { ScenarioState } from "./scenario/types"
 import type { AssetBreakdown } from "./useAssetBreakdown"
 import type { RentalIncomeData } from "./useUnifiedProjection"
+import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
 import { useMonteCarloSimulation } from "./useMonteCarloSimulation"
 import KpiCard from "@components/ui/KpiCard"
 import CollapsibleSection from "@components/ui/CollapsibleSection"
@@ -100,6 +101,8 @@ interface PlanFiOverviewTabProps {
   currentAge: number | undefined
   isCalculating: boolean
   hideValues: boolean
+  /** Whether property may be sold for want of money. */
+  property?: Pick<PlanPropertyChoice, "neverSell" | "request">
   /** When provided, renders a "Full stress test →" link that switches to the simulation tab. */
   onOpenStressTest?: () => void
 }
@@ -116,6 +119,7 @@ export default function PlanFiOverviewTab({
   currentAge,
   isCalculating,
   hideValues,
+  property,
   onOpenStressTest,
 }: PlanFiOverviewTabProps): React.ReactElement | null {
   const [mcIterations, setMcIterations] = useState(1000)
@@ -131,6 +135,7 @@ export default function PlanFiOverviewTab({
     scenario,
     rentalIncome,
     displayCurrency,
+    neverSellIlliquid: property?.request,
   })
 
   const fiMetrics = projection?.fiMetrics

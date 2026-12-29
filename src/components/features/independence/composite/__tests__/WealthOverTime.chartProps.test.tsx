@@ -31,6 +31,7 @@ jest.mock("@hooks/usePrivacyMode", () => ({
 }))
 
 import WealthOverTime from "../WealthOverTime"
+import { makePropertyChoice } from "@test-fixtures/independence"
 
 const row = (age: number): never =>
   ({ age, year: 2026 + age - 61, endingBalance: 1_000_000 + age }) as never
@@ -38,6 +39,7 @@ const row = (age: number): never =>
 const mcResult = {
   successRate: 90,
   iterations: 1000,
+  liquidatedCount: 0,
   terminalBalancePercentiles: { p10: 1, p25: 2, p50: 3, p75: 4, p90: 5 },
   depletionAgeDistribution: { depletedCount: 0 },
   yearlyBands: [{ year: 2026, p10: 1, p25: 2, p50: 3, p75: 4, p90: 5 }],
@@ -72,6 +74,7 @@ function renderChart(hideValues = false): void {
     isLoading: false,
     isSettled: true,
     error: null,
+    property: makePropertyChoice(),
     mc: { result: mcResult, isRunning: false, error: null, run: jest.fn() },
   } as unknown as CompositeProjectionValue
   render(

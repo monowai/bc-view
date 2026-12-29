@@ -1,6 +1,5 @@
 import React from "react"
 import { render, screen } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
 import "@testing-library/jest-dom"
 import type {
   MonteCarloResult,
@@ -202,7 +201,7 @@ describe("MonteCarloTab snapshot baseline", () => {
   })
 })
 
-describe("MonteCarloTab — never-force-sell illiquid toggle", () => {
+describe("MonteCarloTab property choice", () => {
   beforeEach(() => {
     capturedHookProps = undefined
     mockRunSimulation.mockClear()
@@ -210,37 +209,45 @@ describe("MonteCarloTab — never-force-sell illiquid toggle", () => {
     mockIsRunning = false
   })
 
-  it("renders the toggle unchecked by default", () => {
+  it("has no tick of its own", () => {
     render(<MonteCarloTab {...mockProps} />)
-    const toggle = screen.getByRole("checkbox", {
-      name: /Never force-sell illiquid/i,
-    })
-    expect(toggle).toBeInTheDocument()
-    expect(toggle).not.toBeChecked()
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
   })
 
-  it("passes neverSellIlliquid as falsy to the hook when toggle is OFF", () => {
-    render(<MonteCarloTab {...mockProps} />)
-    expect(capturedHookProps?.neverSellIlliquid).toBeFalsy()
-  })
-
-  it("passes neverSellIlliquid: true to the hook after toggling ON", async () => {
-    const user = userEvent.setup()
-    render(<MonteCarloTab {...mockProps} />)
-
-    await user.click(
-      screen.getByRole("checkbox", { name: /Never force-sell illiquid/i }),
+  it("says what the choice says, false included", () => {
+    render(
+      <MonteCarloTab
+        {...mockProps}
+        property={{ neverSell: false, request: false }}
+      />,
     )
-
-    // React re-renders after toggle → hook called with updated props
-    expect(capturedHookProps?.neverSellIlliquid).toBe(true)
+    expect(capturedHookProps?.neverSellIlliquid).toBe(false)
   })
 
-  it("disables the toggle while the simulation is running", () => {
-    mockIsRunning = true
-    render(<MonteCarloTab {...mockProps} />)
-    expect(
-      screen.getByRole("checkbox", { name: /Never force-sell illiquid/i }),
-    ).toBeDisabled()
+  const changeChoice = (): void => {
+    const { rerender } = render(
+      <MonteCarloTab
+        {...mockProps}
+        property={{ neverSell: false, request: undefined }}
+      />,
+    )
+    rerender(
+      <MonteCarloTab
+        {...mockProps}
+        property={{ neverSell: true, request: true }}
+      />,
+    )
+  }
+
+  it("runs a test already on the page again when the choice changes", () => {
+    mockHookResult = fixtureMonteCarloResult
+    changeChoice()
+    expect(mockRunSimulation).toHaveBeenCalledTimes(1)
+    expect(mockRunSimulation).toHaveBeenCalledWith(1000)
+  })
+
+  it("runs no test nobody asked for", () => {
+    changeChoice()
+    expect(mockRunSimulation).not.toHaveBeenCalled()
   })
 })

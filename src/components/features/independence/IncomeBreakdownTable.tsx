@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react"
 import { YearlyProjection, ValueBasis } from "types/independence"
+import { saleSentencesByAge } from "@lib/independence/propertySales"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { isStreamInflationIndexed } from "@lib/independence/valueBasis"
 
@@ -90,6 +91,11 @@ export default function IncomeBreakdownTable({
 
     return hasData
   }, [projections])
+
+  const salesByAge = useMemo(
+    () => saleSentencesByAge({ yearlyProjections: projections }),
+    [projections],
+  )
 
   // Count visible income columns for colSpan calculation
   const visibleIncomeColumns =
@@ -281,7 +287,7 @@ export default function IncomeBreakdownTable({
 
               const breakdown = projection.incomeBreakdown
               const isNegativeBalance = projection.endingBalance <= 0
-              const hasPropertyLiquidation = projection.propertyLiquidated
+              const homeSold = salesByAge.get(projection.age ?? NaN) ?? []
               const hasLumpSum = (breakdown?.lumpSumPayout ?? 0) > 0
               const hasLifeEvent =
                 (breakdown?.lifeEventIncome ?? 0) > 0 ||
@@ -292,7 +298,7 @@ export default function IncomeBreakdownTable({
                   key={projection.year}
                   className={`border-b border-gray-100 hover:bg-gray-50 ${
                     isNegativeBalance ? "bg-red-50" : ""
-                  } ${hasPropertyLiquidation ? "bg-purple-50" : ""} ${hasLumpSum ? "bg-pink-50" : ""} ${hasLifeEvent ? "bg-amber-50" : ""}`}
+                  } ${homeSold.length > 0 ? "bg-purple-50" : ""} ${hasLumpSum ? "bg-pink-50" : ""} ${hasLifeEvent ? "bg-amber-50" : ""}`}
                 >
                   <td className="py-2 px-2 font-medium border-r border-gray-200">
                     {onSelectYear &&
@@ -308,12 +314,15 @@ export default function IncomeBreakdownTable({
                     ) : (
                       projection.age
                     )}
-                    {hasPropertyLiquidation && (
-                      <i
-                        className="fas fa-home text-purple-500 ml-1"
-                        title="Property liquidated"
-                      ></i>
-                    )}
+                    {homeSold.map((sale) => (
+                      <span
+                        key={sale}
+                        className="block min-w-40 text-xs font-normal text-purple-800"
+                      >
+                        <i aria-hidden="true" className="fas fa-home mr-1"></i>
+                        {sale}
+                      </span>
+                    ))}
                     {hasLumpSum && (
                       <i
                         className="fas fa-gift text-pink-500 ml-1"

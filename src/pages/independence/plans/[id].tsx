@@ -47,6 +47,11 @@ import { useExcludedAssetIds } from "@hooks/useExcludedAssetIds"
 import { useIndependencePlanProjections } from "@components/features/independence/useIndependencePlanProjections"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import useSwr from "swr"
+import PropertySaleChoice, {
+  PlanHomeNote,
+  StagePropertyChoice,
+} from "@components/features/independence/PropertySaleChoice"
+import { usePlanPropertyChoice } from "@components/features/independence/usePlanPropertyChoice"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import type { PlansResponse } from "types/independence"
 import type { LumpSumAsset } from "@components/features/independence/useIndependencePlanProjections"
@@ -542,6 +547,8 @@ function PlanView(): React.ReactElement {
       ? monthlySurplus * (plan?.investmentAllocationPercent || 0.8)
       : 0
 
+  const property = usePlanPropertyChoice({ plan, isSharedPlan, mutatePlan })
+
   // Use unified projection hook
   const {
     adjustedProjection,
@@ -565,6 +572,7 @@ function PlanView(): React.ReactElement {
     rentalIncome,
     displayCurrency: displayCurrency ?? undefined,
     isSharedPlan,
+    property,
     enabled: isSharedPlanResolved,
   })
 
@@ -903,6 +911,7 @@ function PlanView(): React.ReactElement {
               lifeExpectancy: displayLifeExpectancy,
             }}
             hideValues={hideValues}
+            property={property}
           />
         )
       }
@@ -994,6 +1003,12 @@ function PlanView(): React.ReactElement {
 
           {adjustedProjection && (
             <PlanWarnings projection={adjustedProjection} className="mb-4" />
+          )}
+          {adjustedProjection && !hideValues && (
+            <PlanHomeNote
+              projection={adjustedProjection}
+              neverSell={property?.neverSell ?? false}
+            />
           )}
 
           {/* Allocation Warning Banner */}
@@ -1112,6 +1127,7 @@ function PlanView(): React.ReactElement {
                   currentAge={displayCurrentAge}
                   isCalculating={isCalculating}
                   hideValues={hideValues}
+                  property={property}
                   onOpenStressTest={() => {
                     setActiveTab("path")
                     setStressOpen(true)
@@ -1161,6 +1177,16 @@ function PlanView(): React.ReactElement {
                 effectiveCurrency={effectiveCurrency}
               />
 
+              {property &&
+                (property.own ? (
+                  <PropertySaleChoice choice={property.own} />
+                ) : (
+                  <StagePropertyChoice
+                    neverSell={property.neverSell}
+                    journeyId={property.journeyId}
+                  />
+                ))}
+
               {/* The stress test was its own tab, which made "what happens
                   normally" and "what happens when it doesn't" feel like
                   unrelated subjects. It is the same path under worse
@@ -1196,6 +1222,7 @@ function PlanView(): React.ReactElement {
                     hideValues={hideValues}
                     currency={effectiveCurrency}
                     displayProjection={adjustedProjection}
+                    property={property}
                   />
                 </div>
               </details>

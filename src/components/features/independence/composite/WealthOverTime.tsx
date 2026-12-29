@@ -28,6 +28,10 @@ import {
   stressPropertyStory,
 } from "@lib/independence/stressPropertyStory"
 import {
+  propertySaleLabel,
+  propertySales,
+} from "@lib/independence/propertySales"
+import {
   buildWealthJourneyChartData,
   WealthJourneyChartRow,
 } from "@lib/independence/wealthJourneyChartData"
@@ -116,12 +120,12 @@ export default function WealthOverTime(): React.ReactElement | null {
     displayCurrency,
     currentAge,
     isLoading,
+    property,
     mc,
   } = useCompositeProjectionContext()
   const { hideValues } = usePrivacyMode()
   const [lens, setLens] = useState<Lens>("lasts")
   const [iterations, setIterations] = useState(1000)
-  const [neverSellIlliquid, setNeverSellIlliquid] = useState(false)
 
   const answers = compositeAnswers(projection, currentAge)
 
@@ -170,19 +174,6 @@ export default function WealthOverTime(): React.ReactElement | null {
     [projection],
   )
   const madeOf = useMemo(() => buildWealthJourneyChartData(allRows), [allRows])
-
-  // First year housing drops to zero after being positive = property sold to
-  // cover spending. A safety-net event, not a milestone — it gets a warning
-  // marker, never a celebratory one.
-  const propertyLiquidationAge = useMemo(() => {
-    const rows = madeOf.chartData
-    for (let i = 1; i < rows.length; i++) {
-      if (rows[i - 1].housingValue > 0 && rows[i].housingValue === 0) {
-        return rows[i].age
-      }
-    }
-    return null
-  }, [madeOf.chartData])
 
   const phaseBands = useMemo(
     () =>
@@ -269,7 +260,7 @@ export default function WealthOverTime(): React.ReactElement | null {
       iterations,
       phases,
       displayCurrency,
-      ...(neverSellIlliquid ? { neverSellIlliquid: true } : {}),
+      neverSellIlliquid: property.neverSell,
     })
   }
 
@@ -354,6 +345,23 @@ export default function WealthOverTime(): React.ReactElement | null {
               />
             ))}
 
+            {propertySales(projection).map((sale) => (
+              <ReferenceLine
+                key={`${sale.age}-${sale.reason}`}
+                x={sale.age}
+                stroke={INDEPENDENCE[700]}
+                strokeDasharray="4 4"
+                strokeWidth={2}
+                label={{
+                  value: propertySaleLabel(sale),
+                  position: "insideTopRight",
+                  fill: INDEPENDENCE[700],
+                  fontSize: 11,
+                  fontWeight: 600,
+                }}
+              />
+            ))}
+
             {lens === "lasts" && (
               <>
                 {hasBands &&
@@ -422,21 +430,6 @@ export default function WealthOverTime(): React.ReactElement | null {
                   stroke={CHART_PALETTE.loss}
                   strokeWidth={2}
                 />
-                {madeOf.hasHousingLayer && propertyLiquidationAge != null && (
-                  <ReferenceLine
-                    x={propertyLiquidationAge}
-                    stroke={INDEPENDENCE[700]}
-                    strokeDasharray="4 4"
-                    strokeWidth={2}
-                    label={{
-                      value: `Property sold (${propertyLiquidationAge})`,
-                      position: "insideTopRight",
-                      fill: INDEPENDENCE[700],
-                      fontSize: 11,
-                      fontWeight: 600,
-                    }}
-                  />
-                )}
                 <Area
                   type="monotone"
                   dataKey="liquidValue"
@@ -580,22 +573,6 @@ export default function WealthOverTime(): React.ReactElement | null {
           </div>
         </div>
 
-        <label className="mt-3 flex cursor-pointer select-none items-start gap-2.5">
-          <input
-            type="checkbox"
-            checked={neverSellIlliquid}
-            onChange={(e) => setNeverSellIlliquid(e.target.checked)}
-            disabled={mc.isRunning}
-            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-independence-700 focus:ring-independence-500"
-          />
-          <span className="text-sm text-gray-700 dark:text-gray-300">
-            Never sell my property to cover spending
-            <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
-              Spends only from savings.
-            </span>
-          </span>
-        </label>
-
         {mc.error && (
           <Alert variant="error" className="mt-3">
             {mc.error.message}
@@ -666,7 +643,7 @@ export default function WealthOverTime(): React.ReactElement | null {
           </p>
         )}
 
-        {mc.result && mc.neverSellIlliquid !== neverSellIlliquid && (
+        {mc.result && mc.neverSellIlliquid !== property.neverSell && (
           <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
             Run again to apply the property setting — these results{" "}
             {mc.neverSellIlliquid ? "kept" : "could sell"} your property.
