@@ -114,6 +114,8 @@ export interface Transaction {
   subAccounts?: Record<string, number>
   /** ADD only: when it was paid for, for performance (IRR). Absent means the trade date. */
   costDate?: string
+  /** The portfolio chosen to pay, or be paid. Absent: the one that funds `portfolio`, if any. */
+  cashPortfolioId?: string
 }
 
 /**
@@ -147,6 +149,7 @@ export interface TrnDto {
   modelId: string | null
   subAccounts: Record<string, number> | null
   costDate?: string | null
+  cashPortfolioId?: string | null
 }
 
 /**
