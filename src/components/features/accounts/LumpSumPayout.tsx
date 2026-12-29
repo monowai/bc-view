@@ -1,19 +1,11 @@
 import React from "react"
 import Spinner from "@components/ui/Spinner"
+import { countsBalance } from "@lib/independence/lumpSum"
 import { useLumpSumPayout } from "@components/features/independence/useLumpSumPayout"
 import { usePolicyAssumptions } from "@components/features/independence/usePolicyAssumptions"
-import type { LumpSumProjection } from "types/independence"
 
 const amount = (value: number): string =>
   `$${Math.round(value).toLocaleString()}`
-
-/**
- * Whether `payout` grew from the balance in the policy today: then its parts
- * leave that balance over. An older svc-retire counts only the premiums.
- */
-const countsBalance = (payout: LumpSumProjection, balance: number): boolean =>
-  payout.projectedPayout - payout.totalContributions - payout.interestEarned >
-  balance / 2
 
 interface LumpSumPayoutProps {
   /** Undefined while the profile has no year of birth. */

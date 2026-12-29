@@ -95,7 +95,38 @@ describe("useIndependencePlanProjections", () => {
       payoutAge: 65,
       inflationRate: 0.03,
       retirementAge: 60,
+      startingBalance: 100000,
     })
+  })
+
+  it("shows the service's payout as it is when the balance is counted in it", async () => {
+    ;(global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          data: {
+            projectedPayout: 480000,
+            totalContributions: 150000,
+            interestEarned: 230000,
+          },
+        }),
+    })
+    const lumpSumAssets = [
+      {
+        config: { assetId: "a1", payoutAge: 65, expectedReturnRate: 0.05 },
+        assetName: "Pension Fund",
+        currentValue: 100000,
+        category: "Policy",
+      },
+    ]
+    const { result } = renderHook(() =>
+      useIndependencePlanProjections(lumpSumAssets, 40, "NZD", 0.03, 60),
+    )
+    await waitFor(() =>
+      expect(result.current.pensionProjections).toMatchObject([
+        { projectedValue: 480000 },
+      ]),
+    )
   })
 
   it("spreads a yearly premium over its months", async () => {

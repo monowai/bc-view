@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react"
 import type { PensionProjection } from "@lib/independence/planHelpers"
+import { countsBalance } from "@lib/independence/lumpSum"
 import { monthlyPremium } from "@lib/independence/policyAssumptions"
 import { toErrorMessage } from "@lib/formatters"
 import { projectLumpSum } from "@utils/api/client/independence"
@@ -74,7 +75,7 @@ export function useIndependencePlanProjections(
         }
 
         try {
-          const { projectedPayout } = await projectLumpSum({
+          const payout = await projectLumpSum({
             monthlyContribution: monthlyPremium(
               config.monthlyContribution,
               config.contributionFrequency,
@@ -84,17 +85,21 @@ export function useIndependencePlanProjections(
             payoutAge: config.payoutAge,
             inflationRate,
             retirementAge,
+            startingBalance: currentValue,
           })
 
-          const yearsToMaturity = config.payoutAge - currentAge
-          const grownCurrentValue =
-            currentValue *
-            Math.pow(1 + config.expectedReturnRate, yearsToMaturity)
+          const grownCurrentValue = countsBalance(payout, currentValue)
+            ? 0
+            : currentValue *
+              Math.pow(
+                1 + config.expectedReturnRate,
+                config.payoutAge - currentAge,
+              )
           projections.push({
             assetId: config.assetId,
             assetName,
             currentValue,
-            projectedValue: grownCurrentValue + projectedPayout,
+            projectedValue: grownCurrentValue + payout.projectedPayout,
             payoutAge: config.payoutAge,
             currency: config.rentalCurrency || planCurrency,
             category,
