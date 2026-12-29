@@ -107,6 +107,9 @@ jest.mock("@components/features/independence/scenario/useScenario", () => ({
 jest.mock(
   "@components/features/independence/scenario/scenarioToPayload",
   () => ({
+    ...jest.requireActual(
+      "@components/features/independence/scenario/scenarioToPayload",
+    ),
     applyRealReturn: () => ({
       cashReturnRate: 0.02,
       equityReturnRate: 0.07,

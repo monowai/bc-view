@@ -259,14 +259,28 @@ describe("independence debug page", () => {
     expect(screen.queryByText("Resolved Inputs")).not.toBeInTheDocument()
   })
 
-  it("falls back to default ages when neither plan nor settings know them", async () => {
+  it("guesses no age when neither plan nor settings know it", async () => {
     mockSettings = undefined
     mockPlansResult = { data: { data: [basePlan] }, isLoading: false }
     renderWithPlansArriving()
     expect(await screen.findByRole("combobox")).toBeInTheDocument()
-    // default current age 50, life expectancy 90
-    expect(screen.getAllByText("50").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("90").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Not set")).toHaveLength(3)
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled(), {
+      timeout: 3000,
+    })
+    const body = lastBody()
+    expect(body).not.toHaveProperty("currentAge")
+    expect(body).not.toHaveProperty("retirementAge")
+    expect(body).not.toHaveProperty("lifeExpectancy")
+  })
+
+  it("sends the retirement age the owner set", async () => {
+    mockSettings = { ...mockSettings, targetIndependenceAge: 60 }
+    renderWithPlansArriving()
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled(), {
+      timeout: 3000,
+    })
+    expect(lastBody().retirementAge).toBe(60)
   })
 
   it("reports no local PV or bridge when there is no guaranteed income", async () => {
