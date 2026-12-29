@@ -90,6 +90,24 @@ describe("scenarioToPayload", () => {
     expect(payload.inflationRate).toBe(0)
   })
 
+  // A work scenario's pay is svc-retire's to know: a 0 would take its place.
+  it("leaves out the saving of a plan that states no pay", () => {
+    const payload = scenarioToPayload(scenario, {
+      ...ctx,
+      monthlyInvestment: 0,
+    })
+    expect(payload).not.toHaveProperty("monthlyContribution")
+  })
+
+  it("sends a saving of 0 when spending takes all of the pay", () => {
+    const payload = scenarioToPayload(scenario, {
+      ...ctx,
+      plan: { ...plan, workingIncomeMonthly: 4000 },
+      monthlyInvestment: 0,
+    })
+    expect(payload.monthlyContribution).toBe(0)
+  })
+
   it("leaves out assets that are not known, never sending them as 0", () => {
     const body = JSON.parse(
       JSON.stringify(

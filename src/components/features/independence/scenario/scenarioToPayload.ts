@@ -112,7 +112,12 @@ export function scenarioToPayload(
   // 9 portfolios + his monthly investment land on Ruby's projection).
   if (!ctx.isSharedPlan) {
     payload.portfolioIds = ctx.selectedPortfolioIds
-    payload.monthlyContribution = ctx.monthlyInvestment
+    // Without pay on the plan a 0 is no figure of its owner's, and would take
+    // the place of what svc-retire finds the work scenario saves.
+    const statesPay = ctx.plan.workingIncomeMonthly || ctx.plan.bonusMonthly
+    if (ctx.monthlyInvestment || statesPay) {
+      payload.monthlyContribution = ctx.monthlyInvestment
+    }
   }
 
   // Age-related inputs come from the viewer's UserIndependenceSettings via

@@ -4,6 +4,10 @@ import {
   useUnifiedProjection,
   useFiProjectionSimple,
 } from "@components/features/independence/useUnifiedProjection"
+import {
+  DEFAULT_SCENARIO_STATE,
+  type ScenarioState,
+} from "@components/features/independence/scenario/types"
 import type { RetirementPlan } from "types/independence"
 import type { AssetBreakdown } from "@components/features/independence/useAssetBreakdown"
 
@@ -111,6 +115,21 @@ describe("useUnifiedProjection", () => {
     const body = bodyOf(0)
     expect(body).not.toHaveProperty("liquidAssets")
     expect(body).not.toHaveProperty("portfolioIds")
+  })
+
+  it("sends no figure before the sliders are filled, and then a chosen 0 too", async () => {
+    const { rerender } = renderHook(
+      ({ scenario }: { scenario: ScenarioState }) =>
+        useUnifiedProjection({ plan, assets, scenario }),
+      { initialProps: { scenario: DEFAULT_SCENARIO_STATE } },
+    )
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1))
+    expect(bodyOf(0)).not.toHaveProperty("monthlyExpenses")
+    expect(bodyOf(0)).not.toHaveProperty("monthlyContribution")
+
+    rerender({ scenario: { ...DEFAULT_SCENARIO_STATE, monthlyExpenses: 0 } })
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+    expect(bodyOf(1).monthlyExpenses).toBe(0)
   })
 
   it("records the baseline when the scenario is at baseline", async () => {
