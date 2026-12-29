@@ -1,9 +1,9 @@
 import React, { useState } from "react"
 import CurrencySelect from "@components/features/brokers/statementImport/CurrencySelect"
 import { toErrorMessage } from "@lib/formatters"
+import { INPUT_CLS_COMPACT } from "@utils/ui/formClasses"
 
-const FIELD =
-  "w-full rounded border border-gray-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-independence-500"
+const FIELD = `w-full ${INPUT_CLS_COMPACT}`
 
 /** Longer than any account or portfolio needs to be called. */
 const MAX_NAME = 50

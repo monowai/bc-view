@@ -301,9 +301,7 @@ describe("BankAccountPicker", () => {
     refusal = { status: 400, message: "Unable to resolve asset UOB-1234" }
     show()
     press("New account")
-    fireEvent.change(screen.getByLabelText("Name"), {
-      target: { value: "Rainy day" },
-    })
+    typeName("Rainy day")
     press("Create")
 
     expect(await screen.findByRole("alert")).toHaveTextContent(

@@ -10,7 +10,7 @@ import {
 } from "@components/features/independence/PayslipAccountSelects"
 import { accountsKey, createAssets } from "@utils/api/client/assets"
 import { createPortfolios, portfoliosKey } from "@utils/api/client/portfolios"
-import { ApiError, dataOrThrow } from "@utils/api/client/request"
+import { dataOrThrow } from "@utils/api/client/request"
 import {
   FALLBACK_CURRENCY,
   newPortfolioFor,
@@ -67,10 +67,9 @@ export default function BankAccountPicker({
     (a) => fixed || currency === null || a.currency === currency,
   )
   // One that no portfolio holds can go into a new one; with no portfolio at all, there is nothing to wait for.
+  const noPortfolio = data !== undefined && portfolios.length === 0
   const canAddPortfolio =
-    !fixed &&
-    data !== undefined &&
-    (portfolios.length === 0 || (holders.ids && holding.length === 0))
+    !fixed && (noPortfolio || (data && holders.ids && holding.length === 0))
   // No portfolio is taken before it is known who holds the account.
   const suggested =
     holders.ids && (holding[0]?.id ?? solePortfolioId(portfolios))
@@ -79,18 +78,22 @@ export default function BankAccountPicker({
       onChange({ ...value, portfolioId: suggested })
   }, [fixed, value, suggested, onChange])
 
+  const chooseAccount = (cashAssetId: string, ccy?: string): void => {
+    onChange({ cashAssetId, portfolioId: "" })
+    if (currency === null && ccy) onCurrency?.(ccy)
+  }
+
   const createAccount = async (name: string, ccy: string): Promise<void> => {
+    const res = await createAssets(newBankAccountRequest(name, ccy))
+    // svc-data refuses a code in use without saying so.
+    if (res.status >= 400 && res.status < 500)
+      throw new Error(
+        "The account could not be created. If you already have one with this name, use another.",
+      )
     const made = await dataOrThrow<Record<string, Asset>>(
-      await createAssets(newBankAccountRequest(name, ccy)),
+      res,
       "The account could not be created.",
-    ).catch((err: unknown) => {
-      // svc-data refuses a code in use without saying so.
-      throw err instanceof ApiError && err.status < 500
-        ? new Error(
-            "The account could not be created. If you already have one with this name, use another.",
-          )
-        : err
-    })
+    )
     // Listed at once, so that it can be shown as chosen.
     await mutate(
       accountsKey,
@@ -98,8 +101,7 @@ export default function BankAccountPicker({
         now && { data: { ...now.data, ...made } },
     )
     setCreating(null)
-    onChange({ cashAssetId: Object.values(made)[0].id, portfolioId: "" })
-    if (currency === null) onCurrency?.(ccy)
+    chooseAccount(Object.values(made)[0].id, ccy)
   }
 
   const createPortfolio = async (name: string, ccy: string): Promise<void> => {
@@ -124,74 +126,6 @@ export default function BankAccountPicker({
         Could not look up your portfolios. Try again later.
       </p>
     )
-  const picker = (
-    <fieldset
-      disabled={fixed || creating !== null}
-      className="flex flex-wrap items-center gap-3 text-sm text-gray-700"
-    >
-      <legend className="sr-only">Bank account</legend>
-      {offered.length === 0 && !fixed && (
-        <p className="text-amber-700">
-          You have no bank account{currency && ` in ${currency}`} yet.
-        </p>
-      )}
-      {(offered.length > 0 || fixed) && (
-        <label className="flex items-center gap-2">
-          Account
-          <select
-            id="spend-account"
-            value={value.cashAssetId}
-            onChange={(e) => {
-              const chosen = offered.find((a) => a.id === e.target.value)
-              onChange({ cashAssetId: chosen?.id ?? "", portfolioId: "" })
-              if (currency === null && chosen) onCurrency?.(chosen.currency)
-            }}
-            className={SELECT}
-          >
-            <option value="">Choose an account</option>
-            {offered.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name} ({a.currency})
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {!fixed && (
-        <button
-          type="button"
-          onClick={() => setCreating("account")}
-          className={NEW}
-        >
-          New account
-        </button>
-      )}
-      {portfolios.length > 1 && (fixed || holders.ids) && (
-        <label className="flex items-center gap-2">
-          Portfolio
-          <PayslipPortfolioSelect
-            id="spend-account-portfolio"
-            value={value.portfolioId}
-            onChange={(portfolioId) => onChange({ ...value, portfolioId })}
-            className={SELECT}
-            portfolios={choices}
-          />
-        </label>
-      )}
-      {data && portfolios.length === 0 && (
-        <p className="text-amber-700">You have no portfolio yet.</p>
-      )}
-      {canAddPortfolio && (
-        <button
-          type="button"
-          onClick={() => setCreating("portfolio")}
-          className={NEW}
-        >
-          New portfolio
-        </button>
-      )}
-    </fieldset>
-  )
   const usual =
     currency ??
     accounts.find((a) => a.id === value.cashAssetId)?.currency ??
@@ -199,7 +133,71 @@ export default function BankAccountPicker({
     FALLBACK_CURRENCY
   return (
     <div className="flex flex-col gap-3">
-      {picker}
+      <fieldset
+        disabled={fixed || creating !== null}
+        className="flex flex-wrap items-center gap-3 text-sm text-gray-700"
+      >
+        <legend className="sr-only">Bank account</legend>
+        {offered.length === 0 && !fixed && (
+          <p className="text-amber-700">
+            You have no bank account{currency && ` in ${currency}`} yet.
+          </p>
+        )}
+        {(offered.length > 0 || fixed) && (
+          <label className="flex items-center gap-2">
+            Account
+            <select
+              id="spend-account"
+              value={value.cashAssetId}
+              onChange={(e) => {
+                const chosen = offered.find((a) => a.id === e.target.value)
+                chooseAccount(chosen?.id ?? "", chosen?.currency)
+              }}
+              className={SELECT}
+            >
+              <option value="">Choose an account</option>
+              {offered.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} ({a.currency})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!fixed && (
+          <button
+            type="button"
+            onClick={() => setCreating("account")}
+            className={NEW}
+          >
+            New account
+          </button>
+        )}
+        {portfolios.length > 1 && (fixed || holders.ids) && (
+          <label className="flex items-center gap-2">
+            Portfolio
+            <PayslipPortfolioSelect
+              id="spend-account-portfolio"
+              value={value.portfolioId}
+              onChange={(portfolioId) => onChange({ ...value, portfolioId })}
+              className={SELECT}
+              portfolios={choices}
+            />
+          </label>
+        )}
+        {noPortfolio && (
+          <p className="text-amber-700">You have no portfolio yet.</p>
+        )}
+        {canAddPortfolio && (
+          <button
+            type="button"
+            onClick={() => setCreating("portfolio")}
+            className={NEW}
+          >
+            New portfolio
+          </button>
+        )}
+      </fieldset>
       {creating === "account" && (
         <CreateInline
           title="New bank account"
