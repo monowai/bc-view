@@ -325,19 +325,19 @@ export default function FiMetrics({
             {/* Years to FI */}
             {yearsToFi != null && yearsToFi > 0 && !isFi && (
               <div className="py-2 border-t border-gray-100">
-                <div className="flex justify-between items-center">
+                <div className="flex justify-between items-center gap-3">
                   <InfoTooltip text="Estimated years until you reach your FI Number using nominal returns. The 'real' value uses inflation-adjusted returns (matches online FIRE calculators).">
-                    <span className="text-gray-600 flex items-center gap-2">
+                    <span className="text-gray-600 flex flex-wrap items-center gap-x-2">
                       <i className="fas fa-calendar-alt text-blue-600"></i>
                       Years to FI
                       {currentAge && yearsUntilFi !== null && (
-                        <span className="text-xs text-gray-500">
+                        <span className="whitespace-nowrap text-xs text-gray-500">
                           (age {currentAge} → {currentAge + yearsUntilFi})
                         </span>
                       )}
                     </span>
                   </InfoTooltip>
-                  <span className="font-semibold text-gray-900">
+                  <span className="whitespace-nowrap font-semibold text-gray-900">
                     {hideValues
                       ? HIDDEN_VALUE
                       : formatKnown(yearsUntilFi, inYears)}

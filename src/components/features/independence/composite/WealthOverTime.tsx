@@ -144,7 +144,8 @@ export default function WealthOverTime(): React.ReactElement | null {
     ],
     [projection],
   )
-  const madeOf = useMemo(() => buildWealthJourneyChartData(allRows), [allRows])
+  // Both views show the same moment, or one age would have two amounts.
+  const madeOf = buildWealthJourneyChartData(allRows, answers?.isRising)
 
   const phaseBands = useMemo(
     () =>

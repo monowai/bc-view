@@ -254,7 +254,7 @@ export default function PlanFiOverviewTab({
                   <span className="text-gray-500 mr-1.5">−</span>
                   Guaranteed income (pension + benefits + other)
                 </span>
-                <span className="tabular-nums font-medium text-sm text-green-700">
+                <span className="whitespace-nowrap tabular-nums font-medium text-sm text-green-700">
                   {hideValues
                     ? HIDDEN_VALUE
                     : formatKnown(

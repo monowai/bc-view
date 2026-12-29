@@ -21,7 +21,11 @@ import ChartFrame from "@components/features/independence/ChartFrame"
 import CollapsibleSection from "@components/ui/CollapsibleSection"
 import { RetirementProjection, YearlyProjection } from "types/independence"
 import { HIDDEN_VALUE } from "@lib/independence/planHelpers"
-import { netHousingValue } from "@lib/independence/wealthJourneyChartData"
+import { yearsOf } from "@lib/independence/fiTrajectory"
+import {
+  lockedLayers,
+  wealthLayers,
+} from "@lib/independence/wealthJourneyChartData"
 import { ageAxisDomain, ageAxisTicks } from "@lib/independence/ageAxis"
 import { deriveBridgeWindow } from "@lib/independence/bridgeWindow"
 import {
@@ -168,69 +172,25 @@ export default function TimelineTabContent({
   // adjusted projection. Used to gate the "compared to baseline" UI.
   const hasActiveWhatIf = baselineProjection !== null
 
-  // Combine accumulation and drawdown for chart. Sub-bucket fields drive
-  // the stacked-area visualisation (Liquid + Housing + CPF LIFE principal).
-  // Locked layers grow even after liquid depletes, so the chart shows
-  // each separately instead of lumping into a single Total Wealth line.
-  // CPF MA is excluded — see comment on hasAnnuitizedLayer.
-  const fullJourneyData = useMemo(() => {
-    if (!projection) return []
-
-    const accumulationData = (projection.accumulationProjections || []).map(
-      (year) => ({
-        age: year.age,
-        endingBalance: year.endingBalance,
-        accumulationBalance: year.endingBalance,
-        retirementBalance: null as number | null,
-        totalWealth: year.totalWealth,
-        liquidValue: year.endingBalance,
-        housingValue: netHousingValue(year),
-        annuitizedValue: year.annuitizedValue ?? 0,
-        contribution: year.contribution,
-        investmentGrowth: year.investmentGrowth,
-        phase: "accumulation" as const,
-      }),
-    )
-
-    const retirementData = projection.yearlyProjections.map((year, index) => ({
-      age: year.age,
-      endingBalance: year.endingBalance,
-      accumulationBalance:
-        index === 0 ? year.endingBalance : (null as number | null),
-      retirementBalance: year.endingBalance,
-      totalWealth: year.totalWealth,
-      liquidValue: year.endingBalance,
-      housingValue: netHousingValue(year),
-      annuitizedValue: year.annuitizedValue ?? 0,
-      withdrawals: year.withdrawals,
-      investment: year.investment,
-      unfundedExpense: year.unfundedExpense ?? 0,
-      phase: "retirement" as const,
-    }))
-
-    return [...accumulationData, ...retirementData]
-  }, [projection])
+  // What is held as each year opens, as on the FI chart: one age must not have
+  // two amounts. Locked layers grow even after liquid depletes, so each is
+  // drawn separately instead of lumping into a single Total Wealth line. CPF MA
+  // is never stacked: it is an earmarked healthcare reserve, not drawdownable
+  // wealth.
+  const fullJourneyData = useMemo(
+    () => (projection ? wealthLayers(yearsOf(projection), true) : []),
+    [projection],
+  )
 
   // Hide stacked layers (and their legend entries) when the user has none
   // of that asset class. Mary has no housing → drop the Housing band.
-  // Mike has no CPF → drop the CPF LIFE band. CPF MA is never stacked here
-  // — it's an earmarked healthcare reserve, not drawdownable wealth — so
-  // the layer doesn't exist regardless of who's viewing.
-  const hasHousingLayer = useMemo(
-    () => fullJourneyData.some((p) => (p.housingValue ?? 0) > 0),
-    [fullJourneyData],
-  )
-  const hasAnnuitizedLayer = useMemo(
-    () => fullJourneyData.some((p) => (p.annuitizedValue ?? 0) > 0),
-    [fullJourneyData],
-  )
+  // Mike has no CPF → drop the CPF LIFE band.
+  const { hasHousingLayer, hasAnnuitizedLayer } = lockedLayers(fullJourneyData)
 
   // Age axis pinned to (current age → life expectancy) so both charts share
   // the same horizon even when the trajectory depletes before life expectancy.
   const ageAxis = useMemo(() => {
-    const ages = fullJourneyData
-      .map((d) => d.age)
-      .filter((a): a is number => a !== undefined)
+    const ages = fullJourneyData.map((d) => d.age)
     const [minAge, maxAge] = ageAxisDomain(undefined, lifeExpectancy, ages)
     return {
       domain: [minAge, maxAge] as [number, number],
@@ -249,13 +209,12 @@ export default function TimelineTabContent({
       return fullJourneyData
 
     const fireBalanceMap = new Map(
-      firePathProjections.map((d) => [d.age, d.endingBalance]),
+      firePathProjections.map((d) => [d.age, d.startingBalance]),
     )
 
     return fullJourneyData.map((point) => ({
       ...point,
-      fireBalance:
-        point.age != null ? (fireBalanceMap.get(point.age) ?? null) : null,
+      fireBalance: fireBalanceMap.get(point.age) ?? null,
     }))
   }, [fullJourneyData, projection?.firePathProjections])
 
@@ -263,17 +222,13 @@ export default function TimelineTabContent({
   const chartDataWithBaseline = useMemo(() => {
     if (!baselineProjection || !hasActiveWhatIf) return chartDataWithFirePath
 
-    const map = new Map<number, number>()
-    for (const y of baselineProjection.accumulationProjections || []) {
-      if (y.age != null) map.set(y.age, y.endingBalance)
-    }
-    for (const y of baselineProjection.yearlyProjections) {
-      if (y.age != null) map.set(y.age, y.endingBalance)
-    }
+    const map = new Map(
+      yearsOf(baselineProjection).map((y) => [y.age, y.startingBalance]),
+    )
 
     return chartDataWithFirePath.map((point) => ({
       ...point,
-      baselineBalance: point.age != null ? (map.get(point.age) ?? null) : null,
+      baselineBalance: map.get(point.age) ?? null,
     }))
   }, [chartDataWithFirePath, baselineProjection, hasActiveWhatIf])
 
@@ -364,14 +319,7 @@ export default function TimelineTabContent({
         }
       >
         <ChartFrame heightClass="h-56 sm:h-72">
-          <ComposedChart
-            data={
-              (chartDataWithBaseline.length > 0
-                ? chartDataWithBaseline
-                : projection.yearlyProjections) as Record<string, unknown>[]
-            }
-            margin={CHART_MARGIN}
-          >
+          <ComposedChart data={chartDataWithBaseline} margin={CHART_MARGIN}>
             <CartesianGrid {...CHART_GRID_PROPS} />
             <XAxis
               {...AGE_AXIS_PROPS}

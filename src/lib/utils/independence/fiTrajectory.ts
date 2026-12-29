@@ -1,11 +1,15 @@
 import type { YearlyPercentileBand } from "types/independence"
 
 /** One projected year, as every projection of svc-retire gives it. */
-interface ProjectedYear {
+export interface ProjectedYear {
   age?: number
   year: number
   startingBalance: number
   endingBalance: number
+  /** What is locked at the year's end. */
+  housingValue?: number
+  cpfNonLiquidValue?: number
+  annuitizedValue?: number
 }
 
 /** One point of a chart of the balance against the FI target. */

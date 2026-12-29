@@ -132,7 +132,7 @@ export function FanChart({
                 <div className="bg-white border border-gray-200 rounded-lg shadow-lg p-3 text-xs max-w-xs">
                   <div className="mb-2">
                     <span className="font-semibold text-gray-700">
-                      Age {label}
+                      End of age {label}
                     </span>
                   </div>
                   <div className="space-y-1">
