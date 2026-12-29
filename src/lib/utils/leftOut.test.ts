@@ -2,6 +2,7 @@ import type { LeftOut, MoneyValues, Position } from "types/beancounter"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
 import {
   completeValue,
+  dayChangeOf,
   gainLeftOut,
   knownPart,
   knownTotal,
@@ -33,6 +34,7 @@ const acme: LeftOut = {
   code: "ACME",
   name: "ACME Co",
   reason: "NO_PRICE",
+  debt: false,
 }
 
 describe("the known part of what is held", () => {
@@ -119,6 +121,7 @@ describe("what a value and a gain leave out", () => {
     code: "PENSION",
     name: "Pension",
     reason: "NO_COST",
+    debt: false,
   }
   const later = { ...acme, reason: "LATER" } as unknown as LeftOut
 
@@ -141,5 +144,63 @@ describe("what a value and a gain leave out", () => {
     expect(completeValue({ marketValue: 100, leftOut: [later] })).toBeNull()
     expect(completeValue({ marketValue: 100, leftOut: [pension] })).toBe(100)
     expect(completeValue({ marketValue: 100 })).toBe(100)
+  })
+})
+
+describe("a debt that is left out", () => {
+  const overdrawn = makePosition({
+    asset: makeAsset({ id: "NZD", code: "NZD", name: "NZD account" }),
+    moneyValues: { marketValue: -500 },
+    buckets: Object.values(ValueIn),
+  })
+  const inTrade = overdrawn.moneyValues.TRADE
+  const withoutRate: Position = {
+    ...overdrawn,
+    moneyValues: {
+      ...overdrawn.moneyValues,
+      PORTFOLIO: { ...inTrade, marketValue: null, gainOnDay: null },
+    },
+  }
+  const beta = position("BETA", { marketValue: 100, gainOnDay: 5 })
+
+  it("is one when its value in its own currency is below zero", () => {
+    expect(leftOutOf(withoutRate)).toMatchObject({
+      reason: "NO_RATE",
+      debt: true,
+    })
+    expect(leftOutOf(beta).debt).toBe(false)
+  })
+
+  it("is one by its units when it has no value there either", () => {
+    const unpriced = { marketValue: null }
+    expect(
+      leftOutOf(position("ACME", { ...unpriced, total: -3 })),
+    ).toMatchObject({ reason: "NO_PRICE", debt: true })
+    expect(leftOutOf(position("ACME", { ...unpriced, total: 3 })).debt).toBe(
+      false,
+    )
+  })
+
+  it("leaves no total, and the gain of the others", () => {
+    const part = partOf(beta, withoutRate)
+    expect(part.value).toBeNull()
+    expect(part.sum((p) => p.moneyValues.PORTFOLIO.gainOnDay)).toBe(5)
+    expect(dayChangeOf([beta, withoutRate], ValueIn.PORTFOLIO)).toMatchObject({
+      gainOnDay: 5,
+      changePercent: null,
+      gainOnDayLeftOut: [{ code: "NZD" }],
+    })
+  })
+
+  it("leaves no total of parts either, unless only its cost is not known", () => {
+    const debt = leftOutOf(withoutRate)
+    expect(knownTotal([100, null], [debt])).toBeNull()
+    expect(knownTotal([100, null], [acme])).toBe(100)
+    expect(knownTotal([100, -500], [{ ...debt, reason: "NO_COST" }])).toBe(-400)
+  })
+
+  it("is named beside a gain as left out of it, for the gain is shown", () => {
+    const [named] = gainLeftOut([leftOutOf(withoutRate)])
+    expect(named).toMatchObject({ code: "NZD", debt: false })
   })
 })

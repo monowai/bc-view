@@ -206,6 +206,21 @@ describe("PortfoliosList ledger", () => {
     })
   })
 
+  it("has no total while an overdrawn portfolio has no exchange rate", () => {
+    const eur = { code: "EUR", symbol: "E" } as Currency
+    renderList([
+      ...book,
+      { ...portfolio("CCC", -400, 4, 0), currency: eur, base: eur },
+    ])
+    const summary = screen.getByTestId("portfolios-summary")
+    expect(summary).toHaveTextContent(
+      /^–No total: overdrawn CCC Fund has no exchange rate3 portfolios$/,
+    )
+    // Neither a share of the total nor a percentage of it.
+    expect(document.body).not.toHaveTextContent(/75\.0%|\+0\.25%/)
+    expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent(/––$/)
+  })
+
   it("shows each portfolio's share of the total", () => {
     renderList(book)
     const row = screen.getAllByRole("row", { name: /AAA/ })[0]

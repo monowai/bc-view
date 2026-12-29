@@ -117,6 +117,35 @@ describe("SummaryView", () => {
     expect(figure("Sales")).toHaveTextContent("$500.00")
   })
 
+  it("says why there is no total, in place of the chart, while a debt is left out", async () => {
+    const debt = {
+      assetId: "n",
+      code: "NZD",
+      name: "NZD account",
+      reason: "NO_RATE" as const,
+      debt: true,
+    }
+    renderSummary("Asset Classification", [
+      { ...slice("Cash", 0, 0, 0), value: null, leftOut: [debt] },
+      slice("Equity", 10000, 120, 0.2),
+    ])
+    const note = "No total: overdrawn NZD account has no exchange rate"
+    const equity = rowFor("Equity")
+    expect(equity).toHaveTextContent("$10,000.00")
+    expect(within(equity).queryByText("100.0%")).toBeNull()
+    for (const view of ["Donut chart", "Bar chart"]) {
+      await userEvent.click(screen.getByRole("button", { name: view }))
+      expect(screen.getAllByText(note)).toHaveLength(2)
+      expect(
+        document.querySelector(".recharts-responsive-container"),
+      ).toBeNull()
+    }
+    // Leaving its group out leaves a total to show.
+    await userEvent.click(rowFor("Cash"))
+    expect(screen.queryByText(note)).toBeNull()
+    expect(within(equity).getByText("100.0%")).toBeVisible()
+  })
+
   it("names an overdraft under a chart that cannot draw it, and lists its share below zero", async () => {
     renderSummary("Asset Classification", [
       slice("Cash", -2000, 0, 0),

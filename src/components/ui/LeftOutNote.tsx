@@ -1,7 +1,7 @@
 import React, { useState } from "react"
 import type { LeftOut } from "types/beancounter"
 import { countOf } from "@lib/formatters"
-import { nameOf, namesOf } from "@lib/leftOut"
+import { debtsLeftOut, nameOf, namesOf } from "@lib/leftOut"
 
 const MAX_NAMED = 3
 
@@ -12,10 +12,22 @@ const REASON: Record<LeftOut["reason"], string> = {
   NO_VALUE: "no value to show",
 }
 
+const reasonOf = ({ reason }: LeftOut): string => REASON[reason] ?? "not known"
+
+/** Why there is no total: each debt it would leave out, by its own reason. */
+function noTotalText(debts: LeftOut[]): string {
+  const reasons = [...new Set(debts.map(reasonOf))].map((reason) => {
+    const items = debts.filter((item) => reasonOf(item) === reason)
+    return `overdrawn ${namesOf(items)} ${items.length === 1 ? "has" : "have"} ${reason}`
+  })
+  return `No total: ${reasons.join(", ")}`
+}
+
 /**
  * What the total beside it leaves out: "without Acme", or "without 4
- * holdings" with the names on hover or tap. Nothing when it is complete, as
- * when an older service sends no list.
+ * holdings" with the names on hover or tap. Without a debt there is no total,
+ * and it says why. Nothing when it is complete, as when an older service sends
+ * no list.
  */
 export default function LeftOutNote({
   leftOut = [],
@@ -29,12 +41,13 @@ export default function LeftOutNote({
   const [open, setOpen] = useState(false)
   if (leftOut.length === 0) return null
   const reasons = leftOut
-    .map((item) => `${nameOf(item)}: ${REASON[item.reason] ?? "not known"}`)
+    .map((item) => `${nameOf(item)}: ${reasonOf(item)}`)
     .join(", ")
-  if (leftOut.length <= MAX_NAMED) {
+  const debts = debtsLeftOut(leftOut)
+  if (debts.length > 0 || leftOut.length <= MAX_NAMED) {
     return (
       <span className={className} title={reasons}>
-        {`without ${namesOf(leftOut)}`}
+        {debts.length > 0 ? noTotalText(debts) : `without ${namesOf(leftOut)}`}
       </span>
     )
   }

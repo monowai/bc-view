@@ -1,12 +1,12 @@
 import React from "react"
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts"
 import type { LeftOut } from "types/beancounter"
-import { AllocationSlice } from "@lib/allocation/aggregateHoldings"
+import { AllocationSlice, slicesTotal } from "@lib/allocation/aggregateHoldings"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { formatPercentValue } from "@lib/formatters"
 import { drawable, notDrawnNote, percentOf } from "@lib/known"
-import { knownTotal, mergeLeftOut } from "@lib/leftOut"
+import { leavesOutDebt, mergeLeftOut } from "@lib/leftOut"
 
 interface AllocationChartProps {
   data: AllocationSlice[]
@@ -153,7 +153,8 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
   )
 
   // Recalculate percentages based on filtered total
-  const filteredTotal = knownTotal(filteredData.map((slice) => slice.value))
+  const filteredTotal = slicesTotal(filteredData)
+  const leftOut = mergeLeftOut(filteredData.map((slice) => slice.leftOut))
   const notDrawn = notDrawnNote(filteredData)
   const chartData = drawable(filteredData).map((slice) => ({
     ...slice,
@@ -177,7 +178,7 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
               }
               return slice
             })}
-            leftOut={mergeLeftOut(filteredData.map((slice) => slice.leftOut))}
+            leftOut={leftOut}
             currencySymbol={currencySymbol}
             filteredTotal={filteredTotal}
             totalValue={totalValue}
@@ -186,30 +187,36 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
           />
         </div>
 
-        {/* Donut Chart */}
+        {/* Donut Chart, or why there are no shares to draw */}
         <div className="flex-shrink-0 lg:w-1/2">
-          <div className="h-64 lg:h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={chartData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={100}
-                  paddingAngle={2}
-                  dataKey="value"
-                  nameKey="label"
-                >
-                  {chartData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip content={<CustomTooltip />} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          {notDrawn && <p className="text-xs text-gray-500">{notDrawn}</p>}
+          {leavesOutDebt(leftOut) ? (
+            <LeftOutNote leftOut={leftOut} />
+          ) : (
+            <>
+              <div className="h-64 lg:h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={chartData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      paddingAngle={2}
+                      dataKey="value"
+                      nameKey="label"
+                    >
+                      {chartData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<CustomTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              {notDrawn && <p className="text-xs text-gray-500">{notDrawn}</p>}
+            </>
+          )}
         </div>
       </div>
     </div>

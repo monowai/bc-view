@@ -214,6 +214,29 @@ describe("PerformanceHeatmap", () => {
     expect(screen.queryByText("Group Beta")).not.toBeInTheDocument()
   })
 
+  it("has no total while something sold short has no price", () => {
+    const groups = buildHoldingGroups()
+    const short = makePosition({
+      asset: makeAsset({ id: "short", code: "SHRT", name: "Short Co" }),
+      moneyValues: { marketValue: null },
+      quantityValues: { total: -5 },
+    })
+    render(
+      <PerformanceHeatmap
+        holdingGroups={{
+          ...groups,
+          Short: makeHoldingGroup({ positions: [short] }),
+        }}
+        valueIn={VALUE_IN}
+        portfolio={PORTFOLIO}
+        viewByGroup={false}
+      />,
+    )
+    expect(screen.getByText(/^Total:/)).toHaveTextContent(
+      /– No total: overdrawn Short Co has no price$/,
+    )
+  })
+
   it("Groups mode opens a dialog listing a sector group's assets on click, merging assets across differing asset categories", () => {
     render(
       <PerformanceHeatmap

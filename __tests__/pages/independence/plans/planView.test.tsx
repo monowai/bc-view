@@ -117,6 +117,7 @@ jest.mock(
 )
 
 jest.mock("@lib/allocation/aggregateHoldings", () => ({
+  ...jest.requireActual("@lib/allocation/aggregateHoldings"),
   transformToAllocationSlices: () => [
     { key: "Cash", value: 1000, label: "Cash" },
     { key: "Property", value: 5000, label: "Property" },

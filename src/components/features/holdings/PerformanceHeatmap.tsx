@@ -352,10 +352,6 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
     return cells
   }, [holdingGroups, valueIn])
 
-  const totalMarketValue = knownTotal(
-    assetCells.map((cell) => cell.marketValue),
-  )
-
   // Groups mode: regroup the flat asset cells by sector/industry
   // classification (asset.sector), ignoring the page's groupBy entirely.
   const classificationGroups: GroupedCells[] = useMemo(() => {
@@ -420,6 +416,10 @@ export const PerformanceHeatmap: React.FC<PerformanceHeatmapProps> = ({
     classificationGroups.map((g) => g.totals.leftOut),
   )
   const gainNote = gainLeftOut(leftOut)
+  const totalMarketValue = knownTotal(
+    assetCells.map((cell) => cell.marketValue),
+    leftOut,
+  )
 
   const activeCells = viewMode === "groups" ? groupCells : assetCells
 

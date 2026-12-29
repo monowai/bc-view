@@ -3,10 +3,10 @@ import { Holdings, HoldingContract } from "types/beancounter"
 import { calculateHoldings } from "@lib/holdings/calculateHoldings"
 import { sortPositions, SortConfig } from "@lib/holdings/sortHoldings"
 import {
+  slicesTotal,
   transformHoldingsToAllocationSlices,
   GroupingMode,
 } from "@lib/allocation/aggregateHoldings"
-import { knownTotal } from "@lib/leftOut"
 import { ViewMode } from "@components/features/holdings/ViewToggle"
 import { useHoldingState } from "@lib/holdings/holdingState"
 import {
@@ -176,7 +176,7 @@ export function useHoldingsView(
   }, [holdings, holdingState.valueIn.value])
 
   const allocationTotalValue = useMemo(() => {
-    return knownTotal(allocationData.map((slice) => slice.value))
+    return slicesTotal(allocationData)
   }, [allocationData])
 
   return {

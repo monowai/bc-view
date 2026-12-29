@@ -17,6 +17,7 @@ import { ProgressBar } from "@components/ui/ProgressBar"
 import {
   AllocationSlice,
   GroupingMode,
+  slicesTotal,
 } from "@lib/allocation/aggregateHoldings"
 import { getGroupComparator } from "@lib/categoryMapping"
 import {
@@ -29,7 +30,7 @@ import { drawable, notDrawnNote, percentOf } from "@lib/known"
 import {
   dayChangeOf,
   gainLeftOut,
-  knownTotal,
+  leavesOutDebt,
   mergeLeftOut,
   valueLeftOut,
 } from "@lib/leftOut"
@@ -252,7 +253,11 @@ const SummaryView: React.FC<SummaryViewProps> = ({
       })),
     [filteredAllocation, convert],
   )
-  const filteredTotal = knownTotal(converted.map((slice) => slice.value))
+  const filteredTotal = slicesTotal(converted)
+  const filteredLeftOut = mergeLeftOut(converted.map((slice) => slice.leftOut))
+  // Without a total there are no shares to draw.
+  const isWithoutTotal = leavesOutDebt(filteredLeftOut)
+  const drawnAs = isWithoutTotal ? "none" : chartType
   const drawn = drawable(converted)
   const notDrawn = notDrawnNote(converted)
 
@@ -428,7 +433,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
           </div>
         </div>
 
-        {chartType === "bar" && (
+        {drawnAs === "bar" && (
           <div className="h-16 mb-6">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -465,7 +470,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
             </ResponsiveContainer>
           </div>
         )}
-        {chartType === "donut" && (
+        {drawnAs === "donut" && (
           <div className="h-64 mb-6">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -495,8 +500,13 @@ const SummaryView: React.FC<SummaryViewProps> = ({
           </div>
         )}
 
-        {chartType !== "none" && notDrawn && (
+        {drawnAs !== "none" && notDrawn && (
           <p className="mb-4 text-xs text-gray-500">{notDrawn}</p>
+        )}
+        {chartType !== "none" && isWithoutTotal && (
+          <p className="mb-4 text-sm text-gray-500">
+            <LeftOutNote leftOut={filteredLeftOut} />
+          </p>
         )}
 
         {/* Allocation Table */}
@@ -623,9 +633,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                 <td className="px-2 py-2 text-gray-700">
                   {isFiltered ? "Filtered Total" : "Total"}{" "}
                   <LeftOutNote
-                    leftOut={mergeLeftOut(
-                      filteredAllocation.map((slice) => slice.leftOut),
-                    )}
+                    leftOut={filteredLeftOut}
                     className="text-xs font-normal text-gray-500"
                   />
                 </td>

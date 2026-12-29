@@ -8,6 +8,7 @@ import { rootLoader } from "@components/ui/PageLoader"
 import { Currency, FxResponse, HoldingContract } from "types/beancounter"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
 import {
+  slicesTotal,
   transformToAllocationSlices,
   GroupingMode,
 } from "@lib/allocation/aggregateHoldings"
@@ -15,7 +16,6 @@ import AllocationChart from "@components/features/allocation/AllocationChart"
 import AllocationControls from "@components/features/allocation/AllocationControls"
 import { convertAt } from "@lib/currency"
 import { totalsViewOf } from "@lib/holdings/calculateHoldings"
-import { knownTotal } from "@lib/leftOut"
 import { postFxRates } from "@utils/api/client/fx"
 import { aggregatedHoldingsCodesKey } from "@utils/api/client/holdings"
 
@@ -99,7 +99,7 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
   }, [data, groupBy, valueIn, fxRate])
 
   const totalValue = useMemo(() => {
-    return knownTotal(allocationData.map((slice) => slice.value))
+    return slicesTotal(allocationData)
   }, [allocationData])
 
   const currencySymbol = useMemo(() => {

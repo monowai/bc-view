@@ -6,14 +6,25 @@ import type { ValueInOption } from "types/constants"
 
 export const nameOf = ({ name, code }: LeftOut): string => name || code
 
+/** Whether something is owed on it: it is worth less than nothing in its own currency or, without a value there, by its units. */
+export const isDebt = ({
+  moneyValues,
+  quantityValues,
+}: {
+  moneyValues: { TRADE?: { marketValue: number | null } }
+  quantityValues: { total: number }
+}): boolean => (moneyValues.TRADE?.marketValue ?? quantityValues.total) < 0
+
 /** Why `position` has no value: its own currency needs no rate, so there only a price can be missing. */
-export function leftOutOf({ asset, moneyValues }: Position): LeftOut {
+export function leftOutOf(position: Position): LeftOut {
+  const { asset, moneyValues } = position
   const priced = (moneyValues.TRADE?.marketValue ?? null) !== null
   return {
     assetId: asset.id,
     code: asset.code,
     name: asset.name,
     reason: priced ? "NO_RATE" : "NO_PRICE",
+    debt: isDebt(position),
   }
 }
 
@@ -40,11 +51,24 @@ export const valueLeftOut = (leftOut: LeftOut[] = []): LeftOut[] =>
   leftOut.filter((item) => item.reason !== NO_COST)
 
 /**
- * What a gain or a return leaves out, when that is more than the value beside
- * it does; none otherwise, as the note on the value then says it all.
+ * The debts a value leaves out. With one there is no value to show: the rest
+ * alone would overstate what is held.
+ */
+export const debtsLeftOut = (leftOut: LeftOut[] = []): LeftOut[] =>
+  valueLeftOut(leftOut).filter((item) => item.debt)
+
+export const leavesOutDebt = (leftOut: LeftOut[] | undefined): boolean =>
+  debtsLeftOut(leftOut).length > 0
+
+/**
+ * What a gain or a return leaves out, when the note on the value beside it does
+ * not say so: it leaves out more, or there is no value. A gain is shown without
+ * a debt too, so there that is left out like any other.
  */
 export const gainLeftOut = (leftOut: LeftOut[] = []): LeftOut[] =>
-  leftOut.some((item) => item.reason === NO_COST) ? leftOut : []
+  leavesOutDebt(leftOut) || leftOut.some((item) => item.reason === NO_COST)
+    ? leftOut.map((item) => ({ ...item, debt: false }))
+    : []
 
 /** The value when nothing is left out of it: only then is a share of it one to trade on. */
 export const completeValue = ({
@@ -88,7 +112,7 @@ export interface KnownPart {
   counted: Position[]
   /** The others; none when the total is complete. */
   leftOut: LeftOut[]
-  /** Null when all that is held is left out. */
+  /** Null when all that is held is left out, or a debt is. */
   value: number | null
   /**
    * `figure` of each holding that counts, added up. A total and its gain are
@@ -121,7 +145,8 @@ export function knownPart(
   )
   const sumOfHeld: KnownPart["sum"] = (figure) =>
     isComplete || holdsKnown ? sum(figure) : null
-  return { counted, leftOut, value: sumOfHeld(valueOf), sum, sumOfHeld }
+  const value = leavesOutDebt(leftOut) ? null : sumOfHeld(valueOf)
+  return { counted, leftOut, value, sum, sumOfHeld }
 }
 
 /**
@@ -187,8 +212,15 @@ export function dayChangeOf(
   }
 }
 
-/** Known parts added up: null only when there are some and none is known. */
-export function knownTotal(parts: (number | null)[]): number | null {
+/**
+ * Known parts added up: null only when there are some and none is known, or
+ * `leftOut`, what the parts leave out, has a debt in it.
+ */
+export function knownTotal(
+  parts: (number | null)[],
+  leftOut: LeftOut[] = [],
+): number | null {
+  if (leavesOutDebt(leftOut)) return null
   const known = parts.filter((part) => part !== null)
   return known.length === 0 && parts.length > 0 ? null : sumKnown(known)
 }

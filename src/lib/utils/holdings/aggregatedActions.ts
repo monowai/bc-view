@@ -1,6 +1,6 @@
 import { Portfolio, PortfolioBreakdown, QuickSellData } from "types/beancounter"
 import { compareKnown, percentOf, timesKnown } from "../known"
-import { knownTotal } from "../leftOut"
+import { isDebt, knownTotal } from "../leftOut"
 
 /**
  * Minimal shape of the aggregated holdings groups needed to find, per asset,
@@ -123,7 +123,9 @@ export interface PortfolioWeight {
 }
 
 interface WeightedPosition {
-  moneyValues: { PORTFOLIO?: { marketValue: number | null } }
+  moneyValues: Partial<
+    Record<"PORTFOLIO" | "TRADE", { marketValue: number | null }>
+  >
   quantityValues: { total: number }
   portfolioBreakdown?: PortfolioBreakdown[]
 }
@@ -134,7 +136,8 @@ interface WeightedPosition {
  * bucket, the only one in a single currency across every position.
  * `selected` portfolios that hold nothing are listed at zero. The weights are
  * of the known part: a holding without a value is in none, and a portfolio
- * with nothing else has none. Nor has any when the view is worth zero or less.
+ * with nothing else has none. Nor has any when the view is worth zero or less,
+ * or a debt is left out of it.
  */
 export function portfolioWeights(
   positions: Record<string, WeightedPosition>,
@@ -171,7 +174,10 @@ export function portfolioWeights(
     ...row,
     value: knownTotal(parts),
   }))
-  const total = knownTotal(rows.map((row) => row.value))
+  const leavesOutDebt = Object.values(positions).some(
+    (p) => (p.moneyValues.PORTFOLIO?.marketValue ?? null) === null && isDebt(p),
+  )
+  const total = leavesOutDebt ? null : knownTotal(rows.map((row) => row.value))
   return rows
     .map(({ value, ...row }) => ({ ...row, weight: percentOf(value, total) }))
     .sort(

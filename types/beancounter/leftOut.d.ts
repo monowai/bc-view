@@ -15,4 +15,9 @@ export interface LeftOut {
    * A later service may send another; read it as NO_PRICE.
    */
   reason: "NO_PRICE" | "NO_RATE" | "NO_COST" | "NO_VALUE"
+  /**
+   * Whether it is a debt, as an overdrawn account is. A value that leaves one
+   * out is not shown at all. Missing when an older service does not say.
+   */
+  debt?: boolean
 }

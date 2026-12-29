@@ -89,3 +89,41 @@ describe("a holding whose cost is not known, or left out for a reason of a later
     )
   })
 })
+
+describe("a total that leaves out a debt", () => {
+  const debt = (
+    name: string,
+    reason: LeftOut["reason"] = "NO_RATE",
+  ): LeftOut => ({ ...leftOut(name, reason), debt: true })
+
+  it.each([
+    [
+      "an overdrawn account without a rate",
+      [debt("NZD account")],
+      "No total: overdrawn NZD account has no exchange rate",
+    ],
+    [
+      "a debt without a price",
+      [debt("Acme", "NO_PRICE")],
+      "No total: overdrawn Acme has no price",
+    ],
+    [
+      "several, each for its own reason",
+      [debt("Acme", "NO_PRICE"), debt("NZD account"), debt("EUR account")],
+      "No total: overdrawn Acme has no price, overdrawn NZD account and EUR account have no exchange rate",
+    ],
+    [
+      "one among other holdings",
+      [leftOut("Beta"), debt("NZD account")],
+      "No total: overdrawn NZD account has no exchange rate",
+    ],
+  ])("says there is none, and why: %s", (_what, items, note) => {
+    const { container } = render(<LeftOutNote leftOut={items} />)
+    expect(container).toHaveTextContent(new RegExp(`^${note}$`))
+  })
+
+  it("names what is left out as before when the service does not say it is a debt", () => {
+    render(<LeftOutNote leftOut={[leftOut("NZD account", "NO_RATE")]} />)
+    expect(screen.getByText("without NZD account")).toBeInTheDocument()
+  })
+})

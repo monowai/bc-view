@@ -11,7 +11,10 @@ import {
   buildAggregateWeightByAssetId,
   portfolioWeights,
 } from "@lib/holdings/aggregatedActions"
-import { transformToAllocationSlices } from "@lib/allocation/aggregateHoldings"
+import {
+  slicesTotal,
+  transformToAllocationSlices,
+} from "@lib/allocation/aggregateHoldings"
 import {
   SGD,
   USD,
@@ -510,5 +513,88 @@ describe("weights over several portfolios", () => {
     expect(
       buildAggregateWeightByAssetId({ g: group }, ValueIn.PORTFOLIO).size,
     ).toBe(0)
+  })
+})
+
+describe("holdings with an overdrawn account that has no exchange rate", () => {
+  const account = position("NZD", { marketValue: -500, weight: null })
+  const contract = contractOf([
+    position("SHARES", {
+      marketValue: 1_200,
+      totalGain: 200,
+      gainOnDay: 5,
+      weight: null,
+    }),
+    {
+      ...account,
+      moneyValues: {
+        ...account.moneyValues,
+        PORTFOLIO: { ...account.moneyValues.PORTFOLIO, marketValue: null },
+      },
+      asset: {
+        ...account.asset,
+        assetCategory: { id: "CASH", name: "Cash" },
+      },
+    },
+  ])
+
+  it("have no total, and the gain of the others", () => {
+    const { holdingGroups, viewTotals } = calculateHoldings(
+      contract,
+      false,
+      ValueIn.PORTFOLIO,
+      GroupBy.ASSET_CLASS,
+    )
+    expect(viewTotals).toMatchObject({
+      marketValue: null,
+      weight: null,
+      changePercent: null,
+      totalGain: 200,
+      gainOnDay: 5,
+      leftOut: [{ code: "NZD", reason: "NO_RATE", debt: true }],
+    })
+    // Its own group has no subtotal; another keeps its own, without a weight.
+    expect(holdingGroups.Cash.subTotals.PORTFOLIO.marketValue).toBeNull()
+    expect(holdingGroups.Equity.subTotals.PORTFOLIO).toMatchObject({
+      marketValue: 1_200,
+      weight: null,
+    })
+  })
+
+  it("keep their total in a view that can convert it", () => {
+    const { viewTotals } = calculateHoldings(
+      contract,
+      false,
+      ValueIn.BASE,
+      GroupBy.ASSET_CLASS,
+    )
+    expect(viewTotals.marketValue).toBe(700)
+  })
+
+  it("have no shares in an allocation", () => {
+    const slices = transformToAllocationSlices(
+      contract,
+      "category",
+      ValueIn.PORTFOLIO,
+    )
+    expect(slices).toMatchObject([
+      { key: "Equity", value: 1_200, percentage: null },
+      { key: "Cash", value: null, percentage: null, leftOut: [{ debt: true }] },
+    ])
+    expect(slicesTotal(slices)).toBeNull()
+  })
+
+  it("give no portfolio a share", () => {
+    const heldIn = (positions: Position[]): Record<string, Position> =>
+      Object.fromEntries(
+        positions.map((p) => [
+          p.asset.code,
+          { ...p, portfolioBreakdown: [makePortfolioBreakdown()] },
+        ]),
+      )
+    const [{ weight }] = portfolioWeights(
+      heldIn(Object.values(contract.positions)),
+    )
+    expect(weight).toBeNull()
   })
 })

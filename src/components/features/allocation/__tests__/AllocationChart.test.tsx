@@ -53,3 +53,40 @@ describe("AllocationChart with a holding that has no price", () => {
     expect(screen.queryByText("without Acme")).not.toBeInTheDocument()
   })
 })
+
+describe("AllocationChart with a debt that has no exchange rate", () => {
+  const debt: LeftOut = {
+    assetId: "n",
+    code: "NZD",
+    name: "NZD account",
+    reason: "NO_RATE",
+    debt: true,
+  }
+  const withDebt = [slice("Equity", 300), slice("Cash", null, [debt])]
+  const note = "No total: overdrawn NZD account has no exchange rate"
+
+  it("says why there is no total, in place of the chart", () => {
+    const { container } = render(
+      <AllocationChart data={withDebt} totalValue={null} />,
+    )
+    expect(screen.getByText("300.00")).toBeInTheDocument()
+    expect(container).not.toHaveTextContent("%")
+    expect(screen.getAllByText(note)).not.toHaveLength(0)
+    expect(container.querySelector(".recharts-responsive-container")).toBeNull()
+  })
+
+  it("draws the others once its group is left out", () => {
+    const { container } = render(
+      <AllocationChart
+        data={withDebt}
+        totalValue={null}
+        excludedCategories={new Set(["Cash"])}
+      />,
+    )
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    expect(screen.getByText("100.0%")).toBeInTheDocument()
+    expect(
+      container.querySelector(".recharts-responsive-container"),
+    ).not.toBeNull()
+  })
+})

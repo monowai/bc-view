@@ -436,9 +436,6 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
     selected: effectiveSelected.has(portfolio.code),
   }))
 
-  const totalMarketValue = knownTotal(rows.map((row) => row.value))
-  const totalGainOnDay = knownTotal(rows.map((row) => row.gain))
-  const changedValue = knownTotal(rows.map((row) => row.changedValue))
   const without = (of: typeof rows, figure: "value" | "gain"): LeftOut[] =>
     of
       .filter((row) => row[figure] === null)
@@ -450,11 +447,25 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
           value === null && portfolioValue(portfolio) !== null
             ? "NO_RATE"
             : "NO_VALUE",
+        debt: (portfolioValue(portfolio) ?? 0) < 0,
       }))
   const valueLeftOut = without(rows, "value")
   const changeLeftOut = without(rows, "gain")
+  const totalMarketValue = knownTotal(
+    rows.map((row) => row.value),
+    valueLeftOut,
+  )
+  const totalGainOnDay = knownTotal(rows.map((row) => row.gain))
+  const changedValue = knownTotal(
+    rows.map((row) => row.changedValue),
+    valueLeftOut,
+  )
   const selectedRows = rows.filter((row) => row.selected)
-  const selectedValue = knownTotal(selectedRows.map((row) => row.value))
+  const selectedLeftOut = without(selectedRows, "value")
+  const selectedValue = knownTotal(
+    selectedRows.map((row) => row.value),
+    selectedLeftOut,
+  )
 
   const shareOf = (value: number | null): number | null =>
     percentOf(value, totalMarketValue)
@@ -874,10 +885,7 @@ const PortfoliosList: React.FC<PortfoliosListProps> = ({
           <span className="hidden sm:inline text-sm tabular-nums text-gray-600">
             <FormatValue symbol={mark} value={selectedValue} />
           </span>
-          <LeftOutNote
-            leftOut={without(selectedRows, "value")}
-            noun="portfolio"
-          />
+          <LeftOutNote leftOut={selectedLeftOut} noun="portfolio" />
           <button
             type="button"
             onClick={clearSelection}

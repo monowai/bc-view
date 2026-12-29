@@ -7,6 +7,7 @@ import { editPhaseHref } from "@lib/independence/editPhase"
 import { Position } from "types/beancounter"
 import {
   serverBreakdownToAllocationSlices,
+  slicesTotal,
   transformToAllocationSlices,
 } from "@lib/allocation/aggregateHoldings"
 import { getReportCategory } from "@lib/categoryMapping"
@@ -60,7 +61,7 @@ import {
   blendedReturn,
   DEFAULT_EXPECTED_RETURN,
 } from "@lib/independence/blendedReturn"
-import { knownTotal, mergeLeftOut } from "@lib/leftOut"
+import { mergeLeftOut } from "@lib/leftOut"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import {
@@ -374,7 +375,7 @@ function PlanView(): React.ReactElement {
   // Calculate total assets from category slices (for local display only)
   // Note: Backend fetches from svc-position with proper FX conversion for projection
   const totalAssets = useMemo(() => {
-    return knownTotal(categorySlices.map((slice) => slice.value))
+    return slicesTotal(categorySlices)
   }, [categorySlices])
 
   // Determine effective spendable categories for asset calculations
@@ -399,20 +400,20 @@ function PlanView(): React.ReactElement {
   // Calculate liquid (spendable) assets - only selected categories (for local display)
   // Backend fetches from svc-position with proper FX conversion for projection
   const liquidAssets = useMemo(() => {
-    return knownTotal(
-      categorySlices
-        .filter((slice) => effectiveSpendableCategories.includes(slice.key))
-        .map((slice) => slice.value),
+    return slicesTotal(
+      categorySlices.filter((slice) =>
+        effectiveSpendableCategories.includes(slice.key),
+      ),
     )
   }, [categorySlices, effectiveSpendableCategories])
 
   // Calculate non-spendable assets (e.g., property) (for local display)
   // Backend fetches from svc-position with proper FX conversion for projection
   const nonSpendableAssets = useMemo(() => {
-    return knownTotal(
-      categorySlices
-        .filter((slice) => !effectiveSpendableCategories.includes(slice.key))
-        .map((slice) => slice.value),
+    return slicesTotal(
+      categorySlices.filter(
+        (slice) => !effectiveSpendableCategories.includes(slice.key),
+      ),
     )
   }, [categorySlices, effectiveSpendableCategories])
 

@@ -25,7 +25,7 @@ import LeftOutNote from "@components/ui/LeftOutNote"
 import WealthSection from "@components/features/wealth/WealthSection"
 import AllocationControls from "@components/features/allocation/AllocationControls"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
-import { mergeLeftOut, valueLeftOut } from "@lib/leftOut"
+import { leavesOutDebt, mergeLeftOut, valueLeftOut } from "@lib/leftOut"
 import { getLocalValue, setLocalValue } from "@lib/storage/localState"
 
 const GROUP_BY_STORAGE_KEY = "wealth-allocation-groupby"
@@ -75,6 +75,7 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
     [holdings, groupBy, fxRates],
   )
 
+  const leftOut = mergeLeftOut(allocationData.map((s) => s.leftOut))
   const drawn = drawable(allocationData)
   const notDrawn = notDrawnNote(allocationData)
 
@@ -86,9 +87,13 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
 
   // The asset grouping always reads as a list (one row per holding) so every
   // holding stays legible; other groupings keep the pie while the slice count
-  // is small and only fall back to the list for a long tail. Pagination chrome
-  // shows once there is more than one page, regardless of grouping.
-  const asList = groupBy === "asset" || allocationData.length > PAGE_SIZE
+  // is small and only fall back to the list for a long tail, or when there is no
+  // total to share out. Pagination chrome shows once there is more than one
+  // page, regardless of grouping.
+  const asList =
+    groupBy === "asset" ||
+    allocationData.length > PAGE_SIZE ||
+    leavesOutDebt(leftOut)
   const showPagination = allocationData.length > PAGE_SIZE
 
   if (summary.portfolioBreakdown.length === 0) return null
@@ -117,7 +122,7 @@ const AssetAllocationCharts: React.FC<AssetAllocationChartsProps> = ({
             <h3 className="text-sm font-semibold text-gray-700 mb-3">
               {`By ${GROUP_LABELS[groupBy]}`}{" "}
               <LeftOutNote
-                leftOut={mergeLeftOut(allocationData.map((s) => s.leftOut))}
+                leftOut={leftOut}
                 className="font-normal text-gray-500"
               />
             </h3>

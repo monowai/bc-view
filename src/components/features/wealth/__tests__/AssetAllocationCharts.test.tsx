@@ -173,3 +173,26 @@ describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
     expect(screen.getByText("75.0%")).toBeInTheDocument()
   })
 })
+
+describe("AssetAllocationCharts with an overdrawn account that has no exchange rate", () => {
+  it("lists what is known without shares, and says why there is no chart", () => {
+    const holdings = makeHoldings(2)
+    const { asset, moneyValues } = holdings.positions.AST01
+    asset.name = "NZD account"
+    asset.market.code = "CASH"
+    moneyValues.BASE.currency.code = "NZD"
+    moneyValues.BASE.marketValue = -500
+    moneyValues.TRADE = moneyValues.BASE
+    const { container } = renderCharts(holdings)
+    fireEvent.click(screen.getByRole("button", { name: "Market" }))
+    expect(
+      screen.getByRole("heading", {
+        name: "By Market No total: overdrawn NZD account has no exchange rate",
+      }),
+    ).toBeInTheDocument()
+    expect(container.querySelector(".recharts-responsive-container")).toBeNull()
+    expect(screen.getByText("2,000")).toBeInTheDocument()
+    // The share of each, and the value of the account.
+    expect(screen.getAllByText("–")).toHaveLength(3)
+  })
+})

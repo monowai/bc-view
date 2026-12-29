@@ -12,7 +12,13 @@ import {
   totalsViewOf,
 } from "../holdings/calculateHoldings"
 import { compareKnown, percentOf } from "../known"
-import { dayChangeOf, knownPart, knownTotal, valueLeftOut } from "../leftOut"
+import {
+  dayChangeOf,
+  knownPart,
+  knownTotal,
+  mergeLeftOut,
+  valueLeftOut,
+} from "../leftOut"
 import { convertAt } from "../currency"
 
 export type GroupingMode = "category" | "asset" | "market" | "sector"
@@ -21,9 +27,9 @@ export interface AllocationSlice {
   [key: string]: string | number | null | LeftOut[] // Index signature for Recharts compatibility
   key: string
   label: string
-  /** The known part of it; null when that is nothing. */
+  /** The known part of it; null when that is nothing, or a debt is left out. */
   value: number | null
-  /** Of the known total; null for every slice when that is zero or less. */
+  /** Of the known total; null for every slice when there is none above zero. */
   percentage: number | null
   color: string
   gainOnDay: number | null
@@ -101,13 +107,22 @@ type GroupFigures = Pick<
   "label" | "value" | "gainOnDay" | "leftOut"
 >
 
+/** What `slices` come to; null when one of them leaves out a debt. */
+export const slicesTotal = (
+  slices: Pick<AllocationSlice, "value" | "leftOut">[],
+): number | null =>
+  knownTotal(
+    slices.map((slice) => slice.value),
+    mergeLeftOut(slices.map((slice) => slice.leftOut)),
+  )
+
 /** The slices of `groups`, largest first; none when every one is worth nothing. */
 function toSlices(
   groups: [string, GroupFigures][],
   irrOf: (key: string) => number | null,
 ): AllocationSlice[] {
   if (groups.every(([, { value }]) => value === 0)) return []
-  const total = knownTotal(groups.map(([, group]) => group.value))
+  const total = slicesTotal(groups.map(([, group]) => group))
   return groups
     .map(([key, group], index) => ({
       ...group,
