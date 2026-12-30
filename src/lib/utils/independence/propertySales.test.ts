@@ -127,6 +127,15 @@ describe("propertyNotes", () => {
     expect(propertyNotes(projection, false)).toEqual([])
   })
 
+  it("says the home is kept when money runs out before retirement", () => {
+    const projection = {
+      accumulationProjections: [row(58, [], owned)],
+      yearlyProjections: [row(65, [], owned)],
+      depletionAge: 58,
+    }
+    expect(propertyNotes(projection, true)).toEqual(["Your home is kept."])
+  })
+
   it("says nothing of a home there is not, or when money lasts", () => {
     expect(
       propertyNotes(

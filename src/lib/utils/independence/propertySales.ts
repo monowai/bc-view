@@ -45,15 +45,22 @@ const saleReasons = (year: PropertyYear): PropertySaleReason[] => [
   ...new Set((year.propertySales ?? []).map(({ reason }) => reason)),
 ]
 
-/** When svc-retire sells property, and why, in the order it happens. */
-export function propertySales({
+/** Every projected year, those before retirement first. */
+const allYears = ({
   accumulationProjections = [],
   yearlyProjections = [],
-  liquidationAge,
-}: PropertyProjection): PropertySaleAge[] {
-  const years = [...accumulationProjections, ...yearlyProjections]
+}: PropertyProjection): PropertyYear[] => [
+  ...accumulationProjections,
+  ...yearlyProjections,
+]
+
+/** When svc-retire sells property, and why, in the order it happens. */
+export function propertySales(
+  projection: PropertyProjection,
+): PropertySaleAge[] {
+  const years = allYears(projection)
   if (!years.some((year) => year.propertySales)) {
-    return flaggedSale(years, liquidationAge)
+    return flaggedSale(years, projection.liquidationAge)
   }
   return years.flatMap((year) => {
     const { age } = year
@@ -89,8 +96,8 @@ export function propertyNotes(
 ): string[] {
   const sales = propertySales(projection)
   if (sales.length > 0) return sales.map(propertySaleSentence)
-  const { depletionAge, yearlyProjections = [] } = projection
-  const ownedAtDepletion = yearlyProjections.some(
+  const { depletionAge } = projection
+  const ownedAtDepletion = allYears(projection).some(
     ({ age, housingValue = 0 }) => age === depletionAge && housingValue > 0,
   )
   return neverSell && depletionAge != null && ownedAtDepletion
