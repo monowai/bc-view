@@ -161,7 +161,7 @@ const DayMove: React.FC<{
   displayCurrency: Currency | null
 }> = ({ move: { gain, gainPercent }, displayCurrency }) => {
   const { hideValues } = usePrivacyMode()
-  if (!gain && !gainPercent) {
+  if (gain === null && gainPercent === null) {
     return <span className="text-gray-500">{NO_FIGURE}</span>
   }
   const percent = <SignedPercent value={gainPercent} />

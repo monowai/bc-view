@@ -390,6 +390,12 @@ describe("PortfoliosList ledger", () => {
     expect(within(summary).getByText("0.00%")).toBeInTheDocument()
   })
 
+  it("shows a portfolio that did not move as 0.00%, not as not known", () => {
+    renderList([portfolio("AAA", 750, 0, 0.1)])
+    const row = screen.getAllByRole("row", { name: /AAA/ })[0]
+    expect(within(row).getByText("0.00%")).toBeInTheDocument()
+  })
+
   it("shows no day percent when there is no previous value to compare", () => {
     renderList([portfolio("AAA", 100, 100, 0.1)])
     const row = screen.getAllByRole("row", { name: /AAA/ })[0]
