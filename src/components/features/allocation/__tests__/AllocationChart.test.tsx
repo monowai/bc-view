@@ -63,6 +63,20 @@ describe("AllocationChart beside the service's total", () => {
     expect(screen.queryByText("400.00")).not.toBeInTheDocument()
   })
 
+  it("is no filtered total when the group left out is not among those shown", () => {
+    render(
+      <AllocationChart
+        data={all}
+        totalValue={400.01}
+        excludedCategories={new Set(["Property"])}
+      />,
+    )
+    expect(screen.getByText("Total").nextElementSibling).toHaveTextContent(
+      "400.01",
+    )
+    expect(screen.queryByText("Full Total")).not.toBeInTheDocument()
+  })
+
   it("adds up what is left when a group is left out, with the full total below", () => {
     render(
       <AllocationChart

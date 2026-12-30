@@ -49,6 +49,8 @@ interface AllocationLegendProps {
   currencySymbol: string
   filteredTotal: number | null
   totalValue: number | null
+  /** A group shown is left out of the filtered total. */
+  isFiltered: boolean
   excludedCategories?: Set<string>
   onToggleCategory?: (category: string) => void
 }
@@ -59,6 +61,7 @@ const AllocationLegend: React.FC<AllocationLegendProps> = ({
   currencySymbol,
   filteredTotal,
   totalValue,
+  isFiltered,
   excludedCategories = new Set(),
   onToggleCategory,
 }) => {
@@ -111,7 +114,7 @@ const AllocationLegend: React.FC<AllocationLegendProps> = ({
       <div className="mt-4 pt-3 border-t border-gray-200">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-gray-700">
-            {excludedCategories.size > 0 ? "Filtered Total" : "Total"}
+            {isFiltered ? "Filtered Total" : "Total"}
           </span>
           <span className="text-lg font-bold text-gray-900 tabular-nums">
             <FormatValue symbol={currencySymbol} value={filteredTotal} />
@@ -120,7 +123,7 @@ const AllocationLegend: React.FC<AllocationLegendProps> = ({
         <div className="text-right">
           <LeftOutNote leftOut={leftOut} />
         </div>
-        {excludedCategories.size > 0 && (
+        {isFiltered && (
           <div className="flex items-center justify-between mt-1">
             <span className="text-xs text-gray-500">Full Total</span>
             <span className="text-sm text-gray-500 tabular-nums">
@@ -184,6 +187,7 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
             currencySymbol={currencySymbol}
             filteredTotal={filteredTotal}
             totalValue={totalValue}
+            isFiltered={isFiltered}
             excludedCategories={excludedCategories}
             onToggleCategory={onToggleCategory}
           />
