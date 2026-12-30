@@ -1717,6 +1717,22 @@ describe("<StatementImport /> confirm", () => {
     ])
   })
 
+  test("a holding taken off the sold list by a row returns when that row is removed", async () => {
+    const user = userEvent.setup()
+    await readHoldings(user)
+    const code = screen.getByLabelText("Code for TSLA")
+    await user.clear(code)
+    await user.type(code, "NVDA")
+    await user.click(screen.getByRole("button", { name: /^Check NVDA/ }))
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Sold NVDA")).not.toBeInTheDocument(),
+    )
+
+    await user.click(screen.getByRole("button", { name: "Remove NVDA" }))
+
+    expect(screen.getByLabelText("Sold NVDA")).not.toBeChecked()
+  })
+
   test("holdings not on the screenshot are listed and not sent unless ticked", async () => {
     const user = userEvent.setup()
     await readHoldings(user)

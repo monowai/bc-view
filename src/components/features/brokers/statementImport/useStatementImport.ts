@@ -813,9 +813,7 @@ export function useStatementImport(): StatementImportFlow {
   const brokerId =
     session && "broker" in session.account ? session.account.broker.id : ""
   // A row that turns out to be the holding is what the image says of it.
-  const shownAssets = Object.values(session?.previewByKey ?? {}).map(
-    (row) => row.assetId,
-  )
+  const shownAssets = rows.map((row) => session?.previewByKey[row.key]?.assetId)
   const notShown = (session?.preview?.notShown ?? []).filter(
     (holding) => !shownAssets.includes(holding.assetId),
   )
