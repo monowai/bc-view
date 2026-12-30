@@ -1,5 +1,5 @@
 import { planNotes } from "../planNotes"
-import { propertyNotes } from "../propertySales"
+import { withPropertyNotes } from "../propertySales"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
 import type {
   CompositeProjectionResult,
@@ -173,7 +173,7 @@ function buildVerdict(
   ]
 
   const withHome = (sentence: string): string =>
-    [sentence, ...propertyNotes(projection, input.neverSell)].join(" ")
+    withPropertyNotes(sentence, projection, input.neverSell)
 
   if (depletionAge !== null) {
     return {

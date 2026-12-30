@@ -3,6 +3,7 @@ import {
   propertySaleLabel,
   propertySaleSentence,
   propertySales,
+  withPropertyNotes,
 } from "@lib/independence/propertySales"
 import type { PropertySale } from "types/independence"
 
@@ -89,6 +90,16 @@ describe("propertySaleLabel", () => {
     expect(propertySaleLabel({ age: 70, reason: "PLANNED" })).toBe(
       "Home sold at 70, as planned",
     )
+  })
+})
+
+describe("withPropertyNotes", () => {
+  it("follows the sentence with what becomes of the home, if anything", () => {
+    const sold = { yearlyProjections: [row(69, [forced])] }
+    expect(withPropertyNotes("Money lasts.", sold, false)).toBe(
+      "Money lasts. Your home is sold at 69 to cover spending.",
+    )
+    expect(withPropertyNotes("Money lasts.", {}, false)).toBe("Money lasts.")
   })
 })
 

@@ -98,6 +98,13 @@ export function propertyNotes(
     : []
 }
 
+/** `sentence`, which says how long the money lasts, with its {@link propertyNotes}. */
+export const withPropertyNotes = (
+  sentence: string,
+  projection: PropertyProjection,
+  neverSell: boolean,
+): string => [sentence, ...propertyNotes(projection, neverSell)].join(" ")
+
 /** The {@link propertySaleSentence} of each year that has a sale, by age. */
 export function saleSentencesByAge(
   projection: PropertyProjection,

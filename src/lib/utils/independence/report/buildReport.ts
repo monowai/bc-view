@@ -7,9 +7,9 @@ import type {
 import type { ScenarioState } from "@components/features/independence/scenario/types"
 import { planNotes } from "../planNotes"
 import {
-  propertyNotes,
   propertySaleSentence,
   propertySales,
+  withPropertyNotes,
 } from "../propertySales"
 import {
   FIRE_LENS_CODES,
@@ -254,9 +254,7 @@ function buildVerdict(
     headline: first?.title ?? "",
     detail: first?.detail ?? "",
     kpis,
-    sentence: [sentence, ...propertyNotes(projection, input.neverSell)].join(
-      " ",
-    ),
+    sentence: withPropertyNotes(sentence, projection, input.neverSell),
   }
 }
 
