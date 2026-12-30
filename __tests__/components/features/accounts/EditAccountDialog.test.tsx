@@ -39,6 +39,7 @@ const mockProjectLumpSum = jest.fn()
 const mockGetClassification = jest.fn()
 const mockGetTaxRates = jest.fn()
 let mockPreferences: Record<string, unknown> = {}
+let mockPreferencesLoading = false
 
 jest.mock("@utils/api/client/assets", () => ({
   assetPositionsKey: (id: string) => `/api/assets/${id}/positions`,
@@ -60,7 +61,10 @@ jest.mock("@utils/api/client/account", () => ({
   getTaxRates: (...a: unknown[]) => mockGetTaxRates(...a),
 }))
 jest.mock("@contexts/UserPreferencesContext", () => ({
-  useUserPreferences: () => ({ preferences: mockPreferences }),
+  useUserPreferences: () => ({
+    preferences: mockPreferences,
+    isLoading: mockPreferencesLoading,
+  }),
 }))
 
 // Own tests cover these; the stubs expose what the dialog hands them / lets us drive them.
@@ -200,6 +204,7 @@ describe("EditAccountDialog", () => {
     jest.clearAllMocks()
     jest.spyOn(console, "error").mockImplementation(() => {})
     mockPreferences = {}
+    mockPreferencesLoading = false
     ;(useSWR as jest.Mock).mockReturnValue({ data: undefined })
     mockGetTaxRates.mockResolvedValue(ok({ data: [] }))
     mockGetClassification.mockResolvedValue(ok({ data: [] }))
@@ -1148,6 +1153,49 @@ describe("EditAccountDialog", () => {
         screen.getByText(/Set yearOfBirth in your Profile/),
       ).toBeInTheDocument()
       expect(mockProjectLumpSum).not.toHaveBeenCalled()
+    })
+
+    it("asks for no profile while it is still being read", async () => {
+      mockPreferences = {}
+      mockPreferencesLoading = true
+      await openProjections()
+      expect(screen.queryByText(/yearOfBirth/)).not.toBeInTheDocument()
+      expect(screen.getByText("Loading...")).toBeInTheDocument()
+    })
+
+    it("projects nothing at 0% where an empty return means the plan's average", async () => {
+      mockGetAssetConfig.mockResolvedValue(
+        ok({
+          data: {
+            ...policyConfig,
+            policyType: "US_401K",
+            expectedReturnRate: null,
+          },
+        }),
+      )
+      await openProjections()
+      expect(
+        await screen.findByText(/Enter an annual return on the Planning tab/),
+      ).toBeInTheDocument()
+      expect(mockProjectLumpSum).not.toHaveBeenCalled()
+      expect(screen.queryByTestId("panel")).not.toBeInTheDocument()
+    })
+
+    it("shows the payout in the policy's own currency", async () => {
+      const { user } = renderDialog({
+        ...policyAsset,
+        accountingType: {
+          id: "at1",
+          category: "POLICY",
+          currency: { code: "SGD", symbol: "$", name: "Dollar" },
+          boardLot: 1,
+          settlementDays: 1,
+        },
+      })
+      await user.click(screen.getByRole("tab", { name: "Planning" }))
+      await screen.findByLabelText(/Lump Sum Payout/)
+      await user.click(screen.getByRole("tab", { name: "Projections" }))
+      expect(await screen.findByText("S$250,000")).toBeInTheDocument()
     })
 
     it("asks for a contribution when none is entered", async () => {

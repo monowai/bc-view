@@ -1,12 +1,9 @@
 import React from "react"
 import Spinner from "@components/ui/Spinner"
-import { formatCurrencySymbol } from "@lib/formatters"
+import { currencySymbolFor, formatCurrencySymbol } from "@lib/formatters"
 import { countsBalance } from "@lib/independence/lumpSum"
 import { useLumpSumPayout } from "@components/features/independence/useLumpSumPayout"
 import { usePolicyAssumptions } from "@components/features/independence/usePolicyAssumptions"
-
-const amount = (value: number): string =>
-  formatCurrencySymbol(Math.round(value))
 
 interface LumpSumPayoutProps {
   /** Undefined while the profile has no year of birth. */
@@ -15,6 +12,8 @@ interface LumpSumPayoutProps {
   monthlyContribution: number
   /** What is in the policy today; null when not known. */
   currentBalance: number | null
+  /** The code of the currency the policy is in. */
+  currency: string
   /** Decimal fraction. */
   expectedReturnRate: number
   /** How often the premium is entered, to ask for it in those words. */
@@ -27,6 +26,7 @@ export default function LumpSumPayout({
   payoutAge,
   monthlyContribution,
   currentBalance,
+  currency,
   expectedReturnRate,
   contributionFrequency,
 }: LumpSumPayoutProps): React.ReactElement {
@@ -40,6 +40,8 @@ export default function LumpSumPayout({
     },
     usePolicyAssumptions(),
   )
+  const amount = (value: number): string =>
+    formatCurrencySymbol(Math.round(value), currencySymbolFor(currency))
 
   const body = (): React.ReactElement => {
     if (currentAge === undefined) {

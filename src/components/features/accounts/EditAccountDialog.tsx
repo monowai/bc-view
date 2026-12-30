@@ -38,18 +38,18 @@ import { useCountries } from "@hooks/useCountries"
 const percentText = (rate: number | null | undefined): string =>
   rate == null ? "" : String(Math.round(rate * 1e6) / 1e4)
 
+/** Whether svc-retire gives a policy with no return of its own the plan's average. */
+const takesPlanReturn = (policyType: PolicyType | undefined): boolean =>
+  ["US_401K", "US_IRA", "UK_ISA"].some((type) => type === policyType)
+
 /** What svc-retire makes of a policy whose return is left empty. */
 function policyReturnHint(policyType: PolicyType | undefined): string {
-  switch (policyType) {
-    case "US_401K":
-    case "US_IRA":
-    case "UK_ISA":
-      return "Annual return. Empty: your plan's average return, before and after retirement. 0: it earns nothing."
-    case "CPF":
-      return "Annual growth rate"
-    default:
-      return "Annual return. Empty or 0: it earns nothing."
+  if (takesPlanReturn(policyType)) {
+    return "Annual return. Empty: your plan's average return, before and after retirement. 0: it earns nothing."
   }
+  return policyType === "CPF"
+    ? "Annual growth rate"
+    : "Annual return. Empty or 0: it earns nothing."
 }
 
 // Private Asset Config state interface
@@ -242,7 +242,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
 
   // The age comes from the profile mirrored onto svc-data's UserPreferences, so
   // the dialog opens without asking svc-retire for it.
-  const { preferences } = useUserPreferences()
+  const { preferences, isLoading: preferencesLoading } = useUserPreferences()
   const currentAge = currentAgeFromSettings(preferences)
 
   // Fetch current sector classification on mount
@@ -271,6 +271,9 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
 
   // The policy as entered, in the units a projection takes.
   const payoutAge = parseInt(config.payoutAge) || undefined
+  // The plan's average is not known here, and 0% in its place would be wrong.
+  const needsReturn =
+    !config.expectedReturnRate && takesPlanReturn(config.policyType)
   const policyReturnRate = (parseFloat(config.expectedReturnRate) || 0) / 100
   const monthlyContribution = monthlyPremium(
     parseFloat(config.monthlyContribution) || 0,
@@ -548,6 +551,54 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  const projections = (): React.ReactElement => {
+    if (preferencesLoading) return <Spinner label="Loading..." />
+    if (needsReturn) {
+      return (
+        <p className="text-sm text-gray-500">
+          An empty return stands for your plan&apos;s average, which is not
+          known here. Enter an annual return on the Planning tab to view
+          projections.
+        </p>
+      )
+    }
+    return (
+      <>
+        {/* A policy that pays out once, rather than as a monthly annuity
+                like CPF Life. */}
+        {config.lumpSum && payoutAge && (
+          <LumpSumPayout
+            currentAge={currentAge}
+            payoutAge={payoutAge}
+            monthlyContribution={monthlyContribution}
+            currentBalance={assetCurrentBalance}
+            currency={currency}
+            expectedReturnRate={policyReturnRate}
+            contributionFrequency={config.contributionFrequency}
+          />
+        )}
+        {currentAge && payoutAge ? (
+          <PensionProjectionPanel
+            policyType={config.policyType}
+            cpfLifePlan={config.cpfLifePlan}
+            payoutAge={payoutAge}
+            expectedReturnRate={policyReturnRate}
+            monthlyContribution={monthlyContribution}
+            subAccounts={projectionSubAccounts}
+            currency={currency}
+            currentAge={currentAge}
+          />
+        ) : (
+          <p className="text-sm text-gray-500">
+            {
+              "Set Payout Age + ensure your Profile yearOfBirth is set to view projections."
+            }
+          </p>
+        )}
+      </>
+    )
   }
 
   return (
@@ -1363,38 +1414,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
 
         {/* Projections Tab (POLICY only) */}
         {activeTab === "projections" && showProjectionsTab && (
-          <div className="space-y-4">
-            {/* A policy that pays out once, rather than as a monthly annuity
-                like CPF Life. */}
-            {config.lumpSum && payoutAge && (
-              <LumpSumPayout
-                currentAge={currentAge}
-                payoutAge={payoutAge}
-                monthlyContribution={monthlyContribution}
-                currentBalance={assetCurrentBalance}
-                expectedReturnRate={policyReturnRate}
-                contributionFrequency={config.contributionFrequency}
-              />
-            )}
-            {currentAge && payoutAge ? (
-              <PensionProjectionPanel
-                policyType={config.policyType}
-                cpfLifePlan={config.cpfLifePlan}
-                payoutAge={payoutAge}
-                expectedReturnRate={policyReturnRate}
-                monthlyContribution={monthlyContribution}
-                subAccounts={projectionSubAccounts}
-                currency={currency}
-                currentAge={currentAge}
-              />
-            ) : (
-              <p className="text-sm text-gray-500">
-                {
-                  "Set Payout Age + ensure your Profile yearOfBirth is set to view projections."
-                }
-              </p>
-            )}
-          </div>
+          <div className="space-y-4">{projections()}</div>
         )}
 
         {error && <Alert className="mt-4">{error}</Alert>}
