@@ -25,6 +25,10 @@ export const formatMoney = (value: number, currency: string): string =>
     maximumFractionDigits: 2,
   }).format(value)
 
+/** {@link formatMoney} of a gain, which leads with a "+". */
+export const formatSignedMoney = (value: number, currency: string): string =>
+  `${value > 0 ? "+" : ""}${formatMoney(value, currency)}`
+
 // Unit prices carry more places than money; show what was entered.
 const PRICE_DISPLAY_DECIMALS = 6
 
@@ -318,6 +322,15 @@ export const signClass = (
 ): string => {
   if (value === null || value === 0) return flat
   return value > 0 ? "text-gain" : "text-loss"
+}
+
+/** {@link signClass} in the emerald and red of the holdings tables. */
+export const signTone = (
+  value: number | null | undefined,
+  flat: string,
+): string => {
+  if (value == null || value === 0) return flat
+  return value > 0 ? "text-emerald-700" : "text-red-600"
 }
 
 /** An exchange rate as quoted: four decimals. */

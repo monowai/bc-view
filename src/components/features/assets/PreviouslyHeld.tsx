@@ -4,8 +4,8 @@ import { simpleFetcher, tradeKeyMulti } from "@utils/api/fetchHelper"
 import {
   formatDate,
   formatKnown,
-  formatMoney,
   formatPrice,
+  formatSignedMoney,
   gainLossClass,
 } from "@lib/formatters"
 import { Portfolio, Position, Transaction } from "types/beancounter"
@@ -106,10 +106,8 @@ export default function PreviouslyHeld({
                 <td className="px-4 py-3 text-right tabular-nums hidden md:table-cell">
                   {trade ? (
                     <span className={gainLossClass(trade.realisedGain)}>
-                      {formatKnown(
-                        trade.realisedGain,
-                        (gain) =>
-                          `${gain > 0 ? "+" : ""}${formatMoney(gain, trade.currency.code)}`,
+                      {formatKnown(trade.realisedGain, (gain) =>
+                        formatSignedMoney(gain, trade.currency.code),
                       )}
                     </span>
                   ) : (

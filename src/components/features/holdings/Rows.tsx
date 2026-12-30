@@ -64,6 +64,7 @@ import {
   formatPercent,
   formatSignedPercent,
   NO_FIGURE,
+  signTone,
 } from "@lib/formatters"
 import { addKnown, timesKnown } from "@lib/known"
 import { dayPercentOf, missingGainLabel, missingPriceLabel } from "@lib/leftOut"
@@ -166,20 +167,13 @@ function IrrTooltipLines({
   )
 }
 
-const signTone = (value: number | null): string =>
-  value === null || value === 0
-    ? "text-slate-600"
-    : value < 0
-      ? "text-red-600"
-      : "text-emerald-700"
-
 /** A holding's weight; with [onRebalance], a click sets a target for it. */
 const Weight: React.FC<{
   weight: number | null
   onRebalance: ((e: React.MouseEvent) => void) | undefined
 }> = ({ weight, onRebalance }) => (
   <span
-    className={`tabular-nums ${signTone(weight)} ${onRebalance ? "cursor-pointer hover:underline decoration-dotted underline-offset-2" : ""}`}
+    className={`tabular-nums ${signTone(weight, "text-slate-600")} ${onRebalance ? "cursor-pointer hover:underline decoration-dotted underline-offset-2" : ""}`}
     onClick={onRebalance}
     title={onRebalance ? "Rebalance" : undefined}
   >
@@ -643,7 +637,7 @@ export default function Rows({
                 <td className={getCellClasses(6)}>
                   {!asset.cashLike && (
                     <span
-                      className={`relative group tabular-nums ${signTone(moneyValues[valueIn].irr)}`}
+                      className={`relative group tabular-nums ${signTone(moneyValues[valueIn].irr, "text-slate-600")}`}
                     >
                       {moneyValues[valueIn].irr === null
                         ? NO_FIGURE

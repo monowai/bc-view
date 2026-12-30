@@ -23,7 +23,7 @@ import {
 } from "@lib/portfolio/portfolioRows"
 import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
 import OutsideAccountsNote from "@components/features/wealth/OutsideAccountsNote"
-import { formatDate, NO_FIGURE, todayIso } from "@lib/formatters"
+import { formatDate, NO_FIGURE, signClass, todayIso } from "@lib/formatters"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
 interface PortfoliosListProps {
@@ -127,12 +127,6 @@ function signedPercent(value: number): string {
   return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`
 }
 
-function toneClass(value: number): string {
-  if (value > 0) return "text-gain"
-  if (value < 0) return "text-loss"
-  return "text-gray-500"
-}
-
 function currencyMark(currency: Currency | null): string | undefined {
   return currency?.symbol === "?" ? currency.code : currency?.symbol
 }
@@ -142,7 +136,9 @@ const SignedPercent: React.FC<{ value: number | null }> = ({ value }) =>
   value === null ? (
     <span className="text-gray-500">{NO_FIGURE}</span>
   ) : (
-    <span className={`font-medium tabular-nums ${toneClass(value)}`}>
+    <span
+      className={`font-medium tabular-nums ${signClass(value, "text-gray-500")}`}
+    >
       {signedPercent(value)}
     </span>
   )

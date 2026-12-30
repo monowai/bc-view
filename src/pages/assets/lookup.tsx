@@ -37,7 +37,9 @@ import {
   formatPercent,
   formatQuantity,
   formatKnown,
+  formatSignedMoney,
   gainLossClass,
+  signTone,
 } from "@lib/formatters"
 import { percentOf } from "@lib/known"
 import Alert from "@components/ui/Alert"
@@ -95,12 +97,6 @@ function assetOptionFromQuery(
     currency: queryString(query.currency),
     type: queryString(query.type),
   }
-}
-
-function changeClass(change: number): string {
-  if (change < 0) return "text-red-600"
-  if (change > 0) return "text-emerald-700"
-  return "text-gray-600"
 }
 
 function deleteTitle(checking: boolean, held: boolean): string {
@@ -560,7 +556,7 @@ function AssetLookupPage(): React.ReactElement {
                     lastClose.change !== null &&
                     lastClose.changePercent !== null && (
                       <span
-                        className={`inline-flex items-center gap-1 font-mono text-sm font-medium tabular-nums ${changeClass(lastClose.change)}`}
+                        className={`inline-flex items-center gap-1 font-mono text-sm font-medium tabular-nums ${signTone(lastClose.change, "text-gray-600")}`}
                       >
                         {lastClose.change !== 0 && (
                           <i
@@ -884,10 +880,11 @@ function AssetLookupPage(): React.ReactElement {
                                 {moneyValues ? (
                                   <div className={gainLossClass(gain)}>
                                     <div>
-                                      {formatKnown(
-                                        gain,
-                                        (known) =>
-                                          `${known > 0 ? "+" : ""}${formatMoney(known, portfolio.currency.code)}`,
+                                      {formatKnown(gain, (known) =>
+                                        formatSignedMoney(
+                                          known,
+                                          portfolio.currency.code,
+                                        ),
                                       )}
                                     </div>
                                     {gainPercent !== null && (

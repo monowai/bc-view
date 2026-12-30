@@ -1,6 +1,8 @@
 import {
   countOf,
   signClass,
+  signTone,
+  formatSignedMoney,
   amountOrBlank,
   formatCompact,
   formatCompactBare,
@@ -244,5 +246,23 @@ describe("signClass", () => {
     expect(signClass(-5)).toBe("text-loss")
     expect(signClass(0)).toBe("text-gray-900")
     expect(signClass(0, "text-gray-600")).toBe("text-gray-600")
+  })
+})
+
+describe("signTone", () => {
+  it("colours by the sign, and neither zero nor an unknown figure", () => {
+    expect(signTone(5, "text-slate-600")).toBe("text-emerald-700")
+    expect(signTone(-5, "text-slate-600")).toBe("text-red-600")
+    expect(signTone(0, "text-slate-600")).toBe("text-slate-600")
+    expect(signTone(null, "text-slate-600")).toBe("text-slate-600")
+    expect(signTone(undefined, "text-slate-600")).toBe("text-slate-600")
+  })
+})
+
+describe("formatSignedMoney", () => {
+  it("leads a gain with a plus, a loss with a minus, and nothing with neither", () => {
+    expect(formatSignedMoney(1234.5, "USD")).toBe("+$1,234.50")
+    expect(formatSignedMoney(-1234.5, "USD")).toBe("-$1,234.50")
+    expect(formatSignedMoney(0, "USD")).toBe("$0.00")
   })
 })

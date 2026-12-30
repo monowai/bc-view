@@ -1,5 +1,5 @@
 import React, { ReactElement, useCallback } from "react"
-import { formatPercent, NO_FIGURE } from "@lib/formatters"
+import { formatPercent, NO_FIGURE, signTone } from "@lib/formatters"
 import { Portfolio, PortfolioSummary } from "types/beancounter"
 import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
 import LeftOutNote from "@components/ui/LeftOutNote"
@@ -133,14 +133,6 @@ function AsAtDateForm({
       />
     </form>
   )
-}
-
-/** Gain-or-loss colour for a signed value. */
-function signColorClass(value: number | null | undefined): string {
-  if (value == null) return "text-slate-700"
-  if (value > 0) return "text-emerald-700"
-  if (value < 0) return "text-red-600"
-  return "text-slate-700"
 }
 
 /** The display breakpoint a summary column starts showing from. */
@@ -383,8 +375,8 @@ export default function SummaryHeader({
     }, // summary.gain
   ]
 
-  const irrColorClass = signColorClass(totals?.irr)
-  const gainColorClass = signColorClass(totals?.gain)
+  const irrColorClass = signTone(totals?.irr, "text-slate-700")
+  const gainColorClass = signTone(totals?.gain, "text-slate-700")
 
   return (
     <thead className="hidden xl:table-header-group">
@@ -443,8 +435,8 @@ export function SummaryRowMobile({
 }: PortfolioSummary): ReactElement {
   const currencyTotals = totals !== undefined
 
-  const irrColorClass = signColorClass(totals?.irr)
-  const gainColorClass = signColorClass(totals?.gain)
+  const irrColorClass = signTone(totals?.irr, "text-slate-700")
+  const gainColorClass = signTone(totals?.gain, "text-slate-700")
 
   return (
     <div className="xl:hidden [@media(max-height:500px)_and_(orientation:landscape)]:hidden mx-2 my-3 relative">
