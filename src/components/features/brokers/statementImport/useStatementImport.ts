@@ -94,13 +94,20 @@ interface ImportResult {
 
 type EditableField = "code" | "market" | "quantity" | "cost"
 
-type PreviewOutcome = { preview: ReconcilePreview } | { error: string }
+type PreviewOutcome =
+  /** With the record date the preview was asked for. */
+  { preview: ReconcilePreview; recordDate: string } | { error: string }
+
+/** The date the import is recorded on: today when the user clears it. */
+const recordDateOf = (session: ImportSession): string =>
+  session.tradeDate || todayIso()
 
 async function fetchPreview(
   session: ImportSession,
   sent: ImportRow[],
   signal?: AbortSignal,
 ): Promise<PreviewOutcome> {
+  const recordDate = recordDateOf(session)
   try {
     const res = await previewReconcile(
       {
@@ -117,8 +124,7 @@ async function fetchPreview(
         brokerName: session.proposal.brokerName ?? undefined,
         accountNumber: session.proposal.accountNumber ?? undefined,
         rows: sent.map(toShownHolding),
-        // Recorded as today when the user clears it.
-        recordDate: session.tradeDate || todayIso(),
+        recordDate,
       },
       signal,
     )
@@ -130,7 +136,7 @@ async function fetchPreview(
       }
     }
     const body = (await res.json()) as ReconcilePreviewResponse
-    return { preview: body.data }
+    return { preview: body.data, recordDate }
   } catch {
     return { error: UNREACHABLE }
   }
@@ -271,14 +277,12 @@ function earliestDate(
 function withPreview(
   session: ImportSession,
   sent: ImportRow[],
-  preview: ReconcilePreview,
-  /** The record date the preview was asked for. */
-  asked: string,
+  { preview, recordDate }: { preview: ReconcilePreview; recordDate: string },
 ): ImportSession {
   return {
     ...session,
     preview,
-    ...attachPreview(session.rows, sent, preview, asked),
+    ...attachPreview(session.rows, sent, preview, recordDate),
   }
 }
 
@@ -523,9 +527,7 @@ export function useStatementImport(): StatementImportFlow {
       setPreviewError("error" in outcome ? outcome.error : null)
       setRecordError(null)
       setSession(
-        "preview" in outcome
-          ? withPreview(fresh, sent, outcome.preview, fresh.tradeDate)
-          : fresh,
+        "preview" in outcome ? withPreview(fresh, sent, outcome) : fresh,
       )
     } catch {
       // A cancelled read is the user's choice, not a failure.
@@ -556,7 +558,7 @@ export function useStatementImport(): StatementImportFlow {
     }
     setSession((current) =>
       current?.uploadId === target.uploadId
-        ? withPreview(current, sent, outcome.preview, target.tradeDate)
+        ? withPreview(current, sent, outcome)
         : current,
     )
   }
@@ -669,7 +671,7 @@ export function useStatementImport(): StatementImportFlow {
         current.rows,
         [row],
         outcome.preview,
-        session.tradeDate,
+        outcome.recordDate,
       )
       return {
         ...current,
@@ -802,7 +804,7 @@ export function useStatementImport(): StatementImportFlow {
       signature(row) !== (last?.signature ?? "") ||
       // An estimated cost is what the holding was worth on the date asked for.
       (session?.previewByKey[row.key]?.costEstimated === true &&
-        last?.recordDate !== session.tradeDate)
+        last?.recordDate !== recordDateOf(session))
     )
   }
 
@@ -935,11 +937,12 @@ export function useStatementImport(): StatementImportFlow {
       if (!accountId) return
       const portfolio = await portfolioFor(session)
       if (!portfolio) return
+      const tradeDate = recordDateOf(session)
       const confirmed: ConfirmedHoldings = {
         portfolioId: portfolio.id,
         brokerId: accountId,
         uploadId: session.uploadId,
-        tradeDate: session.tradeDate || undefined,
+        tradeDate,
         rows: readyRows,
         cash:
           "createAccount" in session.account
@@ -966,7 +969,7 @@ export function useStatementImport(): StatementImportFlow {
         estimated: confirmed.rows.filter((row) => row.costEstimated).length,
         loadFrom: earliestDate(
           confirmed.rows.map((row) => row.tradeDate),
-          confirmed.tradeDate ?? todayIso(),
+          tradeDate,
         ),
       })
     } catch {

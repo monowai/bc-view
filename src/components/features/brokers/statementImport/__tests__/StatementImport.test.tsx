@@ -1646,6 +1646,31 @@ describe("<StatementImport /> confirm", () => {
     )
   })
 
+  test("a cleared record date is today, for estimated costs and for Record", async () => {
+    backend.read = json({
+      ...holdingsProposal,
+      rows: [{ code: "NFLX", quantity: 4, marketValue: 900 }],
+    })
+    const user = userEvent.setup()
+    await readHoldings(user)
+
+    fireEvent.change(screen.getByLabelText(/^Record date/), {
+      target: { value: "" },
+    })
+    expect(recordButton()).toBeEnabled()
+    await user.click(screen.getByRole("button", { name: /^Check NFLX/ }))
+    await waitFor(() => expect(recordButton()).toBeEnabled())
+    await user.click(recordButton())
+    await screen.findByRole("heading", { name: "Recorded" })
+
+    expect(bodiesSentTo<ShownHoldings>(PREVIEW_URL)[1].recordDate).toBe(
+      todayIso(),
+    )
+    expect(bodiesSentTo<ConfirmedHoldings>(COMMIT_URL)[0].tradeDate).toBe(
+      todayIso(),
+    )
+  })
+
   test("a holding ticked as sold is taken out in full; unticked, it stays", async () => {
     const user = userEvent.setup()
     await readHoldings(user)
@@ -1681,6 +1706,15 @@ describe("<StatementImport /> confirm", () => {
     await waitFor(() =>
       expect(screen.queryByLabelText("Sold NVDA")).not.toBeInTheDocument(),
     )
+    await waitFor(() => expect(recordButton()).toBeEnabled())
+    await user.click(recordButton())
+    await screen.findByRole("heading", { name: "Recorded" })
+
+    const [confirmed] = bodiesSentTo<ConfirmedHoldings>(COMMIT_URL)
+    // The image's 5 against the 7 held; not the whole holding as well.
+    expect(confirmed.rows.filter((row) => row.assetId === "a-NVDA")).toEqual([
+      { assetId: "a-NVDA", trnType: "REDUCE", quantity: 2 },
+    ])
   })
 
   test("holdings not on the screenshot are listed and not sent unless ticked", async () => {
