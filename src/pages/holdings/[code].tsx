@@ -631,7 +631,7 @@ function HoldingsPage(): React.ReactElement {
           />
           <PerformanceHeatmap
             holdingGroups={holdings.holdingGroups}
-            groupReturns={holdingResults.groupReturns}
+            groupTotals={holdingResults.groupTotals}
             totals={holdings.viewTotals}
             valueIn={holdings.totalsIn}
             portfolio={holdingResults.portfolio}

@@ -8,12 +8,12 @@ import { convertAt } from "@lib/currency"
 import { lessKnown, percentOf } from "@lib/known"
 import {
   changeLeftOut,
+  changeWithout,
   knownTotal,
   leavesOutDebt,
   mergeLeftOut,
   namedOnly,
   valueLeftOut,
-  withoutKnownCost,
 } from "@lib/leftOut"
 import {
   portfolioChange,
@@ -61,7 +61,7 @@ const asLeftOut = (
 
 /** What the change on the day of a row leaves out, and its value does not. */
 export const rowChangeLeftOut = (leftOut: LeftOut[]): LeftOut[] =>
-  leavesOutDebt(leftOut) ? [] : changeLeftOut(withoutKnownCost(leftOut))
+  leavesOutDebt(leftOut) ? [] : changeLeftOut(leftOut)
 
 /**
  * The row of `portfolio` by its last valuation, converted at `rate`: not known
@@ -150,7 +150,7 @@ const outOfChange = ({
   if (value === null) return outOfTotal
   return gain === null
     ? [asLeftOut(portfolio, "NO_VALUE")]
-    : withoutKnownCost(leftOut)
+    : changeWithout(leftOut)
 }
 
 /** `rows` added up. What has no value is named beside the value; beside the change only when that leaves out more. */

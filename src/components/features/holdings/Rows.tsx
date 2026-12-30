@@ -67,7 +67,7 @@ import {
   signTone,
 } from "@lib/formatters"
 import { addKnown, timesKnown } from "@lib/known"
-import { dayPercentOf, missingGainLabel, missingPriceLabel } from "@lib/leftOut"
+import { missingGainLabel, missingPriceLabel } from "@lib/leftOut"
 import { COPYABLE_HOLDING_COLUMNS } from "./constants"
 
 export type { CorporateActionsData, SectorWeightingsData }
@@ -292,7 +292,6 @@ export default function Rows({
             dateValues,
             held,
             portfolioBreakdown,
-            restatedOnDay,
           },
           index,
         ) => (
@@ -515,10 +514,7 @@ export default function Rows({
                 </td>
                 <td className={getCellClasses(1)}>
                   <DayPercent
-                    percent={dayPercentOf(
-                      { moneyValues, restatedOnDay },
-                      valueIn,
-                    )}
+                    percent={moneyValues[valueIn].changeOnDayPercent}
                     gain={convert(moneyValues[valueIn].gainOnDay)}
                     currencySymbol={effectiveCurrencySymbol}
                     isCash={asset.cashLike}

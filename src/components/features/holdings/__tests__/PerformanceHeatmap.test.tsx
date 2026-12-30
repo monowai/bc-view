@@ -8,6 +8,7 @@ import {
 import {
   makeAsset,
   makeCashAsset,
+  makeGroupTotal,
   makeHoldingGroup,
   makePortfolio,
   makePosition,
@@ -18,7 +19,22 @@ import { HoldingGroup } from "types/beancounter"
 const VALUE_IN = "PORTFOLIO"
 const PORTFOLIO = makePortfolio()
 // Not what the holdings below come to, by a cent of rounding.
-const TOTALS = { marketValue: 107000.01, currency: PORTFOLIO.currency }
+const TOTALS = {
+  marketValue: 107000.01,
+  currency: PORTFOLIO.currency,
+  leftOut: [],
+}
+/** What svc-position says each sector comes to. */
+const SECTORS = {
+  SECTOR: {
+    Technology: makeGroupTotal({ marketValue: 70000, irr: 0.31 }),
+    Healthcare: makeGroupTotal({ marketValue: 30000 }),
+    Unclassified: makeGroupTotal(
+      { marketValue: 7000 },
+      { traded: { marketValue: 2000 } },
+    ),
+  },
+}
 
 // Page-groupBy keys are deliberately unrelated to sector names ("Group
 // Alpha"/"Group Beta" vs. "Technology"/"Healthcare") to prove Groups mode
@@ -44,6 +60,7 @@ function buildHoldingGroups(): Record<string, HoldingGroup> {
       weight: 0.5,
       irr: 0.12,
       gainOnDay: 500,
+      changeOnDayPercent: 0.05,
       priceData: {
         close: 150,
         previousClose: 149,
@@ -67,6 +84,7 @@ function buildHoldingGroups(): Record<string, HoldingGroup> {
       weight: 0.3,
       irr: 0.08,
       gainOnDay: -100,
+      changeOnDayPercent: null,
       priceData: {
         close: 300,
         previousClose: 300,
@@ -199,7 +217,7 @@ describe("PerformanceHeatmap", () => {
     expect(screen.queryByText(makeCashAsset().code)).not.toBeInTheDocument()
   })
 
-  it("renders a position without priceData.changePercent gray, with no % chip", () => {
+  it("renders a position whose change is not known gray, with no % chip", () => {
     render(
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
@@ -217,7 +235,7 @@ describe("PerformanceHeatmap", () => {
       within(tile).queryByTestId("heatmap-chip-assets-MSFT"),
     ).not.toBeInTheDocument()
 
-    // A tile that does have changePercent shows its chip.
+    // A tile whose change is known shows its chip.
     const aaplTile = screen.getByTestId("heatmap-tile-assets-AAPL")
     expect(
       within(aaplTile).getByTestId("heatmap-chip-assets-AAPL"),
@@ -228,6 +246,7 @@ describe("PerformanceHeatmap", () => {
     render(
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
+        groupTotals={SECTORS}
         valueIn={VALUE_IN}
         totals={TOTALS}
         portfolio={PORTFOLIO}
@@ -280,6 +299,7 @@ describe("PerformanceHeatmap", () => {
     render(
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
+        groupTotals={SECTORS}
         valueIn={VALUE_IN}
         totals={TOTALS}
         portfolio={PORTFOLIO}
@@ -296,6 +316,7 @@ describe("PerformanceHeatmap", () => {
     expect(dialogs.length).toBeGreaterThan(1)
     expect(screen.getByText("Apple Inc.")).toBeInTheDocument()
     expect(screen.getByText("Vanguard Bond ETF")).toBeInTheDocument()
+    expect(screen.getByText("70,000.00")).toBeInTheDocument()
     // MSFT is in a different sector ("Healthcare") and must not appear here.
     expect(screen.queryByText("Microsoft Corp")).not.toBeInTheDocument()
   })
@@ -312,7 +333,7 @@ describe("PerformanceHeatmap", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: "Assets" }))
 
-    // Default metric is Daily Gain — AAPL's changePercent is +5.00%.
+    // Default metric is Daily Gain — AAPL's change is +5.00%.
     expect(screen.getByText("+5.00%")).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole("button", { name: "IRR" }))
@@ -324,7 +345,7 @@ describe("PerformanceHeatmap", () => {
     render(
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
-        groupReturns={{ SECTOR: { Technology: { [VALUE_IN]: 0.31 } } }}
+        groupTotals={SECTORS}
         valueIn={VALUE_IN}
         totals={TOTALS}
         portfolio={PORTFOLIO}
@@ -345,6 +366,7 @@ describe("PerformanceHeatmap", () => {
     render(
       <PerformanceHeatmap
         holdingGroups={buildHoldingGroups()}
+        groupTotals={SECTORS}
         valueIn={VALUE_IN}
         totals={TOTALS}
         portfolio={PORTFOLIO}

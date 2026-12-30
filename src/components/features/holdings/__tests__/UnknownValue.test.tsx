@@ -12,9 +12,12 @@ import SubTotal from "../SubTotal"
 import SummaryView from "../SummaryView"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { calculateHoldings } from "@lib/holdings/calculateHoldings"
+import { leftOutOf } from "@lib/leftOut"
 import { transformHoldingsToAllocationSlices } from "@lib/allocation/aggregateHoldings"
 import {
   makeAsset,
+  makeContract,
+  makeGroupTotal,
   makePortfolio,
   makePosition,
   SGD,
@@ -38,6 +41,7 @@ const NO_PRICE: Partial<MoneyValues> = {
   marketValue: null,
   unrealisedGain: null,
   gainOnDay: null,
+  changeOnDayPercent: null,
   totalGain: null,
   irr: null,
   weight: null,
@@ -68,12 +72,29 @@ const priced = position("PRICED", "Tech", {
 })
 const unpriced = position("UNPRICED", "Energy", NO_PRICE)
 const portfolio = makePortfolio({ id: "pf-1" })
+const NOTHING_KNOWN: Partial<Total> = {
+  marketValue: null,
+  gain: null,
+  gainOnDay: null,
+  unrealisedGain: null,
+  weight: null,
+  leftOut: [leftOutOf(unpriced)],
+}
 const holdings = calculateHoldings(
-  {
+  makeContract([priced, unpriced], {
     portfolio,
-    positions: { PRICED: priced, UNPRICED: unpriced },
-    totals: {},
-  } as unknown as Parameters<typeof calculateHoldings>[0],
+    groupBy: GroupBy.SECTOR,
+    total: {
+      marketValue: 100,
+      gainOnDay: 1,
+      weight: 1,
+      leftOut: [leftOutOf(unpriced)],
+    },
+    groups: {
+      Tech: makeGroupTotal({ marketValue: 100, gainOnDay: 1, weight: 1 }),
+      Energy: makeGroupTotal(NOTHING_KNOWN),
+    },
+  }),
   false,
   ValueIn.PORTFOLIO,
   GroupBy.SECTOR,
@@ -98,12 +119,28 @@ const pension = makePosition({
   },
   buckets: Object.values(ValueIn),
 })
+/** svc-position's answer when the gain of the pension is not known. */
+const VALUE_WITH_PENSION: Partial<Total> = {
+  marketValue: 300,
+  gain: 7,
+  gainOnDay: 1,
+  leftOut: [
+    {
+      assetId: "PENSION",
+      code: "PENSION",
+      name: "PENSION",
+      reason: "NO_COST",
+      figures: ["GAIN"],
+    },
+  ],
+}
 const withPension = calculateHoldings(
-  {
+  makeContract([priced, pension], {
     portfolio,
-    positions: { PRICED: priced, PENSION: pension },
-    totals: {},
-  } as unknown as Parameters<typeof calculateHoldings>[0],
+    groupBy: GroupBy.SECTOR,
+    total: VALUE_WITH_PENSION,
+    groups: { Tech: makeGroupTotal(VALUE_WITH_PENSION) },
+  }),
   false,
   ValueIn.PORTFOLIO,
   GroupBy.SECTOR,
@@ -235,7 +272,7 @@ describe("a holding without a value: totals show the rest and name it", () => {
     // Its wide and its narrow layout.
     expect(screen.getAllByText("without Acme")).toHaveLength(2)
 
-    rerender(header({ marketValue: 100 }))
+    rerender(header({ marketValue: 100, leftOut: [] }))
     expect(screen.queryByText(/^without/)).not.toBeInTheDocument()
   })
 
@@ -305,11 +342,12 @@ describe("a holding sold and hidden that the total counts", () => {
   }
   const holdingsWith = (hideEmpty: boolean): typeof holdings =>
     calculateHoldings(
-      {
+      makeContract([priced, sold], {
         portfolio,
-        positions: { PRICED: priced, SOLD: sold },
-        totals: {},
-      } as unknown as Parameters<typeof calculateHoldings>[0],
+        groupBy: GroupBy.SECTOR,
+        total: { marketValue: 100, gain: 200 },
+        groups: { Tech: makeGroupTotal({ marketValue: 100 }) },
+      }),
       hideEmpty,
       ValueIn.PORTFOLIO,
       GroupBy.SECTOR,
@@ -459,6 +497,7 @@ describe("a pension with no contributions recorded: the gain leaves it out", () 
     render(
       <PerformanceHeatmap
         holdingGroups={withPension.holdingGroups}
+        groupTotals={{ SECTOR: { Tech: makeGroupTotal(VALUE_WITH_PENSION) } }}
         valueIn="PORTFOLIO"
         totals={withPension.viewTotals}
         portfolio={portfolio}
@@ -492,6 +531,7 @@ describe("a pension restated today: the change on the day leaves it out", () => 
         {
           ...pension.moneyValues[view],
           gainOnDay: null,
+          changeOnDayPercent: null,
           // The price of a balance does not move: 1 yesterday, 1 today.
           priceData: {
             ...pension.moneyValues[view].priceData,
@@ -500,15 +540,39 @@ describe("a pension restated today: the change on the day leaves it out", () => 
         },
       ]),
     ) as typeof pension.moneyValues,
-    restatedOnDay: true,
+  }
+  const leftOut: LeftOut[] = [
+    {
+      assetId: "PENSION",
+      code: "PENSION",
+      name: "PENSION",
+      reason: "NO_COST",
+      figures: ["GAIN", "CHANGE"],
+    },
+  ]
+  const groups = {
+    bySector: {
+      Tech: makeGroupTotal({ marketValue: 300, gainOnDay: 1, leftOut }),
+      Cash: makeGroupTotal({ marketValue: 50 }),
+    },
+    byClass: {
+      Equity: makeGroupTotal({ marketValue: 100, gainOnDay: 1 }),
+      "Retirement Fund": makeGroupTotal({
+        marketValue: 200,
+        gainOnDay: null,
+        leftOut,
+      }),
+      Cash: makeGroupTotal({ marketValue: 50 }),
+    },
   }
   const grouped = (groupBy: GroupBy): ReturnType<typeof calculateHoldings> =>
     calculateHoldings(
-      {
+      makeContract([priced, restated, cash], {
         portfolio,
-        positions: { PRICED: priced, PENSION: restated, CASH: cash },
-        totals: {},
-      } as unknown as Parameters<typeof calculateHoldings>[0],
+        groupBy,
+        total: { marketValue: 350, gainOnDay: 1, leftOut },
+        groups: groupBy === GroupBy.SECTOR ? groups.bySector : groups.byClass,
+      }),
       false,
       ValueIn.PORTFOLIO,
       groupBy,
@@ -606,26 +670,28 @@ describe("a pension restated today: the change on the day leaves it out", () => 
 })
 
 describe("a listed share with an older price: svc-position's change on the day", () => {
-  const old = {
-    ...position("OLD", "Tech", { marketValue: 300, gainOnDay: null }),
-    restatedOnDay: false,
+  const old = position("OLD", "Tech", { marketValue: 300, gainOnDay: null })
+  const total: Partial<Total> = {
+    marketValue: 400,
+    gainOnDay: 708.48,
+    gainOnDayValue: 100,
+    leftOut: [
+      {
+        assetId: "OLD",
+        code: "OLD",
+        name: "OLD",
+        reason: "NO_CHANGE",
+        figures: ["CHANGE"],
+      },
+    ],
   }
   const today = calculateHoldings(
-    {
+    makeContract([priced, old], {
       portfolio,
-      positions: { PRICED: priced, OLD: old },
-      totals: {
-        PORTFOLIO: {
-          currency: USD,
-          marketValue: 400,
-          gainOnDay: 708.48,
-          gainOnDayValue: 100,
-          leftOut: [
-            { assetId: "OLD", code: "OLD", name: "OLD", reason: "NO_COST" },
-          ],
-        },
-      },
-    } as unknown as Parameters<typeof calculateHoldings>[0],
+      groupBy: GroupBy.SECTOR,
+      total,
+      groups: { Tech: makeGroupTotal({ ...total, gainOnDay: 1 }) },
+    }),
     false,
     ValueIn.PORTFOLIO,
     GroupBy.SECTOR,
@@ -672,13 +738,21 @@ describe("a listed share with an older price: svc-position's change on the day",
     render(
       <PerformanceHeatmap
         holdingGroups={today.holdingGroups}
+        groupTotals={{
+          SECTOR: {
+            Tech: makeGroupTotal({
+              ...total,
+              gainOnDay: 1,
+              gainOnDayPercent: 1,
+            }),
+          },
+        }}
         valueIn="PORTFOLIO"
         totals={today.viewTotals}
         portfolio={portfolio}
         viewByGroup
       />,
     )
-    // 1 of the 99 before it.
     expect(screen.getByTestId("heatmap-chip-groups-Tech")).toHaveTextContent(
       /1\.0/,
     )
@@ -686,25 +760,19 @@ describe("a listed share with an older price: svc-position's change on the day",
 })
 
 describe("trade values in several currencies are never added up", () => {
-  // Worth 100 and 100 of its own currency; in Singapore dollars 130 and 90.
-  const held = (code: string, base: number): ReturnType<typeof position> => {
-    const made = position(code, "Tech", { marketValue: 100, gainOnDay: 0 })
-    made.moneyValues.BASE = {
-      ...made.moneyValues.BASE,
-      marketValue: base,
-      gainOnDay: base / 10,
-      currency: SGD,
-    }
-    return made
-  }
+  // Each worth 100 of its own currency; together 220 Singapore dollars.
+  const inTotal = { currency: SGD, marketValue: 220, gainOnDay: 22 }
+  const held = (code: string): ReturnType<typeof position> =>
+    position(code, "Tech", { marketValue: 100, gainOnDay: 0 })
   const inBase = makePortfolio({ base: SGD, currency: SGD })
   const mixed = calculateHoldings(
-    {
+    makeContract([held("A"), held("B")], {
       portfolio: inBase,
       isMixedCurrencies: true,
-      positions: { A: held("A", 130), B: held("B", 90) },
-      totals: { TRADE: { currency: SGD }, BASE: { currency: SGD } },
-    } as unknown as Parameters<typeof calculateHoldings>[0],
+      groupBy: GroupBy.SECTOR,
+      total: inTotal,
+      groups: { Tech: makeGroupTotal(inTotal) },
+    }),
     false,
     ValueIn.TRADE,
     GroupBy.SECTOR,

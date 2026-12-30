@@ -109,7 +109,13 @@ describe("NetWorthToday — not known", () => {
   describe("on a day a pension was restated", () => {
     const leftOut: LeftOut[] = [
       { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
-      { assetId: "p", code: "PEN", name: "Pension", reason: "NO_COST" },
+      {
+        assetId: "p",
+        code: "PEN",
+        name: "Pension",
+        reason: "NO_COST",
+        figures: ["GAIN", "CHANGE"],
+      },
     ]
 
     it("names it beside the change, which leaves it out", () => {

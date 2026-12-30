@@ -3,8 +3,12 @@ import { act, renderHook, type RenderHookResult } from "@testing-library/react"
 import { useHoldingsView } from "../useHoldingsView"
 import { useHoldingState } from "../holdingState"
 import { makeAsset, makeCashAsset } from "@test-fixtures/asset"
-import { makePortfolio } from "@test-fixtures/portfolio"
-import { makePosition } from "@test-fixtures/holdings"
+import {
+  makeContract,
+  makeGroupTotal,
+  makePosition,
+} from "@test-fixtures/holdings"
+import { GroupBy } from "@components/features/holdings/GroupByOptions"
 import type { HoldingContract, UserPreferences } from "types/beancounter"
 
 let mockPreferences: { preferences: unknown; isLoading: boolean }
@@ -24,7 +28,6 @@ jest.mock("@contexts/UserPreferencesContext", () => ({
 const buckets = ["PORTFOLIO", "BASE", "TRADE"] as never
 
 function contract(): HoldingContract {
-  const portfolio = makePortfolio()
   const small = makePosition({
     asset: makeAsset({ id: "a1", code: "AAA", name: "Alpha" }),
     buckets,
@@ -50,11 +53,15 @@ function contract(): HoldingContract {
     moneyValues: { marketValue: 500 },
   })
   return {
-    portfolio,
-    isMixedCurrencies: false,
-    asAt: "2026-01-01",
+    ...makeContract([], {
+      total: { marketValue: 10_500 },
+      groupBy: GroupBy.MARKET,
+      groups: {
+        NASDAQ: makeGroupTotal({ marketValue: 10_000 }),
+        CASH: makeGroupTotal({ marketValue: 500 }),
+      },
+    }),
     positions: { small, big, empty, cash },
-    totals: {} as HoldingContract["totals"],
   }
 }
 

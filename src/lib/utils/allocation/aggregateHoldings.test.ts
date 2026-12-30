@@ -1,8 +1,11 @@
-import { HoldingContract } from "types/beancounter"
-import { ValueIn } from "@components/features/holdings/GroupByOptions"
-import { transformToAllocationSlices } from "./aggregateHoldings"
+import type { GroupTotal, HoldingContract, LeftOut } from "types/beancounter"
+import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
+import {
+  AllocationSlice,
+  transformToAllocationSlices,
+} from "./aggregateHoldings"
 import { sumKnown } from "@lib/known"
-import { knownTotal } from "@lib/leftOut"
+import { makeContract, makeGroupTotal } from "@test-fixtures/beancounter"
 import testHoldings from "../holdings/__fixtures__/test-holdings.json"
 
 describe("transformToAllocationSlices", () => {
@@ -114,59 +117,20 @@ describe("transformToAllocationSlices", () => {
     })
   })
 
-  describe("grouping by market", () => {
-    it("should aggregate positions by market code", () => {
-      const result = transformToAllocationSlices(
-        holdingContract,
-        "market",
-        ValueIn.PORTFOLIO,
-      )
-
-      // Should have 2 markets: US and CASH
-      expect(result.length).toBe(2)
-
-      const markets = result.map((s) => s.key)
-      expect(markets).toContain("US")
-      expect(markets).toContain("CASH")
+  it("groups by market as svc-position has it", () => {
+    const contract = makeContract([], {
+      groupBy: GroupBy.MARKET,
+      groups: {
+        US: makeGroupTotal({ marketValue: 60 }),
+        CASH: makeGroupTotal({ marketValue: 40 }),
+      },
     })
-
-    it("groups a private bank account under CASH, as the holdings table does", () => {
-      const positions: HoldingContract["positions"] = JSON.parse(
-        JSON.stringify(holdingContract.positions),
-      )
-      const [firstKey] = Object.keys(positions)
-      const account = positions[firstKey]
-      account.asset = {
-        ...account.asset,
-        cashLike: true,
-        market: { ...account.asset.market, code: "PRIVATE" },
-        assetCategory: { id: "ACCOUNT", name: "Bank Account" },
-      }
-      const result = transformToAllocationSlices(
-        { ...holdingContract, positions },
-        "market",
-        ValueIn.PORTFOLIO,
-      )
-
-      expect(result.map((s) => s.key)).not.toContain("PRIVATE")
-      expect(result.map((s) => s.key)).toContain("CASH")
-    })
-
-    it("should sum market values per market", () => {
-      const result = transformToAllocationSlices(
-        holdingContract,
-        "market",
-        ValueIn.PORTFOLIO,
-      )
-
-      // US market: BKNG + MCD + QQQ + SMH = 5292.85
-      const us = result.find((s) => s.key === "US")
-      expect(us?.value).toBeCloseTo(5292.85, 2)
-
-      // CASH market: USD = 5741.0
-      const cash = result.find((s) => s.key === "CASH")
-      expect(cash?.value).toBeCloseTo(5741.0, 2)
-    })
+    expect(
+      transformToAllocationSlices(contract, "market", ValueIn.PORTFOLIO),
+    ).toMatchObject([
+      { key: "US", value: 60, percentage: 60 },
+      { key: "CASH", value: 40, percentage: 40 },
+    ])
   })
 
   describe("edge cases", () => {
@@ -174,6 +138,7 @@ describe("transformToAllocationSlices", () => {
       const emptyHoldings: HoldingContract = {
         ...holdingContract,
         positions: {},
+        groupTotals: {},
       }
 
       const result = transformToAllocationSlices(
@@ -235,53 +200,48 @@ describe("transformToAllocationSlices", () => {
   })
 
   describe("what is not known, owed or empty", () => {
-    it("a group shows its known part, and names a position without a value", () => {
-      const contract: HoldingContract = JSON.parse(
-        JSON.stringify(holdingContract),
-      )
-      const { BASE, TRADE } = contract.positions["BKNG:US"].moneyValues
-      const others = 4851.83 - (BASE.marketValue ?? NaN)
-      BASE.marketValue = null
-      TRADE.marketValue = null
-
-      const slices = transformToAllocationSlices(
-        contract,
+    const slicesOf = (groups: Record<string, GroupTotal>): AllocationSlice[] =>
+      transformToAllocationSlices(
+        makeContract([], { groups }),
         "category",
         ValueIn.BASE,
       )
 
-      const equity = slices.find((s) => s.key === "Equity")
-      expect(equity?.value).toBeCloseTo(others, 2)
-      expect(equity?.leftOut).toEqual([
-        expect.objectContaining({ code: "BKNG", reason: "NO_PRICE" }),
-      ])
-      expect(knownTotal(slices.map((s) => s.percentage))).toBeCloseTo(100, 5)
+    it("a group shows its known part, and names a position without a value", () => {
+      const unpriced: LeftOut = {
+        assetId: "BKNG",
+        code: "BKNG",
+        name: "BKNG",
+        reason: "NO_PRICE",
+      }
+      const [equity, etf] = slicesOf({
+        Equity: makeGroupTotal({ marketValue: 75, leftOut: [unpriced] }),
+        ETF: makeGroupTotal({ marketValue: 25 }),
+      })
+      expect(equity).toMatchObject({
+        value: 75,
+        percentage: 75,
+        leftOut: [unpriced],
+      })
+      expect(etf).toMatchObject({ percentage: 25, leftOut: [] })
     })
 
-    it("keeps the values, without shares, when they add up to zero or less", () => {
-      const contract: HoldingContract = JSON.parse(
-        JSON.stringify(holdingContract),
-      )
-      // Equity 4,851.83 and ETF 441.02 against cash owed.
-      const cash = Object.values(contract.positions).find(
-        (p) => p.asset.code === "USD",
-      )
-      if (!cash) throw new Error("the fixture holds no cash")
-      for (const owed of [-5292.85, -6000]) {
-        cash.moneyValues.BASE.marketValue = owed
-        const slices = transformToAllocationSlices(
-          contract,
-          "category",
-          ValueIn.BASE,
-        )
-        expect(slices.map((s) => s.key)).toEqual(["Equity", "ETF", "Cash"])
-        expect(slices[2].value).toBe(owed)
-        expect(slices.map((s) => s.percentage)).toEqual([null, null, null])
-      }
-    })
+    it.each([-100, -200])(
+      "keeps the values, without shares, beside %d owed",
+      (owed) => {
+        const slices = slicesOf({
+          Equity: makeGroupTotal({ marketValue: 100 }),
+          Cash: makeGroupTotal({ marketValue: owed }),
+        })
+        expect(slices).toMatchObject([
+          { key: "Equity", value: 100, percentage: null },
+          { key: "Cash", value: owed, percentage: null },
+        ])
+      },
+    )
 
     it("returns [] for holdings with no positions", () => {
-      const empty: HoldingContract = { ...holdingContract, positions: {} }
+      const empty: HoldingContract = makeContract([])
       expect(
         transformToAllocationSlices(empty, "category", ValueIn.BASE),
       ).toEqual([])
@@ -316,17 +276,15 @@ describe("the IRR of a slice", () => {
     )?.irr
 
   it("is the group's return as svc-position worked it out", () => {
-    const contract = {
-      ...holdingContract,
-      groupReturns: { ASSET_CLASS: { Equity: { PORTFOLIO: 0.21 } } },
-    } as unknown as HoldingContract
+    const contract = makeContract([], {
+      groups: {
+        Equity: makeGroupTotal({ marketValue: 1, irr: 0.21 }),
+        ETF: makeGroupTotal({ marketValue: 1 }),
+      },
+    })
 
     expect(irrOf(contract, "category", "Equity")).toBe(0.21)
     expect(irrOf(contract, "category", "ETF")).toBeNull()
-  })
-
-  it("is none when an older svc-position sends no group returns", () => {
-    expect(irrOf(holdingContract, "category", "Equity")).toBeNull()
   })
 
   it("is the holding's own when the slice is one holding", () => {

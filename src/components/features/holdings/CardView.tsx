@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useState } from "react"
 import { formatSignedPercent, gainLossClass, NO_FIGURE } from "@lib/formatters"
 import { addKnown, compareKnown } from "@lib/known"
 import {
-  dayPercentOf,
+  changeLeftOut,
   gainLeftOut,
   missingGainLabel,
   missingPriceLabel,
@@ -518,7 +518,7 @@ export const PositionCard: React.FC<PositionCardProps> = ({
         displayName={displayName}
         hasDistinctName={hasDistinctName}
         truncatedName={truncatedName}
-        changePercent={dayPercentOf(position, valueIn)}
+        changePercent={position.moneyValues[valueIn].changeOnDayPercent}
         onShowReview={() => openReview(asset)}
         actionsMenu={actionsNode}
       />
@@ -789,7 +789,6 @@ const CardView: React.FC<CardViewProps> = ({
     totalGain: convert(viewTotals.totalGain),
     gainOnDay: convert(viewTotals.gainOnDay),
     leftOut: viewTotals.leftOut,
-    gainOnDayLeftOut: viewTotals.gainOnDayLeftOut,
   }
 
   const isPositive = (totals.totalGain ?? 0) >= 0
@@ -858,7 +857,7 @@ const CardView: React.FC<CardViewProps> = ({
                 <FormatValue symbol={currencySymbol} value={totals.gainOnDay} />
               </span>
               <LeftOutNote
-                leftOut={totals.gainOnDayLeftOut}
+                leftOut={changeLeftOut(totals.leftOut)}
                 className="text-xs"
               />
             </span>

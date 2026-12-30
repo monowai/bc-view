@@ -1,3 +1,6 @@
+/** VALUE: what is worth; GAIN: cost, gain and return; INCOME: what it paid; CHANGE: that on the day. */
+export type LeftOutFigure = "VALUE" | "GAIN" | "INCOME" | "CHANGE"
+
 /** An asset that a total leaves out, because a figure of it is not known. */
 export interface LeftOut {
   assetId: string
@@ -11,8 +14,7 @@ export interface LeftOut {
    * cost, gain and return are not.
    *
    * NO_CHANGE: its value and its gain are in the total; what it changed on the
-   * day is not known, as its price is too old. An older svc-position sends it
-   * as NO_COST.
+   * day is not known, as its price is too old.
    *
    * NOT_MEASURED: its owner keeps it out of performance. Only the charts send
    * it; nothing is missing.
@@ -33,4 +35,9 @@ export interface LeftOut {
    * out is not shown at all. Missing when an older service does not say.
    */
   debt?: boolean
+  /**
+   * The figures it is not in: a reason does not tell its gain from its change
+   * on the day. Absent where a service names it for one figure alone.
+   */
+  figures?: LeftOutFigure[]
 }

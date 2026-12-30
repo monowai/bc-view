@@ -21,7 +21,13 @@ jest.mock("../useHomeWealth", () => ({
       monthChange: 18420,
       leftOut: [
         { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
-        { assetId: "p", code: "PEN", name: "Pension", reason: "NO_COST" },
+        {
+          assetId: "p",
+          code: "PEN",
+          name: "Pension",
+          reason: "NO_COST",
+          figures: ["GAIN", "CHANGE"],
+        },
       ],
     }),
     failed: false,

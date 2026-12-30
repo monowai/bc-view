@@ -29,12 +29,13 @@ import {
 } from "@lib/formatters"
 import { drawable, notDrawnNote, percentOf } from "@lib/known"
 import {
-  dayChangeOf,
+  changeLeftOut,
   gainLeftOut,
   leavesOutDebt,
   mergeLeftOut,
   valueLeftOut,
 } from "@lib/leftOut"
+import { changeOfGroups } from "@lib/holdings/calculateHoldings"
 import { useDisplayCurrencyConversion } from "@lib/hooks/useDisplayCurrencyConversion"
 
 // Color palette for report categories
@@ -265,17 +266,14 @@ const SummaryView: React.FC<SummaryViewProps> = ({
   const drawn = drawable(converted)
   const notDrawn = notDrawnNote(converted)
 
-  // Of the holdings, not the groups: a group of cash alone has no change to
-  // stand for one that is not known.
   const filteredChange = useMemo(
     () =>
       isFiltered
-        ? dayChangeOf(
+        ? changeOfGroups(
             Object.entries(holdings.holdingGroups)
               .filter(([key]) => !excludedCategories.has(key))
-              .flatMap(([, group]) => group.positions),
+              .map(([, group]) => group),
             holdings.totalsIn,
-            holdings.totals.leftOut,
           )
         : holdings.viewTotals,
     [holdings, excludedCategories, isFiltered],
@@ -335,7 +333,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
               signed
             />
             <LeftOutNote
-              leftOut={viewTotals.gainOnDayLeftOut}
+              leftOut={changeLeftOut(viewTotals.leftOut)}
               className="block whitespace-normal font-sans text-xs font-normal text-gray-500"
             />
           </Figure>
@@ -665,7 +663,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                     signed
                   />
                   <LeftOutNote
-                    leftOut={filteredChange.gainOnDayLeftOut}
+                    leftOut={changeLeftOut(filteredChange.leftOut)}
                     className="block font-sans text-xs font-normal text-gray-500"
                   />
                 </td>
