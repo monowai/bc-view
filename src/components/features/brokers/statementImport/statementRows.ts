@@ -78,7 +78,7 @@ export function toImportRows(proposal: ScreenshotProposal): ImportRow[] {
       price: printed(row.price),
       marketValue: printed(row.marketValue),
       gainLoss: printed(row.gainLoss),
-      currency: row.currency ?? undefined,
+      currency: row.currency || undefined,
     },
   }))
 }
@@ -106,23 +106,16 @@ export const canBeChecked = (row: ImportRow): boolean => row.code.trim() !== ""
 /** A row as the preview endpoint takes it. Blank fields are left out. */
 export function toShownHolding(row: ImportRow): ShownHolding {
   // A code typed by hand is sent as one read from the statement is.
-  const shown: ShownHolding = { code: beancounterCode(row.code) }
+  const shown: ShownHolding = {
+    ...row.printed,
+    code: beancounterCode(row.code),
+  }
   const market = row.market.trim()
   if (market) shown.market = market
   const quantity = parseAmount(row.quantity)
   if (quantity !== undefined) shown.quantity = quantity
   const costBasis = parseAmount(row.cost)
   if (costBasis !== undefined) shown.costBasis = costBasis
-  for (const field of [
-    "costPerShare",
-    "price",
-    "marketValue",
-    "gainLoss",
-  ] as const) {
-    const value = row.printed[field]
-    if (value !== undefined) shown[field] = value
-  }
-  if (row.printed.currency) shown.currency = row.printed.currency
   return shown
 }
 
@@ -137,12 +130,19 @@ export function signature(row: ImportRow): string {
   ])
 }
 
+/** What a row was last checked as. */
+export interface CheckedAs {
+  /** The row's signature. */
+  signature: string
+  /** The record date asked for: an estimated cost is of that date. */
+  recordDate: string
+}
+
 /** What a preview said, keyed to the rows it was asked about. */
 export interface CheckedRows {
   rows: ImportRow[]
   previewByKey: Record<string, ReconcilePreviewRow>
-  /** Each row's signature as it was checked. */
-  checked: Record<string, string>
+  checked: Record<string, CheckedAs>
 }
 
 /**
@@ -152,14 +152,16 @@ export interface CheckedRows {
  *
  * @param rows the rows now on screen, which may have been edited since
  * @param sent the rows the preview was asked about
+ * @param recordDate the record date the preview was asked for
  */
 export function attachPreview(
   rows: ImportRow[],
   sent: ImportRow[],
   preview: ReconcilePreview,
+  recordDate: string,
 ): CheckedRows {
   const previewByKey: Record<string, ReconcilePreviewRow> = {}
-  const checked: Record<string, string> = {}
+  const checked: Record<string, CheckedAs> = {}
   const markets: Record<string, string> = {}
   const sources: Record<string, ReconcileMarketSource | null> = {}
   sent.forEach((row, index) => {
@@ -169,7 +171,7 @@ export function attachPreview(
     previewByKey[row.key] = answer
     markets[row.key] = market
     sources[row.key] = answer.marketSource ?? null
-    checked[row.key] = signature({ ...row, market })
+    checked[row.key] = { signature: signature({ ...row, market }), recordDate }
   })
   return {
     previewByKey,
@@ -192,9 +194,15 @@ export function assetNamed(
   return null
 }
 
-/** The transaction a READY row becomes, or null when it is not recordable. */
+/**
+ * The transaction a READY row becomes, or null when it is not recordable. An
+ * added holding carries when it was opened, if known; otherwise, and for a
+ * reduction, it is of the record date. So is an estimated cost: today's worth
+ * was not paid on an earlier date.
+ */
 export function toConfirmedRow(
   preview: ReconcilePreviewRow | undefined,
+  heldSince: string,
 ): ConfirmedRow | null {
   if (
     preview?.status !== "READY" ||
@@ -210,10 +218,10 @@ export function toConfirmedRow(
     trnType: preview.trnType,
     quantity: preview.quantity,
   }
-  if (preview.trnType === "ADD" && preview.cost != null) {
-    row.cost = preview.cost
-    if (preview.costEstimated) row.costEstimated = true
-  }
+  if (preview.trnType !== "ADD") return row
+  if (preview.cost != null) row.cost = preview.cost
+  if (preview.costEstimated) row.costEstimated = true
+  else if (heldSince) row.tradeDate = heldSince
   return row
 }
 

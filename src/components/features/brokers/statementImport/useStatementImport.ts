@@ -34,6 +34,7 @@ import type {
 import {
   assetNamed,
   attachPreview,
+  type CheckedAs,
   canBeChecked,
   GUESSED_BEFORE_PRICES,
   GUESSED_FROM_COST,
@@ -68,10 +69,7 @@ interface ImportSession {
   rows: ImportRow[]
   preview: ReconcilePreview | null
   previewByKey: Record<string, ReconcilePreviewRow>
-  /** Each row's editable values as they were last checked. */
-  checked: Record<string, string>
-  /** The record date each row was last checked for: an estimated cost is of that date. */
-  checkedFor: Record<string, string>
+  checked: Record<string, CheckedAs>
   /** The brokerage account the holdings are checked and recorded against. */
   account: ImportAccount
   tradeDate: string
@@ -270,9 +268,6 @@ function earliestDate(
   ].sort()[0]
 }
 
-const checkedFor = (sent: ImportRow[], date: string): Record<string, string> =>
-  Object.fromEntries(sent.map((row) => [row.key, date]))
-
 function withPreview(
   session: ImportSession,
   sent: ImportRow[],
@@ -283,8 +278,7 @@ function withPreview(
   return {
     ...session,
     preview,
-    ...attachPreview(session.rows, sent, preview),
-    checkedFor: checkedFor(sent, asked),
+    ...attachPreview(session.rows, sent, preview, asked),
   }
 }
 
@@ -512,7 +506,6 @@ export function useStatementImport(): StatementImportFlow {
       }
       const fresh: ImportSession = {
         sold: [],
-        checkedFor: {},
         uploadId: crypto.randomUUID(),
         target,
         account,
@@ -621,7 +614,6 @@ export function useStatementImport(): StatementImportFlow {
       preview: null,
       previewByKey: {},
       checked: {},
-      checkedFor: {},
       // Said of what the old portfolio holds.
       sold: [],
     }
@@ -673,16 +665,17 @@ export function useStatementImport(): StatementImportFlow {
     }
     setSession((current) => {
       if (current?.uploadId !== session.uploadId) return current
-      const attached = attachPreview(current.rows, [row], outcome.preview)
+      const attached = attachPreview(
+        current.rows,
+        [row],
+        outcome.preview,
+        session.tradeDate,
+      )
       return {
         ...current,
         rows: attached.rows,
         previewByKey: { ...current.previewByKey, ...attached.previewByKey },
         checked: { ...current.checked, ...attached.checked },
-        checkedFor: {
-          ...current.checkedFor,
-          ...checkedFor([row], session.tradeDate),
-        },
         // One row says nothing about what else is held: keep the full
         // check's list, or show none until a full check answers.
         preview: current.preview ?? { ...outcome.preview, notShown: [] },
@@ -803,11 +796,15 @@ export function useStatementImport(): StatementImportFlow {
     suggestAbort.current?.abort()
   }
 
-  const isUnchecked = (row: ImportRow): boolean =>
-    signature(row) !== (session?.checked[row.key] ?? "") ||
-    // An estimated cost is what the holding was worth on the date asked for.
-    (session?.previewByKey[row.key]?.costEstimated === true &&
-      session?.checkedFor[row.key] !== session?.tradeDate)
+  const isUnchecked = (row: ImportRow): boolean => {
+    const last = session?.checked[row.key]
+    return (
+      signature(row) !== (last?.signature ?? "") ||
+      // An estimated cost is what the holding was worth on the date asked for.
+      (session?.previewByKey[row.key]?.costEstimated === true &&
+        last?.recordDate !== session.tradeDate)
+    )
+  }
 
   const rows = session?.rows ?? []
   const stale = !session?.preview || rows.some(isUnchecked)
@@ -822,16 +819,7 @@ export function useStatementImport(): StatementImportFlow {
   )
   const readyRows = rows
     .filter((row) => !isUnchecked(row))
-    .map((row) => {
-      const confirmed = toConfirmedRow(session?.previewByKey[row.key])
-      // An added holding carries when it was opened, if known; otherwise, and
-      // for a reduction, the record date.
-      return confirmed?.trnType === "ADD" &&
-        !confirmed.costEstimated &&
-        row.heldSince
-        ? { ...confirmed, tradeDate: row.heldSince }
-        : confirmed
-    })
+    .map((row) => toConfirmedRow(session?.previewByKey[row.key], row.heldSince))
     .filter((row): row is ConfirmedRow => row !== null)
     .concat(soldRows(notShown, session?.sold ?? []))
   const today = todayIso()
