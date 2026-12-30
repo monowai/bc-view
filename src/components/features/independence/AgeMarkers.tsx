@@ -19,7 +19,8 @@ const LINE_HEIGHT = 14
 /** Keeps the first label clear of the money axis's top figure. */
 const TOP_GAP = 6
 /** A long label on two lines, so that it fits on a phone. */
-const linesOf = (label: string): string[] => label.split(/(?<=,) /)
+const linesOf = (label: string): string[] =>
+  label.replaceAll(", ", ",\n").split("\n")
 
 /**
  * A label as those lines. Recharts would wrap it by a width, but measures it
