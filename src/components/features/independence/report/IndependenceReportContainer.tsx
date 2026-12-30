@@ -5,7 +5,7 @@ import { reportSeed } from "@lib/independence/report/reportSeed"
 import { stableStringify } from "@lib/independence/report/inputKey"
 import type { ReportAges } from "@lib/independence/report/buildReport"
 import type { ScenarioState } from "../scenario/types"
-import type { PlanPropertyChoice } from "../usePlanPropertyChoice"
+import type { PlanPropertyTerms } from "../usePlanPropertyChoice"
 import type { AssetBreakdown } from "../useAssetBreakdown"
 import { useMonteCarloSimulation } from "../useMonteCarloSimulation"
 import { usePlanExpenses } from "../usePlanExpenses"
@@ -31,7 +31,7 @@ export interface IndependenceReportContainerProps {
   ages: ReportAges
   hideValues: boolean
   /** Whether property may be sold for want of money. */
-  property?: Pick<PlanPropertyChoice, "neverSell" | "request">
+  property?: PlanPropertyTerms
   /** The plan is someone else's. */
   isSharedPlan?: boolean
 }

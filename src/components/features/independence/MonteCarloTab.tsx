@@ -1,12 +1,11 @@
-import React, { useCallback, useState } from "react"
+import React from "react"
 import Alert from "@components/ui/Alert"
 import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import { RetirementPlan, RetirementProjection } from "types/independence"
 import type { ScenarioState } from "./scenario/types"
 import { AssetBreakdown } from "./useAssetBreakdown"
-import { useMonteCarloSimulation } from "./useMonteCarloSimulation"
-import { useRetest } from "./useRetest"
-import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
+import { ITERATION_OPTIONS, useStressTest } from "./useStressTest"
+import type { PlanPropertyTerms } from "./usePlanPropertyChoice"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
 
@@ -27,12 +26,10 @@ interface MonteCarloTabProps {
   currency: string
   displayProjection: RetirementProjection | null
   /** Whether property may be sold for want of money. A change tests again. */
-  property?: Pick<PlanPropertyChoice, "neverSell" | "request">
+  property?: PlanPropertyTerms
   /** The plan is someone else's. */
   isSharedPlan?: boolean
 }
-
-const ITERATION_OPTIONS = [500, 1000, 2000, 5000]
 
 export default function MonteCarloTab({
   plan,
@@ -44,22 +41,8 @@ export default function MonteCarloTab({
   property,
   isSharedPlan = false,
 }: MonteCarloTabProps): React.ReactElement {
-  const [iterations, setIterations] = useState(1000)
-
-  const { result, isRunning, error, runSimulation } = useMonteCarloSimulation({
-    plan,
-    assets,
-    scenario,
-    isSharedPlan,
-    neverSellIlliquid: property?.request,
-  })
-
-  const neverSell = property?.neverSell
-  const retest = useCallback(
-    () => void runSimulation(iterations),
-    [runSimulation, iterations],
-  )
-  useRetest({ scenario, neverSell }, !!result || isRunning, retest)
+  const { result, isRunning, error, iterations, setIterations, run } =
+    useStressTest({ plan, assets, scenario, isSharedPlan, property })
 
   return (
     <div className="space-y-6">
@@ -89,7 +72,7 @@ export default function MonteCarloTab({
               ))}
             </select>
             <button
-              onClick={() => runSimulation(iterations)}
+              onClick={run}
               disabled={isRunning}
               className="px-4 py-2 bg-independence-500 hover:bg-independence-600 disabled:bg-independence-200 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
             >

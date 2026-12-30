@@ -10,7 +10,7 @@ import {
   type ScenarioPayloadCtx,
 } from "./scenario/scenarioToPayload"
 import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./scenario/types"
-import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
+import type { PlanPropertyTerms } from "./usePlanPropertyChoice"
 import { AssetBreakdown } from "./useAssetBreakdown"
 import { projectionKey, runProjection } from "@utils/api/client/independence"
 import { throwIfFailed } from "@utils/api/client/request"
@@ -104,7 +104,7 @@ interface UseUnifiedProjectionProps {
    */
   isSharedPlan?: boolean
   /** Whether property may be sold for want of money. A change re-projects. */
-  property?: Pick<PlanPropertyChoice, "neverSell" | "request">
+  property?: PlanPropertyTerms
   /** Request the optional ProjectionDebug block in the response. */
   includeDebug?: boolean
 }

@@ -26,6 +26,12 @@ export interface PlanPropertyChoice {
   journeyId: string | undefined
 }
 
+/** What a projection or a stress test needs to know of the choice. */
+export type PlanPropertyTerms = Pick<
+  PlanPropertyChoice,
+  "neverSell" | "request"
+>
+
 /**
  * The property choice for a plan on its own page. A plan shown under a journey
  * follows that journey's choice. Undefined when the choice cannot be seen: the

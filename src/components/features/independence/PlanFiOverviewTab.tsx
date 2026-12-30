@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react"
+import React from "react"
 import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import {
   ComposedChart,
@@ -36,9 +36,8 @@ import Spinner from "@components/ui/Spinner"
 import type { RetirementPlan, RetirementProjection } from "types/independence"
 import type { ScenarioState } from "./scenario/types"
 import type { AssetBreakdown } from "./useAssetBreakdown"
-import type { PlanPropertyChoice } from "./usePlanPropertyChoice"
-import { useMonteCarloSimulation } from "./useMonteCarloSimulation"
-import { useRetest } from "./useRetest"
+import type { PlanPropertyTerms } from "./usePlanPropertyChoice"
+import { ITERATION_OPTIONS, useStressTest } from "./useStressTest"
 import KpiCard from "@components/ui/KpiCard"
 import CollapsibleSection from "@components/ui/CollapsibleSection"
 import {
@@ -51,7 +50,6 @@ import {
 import { CHART_PALETTE } from "@lib/chartPalette"
 
 const HIDDEN_VALUE = "****"
-const MC_ITERATION_OPTIONS = [500, 1000, 2000, 5000]
 
 function fmtFull(v: number, currency: string): string {
   return formatCurrencySymbol(Math.round(v), currencySymbolFor(currency))
@@ -67,7 +65,7 @@ interface PlanFiOverviewTabProps {
   isCalculating: boolean
   hideValues: boolean
   /** Whether property may be sold for want of money. */
-  property?: Pick<PlanPropertyChoice, "neverSell" | "request">
+  property?: PlanPropertyTerms
   /** The plan is someone else's. */
   isSharedPlan?: boolean
   /** When provided, renders a "Full stress test →" link that switches to the simulation tab. */
@@ -87,29 +85,14 @@ export default function PlanFiOverviewTab({
   isSharedPlan = false,
   onOpenStressTest,
 }: PlanFiOverviewTabProps): React.ReactElement | null {
-  const [mcIterations, setMcIterations] = useState(1000)
   const {
     result: mcResult,
     isRunning,
     error: mcError,
-    runSimulation,
-  } = useMonteCarloSimulation({
-    plan,
-    assets,
-    scenario,
-    isSharedPlan,
-    neverSellIlliquid: property?.request,
-  })
-
-  const handleRunMc = useCallback(
-    () => void runSimulation(mcIterations),
-    [runSimulation, mcIterations],
-  )
-  useRetest(
-    { scenario, neverSell: property?.neverSell },
-    !!mcResult || isRunning,
-    handleRunMc,
-  )
+    iterations: mcIterations,
+    setIterations: setMcIterations,
+    run: handleRunMc,
+  } = useStressTest({ plan, assets, scenario, isSharedPlan, property })
 
   const fiMetrics = projection?.fiMetrics
   const fiNumber = fiMetrics?.fiNumber ?? 0
@@ -501,7 +484,7 @@ export default function PlanFiOverviewTab({
               className="text-sm border border-gray-200 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-independence-500 focus:border-independence-500"
               aria-label="Simulation iterations"
             >
-              {MC_ITERATION_OPTIONS.map((n) => (
+              {ITERATION_OPTIONS.map((n) => (
                 <option key={n} value={n}>
                   {n.toLocaleString()} runs
                 </option>
