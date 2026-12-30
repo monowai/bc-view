@@ -73,7 +73,13 @@ describe("WealthHeroSection — a holding without a price", () => {
       makeSummary({
         totalGainOnDay: 2_500,
         leftOut: [
-          { assetId: "p", code: "PEN", name: "Pension", reason: "NO_COST" },
+          {
+            assetId: "p",
+            code: "PEN",
+            name: "Pension",
+            reason: "NO_COST",
+            figures: ["GAIN", "CHANGE"],
+          },
         ],
       }),
     )

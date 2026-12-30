@@ -1,6 +1,6 @@
 import { HoldingsInCurrency } from "types/beancounter"
 import React, { ReactElement } from "react"
-import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
+import { changeLeftOut, gainLeftOut, valueLeftOut } from "@lib/leftOut"
 import LeftOutNote from "@components/ui/LeftOutNote"
 import SoldNote from "@components/ui/SoldNote"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
@@ -203,7 +203,7 @@ export default function GrandTotal({
               {(headerIndex === HEADER_INDICES.CHANGE ||
                 headerIndex === HEADER_INDICES.GAIN_ON_DAY) && (
                 <LeftOutNote
-                  leftOut={holdings.viewTotals.gainOnDayLeftOut}
+                  leftOut={changeLeftOut(holdings.viewTotals.leftOut)}
                   className="block text-xs font-normal"
                 />
               )}

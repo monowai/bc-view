@@ -3,6 +3,8 @@ import {
   AssetPosition,
   AssetPositionsResponse,
   Holdings,
+  GroupTotal,
+  HoldingContract,
   HoldingGroup,
   MoneyValues,
   Portfolio,
@@ -10,10 +12,12 @@ import {
   Position,
   QuantityValues,
   SubTotalValues,
+  Total,
 } from "types/beancounter"
-import { ValueIn } from "@components/features/holdings/GroupByOptions"
+import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { USD, makeAsset } from "./asset"
 import { makePortfolio } from "./portfolio"
+import { propertyPathToApiValue } from "types/constants"
 
 // `Money` is a position's per-bucket MoneyValues, in the shape svc-position sends.
 type Money = MoneyValues
@@ -39,6 +43,7 @@ function makeMoneyValues(overrides: Partial<Money> = {}): Money {
     weight: 0.25,
     totalGain: 5000,
     gainOnDay: 100,
+    changeOnDayPercent: 0.0067,
     priceData: {
       close: 150,
       previousClose: 149,
@@ -51,7 +56,7 @@ function makeMoneyValues(overrides: Partial<Money> = {}): Money {
   }
 }
 
-/** Client-computed group subtotal / view total, as calculateHoldings builds it. */
+/** What a group or a view comes to, by the names the columns have. */
 function makeSubTotalValues(
   overrides: Partial<SubTotalValues> = {},
 ): SubTotalValues {
@@ -67,7 +72,7 @@ function makeSubTotalValues(
     totalGain: 5000,
     gainOnDay: 100,
     changePercent: 100 / 14900,
-    gainOnDayLeftOut: [],
+    gainOnDayValue: 15000,
     weight: 0.25,
     irr: 0.05,
     leftOut: [],
@@ -232,10 +237,81 @@ export function makeHoldings(options: MakeHoldingsOptions = {}): Holdings {
       gain: 5000,
       irr: 0.2,
       currency: portfolio.currency,
+      leftOut: [],
       ...totals,
     },
     soldHidden,
   } as unknown as Holdings
+}
+
+/** A total svc-position sends: of nothing, but for `figures`. */
+export function makeTotal(figures: Partial<Total> = {}): Total {
+  return {
+    currency: USD,
+    marketValue: 0,
+    purchases: 0,
+    sales: 0,
+    cash: 0,
+    income: 0,
+    gain: 0,
+    irr: null,
+    gainOnDay: 0,
+    gainOnDayValue: figures.marketValue ?? 0,
+    gainOnDayPercent: null,
+    costValue: 0,
+    realisedGain: 0,
+    unrealisedGain: 0,
+    weight: null,
+    leftOut: [],
+    ...figures,
+  }
+}
+
+const inEveryView = (figures: Partial<Total>): Record<ValueIn, Total> => {
+  const total = makeTotal(figures)
+  return { TRADE: total, PORTFOLIO: total, BASE: total }
+}
+
+/** What svc-position sends of one group; `held` and `traded` where they differ. */
+export function makeGroupTotal(
+  all: Partial<Total>,
+  part: { held?: Partial<Total>; traded?: Partial<Total> } = {},
+): GroupTotal {
+  return {
+    all: inEveryView(all),
+    held: part.held ? inEveryView(part.held) : null,
+    traded: part.traded ? inEveryView(part.traded) : null,
+  }
+}
+
+export interface MakeContractOptions {
+  portfolio?: Portfolio
+  total?: Partial<Total>
+  /** By the key of each group of `groupBy`. */
+  groups?: Record<string, GroupTotal>
+  groupBy?: GroupBy
+  isMixedCurrencies?: boolean
+}
+
+/** svc-position's answer: `positions`, and totals that are said, not added up. */
+export function makeContract(
+  positions: Position[],
+  {
+    portfolio = makePortfolio(),
+    total = {},
+    groups = {},
+    groupBy = GroupBy.ASSET_CLASS,
+    isMixedCurrencies = false,
+  }: MakeContractOptions = {},
+): HoldingContract {
+  return {
+    portfolio,
+    isMixedCurrencies,
+    asAt: "today",
+    positions: Object.fromEntries(positions.map((p) => [p.asset.code, p])),
+    totals: inEveryView(total),
+    groupTotals: { [propertyPathToApiValue(groupBy)]: groups },
+  }
 }
 
 /** One portfolio's holding of an asset; svc-position sent no position. */

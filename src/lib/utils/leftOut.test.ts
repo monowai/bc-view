@@ -1,21 +1,16 @@
 import type { LeftOut, MoneyValues, Position } from "types/beancounter"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
 import {
+  changeLeftOut,
   completeValue,
-  dayChangeOf,
   gainLeftOut,
-  hasKnownGain,
   knownPart,
   knownTotal,
   leftOutOf,
   mergeLeftOut,
   valueLeftOut,
 } from "@lib/leftOut"
-import {
-  makeAsset,
-  makeCashAsset,
-  makePosition,
-} from "@test-fixtures/beancounter"
+import { makeAsset, makePosition } from "@test-fixtures/beancounter"
 
 const position = (
   code: string,
@@ -142,6 +137,18 @@ describe("what a value and a gain leave out", () => {
     expect(gainLeftOut([acme, pension])).toEqual([acme, pension])
   })
 
+  it("the figures sent tell the gain from the change on the day", () => {
+    const old: LeftOut = { ...pension, figures: ["CHANGE"] }
+    const both: LeftOut = { ...pension, figures: ["GAIN", "CHANGE"] }
+    expect(gainLeftOut([old])).toEqual([])
+    expect(changeLeftOut([old])).toEqual([old])
+    expect(gainLeftOut([both])).toEqual([both])
+    expect(changeLeftOut([both])).toEqual([both])
+    expect(valueLeftOut([old, both])).toEqual([])
+    // Without them a holding of unknown cost has a change that is known.
+    expect(changeLeftOut([pension])).toEqual([])
+  })
+
   it("a gain that leaves out no more than the value needs no note of its own", () => {
     expect(gainLeftOut([acme])).toEqual([])
     expect(gainLeftOut(undefined)).toEqual([])
@@ -156,24 +163,6 @@ describe("what a value and a gain leave out", () => {
     expect(completeValue({ marketValue: 100, leftOut: [later] })).toBeNull()
     expect(completeValue({ marketValue: 100, leftOut: [pension] })).toBe(100)
     expect(completeValue({ marketValue: 100 })).toBe(100)
-  })
-})
-
-describe("whether a gain is known", () => {
-  const knows = (money: Partial<MoneyValues>, isCash = false): boolean => {
-    const holding = position("NZD", money)
-    if (isCash) holding.asset = makeCashAsset()
-    return hasKnownGain(holding, ValueIn.PORTFOLIO)
-  }
-
-  it("of a cash account it is without what was paid in, which nothing shows", () => {
-    expect(knows({ totalGain: 5, purchases: null }, true)).toBe(true)
-    expect(knows({ totalGain: null, purchases: 5 }, true)).toBe(false)
-  })
-
-  it("of any other holding it takes what was paid in", () => {
-    expect(knows({ totalGain: 5, purchases: null })).toBe(false)
-    expect(knows({ totalGain: 5, purchases: 5 })).toBe(true)
   })
 })
 
@@ -215,11 +204,6 @@ describe("a debt that is left out", () => {
     const part = partOf(beta, withoutRate)
     expect(part.value).toBeNull()
     expect(part.sumOfHeld((p) => p.moneyValues.PORTFOLIO.gainOnDay)).toBe(5)
-    expect(dayChangeOf([beta, withoutRate], ValueIn.PORTFOLIO)).toMatchObject({
-      gainOnDay: 5,
-      changePercent: null,
-      gainOnDayLeftOut: [{ code: "NZD" }],
-    })
   })
 
   it("leaves no total of parts either, unless only its cost is not known", () => {

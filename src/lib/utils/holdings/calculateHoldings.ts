@@ -1,10 +1,9 @@
-import {
+import type {
   Currency,
-  GroupReturns,
+  GroupTotal,
   HoldingContract,
   HoldingGroup,
   Holdings,
-  LeftOut,
   Position,
   SubTotalValues,
   Total,
@@ -14,15 +13,7 @@ import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
 import { propertyPathToApiValue } from "types/constants"
 import { timesKnown } from "../known"
 import { getReportCategory } from "../categoryMapping"
-import {
-  type DayChange,
-  dayChangeOf,
-  hasKnownGain,
-  knownPart,
-  knownTotal,
-  readLeftOut,
-  withoutCost,
-} from "../leftOut"
+import { changeWithout, knownTotal, mergeLeftOut } from "../leftOut"
 
 function getPath(path: string, position: Position): string {
   return path
@@ -73,114 +64,94 @@ export function getGroupKey(groupBy: GroupBy, position: Position): string {
   return getPath(groupBy, position)
 }
 
-type MoneyFigures = Omit<
-  SubTotalValues,
-  "currency" | "irr" | "leftOut" | "gainOnDayLeftOut" | "changePercent"
->
-
-/**
- * What `positions` come to in one view, by svc-position's rules for its totals:
- * the known part, naming the rest. A holding without a value is in the income
- * only; one whose gain is not known is in neither cost nor gain. Purchases ask
- * no more than that what was paid in is known. Cash gains nothing, so it never
- * makes the gain of the other holdings known; nor their income, unless it
- * earned interest. The IRR is svc-position's to give, so it is none here.
- * `sent` is what its total leaves out.
- */
-export function subTotalOf(
-  positions: Position[],
-  valueIn: ValueIn,
+/** svc-position's `total` as the columns name it. Without one nothing is known. */
+export const asSubTotal = (
+  total: Total | undefined,
   currency: Currency,
-  sent?: LeftOut[],
-): SubTotalValues {
-  const known = knownPart(positions, valueIn)
-  const valued = new Set(known.counted)
-  const gained = new Set(known.counted.filter((p) => hasKnownGain(p, valueIn)))
-  const paidIn = new Set(
-    known.counted.filter((p) => p.moneyValues[valueIn].costBasis !== null),
-  )
-  const investments = positions.filter((p) => !holdsCash(p.asset))
-  const figure =
-    (key: keyof MoneyFigures) =>
-    (p: Position): number | null =>
-      p.moneyValues[valueIn][key]
-  const total = (
-    key: keyof MoneyFigures,
-    counted: Set<Position>,
-    of = investments,
-  ): number | null =>
-    knownTotal(of.map((p) => (counted.has(p) ? figure(key)(p) : null)))
-  return {
-    currency,
-    marketValue: known.value,
-    weight: knownPart(positions, valueIn, figure("weight")).value,
-    ...dayChangeOf(positions, valueIn, sent),
-    dividends: knownTotal(
-      positions
-        .filter((p) => !holdsCash(p.asset) || figure("dividends")(p) !== 0)
-        .map(figure("dividends")),
-    ),
-    sales: total("sales", valued),
-    purchases: total("purchases", paidIn),
-    costValue: total("costValue", gained, positions),
-    realisedGain: total("realisedGain", gained),
-    unrealisedGain: total("unrealisedGain", gained),
-    totalGain: total("totalGain", gained),
-    irr: null,
-    leftOut: [
-      ...known.leftOut,
-      ...known.counted.filter((p) => !gained.has(p)).map(withoutCost),
-    ],
-  }
-}
-
-/** `own`, worked out here of `positions`, in the shape svc-position sends its totals. */
-const asTotal = (
-  own: SubTotalValues,
-  positions: Position[],
-  view: ValueIn,
-): Total => ({
-  currency: own.currency,
-  marketValue: own.marketValue,
-  purchases: own.purchases,
-  sales: own.sales,
-  cash: knownPart(
-    positions.filter((p) => holdsCash(p.asset)),
-    view,
-  ).value,
-  income: own.dividends,
-  gain: own.totalGain,
-  irr: own.irr,
+): SubTotalValues => ({
+  currency: total?.currency ?? currency,
+  marketValue: total?.marketValue ?? null,
+  weight: total?.weight ?? null,
+  gainOnDay: total?.gainOnDay ?? null,
+  gainOnDayValue: total?.gainOnDayValue ?? null,
+  changePercent: timesKnown(total?.gainOnDayPercent ?? null, 0.01),
+  dividends: total?.income ?? null,
+  sales: total?.sales ?? null,
+  purchases: total?.purchases ?? null,
+  costValue: total?.costValue ?? null,
+  realisedGain: total?.realisedGain ?? null,
+  unrealisedGain: total?.unrealisedGain ?? null,
+  totalGain: total?.gain ?? null,
+  irr: total?.irr ?? null,
+  leftOut: total?.leftOut ?? [],
 })
 
-/** Whether `position` is no longer held, and still in one of the totals. */
+const totalOfNothing = (currency: Currency): Total => ({
+  currency,
+  marketValue: 0,
+  purchases: 0,
+  sales: 0,
+  cash: 0,
+  income: 0,
+  gain: 0,
+  irr: null,
+  gainOnDay: 0,
+  gainOnDayValue: 0,
+  gainOnDayPercent: null,
+  costValue: 0,
+  realisedGain: 0,
+  unrealisedGain: 0,
+  weight: 0,
+  leftOut: [],
+})
+
+const inEachView = (
+  totals: Partial<Record<ValueIn, Total>> | undefined,
+  currency: Currency,
+): Record<ValueIn, SubTotalValues> => ({
+  [ValueIn.PORTFOLIO]: asSubTotal(totals?.[ValueIn.PORTFOLIO], currency),
+  [ValueIn.BASE]: asSubTotal(totals?.[ValueIn.BASE], currency),
+  [ValueIn.TRADE]: asSubTotal(totals?.[ValueIn.TRADE], currency),
+})
+
+/** Whether `position` is no longer held, and still in one of the totals: what cash was paid in is in none. */
 function countsAsSold(position: Position, view: ValueIn): boolean {
   if (position.quantityValues.total !== 0) return false
-  const { currency } = position.moneyValues[view]
-  const own = subTotalOf([position], view, currency)
-  return [
-    own.purchases,
-    own.sales,
-    own.dividends,
-    own.realisedGain,
-    own.totalGain,
-    own.gainOnDay,
-  ].some(Boolean)
+  const { dividends, purchases, sales, realisedGain, totalGain, gainOnDay } =
+    position.moneyValues[view]
+  const gained = [purchases, sales, realisedGain, totalGain, gainOnDay]
+  return [dividends, ...(holdsCash(position.asset) ? [] : gained)].some(Boolean)
 }
 
-/**
- * The IRR svc-position worked out for a group of holdings, or null when it has
- * none. It cannot be worked out here: an average of the holdings' own IRRs is
- * not the group's.
- */
-export function groupIrr(
-  groupReturns: GroupReturns | undefined,
+/** The totals svc-position sends of a group. */
+export const groupTotalOf = (
+  { groupTotals }: Partial<Pick<HoldingContract, "groupTotals">>,
   groupBy: GroupBy,
   groupKey: string,
-  valueIn: ValueIn,
-): number | null {
-  const views = groupReturns?.[propertyPathToApiValue(groupBy)]?.[groupKey]
-  return views?.[valueIn] ?? null
+): GroupTotal | undefined =>
+  groupTotals?.[propertyPathToApiValue(groupBy)]?.[groupKey]
+
+/**
+ * The change on the day of `groups` together. Cash gains nothing, so a group of
+ * it alone never stands for one whose change is not known.
+ */
+export function changeOfGroups(
+  groups: HoldingGroup[],
+  view: ValueIn,
+): Pick<SubTotalValues, "gainOnDay" | "leftOut"> {
+  const leftOut = mergeLeftOut(groups.map((g) => g.subTotals[view].leftOut))
+  const changes = groups
+    .filter(({ positions }) => !positions.every((p) => holdsCash(p.asset)))
+    .map(({ subTotals }) => subTotals[view])
+  // One that names nothing holds something that counts and is not known.
+  const isKnown = changes.every(
+    (change) =>
+      change.gainOnDay !== null || changeWithout(change.leftOut).length > 0,
+  )
+  return {
+    gainOnDay: isKnown ? knownTotal(changes.map((c) => c.gainOnDay)) : null,
+    leftOut,
+  }
 }
 
 /**
@@ -194,25 +165,10 @@ export const totalsViewOf = (
   view === ValueIn.TRADE && isMixedCurrencies ? ValueIn.BASE : view
 
 /**
- * The change on the day of all that is held: svc-position's total, and what it
- * leaves out by name. Worked out here in trade currency, where it sends none,
- * and for an older one, which counts what is not known as 0.
+ * The holdings by group, each with svc-position's totals. `hideEmpty` leaves
+ * out what was sold out of, from the groups and their totals; the total of all
+ * still counts it.
  */
-function dayChangeOfAll(
-  { positions, totals }: HoldingContract,
-  view: ValueIn,
-): DayChange {
-  const total = totals[view]
-  const change = dayChangeOf(Object.values(positions), view, total?.leftOut)
-  if (view === ValueIn.TRADE || total?.gainOnDayValue === undefined)
-    return change
-  return {
-    ...change,
-    gainOnDay: total.gainOnDay ?? null,
-    changePercent: timesKnown(total.gainOnDayPercent ?? null, 0.01),
-  }
-}
-
 export function calculateHoldings(
   contract: HoldingContract,
   hideEmpty: boolean,
@@ -221,72 +177,34 @@ export function calculateHoldings(
 ): Holdings {
   const totalsIn = totalsViewOf(contract, valueIn)
   const positions = Object.values(contract.positions)
-  const held = positions.filter(
-    (position) => !(hideEmpty && position.quantityValues.total === 0),
-  )
+  // svc-position sends no totals of an empty portfolio.
+  const totals =
+    contract.totals[totalsIn] ?? totalOfNothing(contract.portfolio.currency)
+  const { currency } = totals
 
-  // Handle empty portfolios - use portfolio currency as fallback
-  const totalsCurrency =
-    contract.totals[totalsIn]?.currency ?? contract.portfolio.currency
-
-  const byGroup = new Map<string, Position[]>()
-  held.forEach((position) => {
-    const groupKey = getGroupKey(groupBy, position)
-    byGroup.set(groupKey, [...(byGroup.get(groupKey) ?? []), position])
-  })
   const holdingGroups: Record<string, HoldingGroup> = {}
-  byGroup.forEach((members, groupKey) => {
-    const subTotalIn = (view: ValueIn): SubTotalValues => {
-      const from = totalsViewOf(contract, view)
-      return {
-        ...subTotalOf(
-          members,
-          from,
-          members[0].moneyValues[from].currency,
-          contract.totals[from]?.leftOut,
-        ),
-        irr: groupIrr(contract.groupReturns, groupBy, groupKey, from),
+  for (const position of positions) {
+    if (hideEmpty && position.quantityValues.total === 0) continue
+    const key = getGroupKey(groupBy, position)
+    if (!holdingGroups[key]) {
+      const sent = groupTotalOf(contract, groupBy, key)
+      const shown = (hideEmpty ? sent?.held : null) ?? sent?.all
+      holdingGroups[key] = {
+        positions: [],
+        subTotals: inEachView(shown, currency),
       }
     }
-    holdingGroups[groupKey] = {
-      positions: members,
-      subTotals: {
-        [ValueIn.PORTFOLIO]: subTotalIn(ValueIn.PORTFOLIO),
-        [ValueIn.BASE]: subTotalIn(ValueIn.BASE),
-        [ValueIn.TRADE]: subTotalIn(ValueIn.TRADE),
-      },
-    }
-  })
-  // All that counts, sold or not, as svc-position totals it. Of cost, realised
-  // and unrealised gain and weight it sends no total.
-  const own = subTotalOf(positions, totalsIn, totalsCurrency)
-  const totals = {
-    ...asTotal(own, positions, totalsIn),
-    ...contract.totals[totalsIn],
+    holdingGroups[key].positions.push(position)
   }
-  const leftOut = readLeftOut(totals.leftOut, positions, totalsIn)
 
   return {
     portfolio: contract.portfolio,
     holdingGroups,
     valueIn,
     totalsIn,
-    currency: totalsCurrency,
-    totals: {
-      ...totals,
-      leftOut,
-    },
-    viewTotals: {
-      ...own,
-      marketValue: totals.marketValue,
-      purchases: totals.purchases,
-      sales: totals.sales,
-      dividends: totals.income,
-      totalGain: totals.gain,
-      ...dayChangeOfAll(contract, totalsIn),
-      irr: totals.irr,
-      leftOut: leftOut ?? own.leftOut,
-    },
+    currency,
+    totals,
+    viewTotals: asSubTotal(totals, currency),
     soldHidden: hideEmpty
       ? positions.filter((p) => countsAsSold(p, totalsIn)).length
       : 0,

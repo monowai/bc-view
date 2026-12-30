@@ -2,7 +2,6 @@ import type { ValueInOption } from "types/constants"
 import { HoldingGroup, Position } from "types/beancounter"
 import { isNonTradeable } from "@lib/assets/assetUtils"
 import { compareKnown } from "../known"
-import { dayPercentOf } from "../leftOut"
 
 export type SortConfig = {
   key: string | null
@@ -20,7 +19,7 @@ function getValueForSorting(
     case "price":
       return position.moneyValues[valueIn].priceData?.close ?? null
     case "changePercent":
-      return dayPercentOf(position, valueIn) ?? null
+      return position.moneyValues[valueIn].changeOnDayPercent ?? null
     case "gainOnDay":
       return position.moneyValues[valueIn].gainOnDay ?? null
     case "quantity":

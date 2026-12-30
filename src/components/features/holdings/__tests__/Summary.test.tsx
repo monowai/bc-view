@@ -7,7 +7,7 @@ import SummaryHeader, {
   SummaryRowMobile,
 } from "../Summary"
 import { Portfolio, PortfolioSummary } from "types/beancounter"
-import { makePortfolio } from "@test-fixtures/beancounter"
+import { makePortfolio, makeTotal } from "@test-fixtures/beancounter"
 
 // Mock the holdingState hook
 const mockSetAsAt = jest.fn()
@@ -29,7 +29,7 @@ const mockPortfolio: Portfolio = makePortfolio({
 })
 
 const mockSummary: PortfolioSummary = {
-  totals: {
+  totals: makeTotal({
     marketValue: 12643.74,
     purchases: 8150.65,
     sales: 1000.0,
@@ -37,8 +37,7 @@ const mockSummary: PortfolioSummary = {
     income: 299.02,
     gain: 4284.31,
     irr: 0.15,
-    currency: { code: "USD", name: "US Dollar", symbol: "$" },
-  },
+  }),
   currency: { code: "USD", name: "US Dollar", symbol: "$" },
 }
 

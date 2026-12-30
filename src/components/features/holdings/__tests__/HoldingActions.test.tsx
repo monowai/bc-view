@@ -1,4 +1,5 @@
 import React from "react"
+import { makeTotal } from "@test-fixtures/beancounter"
 import { render, screen, fireEvent } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import HoldingActions from "../HoldingActions"
@@ -115,6 +116,14 @@ jest.mock("@hooks/usePermissions", () => ({
 }))
 
 // Mock HoldingContract data
+const TOTAL = makeTotal({
+  marketValue: 10000,
+  purchases: 8000,
+  income: 200,
+  gain: 2000,
+  irr: 0.1,
+})
+
 const mockHoldingResults: HoldingContract = {
   portfolio: {
     id: "test-portfolio",
@@ -128,37 +137,11 @@ const mockHoldingResults: HoldingContract = {
   positions: {},
   isMixedCurrencies: false,
   asAt: "2024-01-01",
+  groupTotals: {},
   totals: {
-    PORTFOLIO: {
-      marketValue: 10000,
-      purchases: 8000,
-      sales: 0,
-      cash: 0,
-      income: 200,
-      gain: 2000,
-      irr: 0.1,
-      currency: { code: "USD", name: "US Dollar", symbol: "$" },
-    },
-    BASE: {
-      marketValue: 10000,
-      purchases: 8000,
-      sales: 0,
-      cash: 0,
-      income: 200,
-      gain: 2000,
-      irr: 0.1,
-      currency: { code: "USD", name: "US Dollar", symbol: "$" },
-    },
-    TRADE: {
-      marketValue: 10000,
-      purchases: 8000,
-      sales: 0,
-      cash: 0,
-      income: 200,
-      gain: 2000,
-      irr: 0.1,
-      currency: { code: "USD", name: "US Dollar", symbol: "$" },
-    },
+    PORTFOLIO: TOTAL,
+    BASE: TOTAL,
+    TRADE: TOTAL,
   },
 }
 

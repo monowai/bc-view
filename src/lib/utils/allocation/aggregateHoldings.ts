@@ -1,18 +1,15 @@
-import { HoldingContract, Holdings, LeftOut, Position } from "types/beancounter"
+import type {
+  HoldingContract,
+  Holdings,
+  LeftOut,
+  Position,
+  Total,
+} from "types/beancounter"
 import { GroupBy, ValueIn } from "@components/features/holdings/GroupByOptions"
-import {
-  getGroupKey,
-  groupIrr,
-  totalsViewOf,
-} from "../holdings/calculateHoldings"
+import { propertyPathToApiValue } from "types/constants"
+import { totalsViewOf } from "../holdings/calculateHoldings"
 import { compareKnown, percentOf, timesKnown } from "../known"
-import {
-  dayChangeOf,
-  knownPart,
-  knownTotal,
-  mergeLeftOut,
-  valueLeftOut,
-} from "../leftOut"
+import { knownTotal, leftOutOf, mergeLeftOut, valueLeftOut } from "../leftOut"
 
 export type GroupingMode = "category" | "asset" | "market" | "sector"
 
@@ -26,7 +23,7 @@ export interface AllocationSlice {
   percentage: number | null
   color: string
   gainOnDay: number | null
-  /** Null when there is none, or an older svc-position sends none. */
+  /** Null when there is none. */
   irr: number | null
   /** Holdings in it whose value is not known. */
   leftOut: LeftOut[]
@@ -61,43 +58,15 @@ function getColor(key: string, index: number): string {
 }
 
 /** Allocation modes that group exactly as the holdings table does. */
-const TABLE_GROUP_BY: Partial<Record<GroupingMode, GroupBy>> = {
+const TABLE_GROUP_BY: Record<Exclude<GroupingMode, "asset">, GroupBy> = {
   category: GroupBy.ASSET_CLASS,
   sector: GroupBy.SECTOR,
   market: GroupBy.MARKET,
 }
 
-function allocationGroup(
-  position: Position,
-  groupBy: GroupingMode,
-): { key: string; label: string } {
-  if (groupBy === "asset") {
-    return { key: position.asset.code, label: position.asset.name }
-  }
-  const tableGroupBy = TABLE_GROUP_BY[groupBy]
-  if (!tableGroupBy) return { key: "unknown", label: "Unknown" }
-  const key = getGroupKey(tableGroupBy, position)
-  return { key, label: key }
-}
-
-/** The IRR of a slice: its group's, or the holding's own when it is one holding. */
-function sliceIrr(
-  { groupReturns, positions }: HoldingContract,
-  groupBy: GroupingMode,
-  key: string,
-  valueIn: ValueIn,
-): number | null {
-  const tableGroupBy = TABLE_GROUP_BY[groupBy]
-  if (tableGroupBy) return groupIrr(groupReturns, tableGroupBy, key, valueIn)
-  const holdings = Object.values(positions).filter((p) => p.asset.code === key)
-  return holdings.length === 1
-    ? (holdings[0].moneyValues[valueIn]?.irr ?? null)
-    : null
-}
-
 type GroupFigures = Pick<
   AllocationSlice,
-  "label" | "value" | "gainOnDay" | "leftOut"
+  "label" | "value" | "gainOnDay" | "irr" | "leftOut"
 >
 
 /** What `slices` come to; null when one of them leaves out a debt. */
@@ -110,10 +79,7 @@ export const slicesTotal = (
   )
 
 /** The slices of `groups`, largest first; none when every one is worth nothing. */
-function toSlices(
-  groups: [string, GroupFigures][],
-  irrOf: (key: string) => number | null,
-): AllocationSlice[] {
+function toSlices(groups: [string, GroupFigures][]): AllocationSlice[] {
   if (groups.every(([, { value }]) => value === 0)) return []
   const total = slicesTotal(groups.map(([, group]) => group))
   return groups
@@ -122,55 +88,62 @@ function toSlices(
       key,
       percentage: percentOf(group.value, total),
       color: getColor(key, index),
-      irr: irrOf(key),
     }))
     .sort((a, b) => compareKnown(a.value, b.value, "desc"))
 }
 
-/** Sums the positions of a view by group. */
-function groupFigures(
-  holdingContract: HoldingContract,
-  groupBy: GroupingMode,
+/** What `total` says of a slice. */
+const figuresOf = (
+  label: string,
+  { marketValue, gainOnDay, irr, leftOut }: SliceTotal,
+): GroupFigures => ({
+  label,
+  value: marketValue,
+  gainOnDay,
+  irr,
+  leftOut: valueLeftOut(leftOut),
+})
+
+type SliceTotal = Pick<Total, "marketValue" | "gainOnDay" | "irr" | "leftOut">
+
+/** A holding on its own. */
+const holdingFigures = (
+  position: Position,
   valueIn: ValueIn,
-): [string, GroupFigures][] {
-  const groups = new Map<string, { label: string; positions: Position[] }>()
-  for (const position of Object.values(holdingContract.positions ?? {})) {
-    if (!position.moneyValues?.[valueIn]) continue
-    const { key, label } = allocationGroup(position, groupBy)
-    const group = groups.get(key) ?? { label, positions: [] }
-    group.positions.push(position)
-    groups.set(key, group)
-  }
-  return Array.from(groups, ([key, { label, positions }]) => {
-    const known = knownPart(positions, valueIn)
-    return [
-      key,
-      {
-        label,
-        value: known.value,
-        gainOnDay: dayChangeOf(
-          positions,
-          valueIn,
-          holdingContract.totals?.[valueIn]?.leftOut,
-        ).gainOnDay,
-        leftOut: known.leftOut,
-      },
-    ]
-  })
+): [string, GroupFigures] => {
+  const { asset, moneyValues } = position
+  const values = moneyValues[valueIn]
+  const leftOut = values.marketValue === null ? [leftOutOf(position)] : []
+  return [asset.code, figuresOf(asset.name, { ...values, leftOut })]
 }
 
 /**
  * Transform aggregated holdings from backend into chart slices.
- * The backend has already aggregated positions across all portfolios.
+ * The backend has already aggregated positions across all portfolios, and
+ * totalled each group of them.
  */
 export function transformToAllocationSlices(
   holdingContract: HoldingContract,
   groupBy: GroupingMode,
   valueIn: ValueIn,
 ): AllocationSlice[] {
-  const totalsIn = totalsViewOf(holdingContract, valueIn)
-  return toSlices(groupFigures(holdingContract, groupBy, totalsIn), (key) =>
-    sliceIrr(holdingContract, groupBy, key, totalsIn),
+  if (groupBy === "asset") {
+    const totalsIn = totalsViewOf(holdingContract, valueIn)
+    return toSlices(
+      Object.values(holdingContract.positions).map((position) =>
+        holdingFigures(position, totalsIn),
+      ),
+    )
+  }
+  const groups =
+    holdingContract.groupTotals?.[
+      propertyPathToApiValue(TABLE_GROUP_BY[groupBy])
+    ]
+  return toSlices(
+    Object.entries(groups ?? {}).map(([key, { all }]) => [
+      key,
+      figuresOf(key, all[valueIn]),
+    ]),
   )
 }
 
@@ -187,9 +160,8 @@ export function serverBreakdownToAllocationSlices(
   return toSlices(
     breakdown.map(({ category, value }) => [
       category,
-      { label: category, value, gainOnDay: 0, leftOut: [] },
+      { label: category, value, gainOnDay: 0, irr: null, leftOut: [] },
     ]),
-    () => null,
   )
 }
 
@@ -213,15 +185,9 @@ export function transformHoldingsToAllocationSlices(
   valueIn: ValueIn,
 ): AllocationSlice[] {
   return toSlices(
-    Object.entries(holdings.holdingGroups ?? {}).map(([key, group]) => [
+    Object.entries(holdings.holdingGroups ?? {}).map(([key, { subTotals }]) => [
       key,
-      {
-        label: key,
-        value: group.subTotals[valueIn].marketValue,
-        gainOnDay: group.subTotals[valueIn].gainOnDay,
-        leftOut: valueLeftOut(group.subTotals[valueIn].leftOut),
-      },
+      figuresOf(key, subTotals[valueIn]),
     ]),
-    (key) => holdings.holdingGroups[key].subTotals[valueIn].irr,
   )
 }

@@ -4,11 +4,23 @@ import type { LeftOut } from "./leftOut"
 import type { PriceData } from "./marketData"
 import type { Portfolio } from "./portfolio"
 
-export type GroupReturns = Partial<
-  Record<
-    GroupByApiValue,
-    Record<string, Partial<Record<ValueIn, number | null>>>
-  >
+type InEachView = Record<ValueIn, Total>
+
+/** What one group comes to. Trade values in several currencies are in BASE. */
+export interface GroupTotal {
+  /** With what was sold out of. */
+  all: InEachView
+  /** Of what is still held alone; null when that is all of it. */
+  held: InEachView | null
+  /**
+   * Of what is held and can be bought and sold, so without cash and property;
+   * null when that is all that is held.
+   */
+  traded: InEachView | null
+}
+
+export type GroupTotals = Partial<
+  Record<GroupByApiValue, Record<string, GroupTotal>>
 >
 
 // As returned from the server
@@ -18,12 +30,8 @@ export interface HoldingContract {
   asAt: string
   positions: Record<string, Position>
   totals: Record<ValueIn, Total>
-  /**
-   * The IRR of each group of holdings, by grouping, group key (as
-   * `getGroupKey` makes it) and view. Null where there is none. Absent from an
-   * older svc-position.
-   */
-  groupReturns?: GroupReturns
+  /** The totals of each group of holdings, by grouping and group key (as `getGroupKey` makes it). */
+  groupTotals: GroupTotals
 }
 
 // The payload we render in the UI
@@ -34,7 +42,6 @@ export interface Holdings {
   valueIn: ValueIn
   /** The view the totals are in: BASE where trade currencies cannot be added. */
   totalsIn: ValueIn
-  /** The figures of `totals`, and those svc-position sends no total of. */
   viewTotals: SubTotalValues
   totals: Total
   /** How many holdings the totals count that are sold out of and in no group. */
@@ -61,14 +68,18 @@ export interface Total {
   gain: number | null
   irr: number | null
   currency: Currency
-  /** Change on the day; 0 in the TRADE view, where svc-position gives none. */
-  gainOnDay?: number | null
-  /** What is worth now what gainOnDay is the change of. Absent from an older svc-position. */
-  gainOnDayValue?: number | null
+  gainOnDay: number | null
+  /** What is worth now what gainOnDay is the change of. */
+  gainOnDayValue: number | null
   /** gainOnDay in percentage points of the value before it. */
-  gainOnDayPercent?: number | null
-  /** Holdings that some of the figures do not count. Absent from an older svc-position. */
-  leftOut?: LeftOut[]
+  gainOnDayPercent: number | null
+  costValue: number | null
+  realisedGain: number | null
+  unrealisedGain: number | null
+  /** Share of all that is held. */
+  weight: number | null
+  /** Holdings that some of the figures do not count. */
+  leftOut: LeftOut[]
 }
 
 export interface HoldingValues {
@@ -112,12 +123,11 @@ export interface MoneyValues {
   /** Null when an amount had no rate to this currency */
   totalGain: number | null
   gainOnDay: number | null
+  /** How far it moved on the day, as a fraction. Null when that is not known. */
+  changeOnDayPercent: number | null
 }
 
-/**
- * Group subtotals and view totals summed in the browser by calculateHoldings.
- * Not a server type.
- */
+/** svc-position's {@link Total} of a group, or of all, by the names the columns have. */
 export interface SubTotalValues {
   currency: Currency
   costValue: number | null
@@ -132,13 +142,13 @@ export interface SubTotalValues {
   gainOnDay: number | null
   /** `gainOnDay` as a fraction of the value before it of what it counts. */
   changePercent: number | null
-  /** The holdings `gainOnDay` leaves out, when they are more than the value does. */
-  gainOnDayLeftOut: LeftOut[]
+  /** What is worth now what `gainOnDay` is the change of. */
+  gainOnDayValue: number | null
   weight: number | null
   /**
    * IRR of the group's holdings taken together, in the bucket (`valueIn`)
    * this subtotal belongs to, as svc-position works it out from their cash
-   * flows. Null when there is none, or an older svc-position sends none.
+   * flows. Null when there is none.
    */
   irr: number | null
   /** The holdings some of the figures do not count. */
@@ -178,12 +188,6 @@ export interface Position {
   dateValues: DateValues
   lastTradeDate: string
   roi: number
-  /**
-   * Whether its balance was stated again at another amount on the day valued,
-   * so how much of its change was gained is not known. Absent from an older
-   * svc-position.
-   */
-  restatedOnDay?: boolean
   held?: Record<string, number> // Broker name -> quantity held
   subAccounts?: Record<string, number>
   portfolioBreakdown?: PortfolioBreakdown[]

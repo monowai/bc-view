@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import { SWRConfig } from "swr"
 import { makeIndependenceSettings, makePlan } from "@test-fixtures/independence"
+import { makeGroupTotal } from "@test-fixtures/beancounter"
 import PlanViewPage from "@pages/independence/plans/[id]"
 
 jest.mock("next/router", () => ({
@@ -37,6 +38,9 @@ const holdings = {
       quantityValues: { total: 1 },
       moneyValues: { PORTFOLIO: { marketValue: 100_000 } },
     },
+  },
+  groupTotals: {
+    ASSET_CLASS: { Equity: makeGroupTotal({ marketValue: 100_000 }) },
   },
 }
 

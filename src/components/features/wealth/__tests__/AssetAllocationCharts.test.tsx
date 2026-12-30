@@ -2,9 +2,10 @@ import React from "react"
 import { render, screen, fireEvent, RenderResult } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import AssetAllocationCharts from "../AssetAllocationCharts"
-import { USD } from "@test-fixtures/beancounter"
+import { USD, makeContract, makeGroupTotal } from "@test-fixtures/beancounter"
+import { GroupBy } from "@components/features/holdings/GroupByOptions"
 import { WealthSummary } from "@lib/wealth/liquidityGroups"
-import { HoldingContract } from "types/beancounter"
+import type { HoldingContract, LeftOut, Total } from "types/beancounter"
 
 // Deterministic group-by default; avoid persisted localStorage state.
 jest.mock("@lib/storage/localState", () => ({
@@ -56,6 +57,18 @@ function makeHoldings(count: number): HoldingContract {
   }
   return { positions } as unknown as HoldingContract
 }
+
+/** What svc-position says the holdings of each market come to. */
+const byMarket = (markets: Record<string, Partial<Total>>): HoldingContract =>
+  makeContract([], {
+    groupBy: GroupBy.MARKET,
+    groups: Object.fromEntries(
+      Object.entries(markets).map(([market, total]) => [
+        market,
+        makeGroupTotal(total),
+      ]),
+    ),
+  })
 
 function renderCharts(
   holdings: HoldingContract | undefined,
@@ -142,8 +155,10 @@ describe("AssetAllocationCharts — beside the net worth", () => {
 
 describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
   it("renders a pie for a short non-asset grouping (≤10 slices)", () => {
-    // All holdings share one market → grouping by Market yields a single slice.
-    const { container } = renderCharts(makeHoldings(8))
+    const { container } = renderCharts({
+      ...byMarket({ NASDAQ: { marketValue: 36_000 } }),
+      positions: makeHoldings(8).positions,
+    })
     fireEvent.click(screen.getByRole("button", { name: "Market" }))
     expect(
       container.querySelector(".recharts-responsive-container"),
@@ -154,11 +169,9 @@ describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
   })
 
   it("names a group below zero instead of drawing it", () => {
-    const holdings = makeHoldings(2)
-    const overdrawn = holdings.positions.AST01
-    overdrawn.asset.market.code = "CASH"
-    overdrawn.moneyValues.PORTFOLIO.marketValue = -500
-    renderCharts(holdings)
+    renderCharts(
+      byMarket({ NASDAQ: { marketValue: 2_000 }, CASH: { marketValue: -500 } }),
+    )
     fireEvent.click(screen.getByRole("button", { name: "Market" }))
     expect(
       screen.getByText("Below zero, so not drawn: CASH"),
@@ -208,13 +221,19 @@ describe("AssetAllocationCharts — non-asset groupings keep the pie", () => {
 
 describe("AssetAllocationCharts with an overdrawn account that has no exchange rate", () => {
   it("lists what is known without shares, and says why there is no chart", () => {
-    const holdings = makeHoldings(2)
-    const { asset, moneyValues } = holdings.positions.AST01
-    asset.name = "NZD account"
-    asset.market.code = "CASH"
-    moneyValues.PORTFOLIO.marketValue = null
-    moneyValues.TRADE = { ...moneyValues.BASE, marketValue: -500 }
-    const { container } = renderCharts(holdings)
+    const account: LeftOut = {
+      assetId: "NZD",
+      code: "NZD",
+      name: "NZD account",
+      reason: "NO_RATE",
+      debt: true,
+    }
+    const { container } = renderCharts(
+      byMarket({
+        NASDAQ: { marketValue: 2_000 },
+        CASH: { marketValue: null, leftOut: [account] },
+      }),
+    )
     fireEvent.click(screen.getByRole("button", { name: "Market" }))
     expect(
       screen.getByRole("heading", {

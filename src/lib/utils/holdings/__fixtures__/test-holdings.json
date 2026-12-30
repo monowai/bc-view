@@ -42,7 +42,7 @@
             },
             "priceTime": "19:00",
             "daysToSubtract": 1,
-            "multiplier": 1.0
+            "multiplier": 1
           },
           "priceSymbol": "BKNG",
           "assetCategory": {
@@ -56,10 +56,10 @@
         },
         "quantityValues": {
           "sold": 0,
-          "purchased": 1.0,
+          "purchased": 1,
           "adjustment": 0,
           "precision": 0,
-          "total": 1.0
+          "total": 1
         },
         "dateValues": {
           "opened": "2023-06-08",
@@ -75,21 +75,21 @@
               "symbol": "$"
             },
             "dividends": 0,
-            "costValue": 2701.0,
-            "costBasis": 2701.0,
+            "costValue": 2701,
+            "costBasis": 2701,
             "fees": 0,
-            "purchases": 2701.0,
+            "purchases": 2701,
             "sales": 0,
             "marketValue": 3780.03,
             "weight": 0.342585,
             "roi": 0.399493,
             "priceData": {
               "priceDate": "2024-05-09",
-              "open": 3640.0,
+              "open": 3640,
               "close": 3780.03,
-              "low": 3640.0,
+              "low": 3640,
               "high": 3800.52,
-              "previousClose": 3660.0,
+              "previousClose": 3660,
               "change": 120.03,
               "changePercent": 0.0328,
               "volume": 437008
@@ -99,7 +99,8 @@
             "unrealisedGain": 1079.03,
             "totalGain": 1079.03,
             "gainOnDay": 120.03,
-            "irr": 0.35
+            "irr": 0.35,
+            "changeOnDayPercent": 0.0328
           },
           "PORTFOLIO": {
             "currency": {
@@ -108,21 +109,21 @@
               "symbol": "$"
             },
             "dividends": 0,
-            "costValue": 2701.0,
-            "costBasis": 2701.0,
+            "costValue": 2701,
+            "costBasis": 2701,
             "fees": 0,
-            "purchases": 2701.0,
+            "purchases": 2701,
             "sales": 0,
             "marketValue": 3780.03,
             "weight": 0.342585,
             "roi": 0.399493,
             "priceData": {
               "priceDate": "2024-05-09",
-              "open": 3640.0,
+              "open": 3640,
               "close": 3780.03,
-              "low": 3640.0,
+              "low": 3640,
               "high": 3800.52,
-              "previousClose": 3660.0,
+              "previousClose": 3660,
               "change": 120.03,
               "changePercent": 0.0328,
               "volume": 437008
@@ -132,7 +133,8 @@
             "unrealisedGain": 1079.03,
             "totalGain": 1079.03,
             "gainOnDay": 120.03,
-            "irr": 0.35
+            "irr": 0.35,
+            "changeOnDayPercent": 0.0328
           },
           "BASE": {
             "currency": {
@@ -141,21 +143,21 @@
               "symbol": "$"
             },
             "dividends": 0,
-            "costValue": 2701.0,
-            "costBasis": 2701.0,
+            "costValue": 2701,
+            "costBasis": 2701,
             "fees": 0,
-            "purchases": 2701.0,
+            "purchases": 2701,
             "sales": 0,
             "marketValue": 3780.03,
             "weight": 0.342585,
             "roi": 0.399493,
             "priceData": {
               "priceDate": "2024-05-09",
-              "open": 3640.0,
+              "open": 3640,
               "close": 3780.03,
-              "low": 3640.0,
+              "low": 3640,
               "high": 3800.52,
-              "previousClose": 3660.0,
+              "previousClose": 3660,
               "change": 120.03,
               "changePercent": 0.0328,
               "volume": 437008
@@ -165,7 +167,8 @@
             "unrealisedGain": 1079.03,
             "totalGain": 1079.03,
             "gainOnDay": 120.03,
-            "irr": 0.35
+            "irr": 0.35,
+            "changeOnDayPercent": 0.0328
           }
         }
       },
@@ -186,7 +189,7 @@
             },
             "priceTime": "19:00",
             "daysToSubtract": 1,
-            "multiplier": 1.0
+            "multiplier": 1
           },
           "priceSymbol": "MCD",
           "assetCategory": {
@@ -200,10 +203,10 @@
         },
         "quantityValues": {
           "sold": 0,
-          "purchased": 4.0,
+          "purchased": 4,
           "adjustment": 0,
           "precision": 0,
-          "total": 4.0
+          "total": 4
         },
         "dateValues": {
           "opened": "2022-10-21",
@@ -219,10 +222,10 @@
               "symbol": "$"
             },
             "dividends": 0,
-            "costValue": 1000.0,
-            "costBasis": 1000.0,
+            "costValue": 1000,
+            "costBasis": 1000,
             "fees": 0,
-            "purchases": 1000.0,
+            "purchases": 1000,
             "sales": 0,
             "marketValue": 1071.8,
             "weight": 0.097137,
@@ -238,12 +241,13 @@
               "changePercent": -0.002,
               "volume": 3139641
             },
-            "averageCost": 2.5e2,
+            "averageCost": 250,
             "realisedGain": 0,
             "unrealisedGain": 71.8,
             "totalGain": 71.8,
             "gainOnDay": -2.16,
-            "irr": 0.08
+            "irr": 0.08,
+            "changeOnDayPercent": -0.002
           },
           "PORTFOLIO": {
             "currency": {
@@ -252,10 +256,10 @@
               "symbol": "$"
             },
             "dividends": 0,
-            "costValue": 1000.0,
-            "costBasis": 1000.0,
+            "costValue": 1000,
+            "costBasis": 1000,
             "fees": 0,
-            "purchases": 1000.0,
+            "purchases": 1000,
             "sales": 0,
             "marketValue": 1071.8,
             "weight": 0.097137,
@@ -271,12 +275,13 @@
               "changePercent": -0.002,
               "volume": 3139641
             },
-            "averageCost": 2.5e2,
+            "averageCost": 250,
             "realisedGain": 0,
             "unrealisedGain": 71.8,
             "totalGain": 71.8,
             "gainOnDay": -2.16,
-            "irr": 0.08
+            "irr": 0.08,
+            "changeOnDayPercent": -0.002
           },
           "BASE": {
             "currency": {
@@ -285,10 +290,10 @@
               "symbol": "$"
             },
             "dividends": 0,
-            "costValue": 1000.0,
-            "costBasis": 1000.0,
+            "costValue": 1000,
+            "costBasis": 1000,
             "fees": 0,
-            "purchases": 1000.0,
+            "purchases": 1000,
             "sales": 0,
             "marketValue": 1071.8,
             "weight": 0.097137,
@@ -304,12 +309,13 @@
               "changePercent": -0.002,
               "volume": 3139641
             },
-            "averageCost": 2.5e2,
+            "averageCost": 250,
             "realisedGain": 0,
             "unrealisedGain": 71.8,
             "totalGain": 71.8,
             "gainOnDay": -2.16,
-            "irr": 0.08
+            "irr": 0.08,
+            "changeOnDayPercent": -0.002
           }
         }
       },
@@ -330,7 +336,7 @@
             },
             "priceTime": "19:00",
             "daysToSubtract": 1,
-            "multiplier": 1.0
+            "multiplier": 1
           },
           "priceSymbol": "QQQ",
           "assetCategory": {
@@ -343,11 +349,11 @@
           "version": "1"
         },
         "quantityValues": {
-          "sold": -2.0,
-          "purchased": 3.0,
+          "sold": -2,
+          "purchased": 3,
           "adjustment": 0,
           "precision": 0,
-          "total": 1.0
+          "total": 1
         },
         "dateValues": {
           "opened": "2021-10-06",
@@ -364,10 +370,10 @@
             },
             "dividends": 0,
             "costValue": 333.33,
-            "costBasis": 1000.0,
+            "costBasis": 1000,
             "fees": 0,
-            "purchases": 1000.0,
-            "sales": 801.0,
+            "purchases": 1000,
+            "sales": 801,
             "marketValue": 441.02,
             "weight": 0.03997,
             "roi": 0.323073,
@@ -387,7 +393,8 @@
             "unrealisedGain": 107.69,
             "totalGain": 242.02,
             "gainOnDay": 0.96,
-            "irr": 0.25
+            "irr": 0.25,
+            "changeOnDayPercent": 0.0022
           },
           "PORTFOLIO": {
             "currency": {
@@ -397,10 +404,10 @@
             },
             "dividends": 0,
             "costValue": 333.33,
-            "costBasis": 1000.0,
+            "costBasis": 1000,
             "fees": 0,
-            "purchases": 1000.0,
-            "sales": 801.0,
+            "purchases": 1000,
+            "sales": 801,
             "marketValue": 441.02,
             "weight": 0.03997,
             "roi": 0.323073,
@@ -420,7 +427,8 @@
             "unrealisedGain": 107.69,
             "totalGain": 242.02,
             "gainOnDay": 0.96,
-            "irr": 0.25
+            "irr": 0.25,
+            "changeOnDayPercent": 0.0022
           },
           "BASE": {
             "currency": {
@@ -430,10 +438,10 @@
             },
             "dividends": 0,
             "costValue": 333.33,
-            "costBasis": 1000.0,
+            "costBasis": 1000,
             "fees": 0,
-            "purchases": 1000.0,
-            "sales": 801.0,
+            "purchases": 1000,
+            "sales": 801,
             "marketValue": 441.02,
             "weight": 0.03997,
             "roi": 0.323073,
@@ -453,7 +461,8 @@
             "unrealisedGain": 107.69,
             "totalGain": 242.02,
             "gainOnDay": 0.96,
-            "irr": 0.25
+            "irr": 0.25,
+            "changeOnDayPercent": 0.0022
           }
         }
       },
@@ -474,7 +483,7 @@
             },
             "priceTime": "19:00",
             "daysToSubtract": 1,
-            "multiplier": 1.0
+            "multiplier": 1
           },
           "priceSymbol": "SMH",
           "assetCategory": {
@@ -510,8 +519,8 @@
             "costValue": 0,
             "costBasis": 0,
             "fees": 0,
-            "purchases": 1000.0,
-            "sales": 641.0,
+            "purchases": 1000,
+            "sales": 641,
             "marketValue": 0,
             "weight": 0,
             "roi": 0,
@@ -527,11 +536,12 @@
               "volume": 4022711
             },
             "averageCost": 0,
-            "realisedGain": -359.0,
+            "realisedGain": -359,
             "unrealisedGain": 0,
-            "totalGain": -359.0,
+            "totalGain": -359,
             "gainOnDay": 0,
-            "irr": -0.35
+            "irr": -0.35,
+            "changeOnDayPercent": -0.0064
           },
           "PORTFOLIO": {
             "currency": {
@@ -543,8 +553,8 @@
             "costValue": 0,
             "costBasis": 0,
             "fees": 0,
-            "purchases": 1000.0,
-            "sales": 641.0,
+            "purchases": 1000,
+            "sales": 641,
             "marketValue": 0,
             "weight": 0,
             "roi": 0,
@@ -560,11 +570,12 @@
               "volume": 4022711
             },
             "averageCost": 0,
-            "realisedGain": -359.0,
+            "realisedGain": -359,
             "unrealisedGain": 0,
-            "totalGain": -359.0,
+            "totalGain": -359,
             "gainOnDay": 0,
-            "irr": -0.35
+            "irr": -0.35,
+            "changeOnDayPercent": -0.0064
           },
           "BASE": {
             "currency": {
@@ -576,8 +587,8 @@
             "costValue": 0,
             "costBasis": 0,
             "fees": 0,
-            "purchases": 1000.0,
-            "sales": 641.0,
+            "purchases": 1000,
+            "sales": 641,
             "marketValue": 0,
             "weight": 0,
             "roi": 0,
@@ -593,11 +604,12 @@
               "volume": 4022711
             },
             "averageCost": 0,
-            "realisedGain": -359.0,
+            "realisedGain": -359,
             "unrealisedGain": 0,
-            "totalGain": -359.0,
+            "totalGain": -359,
             "gainOnDay": 0,
-            "irr": -0.35
+            "irr": -0.35,
+            "changeOnDayPercent": -0.0064
           }
         }
       },
@@ -619,7 +631,7 @@
             "priceTime": "19:00",
             "daysToSubtract": 1,
             "enricher": "DEFAULT",
-            "multiplier": 1.0
+            "multiplier": 1
           },
           "priceSymbol": "USD",
           "assetCategory": {
@@ -632,11 +644,11 @@
           "version": "1"
         },
         "quantityValues": {
-          "sold": -5701.0,
-          "purchased": 11442.0,
+          "sold": -5701,
+          "purchased": 11442,
           "adjustment": 0,
           "precision": 2,
-          "total": 5741.0
+          "total": 5741
         },
         "dateValues": {
           "opened": "2021-10-06",
@@ -652,18 +664,18 @@
               "symbol": "$"
             },
             "dividends": 0,
-            "costValue": 5741.0,
-            "costBasis": 5741.0,
+            "costValue": 5741,
+            "costBasis": 5741,
             "fees": 0,
-            "purchases": 11442.0,
-            "sales": -5701.0,
-            "marketValue": 5741.0,
+            "purchases": 11442,
+            "sales": -5701,
+            "marketValue": 5741,
             "weight": 0.520308,
-            "roi": 0.0,
+            "roi": 0,
             "priceData": {
               "priceDate": "2024-05-10",
               "open": 0,
-              "close": 1.0,
+              "close": 1,
               "low": 0,
               "high": 0,
               "previousClose": 0,
@@ -673,10 +685,11 @@
             },
             "averageCost": 1,
             "realisedGain": 0,
-            "unrealisedGain": 0.0,
-            "totalGain": 0.0,
+            "unrealisedGain": 0,
+            "totalGain": 0,
             "gainOnDay": 0,
-            "irr": 0
+            "irr": 0,
+            "changeOnDayPercent": 0
           },
           "PORTFOLIO": {
             "currency": {
@@ -685,18 +698,18 @@
               "symbol": "$"
             },
             "dividends": 0,
-            "costValue": 5741.0,
-            "costBasis": 5741.0,
+            "costValue": 5741,
+            "costBasis": 5741,
             "fees": 0,
-            "purchases": 11442.0,
-            "sales": -5701.0,
-            "marketValue": 5741.0,
+            "purchases": 11442,
+            "sales": -5701,
+            "marketValue": 5741,
             "weight": 0.520308,
-            "roi": 0.0,
+            "roi": 0,
             "priceData": {
               "priceDate": "2024-05-10",
               "open": 0,
-              "close": 1.0,
+              "close": 1,
               "low": 0,
               "high": 0,
               "previousClose": 0,
@@ -706,10 +719,11 @@
             },
             "averageCost": 1,
             "realisedGain": 0,
-            "unrealisedGain": 0.0,
-            "totalGain": 0.0,
+            "unrealisedGain": 0,
+            "totalGain": 0,
             "gainOnDay": 0,
-            "irr": 0
+            "irr": 0,
+            "changeOnDayPercent": 0
           },
           "BASE": {
             "currency": {
@@ -718,18 +732,18 @@
               "symbol": "$"
             },
             "dividends": 0,
-            "costValue": 5741.0,
-            "costBasis": 5741.0,
+            "costValue": 5741,
+            "costBasis": 5741,
             "fees": 0,
-            "purchases": 11442.0,
-            "sales": -5701.0,
-            "marketValue": 5741.0,
+            "purchases": 11442,
+            "sales": -5701,
+            "marketValue": 5741,
             "weight": 0.520308,
-            "roi": 0.0,
+            "roi": 0,
             "priceData": {
               "priceDate": "2024-05-10",
               "open": 0,
-              "close": 1.0,
+              "close": 1,
               "low": 0,
               "high": 0,
               "previousClose": 0,
@@ -739,10 +753,11 @@
             },
             "averageCost": 1,
             "realisedGain": 0,
-            "unrealisedGain": 0.0,
-            "totalGain": 0.0,
+            "unrealisedGain": 0,
+            "totalGain": 0,
             "gainOnDay": 0,
-            "irr": 0
+            "irr": 0,
+            "changeOnDayPercent": 0
           }
         }
       }
@@ -750,29 +765,361 @@
     "totals": {
       "TRADE": {
         "total": 11033.85,
-        "purchases": 17143.0,
-        "sales": -4259.0,
+        "purchases": 17143,
+        "sales": -4259,
         "cash": 0,
         "income": 0,
-        "gain": 1033.85
+        "gain": 1033.85,
+        "currency": {
+          "code": "USD",
+          "name": "Dollar",
+          "symbol": "$"
+        },
+        "marketValue": 11033.85,
+        "irr": null,
+        "gainOnDay": 118.83,
+        "leftOut": [],
+        "gainOnDayValue": 11033.85,
+        "costValue": 9775.33,
+        "realisedGain": -224.67,
+        "unrealisedGain": 1258.52,
+        "weight": 1,
+        "gainOnDayPercent": 1.09
       },
       "PORTFOLIO": {
         "total": 11033.85,
-        "purchases": 17143.0,
-        "sales": -4259.0,
+        "purchases": 17143,
+        "sales": -4259,
         "cash": 0,
         "income": 0,
-        "gain": 1033.85
+        "gain": 1033.85,
+        "currency": {
+          "code": "USD",
+          "name": "Dollar",
+          "symbol": "$"
+        },
+        "marketValue": 11033.85,
+        "irr": null,
+        "gainOnDay": 118.83,
+        "leftOut": [],
+        "gainOnDayValue": 11033.85,
+        "costValue": 9775.33,
+        "realisedGain": -224.67,
+        "unrealisedGain": 1258.52,
+        "weight": 1,
+        "gainOnDayPercent": 1.09
       },
       "BASE": {
         "total": 11033.85,
-        "purchases": 17143.0,
-        "sales": -4259.0,
+        "purchases": 17143,
+        "sales": -4259,
         "cash": 0,
         "income": 0,
-        "gain": 1033.85
+        "gain": 1033.85,
+        "currency": {
+          "code": "USD",
+          "name": "Dollar",
+          "symbol": "$"
+        },
+        "marketValue": 11033.85,
+        "irr": null,
+        "gainOnDay": 118.83,
+        "leftOut": [],
+        "gainOnDayValue": 11033.85,
+        "costValue": 9775.33,
+        "realisedGain": -224.67,
+        "unrealisedGain": 1258.52,
+        "weight": 1,
+        "gainOnDayPercent": 1.09
       }
     },
-    "isMixedCurrencies": false
+    "isMixedCurrencies": false,
+    "groupTotals": {
+      "ASSET_CLASS": {
+        "Equity": {
+          "all": {
+            "TRADE": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 4851.83,
+              "purchases": 3701,
+              "sales": 0,
+              "cash": 0,
+              "income": 0,
+              "gain": 1150.83,
+              "irr": null,
+              "gainOnDay": 117.87,
+              "leftOut": [],
+              "gainOnDayValue": 4851.83,
+              "costValue": 3701,
+              "realisedGain": 0,
+              "unrealisedGain": 1150.83,
+              "weight": 0.439722,
+              "gainOnDayPercent": 2.49
+            },
+            "PORTFOLIO": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 4851.83,
+              "purchases": 3701,
+              "sales": 0,
+              "cash": 0,
+              "income": 0,
+              "gain": 1150.83,
+              "irr": null,
+              "gainOnDay": 117.87,
+              "leftOut": [],
+              "gainOnDayValue": 4851.83,
+              "costValue": 3701,
+              "realisedGain": 0,
+              "unrealisedGain": 1150.83,
+              "weight": 0.439722,
+              "gainOnDayPercent": 2.49
+            },
+            "BASE": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 4851.83,
+              "purchases": 3701,
+              "sales": 0,
+              "cash": 0,
+              "income": 0,
+              "gain": 1150.83,
+              "irr": null,
+              "gainOnDay": 117.87,
+              "leftOut": [],
+              "gainOnDayValue": 4851.83,
+              "costValue": 3701,
+              "realisedGain": 0,
+              "unrealisedGain": 1150.83,
+              "weight": 0.439722,
+              "gainOnDayPercent": 2.49
+            }
+          },
+          "held": null,
+          "traded": null
+        },
+        "ETF": {
+          "all": {
+            "TRADE": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 441.02,
+              "purchases": 2000,
+              "sales": 1442,
+              "cash": 0,
+              "income": 0,
+              "gain": -116.98,
+              "irr": null,
+              "gainOnDay": 0.96,
+              "leftOut": [],
+              "gainOnDayValue": 441.02,
+              "costValue": 333.33,
+              "realisedGain": -224.67,
+              "unrealisedGain": 107.69,
+              "weight": 0.03997,
+              "gainOnDayPercent": 0.22
+            },
+            "PORTFOLIO": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 441.02,
+              "purchases": 2000,
+              "sales": 1442,
+              "cash": 0,
+              "income": 0,
+              "gain": -116.98,
+              "irr": null,
+              "gainOnDay": 0.96,
+              "leftOut": [],
+              "gainOnDayValue": 441.02,
+              "costValue": 333.33,
+              "realisedGain": -224.67,
+              "unrealisedGain": 107.69,
+              "weight": 0.03997,
+              "gainOnDayPercent": 0.22
+            },
+            "BASE": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 441.02,
+              "purchases": 2000,
+              "sales": 1442,
+              "cash": 0,
+              "income": 0,
+              "gain": -116.98,
+              "irr": null,
+              "gainOnDay": 0.96,
+              "leftOut": [],
+              "gainOnDayValue": 441.02,
+              "costValue": 333.33,
+              "realisedGain": -224.67,
+              "unrealisedGain": 107.69,
+              "weight": 0.03997,
+              "gainOnDayPercent": 0.22
+            }
+          },
+          "held": {
+            "TRADE": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 441.02,
+              "purchases": 1000,
+              "sales": 801,
+              "cash": 0,
+              "income": 0,
+              "gain": 242.02,
+              "irr": null,
+              "gainOnDay": 0.96,
+              "leftOut": [],
+              "gainOnDayValue": 441.02,
+              "costValue": 333.33,
+              "realisedGain": 134.33,
+              "unrealisedGain": 107.69,
+              "weight": 0.03997,
+              "gainOnDayPercent": 0.22
+            },
+            "PORTFOLIO": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 441.02,
+              "purchases": 1000,
+              "sales": 801,
+              "cash": 0,
+              "income": 0,
+              "gain": 242.02,
+              "irr": null,
+              "gainOnDay": 0.96,
+              "leftOut": [],
+              "gainOnDayValue": 441.02,
+              "costValue": 333.33,
+              "realisedGain": 134.33,
+              "unrealisedGain": 107.69,
+              "weight": 0.03997,
+              "gainOnDayPercent": 0.22
+            },
+            "BASE": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 441.02,
+              "purchases": 1000,
+              "sales": 801,
+              "cash": 0,
+              "income": 0,
+              "gain": 242.02,
+              "irr": null,
+              "gainOnDay": 0.96,
+              "leftOut": [],
+              "gainOnDayValue": 441.02,
+              "costValue": 333.33,
+              "realisedGain": 134.33,
+              "unrealisedGain": 107.69,
+              "weight": 0.03997,
+              "gainOnDayPercent": 0.22
+            }
+          },
+          "traded": null
+        },
+        "Cash": {
+          "all": {
+            "TRADE": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 5741,
+              "purchases": 0,
+              "sales": 0,
+              "cash": 5741,
+              "income": 0,
+              "gain": 0,
+              "irr": null,
+              "gainOnDay": 0,
+              "leftOut": [],
+              "gainOnDayValue": 5741,
+              "costValue": 5741,
+              "realisedGain": 0,
+              "unrealisedGain": 0,
+              "weight": 0.520308,
+              "gainOnDayPercent": 0
+            },
+            "PORTFOLIO": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 5741,
+              "purchases": 0,
+              "sales": 0,
+              "cash": 5741,
+              "income": 0,
+              "gain": 0,
+              "irr": null,
+              "gainOnDay": 0,
+              "leftOut": [],
+              "gainOnDayValue": 5741,
+              "costValue": 5741,
+              "realisedGain": 0,
+              "unrealisedGain": 0,
+              "weight": 0.520308,
+              "gainOnDayPercent": 0
+            },
+            "BASE": {
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "marketValue": 5741,
+              "purchases": 0,
+              "sales": 0,
+              "cash": 5741,
+              "income": 0,
+              "gain": 0,
+              "irr": null,
+              "gainOnDay": 0,
+              "leftOut": [],
+              "gainOnDayValue": 5741,
+              "costValue": 5741,
+              "realisedGain": 0,
+              "unrealisedGain": 0,
+              "weight": 0.520308,
+              "gainOnDayPercent": 0
+            }
+          },
+          "held": null,
+          "traded": {}
+        }
+      }
+    }
   }
 }
