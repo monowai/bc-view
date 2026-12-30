@@ -1,11 +1,12 @@
 import React from "react"
 import Spinner from "@components/ui/Spinner"
+import { formatCurrencySymbol } from "@lib/formatters"
 import { countsBalance } from "@lib/independence/lumpSum"
 import { useLumpSumPayout } from "@components/features/independence/useLumpSumPayout"
 import { usePolicyAssumptions } from "@components/features/independence/usePolicyAssumptions"
 
 const amount = (value: number): string =>
-  `$${Math.round(value).toLocaleString()}`
+  formatCurrencySymbol(Math.round(value))
 
 interface LumpSumPayoutProps {
   /** Undefined while the profile has no year of birth. */

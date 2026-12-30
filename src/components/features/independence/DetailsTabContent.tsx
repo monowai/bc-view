@@ -23,13 +23,22 @@ import {
 } from "@components/features/independence/scenario/scenarioToPayload"
 import { isStreamInflationIndexed } from "@lib/independence/valueBasis"
 import type { ScenarioState } from "@components/features/independence/scenario/types"
-import { formatKnown, formatPercent } from "@lib/formatters"
+import {
+  formatCurrencySymbol,
+  formatKnown,
+  formatPercent,
+} from "@lib/formatters"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useIndependencePlans } from "@hooks/useIndependencePlans"
 import {
   DEFAULT_WITHDRAWAL_ORDER,
   withdrawalOrderLabel,
 } from "@lib/independence/withdrawalOrder"
+
+const amountIn =
+  (currency: string) =>
+  (value: number): string =>
+    formatCurrencySymbol(Math.round(value), currency)
 
 interface DetailsTabContentProps {
   plan: RetirementPlan
@@ -85,7 +94,8 @@ export default function DetailsTabContent({
 
   // Display values - always use backend planInputs (already FX-converted)
   const planInputs = projection?.planInputs
-  const detailsCurrency = projection?.currency || planCurrency
+  const amount = amountIn(effectiveCurrency)
+  const detailsAmount = amountIn(projection?.currency || planCurrency)
   const displayExpenses = planInputs?.monthlyExpenses ?? figures.monthlyExpenses
   const displayPension = planInputs?.pensionMonthly ?? figures.pensionMonthly
   const displaySocialSecurity =
@@ -128,7 +138,7 @@ export default function DetailsTabContent({
       spendChip = "room to increase"
       spendChipTone = "positive"
     } else {
-      spendChip = `−${effectiveCurrency}${Math.round(Math.abs(spendAdjustment)).toLocaleString()}/mo vs plan`
+      spendChip = `−${amount(Math.abs(spendAdjustment))}/mo vs plan`
       spendChipTone = "negative"
     }
   }
@@ -140,7 +150,7 @@ export default function DetailsTabContent({
   if (!hideValues && projection?.sustainableFromToday != null) {
     spendSubParts.push(
       "from independence",
-      `or ${effectiveCurrency}${Math.round(projection.sustainableFromToday).toLocaleString()}/mo from today`,
+      `or ${amount(projection.sustainableFromToday)}/mo from today`,
     )
   }
   if (
@@ -149,7 +159,7 @@ export default function DetailsTabContent({
     projection.sustainableWithLiquidation !== sustainableTileValue
   ) {
     spendSubParts.push(
-      `or ${effectiveCurrency}${Math.round(projection.sustainableWithLiquidation).toLocaleString()}/mo with disposal`,
+      `or ${amount(projection.sustainableWithLiquidation)}/mo with disposal`,
     )
   }
   const spendSub = spendSubParts.length ? spendSubParts.join(" · ") : undefined
@@ -180,13 +190,7 @@ export default function DetailsTabContent({
             <KpiCard
               label="Projected funds at retirement"
               value={
-                hideValues
-                  ? HIDDEN_VALUE
-                  : formatKnown(
-                      fundsTileValue,
-                      (funds) =>
-                        `${effectiveCurrency}${Math.round(funds).toLocaleString()}`,
-                    )
+                hideValues ? HIDDEN_VALUE : formatKnown(fundsTileValue, amount)
               }
               sub={fundsSub}
               tone="default"
@@ -194,11 +198,7 @@ export default function DetailsTabContent({
             {sustainableTileValue != null && (
               <KpiCard
                 label="Sustainable spending"
-                value={
-                  hideValues
-                    ? HIDDEN_VALUE
-                    : `${effectiveCurrency}${Math.round(sustainableTileValue).toLocaleString()}`
-                }
+                value={hideValues ? HIDDEN_VALUE : amount(sustainableTileValue)}
                 tone="positive"
                 chip={hideValues ? undefined : spendChip}
                 chipTone={spendChipTone}
@@ -212,8 +212,7 @@ export default function DetailsTabContent({
                   ? HIDDEN_VALUE
                   : formatKnown(
                       projection?.fiMetrics?.netMonthlyExpenses ?? null,
-                      (need) =>
-                        `${detailsCurrency}${Math.round(need).toLocaleString()}`,
+                      detailsAmount,
                     )
               }
               tone="default"
@@ -263,9 +262,7 @@ export default function DetailsTabContent({
               <span
                 className={`font-medium ${hideValues ? "text-gray-500" : ""}`}
               >
-                {hideValues
-                  ? HIDDEN_VALUE
-                  : `${detailsCurrency}${Math.round(displayExpenses).toLocaleString()}`}
+                {hideValues ? HIDDEN_VALUE : detailsAmount(displayExpenses)}
               </span>
             </div>
             <div>
@@ -274,9 +271,7 @@ export default function DetailsTabContent({
                 <span
                   className={`font-medium ${hideValues ? "text-gray-500" : ""}`}
                 >
-                  {hideValues
-                    ? HIDDEN_VALUE
-                    : `${detailsCurrency}${Math.round(displayPension).toLocaleString()}`}
+                  {hideValues ? HIDDEN_VALUE : detailsAmount(displayPension)}
                 </span>
               </div>
               {pensionIndexed === false && displayPension > 0 && (
@@ -293,7 +288,7 @@ export default function DetailsTabContent({
               >
                 {hideValues
                   ? HIDDEN_VALUE
-                  : `${detailsCurrency}${Math.round(displaySocialSecurity).toLocaleString()}`}
+                  : detailsAmount(displaySocialSecurity)}
               </span>
             </div>
             <div className="flex justify-between">
@@ -301,9 +296,7 @@ export default function DetailsTabContent({
               <span
                 className={`font-medium ${hideValues ? "text-gray-500" : ""}`}
               >
-                {hideValues
-                  ? HIDDEN_VALUE
-                  : `${detailsCurrency}${Math.round(displayOtherIncome).toLocaleString()}`}
+                {hideValues ? HIDDEN_VALUE : detailsAmount(displayOtherIncome)}
               </span>
             </div>
             {displayRentalIncome > 0 && (
@@ -319,7 +312,7 @@ export default function DetailsTabContent({
                 >
                   {hideValues
                     ? HIDDEN_VALUE
-                    : `${detailsCurrency}${Math.round(displayRentalIncome).toLocaleString()}`}
+                    : detailsAmount(displayRentalIncome)}
                 </span>
               </div>
             )}
@@ -370,9 +363,7 @@ export default function DetailsTabContent({
                 <span
                   className={`font-medium ${hideValues ? "text-gray-500" : ""}`}
                 >
-                  {hideValues
-                    ? HIDDEN_VALUE
-                    : `${detailsCurrency}${Math.round(displayTarget).toLocaleString()}`}
+                  {hideValues ? HIDDEN_VALUE : detailsAmount(displayTarget)}
                 </span>
               </div>
             )}

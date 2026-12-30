@@ -8,6 +8,7 @@ import { usePrivateAssetConfigs } from "@utils/assets/usePrivateAssetConfigs"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import { useLumpSumPayout } from "@components/features/independence/useLumpSumPayout"
 import { currentAgeFromSettings } from "@lib/independence/age"
+import { formatCurrencySymbol } from "@lib/formatters"
 import { toDecimal } from "@lib/independence/conversions"
 import {
   monthlyPremium,
@@ -42,13 +43,13 @@ function PensionPayout({
     assumptions,
   )
   if (annuity > 0) {
-    return <>{`$${Math.round(annuity).toLocaleString()}/mo annuity`}</>
+    return <>{`${formatCurrencySymbol(Math.round(annuity))}/mo annuity`}</>
   }
   if (!config.lumpSum) return <>Configured</>
   if (payout) {
     return (
       <>
-        {`~$${Math.round(payout.projectedPayout).toLocaleString()} lump sum from contributions`}
+        {`~${formatCurrencySymbol(Math.round(payout.projectedPayout))} lump sum from contributions`}
       </>
     )
   }
@@ -218,7 +219,7 @@ export default function IncomeSourcesStep({
                     </span>
                     <span className="font-medium">
                       {c.monthlyPayoutAmount
-                        ? `$${Math.round(c.monthlyPayoutAmount).toLocaleString()}/mo`
+                        ? `${formatCurrencySymbol(Math.round(c.monthlyPayoutAmount))}/mo`
                         : c.lumpSum
                           ? `$${total.toLocaleString()} lump sum`
                           : "Configured"}

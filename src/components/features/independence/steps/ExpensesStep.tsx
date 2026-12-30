@@ -21,7 +21,7 @@ import {
 } from "types/independence"
 import { Currency } from "types/beancounter"
 import { wizardMessages } from "@lib/independence/messages"
-import { currencySymbolFor } from "@lib/formatters"
+import { currencySymbolFor, formatCurrencySymbol } from "@lib/formatters"
 import { useFxRate } from "@hooks/useFxRate"
 import MathInput from "@components/ui/MathInput"
 import Spinner from "@components/ui/Spinner"
@@ -146,7 +146,7 @@ export default function ExpensesStep({
       .filter((code) => code !== expensesCurrency),
   ]
   const inDisplayCurrency = (amount: number, at: number): string =>
-    `${displaySymbol}${Math.round(amount * at).toLocaleString()}`
+    formatCurrencySymbol(Math.round(amount * at), displaySymbol)
 
   const categories = categoriesData?.data || []
   const systemCategories = categories.filter(

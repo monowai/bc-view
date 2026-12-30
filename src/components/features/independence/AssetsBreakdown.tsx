@@ -11,7 +11,7 @@ import LeftOutNote from "@components/ui/LeftOutNote"
 import type { LeftOut } from "types/beancounter"
 import Spinner from "@components/ui/Spinner"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
-import { formatKnown } from "@lib/formatters"
+import { formatCurrencySymbol, formatKnown } from "@lib/formatters"
 import { lessKnown } from "@lib/known"
 
 interface AssetsBreakdownProps {
@@ -106,9 +106,8 @@ export default function AssetsBreakdown({
   const { hideValues } = usePrivacyMode()
   const nonSpendable = lessKnown(totalAssets, liquidAssets)
   const amount = (value: number | null): string =>
-    formatKnown(
-      value,
-      (known) => `${effectiveCurrency}${Math.round(known).toLocaleString()}`,
+    formatKnown(value, (known) =>
+      formatCurrencySymbol(Math.round(known), effectiveCurrency),
     )
 
   return (
@@ -257,7 +256,7 @@ export default function AssetsBreakdown({
                               >
                                 {hideValues
                                   ? HIDDEN_VALUE
-                                  : `${effectiveCurrency}${Math.round(row.balance).toLocaleString()}`}
+                                  : amount(row.balance)}
                               </span>
                             </div>
                           )
@@ -337,7 +336,7 @@ export default function AssetsBreakdown({
                             <div className="text-xs text-green-700 mt-0.5">
                               {hideValues
                                 ? HIDDEN_VALUE
-                                : `${effectiveCurrency}${Math.round(proj.monthlyPayout).toLocaleString()}/month`}
+                                : `${amount(proj.monthlyPayout)}/month`}
                             </div>
                           )}
                         {proj.notProjected && (
@@ -353,7 +352,7 @@ export default function AssetsBreakdown({
                         >
                           {hideValues
                             ? HIDDEN_VALUE
-                            : `${effectiveCurrency}${Math.round(proj.currentValue).toLocaleString()}`}
+                            : amount(proj.currentValue)}
                         </div>
                         <div className="text-xs text-purple-600 mt-2">
                           Projected
@@ -363,11 +362,7 @@ export default function AssetsBreakdown({
                         >
                           {hideValues
                             ? HIDDEN_VALUE
-                            : formatKnown(
-                                proj.projectedValue,
-                                (value) =>
-                                  `${effectiveCurrency}${Math.round(value).toLocaleString()}`,
-                              )}
+                            : amount(proj.projectedValue)}
                         </div>
                       </div>
                     </div>
@@ -443,7 +438,7 @@ export default function AssetsBreakdown({
                         >
                           {hideValues
                             ? HIDDEN_VALUE
-                            : `${effectiveCurrency}${Math.round(healthcareReserve).toLocaleString()}`}
+                            : amount(healthcareReserve)}
                         </span>
                       </div>
                     </div>
