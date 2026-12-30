@@ -200,8 +200,9 @@ export function useUnifiedProjection({
   const neverSell = property?.neverSell ?? false
   const neverSellIlliquid = property?.request
   const projectionChecksum = useMemo(() => {
-    const assetChecksum =
-      assets.liquidAssets === null ? -1 : Math.round(assets.liquidAssets)
+    const assetChecksum = hashString(
+      `${assets.liquidAssets}|${assets.nonSpendableAssets}`,
+    )
     const currencyChecksum = displayCurrency ? hashString(displayCurrency) : 0
     return (
       ((planChecksum << 16) | (planChecksum >>> 16)) ^
@@ -214,6 +215,7 @@ export function useUnifiedProjection({
     planChecksum,
     scenarioChecksum,
     assets.liquidAssets,
+    assets.nonSpendableAssets,
     displayCurrency,
     neverSell,
   ])

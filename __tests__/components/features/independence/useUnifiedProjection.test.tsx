@@ -174,20 +174,26 @@ describe("useUnifiedProjection", () => {
     expect(result.current.projection).toBeNull()
   })
 
-  it("debounces a recalculation when liquid assets change", async () => {
+  it.each([
+    ["liquid assets change", { liquidAssets: 200000 }],
+    ["only what cannot be spent changes", { nonSpendableAssets: 7000 }],
+    ["a value is no longer known", { nonSpendableAssets: null }],
+  ])("debounces a recalculation when %s", async (_, change) => {
     const { result, rerender } = renderHook(
       ({ a }) => useUnifiedProjection({ plan, assets: a }),
       { initialProps: { a: assets } },
     )
     await waitFor(() => expect(result.current.projection).not.toBeNull())
     mockFetch.mockResolvedValue(ok(projectionB))
-    rerender({ a: { ...assets, liquidAssets: 200000 } as AssetBreakdown })
+    rerender({ a: { ...assets, ...change } })
     await waitFor(
       () => expect(result.current.projection).toEqual(projectionB.data),
       { timeout: 2000 },
     )
     expect(mockFetch).toHaveBeenCalledTimes(2)
-    expect(bodyOf(1).liquidAssets).toBe(200000)
+    const { liquidAssets, nonSpendableAssets } = { ...assets, ...change }
+    expect(bodyOf(1).liquidAssets).toBe(liquidAssets)
+    expect(bodyOf(1).nonSpendableAssets).toBe(nonSpendableAssets ?? undefined)
   })
 
   it("clears the baseline when the display currency changes away from it", async () => {
