@@ -184,6 +184,6 @@ export function useHoldingsView(
     handleToggleCategory,
     holdings,
     allocationData,
-    allocationTotalValue: holdings ? holdings.viewTotals.marketValue : 0,
+    allocationTotalValue: holdings?.viewTotals.marketValue ?? null,
   }
 }

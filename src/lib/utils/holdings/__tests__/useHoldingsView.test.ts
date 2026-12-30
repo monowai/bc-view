@@ -116,7 +116,7 @@ describe("useHoldingsView", () => {
     const { result } = setup(null)
     expect(result.current.view.holdings).toBeNull()
     expect(result.current.view.allocationData).toEqual([])
-    expect(result.current.view.allocationTotalValue).toBe(0)
+    expect(result.current.view.allocationTotalValue).toBeNull()
   })
 
   it("groups, hides empty positions and sorts by asset name ascending", () => {
