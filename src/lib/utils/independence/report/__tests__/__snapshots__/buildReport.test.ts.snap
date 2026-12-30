@@ -48,11 +48,12 @@ exports[`buildReport should match the golden snapshot 1`] = `
     "strategy": "HYBRID",
     "title": "Independence analysis",
     "valueBasis": "today's money",
+    "whatIf": null,
   },
   "footer": {
     "disclaimer": "Projections are estimates, not advice.",
-    "line": "Base plan · as of 2026-09-28 · report v0.3",
-    "templateVersion": "0.3",
+    "line": "Base plan · as of 2026-09-28 · report v0.5",
+    "templateVersion": "0.5",
   },
   "insights": {
     "empty": null,
@@ -78,7 +79,7 @@ exports[`buildReport should match the golden snapshot 1`] = `
   "journey": {
     "milestones": [
       "Independence at age 62.",
-      "Property assumed sold at age 72 releasing S$980,000.",
+      "Your home is sold at 72 to cover spending.",
       "CPF LIFE payouts start at age 65.",
       "Peak wealth S$4,266,000 at age 66.",
     ],
@@ -138,7 +139,7 @@ exports[`buildReport should match the golden snapshot 1`] = `
         "value": "73%",
       },
     ],
-    "sentence": "Your plan funds every year to age 90 with S$600,000 to spare in the median case.",
+    "sentence": "Your plan funds every year to age 90 with S$600,000 to spare in the median case. Your home is sold at 72 to cover spending.",
   },
 }
 `;

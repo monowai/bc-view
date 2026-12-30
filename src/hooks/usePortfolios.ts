@@ -3,6 +3,7 @@ import useSwr from "swr"
 import { Portfolio, Currency } from "types/beancounter"
 import { ccyKey, portfoliosKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { useFxRates } from "./useFxRates"
+import { refreshNetWorth } from "@lib/wealth/refreshNetWorth"
 import { deletePortfolio as requestPortfolioDelete } from "@utils/api/client/portfolios"
 
 interface UsePortfoliosResult {
@@ -14,7 +15,7 @@ interface UsePortfoliosResult {
   fxRatesReady: boolean
   error: Error | undefined
   isLoading: boolean
-  mutate: () => Promise<unknown>
+  mutate: () => Promise<void>
   deletePortfolio: (id: string) => Promise<void>
 }
 
@@ -32,10 +33,15 @@ export function usePortfolioList(): {
 }
 
 export function usePortfolios(): UsePortfoliosResult {
-  const { data, mutate, error } = useSwr(
-    portfoliosKey,
-    simpleFetcher(portfoliosKey),
-  )
+  const {
+    data,
+    mutate: mutateList,
+    error,
+  } = useSwr(portfoliosKey, simpleFetcher(portfoliosKey))
+  // The net worth is of these portfolios, so it goes with them.
+  const mutate = useCallback(async (): Promise<void> => {
+    await Promise.all([refreshNetWorth(), mutateList()])
+  }, [mutateList])
 
   // Shared SWR key with useCurrencies / useDisplayCurrencyConversion so all
   // consumers in a render tree collapse to one /api/currencies fetch.

@@ -1,45 +1,82 @@
 import React from "react"
 import { Control, Controller, FieldErrors, useWatch } from "react-hook-form"
-import { WizardFormData } from "types/independence"
+import type { PrivateAssetConfig } from "types/beancounter"
+import { IndependencePlan, WizardFormData } from "types/independence"
 import { StepHeader, CurrencyInputWithPeriod, SummaryBox } from "../form"
 import MathInput from "@components/ui/MathInput"
 import { usePrivateAssetConfigs } from "@utils/assets/usePrivateAssetConfigs"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
+import { useLumpSumPayout } from "@components/features/independence/useLumpSumPayout"
 import { currentAgeFromSettings } from "@lib/independence/age"
+import { formatCurrencySymbol } from "@lib/formatters"
+import { toDecimal } from "@lib/independence/conversions"
+import {
+  monthlyPremium,
+  policyAssumptions,
+  type PolicyAssumptions,
+} from "@lib/independence/policyAssumptions"
 
-/**
- * Future value of an ordinary annuity:
- *   FV = startingBalance × (1+r)^n + PMT × ((1+r)^n − 1) / r
- * matches PensionIncomeService.calculatePolicyFutureValue (interest before
- * contribution per month), so the inline lump-sum estimate here agrees with
- * the projection-detail modal and the projection itself.
- */
-function projectLumpSum(
-  startingBalance: number,
-  monthlyContribution: number,
-  annualReturnRate: number,
-  yearsToMaturity: number,
-): number {
-  if (yearsToMaturity <= 0) return startingBalance
-  const r = annualReturnRate / 12
-  const n = yearsToMaturity * 12
-  const growth = Math.pow(1 + r, n)
-  const startFv = startingBalance * growth
-  const pmtFv =
-    r > 0 ? monthlyContribution * ((growth - 1) / r) : monthlyContribution * n
-  return startFv + pmtFv
+/** What one policy pays: its annuity, or what its premiums come to by then. */
+function PensionPayout({
+  config,
+  currentAge,
+  assumptions,
+}: {
+  config: PrivateAssetConfig
+  currentAge: number | undefined
+  assumptions: PolicyAssumptions
+}): React.ReactElement {
+  const annuity = config.monthlyPayoutAmount ?? 0
+  const { payout, isLoading, error } = useLumpSumPayout(
+    {
+      monthlyContribution:
+        config.lumpSum && annuity <= 0
+          ? monthlyPremium(
+              config.monthlyContribution,
+              config.contributionFrequency,
+            )
+          : 0,
+      expectedReturnRate: config.expectedReturnRate ?? 0,
+      currentAge,
+      payoutAge: config.payoutAge,
+    },
+    assumptions,
+  )
+  if (annuity > 0) {
+    return <>{`${formatCurrencySymbol(Math.round(annuity))}/mo annuity`}</>
+  }
+  if (!config.lumpSum) return <>Configured</>
+  if (payout) {
+    return (
+      <>
+        {`~${formatCurrencySymbol(Math.round(payout.projectedPayout))} lump sum from contributions`}
+      </>
+    )
+  }
+  if (error) return <>{`Lump sum not known: ${error.message}`}</>
+  if (isLoading) return <>Lump sum…</>
+  return (
+    <>
+      {config.payoutAge && currentAge
+        ? "Lump sum"
+        : "Lump sum (set age to project)"}
+    </>
+  )
 }
 
 interface IncomeSourcesStepProps {
   control: Control<WizardFormData>
   errors: FieldErrors<WizardFormData>
   isEditMode?: boolean
+  /** The journey whose assumptions the stage may inherit. */
+  journey?: IndependencePlan
 }
 
 export default function IncomeSourcesStep({
   control,
   errors,
   isEditMode,
+  journey,
 }: IncomeSourcesStepProps): React.ReactElement {
   const pensionMonthly = useWatch({ control, name: "pensionMonthly" }) || 0
   const socialSecurityMonthly =
@@ -53,7 +90,17 @@ export default function IncomeSourcesStep({
   // an earlier inline SWR fetch tried to unwrap a `.data` envelope that
   // doesn't exist and silently kept currentAge null.
   const { settings: independenceSettings } = useIndependenceSettings()
-  const currentAge = currentAgeFromSettings(independenceSettings) ?? null
+  const currentAge = currentAgeFromSettings(independenceSettings)
+  const inflationRate = useWatch({ control, name: "inflationRate" })
+  const assumptionsInherited = useWatch({
+    control,
+    name: "assumptionsInherited",
+  })
+  const assumptions = policyAssumptions(
+    { inflationRate: toDecimal(inflationRate), assumptionsInherited },
+    journey,
+    independenceSettings,
+  )
 
   // Filter pension assets (isPension = true), excluding composites
   const pensionAssets = React.useMemo(() => {
@@ -114,35 +161,6 @@ export default function IncomeSourcesStep({
             <ul className="space-y-1 mt-2">
               {pensionAssets.map((c) => {
                 const payoutAge = c.payoutAge
-                const yearsToMaturity =
-                  payoutAge && currentAge ? payoutAge - currentAge : null
-                const startingBalance =
-                  (c.subAccounts?.reduce(
-                    (sum, sa) => sum + (sa.balance || 0),
-                    0,
-                  ) || 0) > 0
-                    ? (c.subAccounts?.reduce(
-                        (sum, sa) => sum + (sa.balance || 0),
-                        0,
-                      ) ?? 0)
-                    : 0
-                // contributionFrequency=ANNUAL stores the raw annual figure
-                // in monthlyContribution (legacy column name). Divide by 12
-                // here so the inline FV matches the projection backend,
-                // which annualises the same way.
-                const monthlyForProjection =
-                  c.contributionFrequency === "ANNUAL"
-                    ? (c.monthlyContribution || 0) / 12
-                    : c.monthlyContribution || 0
-                const projectedLumpSum =
-                  c.lumpSum && yearsToMaturity && yearsToMaturity > 0
-                    ? projectLumpSum(
-                        startingBalance,
-                        monthlyForProjection,
-                        c.expectedReturnRate || 0,
-                        yearsToMaturity,
-                      )
-                    : null
                 return (
                   <li
                     key={c.assetId}
@@ -153,13 +171,11 @@ export default function IncomeSourcesStep({
                       {payoutAge ? ` — payout at age ${payoutAge}` : ""}
                     </span>
                     <span className="font-medium">
-                      {c.monthlyPayoutAmount && c.monthlyPayoutAmount > 0
-                        ? `$${Math.round(c.monthlyPayoutAmount).toLocaleString()}/mo annuity`
-                        : projectedLumpSum != null
-                          ? `~$${Math.round(projectedLumpSum).toLocaleString()} lump sum`
-                          : c.lumpSum
-                            ? "Lump sum (set age to project)"
-                            : "Configured"}
+                      <PensionPayout
+                        config={c}
+                        currentAge={currentAge}
+                        assumptions={assumptions}
+                      />
                     </span>
                   </li>
                 )
@@ -203,7 +219,7 @@ export default function IncomeSourcesStep({
                     </span>
                     <span className="font-medium">
                       {c.monthlyPayoutAmount
-                        ? `$${Math.round(c.monthlyPayoutAmount).toLocaleString()}/mo`
+                        ? `${formatCurrencySymbol(Math.round(c.monthlyPayoutAmount))}/mo`
                         : c.lumpSum
                           ? `$${total.toLocaleString()} lump sum`
                           : "Configured"}

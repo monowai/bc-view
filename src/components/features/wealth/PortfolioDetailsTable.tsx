@@ -2,10 +2,17 @@ import React from "react"
 import Link from "next/link"
 import { useRouter } from "next/router"
 import { Currency } from "types/beancounter"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
+import { valueLeftOut } from "@lib/leftOut"
 import { WealthSummary } from "@lib/wealth/liquidityGroups"
 import { getSortIcon, SortConfig } from "@lib/sortIcon"
-import { gainLossClass } from "@lib/formatters"
+import {
+  formatPercentValue,
+  formatSignedPercent,
+  gainLossClass,
+  NO_FIGURE,
+} from "@lib/formatters"
 import WealthSection from "@components/features/wealth/WealthSection"
 import { NEW_PORTFOLIO_PATH } from "@lib/portfolio/newPortfolioPath"
 
@@ -127,18 +134,23 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                     <p className="text-sm text-gray-500">{portfolio.name}</p>
                   </td>
                   <td className="px-5 py-2.5 text-right text-sm font-medium tabular-nums text-gray-900">
-                    {displayCurrency?.symbol}
-                    <FormatValue value={portfolio.value} />
+                    <FormatValue
+                      symbol={displayCurrency?.symbol}
+                      value={portfolio.value}
+                    />
+                    <LeftOutNote
+                      leftOut={valueLeftOut(portfolio.leftOut)}
+                      className="block text-xs font-normal text-gray-500"
+                    />
                   </td>
                   <td className="px-5 py-2.5 text-right text-sm tabular-nums text-gray-600">
-                    {portfolio.percentage.toFixed(1)}%
+                    {formatPercentValue(portfolio.percentage)}
                   </td>
                   <td className="px-5 py-2.5 text-right text-sm">
                     <span
                       className={`font-medium tabular-nums ${gainLossClass(portfolio.irr)}`}
                     >
-                      {portfolio.irr > 0 ? "+" : ""}
-                      {(portfolio.irr * 100).toFixed(2)}%
+                      {formatSignedPercent(portfolio.irr)}
                     </span>
                   </td>
                 </tr>
@@ -150,11 +162,17 @@ const PortfolioDetailsTable: React.FC<PortfolioDetailsTableProps> = ({
                   Total
                 </td>
                 <td className="px-5 py-2.5 text-right text-sm font-semibold tabular-nums text-gray-900">
-                  {displayCurrency?.symbol}
-                  <FormatValue value={summary.totalValue} />
+                  <FormatValue
+                    symbol={displayCurrency?.symbol}
+                    value={summary.totalValue}
+                  />
+                  <LeftOutNote
+                    leftOut={valueLeftOut(summary.leftOut)}
+                    className="block text-xs font-normal text-gray-500"
+                  />
                 </td>
                 <td className="px-5 py-2.5 text-right text-sm tabular-nums text-gray-600">
-                  100%
+                  {summary.totalValue === null ? NO_FIGURE : "100%"}
                 </td>
                 <td className="px-5 py-2.5"></td>
               </tr>

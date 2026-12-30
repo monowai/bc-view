@@ -8,9 +8,11 @@ import { rootLoader } from "@components/ui/PageLoader"
 import { errorOut } from "@components/errors/ErrorOut"
 import useSwr from "swr"
 import { deleteTrn } from "@utils/api/client/trns"
+import { parseWarnings } from "@utils/trns/tradeSubmit"
 import {
   TrnDeleteConfirm,
   TrnNumber,
+  TrnWarningsDialog,
 } from "@components/features/transactions/TrnListParts"
 
 function NumericCell(
@@ -25,6 +27,7 @@ function NumericCell(
 
 export default withPageAuthRequired(function Events(): React.ReactElement {
   const [deleteTrnId, setDeleteTrnId] = useState<string | null>(null)
+  const [warnings, setWarnings] = useState<string[]>([])
 
   const router = useRouter()
   const portfolioId = router.query.trades ? router.query.trades[0] : "undefined"
@@ -109,10 +112,14 @@ export default withPageAuthRequired(function Events(): React.ReactElement {
           </table>
         </div>
       </div>
+      <TrnWarningsDialog
+        warnings={warnings}
+        onDismiss={() => setWarnings([])}
+      />
       {deleteTrnId && (
         <TrnDeleteConfirm
           onConfirm={async () => {
-            await deleteTrn(deleteTrnId)
+            setWarnings(await parseWarnings(await deleteTrn(deleteTrnId)))
             setDeleteTrnId(null)
           }}
           onCancel={() => setDeleteTrnId(null)}

@@ -3,7 +3,7 @@ import type {
   UserIndependenceSettings,
 } from "types/independence"
 import {
-  DEFAULT_RETIREMENT_AGE,
+  currentAgeFromSettings,
   planRetirementAge,
 } from "@lib/independence/age"
 import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./types"
@@ -17,54 +17,23 @@ import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./types"
 export function seedFromPlan(
   plan: RetirementPlan | undefined,
   settings: UserIndependenceSettings | undefined,
-  currentYear: number = new Date().getFullYear(),
+  now: Date = new Date(),
 ): ScenarioState {
   if (!plan) {
     return { ...DEFAULT_SCENARIO_STATE }
   }
 
-  const yearOfBirth = settings?.yearOfBirth
-  const currentAge =
-    yearOfBirth != null ? Math.max(0, currentYear - yearOfBirth) : 0
-
   return {
-    currentAge,
-    retirementAge: planRetirementAge(settings) ?? DEFAULT_RETIREMENT_AGE,
-    lifeExpectancy: settings?.lifeExpectancy ?? plan.lifeExpectancy ?? 90,
+    currentAge: currentAgeFromSettings(settings, now) ?? null,
+    retirementAge: planRetirementAge(settings) ?? null,
+    lifeExpectancy: settings?.lifeExpectancy ?? plan.lifeExpectancy ?? null,
     liquidAssets: null,
     monthlyExpenses: plan.monthlyExpenses,
-    pensionMonthly: plan.pensionMonthly ?? 0,
-    socialSecurityMonthly: plan.socialSecurityMonthly ?? 0,
-    otherIncomeMonthly: plan.otherIncomeMonthly ?? 0,
+    pensionMonthly: plan.pensionMonthly ?? null,
+    socialSecurityMonthly: plan.socialSecurityMonthly ?? null,
+    otherIncomeMonthly: plan.otherIncomeMonthly ?? null,
     realReturn: null,
     inflation: plan.inflationRate,
     cashToInvestPercent: 0,
   }
-}
-
-/**
- * Whether the scenario differs from the seeded baseline. Used to surface a
- * "dirty" badge on the Reset / Save buttons and to decide whether to capture
- * a `baselineProjection` in the projection hook.
- */
-export function isScenarioDirty(
-  scenario: ScenarioState,
-  plan: RetirementPlan | undefined,
-  settings: UserIndependenceSettings | undefined,
-  currentYear: number = new Date().getFullYear(),
-): boolean {
-  const seed = seedFromPlan(plan, settings, currentYear)
-  return (
-    scenario.currentAge !== seed.currentAge ||
-    scenario.retirementAge !== seed.retirementAge ||
-    scenario.lifeExpectancy !== seed.lifeExpectancy ||
-    scenario.liquidAssets !== null ||
-    scenario.monthlyExpenses !== seed.monthlyExpenses ||
-    scenario.pensionMonthly !== seed.pensionMonthly ||
-    scenario.socialSecurityMonthly !== seed.socialSecurityMonthly ||
-    scenario.otherIncomeMonthly !== seed.otherIncomeMonthly ||
-    scenario.realReturn !== null ||
-    scenario.inflation !== seed.inflation ||
-    scenario.cashToInvestPercent !== seed.cashToInvestPercent
-  )
 }

@@ -20,6 +20,7 @@ import type {
   Broker,
   ConfirmedHoldings,
   ConfirmedRow,
+  HeldNotShown,
   HeldSinceQuery,
   HeldSinceResponse,
   HeldSinceSuggestion,
@@ -33,6 +34,7 @@ import type {
 import {
   assetNamed,
   attachPreview,
+  type CheckedAs,
   canBeChecked,
   GUESSED_BEFORE_PRICES,
   GUESSED_FROM_COST,
@@ -43,6 +45,7 @@ import {
   toImportRows,
   toShownHolding,
   UNREACHABLE,
+  soldRows,
 } from "./statementRows"
 import { type NewPortfolio, newPortfolioRequest } from "./newPortfolio"
 import { isCsvFile, useCsvSession, type CsvFlow } from "./useCsvSession"
@@ -66,16 +69,19 @@ interface ImportSession {
   rows: ImportRow[]
   preview: ReconcilePreview | null
   previewByKey: Record<string, ReconcilePreviewRow>
-  /** Each row's editable values as they were last checked. */
-  checked: Record<string, string>
+  checked: Record<string, CheckedAs>
   /** The brokerage account the holdings are checked and recorded against. */
   account: ImportAccount
   tradeDate: string
+  /** Assets held but not on the image that the user says are sold. */
+  sold: string[]
 }
 
 interface ImportResult {
   recorded: number
   warnings: string[]
+  /** How many were recorded at an estimated cost. */
+  estimated: number
   brokerId: string
   /** The portfolio recorded in, for its holdings and corporate actions. */
   portfolio: ImportPortfolio
@@ -88,13 +94,20 @@ interface ImportResult {
 
 type EditableField = "code" | "market" | "quantity" | "cost"
 
-type PreviewOutcome = { preview: ReconcilePreview } | { error: string }
+type PreviewOutcome =
+  /** With the record date the preview was asked for. */
+  { preview: ReconcilePreview; recordDate: string } | { error: string }
+
+/** The date the import is recorded on: today when the user clears it. */
+const recordDateOf = (session: ImportSession): string =>
+  session.tradeDate || todayIso()
 
 async function fetchPreview(
   session: ImportSession,
   sent: ImportRow[],
   signal?: AbortSignal,
 ): Promise<PreviewOutcome> {
+  const recordDate = recordDateOf(session)
   try {
     const res = await previewReconcile(
       {
@@ -111,6 +124,7 @@ async function fetchPreview(
         brokerName: session.proposal.brokerName ?? undefined,
         accountNumber: session.proposal.accountNumber ?? undefined,
         rows: sent.map(toShownHolding),
+        recordDate,
       },
       signal,
     )
@@ -122,7 +136,7 @@ async function fetchPreview(
       }
     }
     const body = (await res.json()) as ReconcilePreviewResponse
-    return { preview: body.data }
+    return { preview: body.data, recordDate }
   } catch {
     return { error: UNREACHABLE }
   }
@@ -147,6 +161,11 @@ function suggestedNote(found: number, missed: string[]): string {
  * and a holding that matches what is held is not added.
  */
 function nothingToDate(session: ImportSession): string {
+  const estimated = session.rows.some(
+    (row) => session.previewByKey[row.key]?.costEstimated,
+  )
+  if (estimated)
+    return "An estimated cost cannot say when a holding was bought. Enter what you paid, then press Check Again."
   const statuses = session.rows.map(
     (row) => session.previewByKey[row.key]?.status,
   )
@@ -258,9 +277,13 @@ function earliestDate(
 function withPreview(
   session: ImportSession,
   sent: ImportRow[],
-  preview: ReconcilePreview,
+  { preview, recordDate }: { preview: ReconcilePreview; recordDate: string },
 ): ImportSession {
-  return { ...session, preview, ...attachPreview(session.rows, sent, preview) }
+  return {
+    ...session,
+    preview,
+    ...attachPreview(session.rows, sent, preview, recordDate),
+  }
 }
 
 export interface StatementImportFlow {
@@ -319,6 +342,8 @@ export interface StatementImportFlow {
   previewError: string | null
   editRow: (key: string, field: EditableField, value: string) => void
   removeRow: (key: string) => void
+  /** Say a holding the image does not show is sold, or take that back. */
+  markSold: (assetId: string, sold: boolean) => void
   /** Record in another portfolio; the rows are checked again. */
   changePortfolio: (target: ImportTarget) => Promise<void>
   /** The currency of the portfolio to create on Record. */
@@ -348,6 +373,8 @@ export interface StatementImportFlow {
   suggestProgress: SuggestProgress | null
   /** What Record would send. */
   readyRows: ConfirmedRow[]
+  /** Held at the account, and no row on the image names it. */
+  notShown: HeldNotShown[]
   canRecord: boolean
   recording: boolean
   recordError: string | null
@@ -399,7 +426,7 @@ export function useStatementImport(): StatementImportFlow {
     portfolioFor: (current, report) => portfolioFor(current, report),
     onRecorded: ({ portfolio, ...rest }) => {
       void valuePortfolio(portfolio.id)
-      setResult({ ...rest, portfolio })
+      setResult({ ...rest, estimated: 0, portfolio })
     },
   })
 
@@ -482,6 +509,7 @@ export function useStatementImport(): StatementImportFlow {
         return
       }
       const fresh: ImportSession = {
+        sold: [],
         uploadId: crypto.randomUUID(),
         target,
         account,
@@ -499,9 +527,7 @@ export function useStatementImport(): StatementImportFlow {
       setPreviewError("error" in outcome ? outcome.error : null)
       setRecordError(null)
       setSession(
-        "preview" in outcome
-          ? withPreview(fresh, sent, outcome.preview)
-          : fresh,
+        "preview" in outcome ? withPreview(fresh, sent, outcome) : fresh,
       )
     } catch {
       // A cancelled read is the user's choice, not a failure.
@@ -532,7 +558,7 @@ export function useStatementImport(): StatementImportFlow {
     }
     setSession((current) =>
       current?.uploadId === target.uploadId
-        ? withPreview(current, sent, outcome.preview)
+        ? withPreview(current, sent, outcome)
         : current,
     )
   }
@@ -564,6 +590,18 @@ export function useStatementImport(): StatementImportFlow {
     )
   }
 
+  const markSold = (assetId: string, sold: boolean): void => {
+    setSession(
+      (current) =>
+        current && {
+          ...current,
+          sold: sold
+            ? [...current.sold, assetId]
+            : current.sold.filter((id) => id !== assetId),
+        },
+    )
+  }
+
   const changePortfolio = async (target: ImportTarget): Promise<void> => {
     if (!session) return
     // The old preview was for the old portfolio: drop it until the new one arrives.
@@ -578,6 +616,8 @@ export function useStatementImport(): StatementImportFlow {
       preview: null,
       previewByKey: {},
       checked: {},
+      // Said of what the old portfolio holds.
+      sold: [],
     }
     setSession(next)
     await check(next)
@@ -627,7 +667,12 @@ export function useStatementImport(): StatementImportFlow {
     }
     setSession((current) => {
       if (current?.uploadId !== session.uploadId) return current
-      const attached = attachPreview(current.rows, [row], outcome.preview)
+      const attached = attachPreview(
+        current.rows,
+        [row],
+        outcome.preview,
+        outcome.recordDate,
+      )
       return {
         ...current,
         rows: attached.rows,
@@ -673,6 +718,8 @@ export function useStatementImport(): StatementImportFlow {
     const asked = session.rows.flatMap((row) => {
       const preview = session.previewByKey[row.key]
       if (row.heldSince || preview?.trnType !== "ADD") return []
+      // Today's worth says nothing about when the holding was bought.
+      if (preview.costEstimated) return []
       if (!preview.cost || !preview.quantity) return []
       const asset = assetNamed(preview)
       if (!asset) return []
@@ -751,24 +798,30 @@ export function useStatementImport(): StatementImportFlow {
     suggestAbort.current?.abort()
   }
 
-  const isUnchecked = (row: ImportRow): boolean =>
-    signature(row) !== (session?.checked[row.key] ?? "")
+  const isUnchecked = (row: ImportRow): boolean => {
+    const last = session?.checked[row.key]
+    return (
+      signature(row) !== (last?.signature ?? "") ||
+      // An estimated cost is what the holding was worth on the date asked for.
+      (session?.previewByKey[row.key]?.costEstimated === true &&
+        last?.recordDate !== recordDateOf(session))
+    )
+  }
 
   const rows = session?.rows ?? []
   const stale = !session?.preview || rows.some(isUnchecked)
   const brokerId =
     session && "broker" in session.account ? session.account.broker.id : ""
+  // A row that turns out to be the holding is what the image says of it.
+  const shownAssets = rows.map((row) => session?.previewByKey[row.key]?.assetId)
+  const notShown = (session?.preview?.notShown ?? []).filter(
+    (holding) => !shownAssets.includes(holding.assetId),
+  )
   const readyRows = rows
     .filter((row) => !isUnchecked(row))
-    .map((row) => {
-      const confirmed = toConfirmedRow(session?.previewByKey[row.key])
-      // An added holding carries when it was opened, if known; otherwise, and
-      // for a reduction, the record date.
-      return confirmed?.trnType === "ADD" && row.heldSince
-        ? { ...confirmed, tradeDate: row.heldSince }
-        : confirmed
-    })
+    .map((row) => toConfirmedRow(session?.previewByKey[row.key], row.heldSince))
     .filter((row): row is ConfirmedRow => row !== null)
+    .concat(soldRows(notShown, session?.sold ?? []))
   const today = todayIso()
   const tradeDateInFuture =
     (session?.tradeDate ?? "") > today ||
@@ -882,11 +935,12 @@ export function useStatementImport(): StatementImportFlow {
       if (!accountId) return
       const portfolio = await portfolioFor(session)
       if (!portfolio) return
+      const tradeDate = recordDateOf(session)
       const confirmed: ConfirmedHoldings = {
         portfolioId: portfolio.id,
         brokerId: accountId,
         uploadId: session.uploadId,
-        tradeDate: session.tradeDate || undefined,
+        tradeDate,
         rows: readyRows,
         cash:
           "createAccount" in session.account
@@ -910,9 +964,10 @@ export function useStatementImport(): StatementImportFlow {
         warnings: saved.warnings ?? [],
         brokerId: accountId,
         portfolio,
+        estimated: confirmed.rows.filter((row) => row.costEstimated).length,
         loadFrom: earliestDate(
           confirmed.rows.map((row) => row.tradeDate),
-          confirmed.tradeDate ?? todayIso(),
+          tradeDate,
         ),
       })
     } catch {
@@ -979,6 +1034,8 @@ export function useStatementImport(): StatementImportFlow {
     previewError,
     editRow,
     removeRow,
+    markSold,
+    notShown,
     changePortfolio,
     setNewPortfolioCurrency,
     recheck,

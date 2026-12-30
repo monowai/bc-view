@@ -12,6 +12,8 @@ import { holdingsHref } from "@lib/holdings/holdingsHref"
 interface DoneStepProps {
   recorded: number
   warnings: string[]
+  /** How many were recorded at an estimated cost. */
+  estimated: number
   brokerId: string
   portfolio: Pick<Portfolio, "id" | "code">
   /** Where a load of dividends and splits starts (yyyy-mm-dd). */
@@ -26,6 +28,7 @@ interface DoneStepProps {
 export default function DoneStep({
   recorded,
   warnings,
+  estimated,
   brokerId,
   portfolio,
   loadFrom,
@@ -53,6 +56,11 @@ export default function DoneStep({
       <p className="text-gray-900">
         {`${recorded} ${recorded === 1 ? "transaction" : "transactions"} recorded.`}
       </p>
+      {estimated > 0 && (
+        <Alert variant="info">
+          {`${estimated} ${estimated === 1 ? "has an estimated cost" : "have estimated costs"}: what the holding was worth, not what you paid. Gains count from the record date. To correct one, edit its transaction.`}
+        </Alert>
+      )}
       {warnings.length > 0 && (
         <Alert variant="warning">
           <ul className="space-y-1">

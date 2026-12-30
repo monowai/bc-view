@@ -5,8 +5,8 @@ import { reportSeed } from "@lib/independence/report/reportSeed"
 import { stableStringify } from "@lib/independence/report/inputKey"
 import type { ReportAges } from "@lib/independence/report/buildReport"
 import type { ScenarioState } from "../scenario/types"
+import type { PlanPropertyTerms } from "../usePlanPropertyChoice"
 import type { AssetBreakdown } from "../useAssetBreakdown"
-import type { RentalIncomeData } from "../useUnifiedProjection"
 import { useMonteCarloSimulation } from "../useMonteCarloSimulation"
 import { usePlanExpenses } from "../usePlanExpenses"
 import { useExpenseCategories } from "../useExpenseCategories"
@@ -25,13 +25,15 @@ export interface IndependenceReportContainerProps {
   baselineProjection: RetirementProjection | null
   assets: AssetBreakdown
   scenario: ScenarioState
-  monthlyInvestment?: number
-  rentalIncome?: RentalIncomeData
-  displayCurrency?: string
+  /** The scenario is not the saved plan. */
+  isWhatIf?: boolean
   effectiveCurrency: string
-  planCurrency: string
   ages: ReportAges
   hideValues: boolean
+  /** Whether property may be sold for want of money. */
+  property?: PlanPropertyTerms
+  /** The plan is someone else's. */
+  isSharedPlan?: boolean
 }
 
 export default function IndependenceReportContainer({
@@ -40,37 +42,33 @@ export default function IndependenceReportContainer({
   baselineProjection,
   assets,
   scenario,
-  monthlyInvestment,
-  rentalIncome,
-  displayCurrency,
+  isWhatIf = false,
   effectiveCurrency,
-  planCurrency,
   ages,
   hideValues,
+  property,
+  isSharedPlan = false,
 }: IndependenceReportContainerProps): React.ReactElement {
+  const neverSell = property?.neverSell ?? false
   const seed = reportSeed(plan.id, projection.asOfDate)
   const { result, error, runSimulation } = useMonteCarloSimulation({
     plan,
     assets,
-    monthlyInvestment,
     scenario,
-    rentalIncome,
-    displayCurrency,
+    isSharedPlan,
+    neverSellIlliquid: property?.request,
     seed,
   })
   // One seeded run per distinct set of inputs. `runSimulation` changes
   // identity on any parent re-render that rebuilds assets/scenario, so key
   // the run on the inputs' content: equal inputs never re-post, changed
   // inputs (holdings refresh, scenario edit) re-run with the same seed.
-  // Keys are sorted so a re-fetch that reorders a record (rental income by
-  // currency) does not count as a change.
+  // Keys are sorted, so a record in another order does not count as a change.
   const inputKey = stableStringify({
     seed,
     assets,
     scenario,
-    monthlyInvestment,
-    rentalIncome,
-    displayCurrency,
+    neverSell,
   })
   const lastRunKey = useRef<string | null>(null)
   useEffect(() => {
@@ -81,7 +79,7 @@ export default function IndependenceReportContainer({
 
   const { expenses } = usePlanExpenses(plan.id)
   const { labels } = useExpenseCategories()
-  const { catalog } = useLifestyleCatalog(planCurrency)
+  const { catalog } = useLifestyleCatalog(effectiveCurrency)
   const lifestyle = useMemo(
     () => buildLifestyleSummary({ expenses, projection, labels, catalog }),
     [expenses, projection, labels, catalog],
@@ -94,6 +92,8 @@ export default function IndependenceReportContainer({
       baselineProjection={baselineProjection}
       mc={result}
       seed={seed}
+      neverSell={neverSell}
+      whatIf={isWhatIf ? scenario : undefined}
       ages={ages}
       effectiveCurrency={effectiveCurrency}
       hideValues={hideValues}

@@ -1,3 +1,4 @@
+import { TOTAL_GAIN_HELP } from "./Header"
 import React, { useMemo, useState, useCallback } from "react"
 import {
   BarChart,
@@ -10,14 +11,30 @@ import {
   Pie,
 } from "recharts"
 import { Holdings, SubTotalValues } from "types/beancounter"
+import LeftOutNote from "@components/ui/LeftOutNote"
+import SoldNote from "@components/ui/SoldNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { ProgressBar } from "@components/ui/ProgressBar"
 import {
   AllocationSlice,
   GroupingMode,
+  slicesTotal,
 } from "@lib/allocation/aggregateHoldings"
 import { getGroupComparator } from "@lib/categoryMapping"
-import { formatPercent, signOf } from "@lib/formatters"
+import {
+  formatPercent,
+  formatPercentValue,
+  NO_FIGURE,
+  signOf,
+} from "@lib/formatters"
+import { drawable, notDrawnNote, percentOf } from "@lib/known"
+import {
+  dayChangeOf,
+  gainLeftOut,
+  leavesOutDebt,
+  mergeLeftOut,
+  valueLeftOut,
+} from "@lib/leftOut"
 import { useDisplayCurrencyConversion } from "@lib/hooks/useDisplayCurrencyConversion"
 
 // Color palette for report categories
@@ -54,8 +71,14 @@ interface SummaryViewProps {
   groupBy: GroupingMode
 }
 
-const signClass = (value: number): string =>
-  value > 0 ? "text-green-700" : value < 0 ? "text-red-600" : "text-gray-900"
+const signClass = (value: number | null): string =>
+  value === null
+    ? "text-gray-500"
+    : value > 0
+      ? "text-green-700"
+      : value < 0
+        ? "text-red-600"
+        : "text-gray-900"
 
 /** Direction never rests on colour alone: a caret and a sign go with it. */
 const Direction: React.FC<{ value: number }> = ({ value }) =>
@@ -67,24 +90,29 @@ const Direction: React.FC<{ value: number }> = ({ value }) =>
   )
 
 const Money: React.FC<{
-  value: number
+  value: number | null
   currencySymbol: string
   signed?: boolean
-}> = ({ value, currencySymbol, signed = false }) => (
-  <>
-    {signed && <Direction value={value} />}
-    {signed ? signOf(value) : value < 0 ? "-" : ""}
-    {currencySymbol}
-    <FormatValue value={Math.abs(value)} />
-  </>
-)
+}> = ({ value, currencySymbol, signed = false }) =>
+  value === null ? (
+    <>{NO_FIGURE}</>
+  ) : (
+    <>
+      {signed && <Direction value={value} />}
+      {signed ? signOf(value) : value < 0 ? "-" : ""}
+      <FormatValue symbol={currencySymbol} value={Math.abs(value)} />
+    </>
+  )
 
-const Percent: React.FC<{ value: number }> = ({ value }) => (
-  <>
-    <Direction value={value} />
-    {`${signOf(value)}${formatPercent(Math.abs(value))}`}
-  </>
-)
+const Percent: React.FC<{ value: number | null }> = ({ value }) =>
+  value === null ? (
+    <>{NO_FIGURE}</>
+  ) : (
+    <>
+      <Direction value={value} />
+      {`${signOf(value)}${formatPercent(Math.abs(value))}`}
+    </>
+  )
 
 // Both figure rows share one grid, so the movers above stand over the
 // ledger columns below.
@@ -96,10 +124,17 @@ interface FigureProps {
   children: React.ReactNode
   /** Size and colour of the value. */
   valueClass: string
+  /** What the figure is made of, shown on hover. */
+  title?: string
 }
 
-const Figure: React.FC<FigureProps> = ({ label, children, valueClass }) => (
-  <div className="min-w-0">
+const Figure: React.FC<FigureProps> = ({
+  label,
+  children,
+  valueClass,
+  title,
+}) => (
+  <div className="min-w-0" title={title}>
     <dt className="text-xs font-medium tracking-wide text-gray-500">{label}</dt>
     <dd
       className={`mt-1 whitespace-nowrap font-mono font-semibold tabular-nums ${valueClass}`}
@@ -120,7 +155,7 @@ interface CustomTooltipProps {
   active?: boolean
   payload?: TooltipPayload[]
   currencySymbol: string
-  totalValue: number
+  totalValue: number | null
 }
 
 const CustomBarTooltip: React.FC<CustomTooltipProps> = ({
@@ -133,8 +168,7 @@ const CustomBarTooltip: React.FC<CustomTooltipProps> = ({
     return (
       <div className="bg-white border border-gray-200 rounded-lg shadow-lg p-3">
         {payload.map((entry, index) => {
-          const percentage =
-            totalValue > 0 ? (entry.value / totalValue) * 100 : 0
+          const percentage = percentOf(entry.value, totalValue)
           return (
             <div key={index} className="flex items-center space-x-2 mb-1">
               <div
@@ -143,10 +177,11 @@ const CustomBarTooltip: React.FC<CustomTooltipProps> = ({
               />
               <span className="text-gray-700">{entry.name}:</span>
               <span className="font-medium">
-                {currencySymbol}
-                <FormatValue value={entry.value} />
+                <FormatValue symbol={currencySymbol} value={entry.value} />
               </span>
-              <span className="text-gray-500">({percentage.toFixed(1)}%)</span>
+              <span className="text-gray-500">
+                ({formatPercentValue(percentage)})
+              </span>
             </div>
           )
         })}
@@ -210,32 +245,53 @@ const SummaryView: React.FC<SummaryViewProps> = ({
       .sort((a, b) => sorter(a.key, b.key))
   }, [allocationData, excludedCategories, groupBy])
 
-  // Calculate filtered total (with FX conversion)
-  const filteredTotal = useMemo(() => {
-    return filteredAllocation.reduce(
-      (sum, slice) => sum + convert(slice.value),
-      0,
-    )
-  }, [filteredAllocation, convert])
-
-  const filteredGainOnDay = useMemo(
+  // What the charts and the total are made of, in the display currency.
+  const converted = useMemo(
     () =>
-      filteredAllocation.reduce(
-        (sum, slice) => sum + convert(slice.gainOnDay),
-        0,
-      ),
+      filteredAllocation.map((slice) => ({
+        ...slice,
+        value: convert(slice.value),
+      })),
     [filteredAllocation, convert],
   )
   const isFiltered = excludedCategories.size > 0
+  const filteredTotal = isFiltered
+    ? slicesTotal(converted)
+    : convert(viewTotals.marketValue)
+  const filteredLeftOut = mergeLeftOut(converted.map((slice) => slice.leftOut))
+  // Without a total there are no shares to draw.
+  const isWithoutTotal = leavesOutDebt(filteredLeftOut)
+  const drawnAs = isWithoutTotal ? "none" : chartType
+  const drawn = drawable(converted)
+  const notDrawn = notDrawnNote(converted)
 
-  // Transform data for stacked bar chart - single row with all categories (with FX conversion)
-  const barData = useMemo(() => {
-    const dataPoint: Record<string, number | string> = { name: "Allocation" }
-    filteredAllocation.forEach((slice) => {
-      dataPoint[slice.key] = convert(slice.value)
-    })
-    return [dataPoint]
-  }, [filteredAllocation, convert])
+  // Of the holdings, not the groups: a group of cash alone has no change to
+  // stand for one that is not known.
+  const filteredChange = useMemo(
+    () =>
+      isFiltered
+        ? dayChangeOf(
+            Object.entries(holdings.holdingGroups)
+              .filter(([key]) => !excludedCategories.has(key))
+              .flatMap(([, group]) => group.positions),
+            holdings.totalsIn,
+            holdings.totals.leftOut,
+          )
+        : holdings.viewTotals,
+    [holdings, excludedCategories, isFiltered],
+  )
+  const filteredGainOnDay = convert(filteredChange.gainOnDay)
+
+  // The stacked bar chart is a single row with a figure per category.
+  const barData = [
+    Object.fromEntries<string | number | null>([
+      ["name", "Allocation"],
+      ...drawn.map((slice): [string, number | null] => [
+        slice.key,
+        slice.value,
+      ]),
+    ]),
+  ]
 
   // Get colors for each category
   const getColor = (key: string, index: number): string => {
@@ -266,6 +322,8 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                 {effectiveCurrencyCode}
               </span>
             </Figure>
+            <LeftOutNote leftOut={valueLeftOut(viewTotals.leftOut)} />{" "}
+            <SoldNote count={holdings.soldHidden} />
           </div>
           <Figure
             label="Gain on Day"
@@ -276,15 +334,24 @@ const SummaryView: React.FC<SummaryViewProps> = ({
               currencySymbol={effectiveCurrencySymbol}
               signed
             />
+            <LeftOutNote
+              leftOut={viewTotals.gainOnDayLeftOut}
+              className="block whitespace-normal font-sans text-xs font-normal text-gray-500"
+            />
           </Figure>
           <Figure
-            label="Total Gain"
+            label="Net Gain"
+            title={TOTAL_GAIN_HELP}
             valueClass={`text-lg ${signClass(viewTotals.totalGain)}`}
           >
             <Money
               value={convert(viewTotals.totalGain)}
               currencySymbol={effectiveCurrencySymbol}
               signed
+            />
+            <LeftOutNote
+              leftOut={gainLeftOut(viewTotals.leftOut)}
+              className="block whitespace-normal font-sans text-xs font-normal text-gray-500"
             />
           </Figure>
           <Figure
@@ -295,7 +362,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
           </Figure>
         </dl>
         <dl className={`${FIGURE_GRID} gap-y-4 border-t border-gray-100 py-4`}>
-          <Figure label="Dividends" valueClass="text-sm text-gray-900">
+          <Figure label="Income" valueClass="text-sm text-gray-900">
             <Money
               value={convert(viewTotals.dividends)}
               currencySymbol={effectiveCurrencySymbol}
@@ -373,7 +440,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
           </div>
         </div>
 
-        {chartType === "bar" && (
+        {drawnAs === "bar" && (
           <div className="h-16 mb-6">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -391,7 +458,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                     />
                   }
                 />
-                {filteredAllocation.map((slice, index) => (
+                {drawn.map((slice, index) => (
                   <Bar
                     key={slice.key}
                     dataKey={slice.key}
@@ -400,7 +467,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                     radius={
                       index === 0
                         ? [4, 0, 0, 4]
-                        : index === filteredAllocation.length - 1
+                        : index === drawn.length - 1
                           ? [0, 4, 4, 0]
                           : [0, 0, 0, 0]
                     }
@@ -410,12 +477,12 @@ const SummaryView: React.FC<SummaryViewProps> = ({
             </ResponsiveContainer>
           </div>
         )}
-        {chartType === "donut" && (
+        {drawnAs === "donut" && (
           <div className="h-64 mb-6">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={filteredAllocation.map((slice, index) => ({
+                  data={drawn.map((slice, index) => ({
                     ...slice,
                     fill: getColor(slice.key, index),
                   }))}
@@ -438,6 +505,15 @@ const SummaryView: React.FC<SummaryViewProps> = ({
               </PieChart>
             </ResponsiveContainer>
           </div>
+        )}
+
+        {drawnAs !== "none" && notDrawn && (
+          <p className="mb-4 text-xs text-gray-500">{notDrawn}</p>
+        )}
+        {chartType !== "none" && isWithoutTotal && (
+          <p className="mb-4 text-sm text-gray-500">
+            <LeftOutNote leftOut={filteredLeftOut} />
+          </p>
         )}
 
         {/* Allocation Table */}
@@ -472,10 +548,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                   const isExcluded = excludedCategories.has(slice.key)
                   const convertedValue = convert(slice.value)
                   const convertedGainOnDay = convert(slice.gainOnDay)
-                  const percentage =
-                    filteredTotal > 0 && !isExcluded
-                      ? (convertedValue / filteredTotal) * 100
-                      : 0
+                  const percentage = percentOf(convertedValue, filteredTotal)
                   const muted = "text-gray-500"
 
                   return (
@@ -544,17 +617,19 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                       </td>
                       <td className="hidden px-2 py-2 md:table-cell">
                         <ProgressBar
-                          value={Math.abs(slice.irr)}
+                          value={Math.abs(slice.irr ?? 0)}
                           maxValue={0.3}
                           showLabel={false}
                           size="sm"
-                          color={isExcluded ? "gray" : getAlphaColor(slice.irr)}
+                          color={
+                            isExcluded ? "gray" : getAlphaColor(slice.irr ?? 0)
+                          }
                         />
                       </td>
                       <td
                         className={`px-2 py-2 text-right font-mono tabular-nums ${isExcluded ? muted : "text-gray-600"}`}
                       >
-                        {isExcluded ? "-" : `${percentage.toFixed(1)}%`}
+                        {isExcluded ? "-" : formatPercentValue(percentage)}
                       </td>
                     </tr>
                   )
@@ -563,7 +638,17 @@ const SummaryView: React.FC<SummaryViewProps> = ({
             <tfoot>
               <tr className="border-t-2 border-gray-300 font-semibold">
                 <td className="px-2 py-2 text-gray-700">
-                  {isFiltered ? "Filtered Total" : "Total"}
+                  {isFiltered ? "Filtered Total" : "Total"}{" "}
+                  <LeftOutNote
+                    leftOut={filteredLeftOut}
+                    className="text-xs font-normal text-gray-500"
+                  />{" "}
+                  {!isFiltered && (
+                    <SoldNote
+                      count={holdings.soldHidden}
+                      className="text-xs font-normal text-gray-500"
+                    />
+                  )}
                 </td>
                 <td className="px-2 py-2 text-right font-mono tabular-nums text-gray-900">
                   <Money
@@ -578,6 +663,10 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                     value={filteredGainOnDay}
                     currencySymbol={effectiveCurrencySymbol}
                     signed
+                  />
+                  <LeftOutNote
+                    leftOut={filteredChange.gainOnDayLeftOut}
+                    className="block font-sans text-xs font-normal text-gray-500"
                   />
                 </td>
                 {/* The IRR is the whole portfolio's; it says nothing about
@@ -594,7 +683,7 @@ const SummaryView: React.FC<SummaryViewProps> = ({
                 </td>
                 <td className="hidden px-2 py-2 md:table-cell" />
                 <td className="px-2 py-2 text-right font-mono tabular-nums text-gray-600">
-                  {"100%"}
+                  {filteredTotal === null ? NO_FIGURE : "100%"}
                 </td>
               </tr>
             </tfoot>

@@ -15,6 +15,7 @@ import {
   resourceSharesManagedKey,
 } from "@utils/api/fetchHelper"
 import {
+  IndependencePlan,
   PlansResponse,
   RetirementPlan,
   PlanExport,
@@ -34,6 +35,8 @@ import {
   isJourneyPhased,
   journeyPhasePlans,
   landingPlan,
+  planJourney,
+  unlinkedPlanChoice,
 } from "@lib/independence/journeyPhases"
 import { pickHeadlineGauge } from "@utils/independence/headlineGauge"
 import {
@@ -48,6 +51,7 @@ import IndependenceSettingsPanel from "@components/features/independence/Indepen
 import ResourceShareInviteDialog from "@components/features/shares/ResourceShareInviteDialog"
 import PendingResourceSharesPanel from "@components/features/shares/PendingResourceSharesPanel"
 import Alert from "@components/ui/Alert"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import ConfirmDialog from "@components/ui/ConfirmDialog"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
@@ -202,8 +206,11 @@ function PlanCard({
   onSetPrimary,
   isSharedPlan = false,
   onLeaveShare,
+  journeys = [],
 }: {
   plan: RetirementPlan
+  /** The owner's journeys: a plan shown under one follows its choices. */
+  journeys?: IndependencePlan[]
   assets: AssetBreakdown
   hideValues: boolean
   onDelete: (planId: string) => void
@@ -219,9 +226,14 @@ function PlanCard({
   // has to carry the reader's current location so the wizard can hand it back.
   const router = useRouter()
   // Use unified projection hook with shared assets
-  const { projection, isLoading: fiLoading } = useFiProjectionSimple({
+  const {
+    projection,
+    isLoading: fiLoading,
+    error: projectionError,
+  } = useFiProjectionSimple({
     plan,
     assets,
+    neverSellIlliquid: unlinkedPlanChoice(plan, planJourney(plan, journeys)),
   })
 
   const currency = plan.expensesCurrency || "$"
@@ -357,7 +369,16 @@ function PlanCard({
               <i className="fas fa-bullseye text-independence-700 mr-1"></i>
               {fallbackGauge.label}
             </span>
-            <span className="text-xs text-gray-500">Not yet projected</span>
+            <span className="text-xs text-gray-500">
+              {projectionError ? (
+                <ProjectionFailure
+                  error={projectionError}
+                  isSharedPlan={isSharedPlan}
+                />
+              ) : (
+                "Not yet projected"
+              )}
+            </span>
           </div>
         )}
       </div>
@@ -431,6 +452,7 @@ function RetirementPlanning(): React.ReactElement {
   // The journey being viewed — `?plan=<id>`, else the default, else the
   // first by name. Owns the composite config the Plan tab reads and writes.
   const {
+    plans: journeys,
     activePlan: activeJourney,
     activePlanId,
     isLoading: journeysLoading,
@@ -1218,6 +1240,7 @@ function RetirementPlanning(): React.ReactElement {
                             <PlanCard
                               key={plan.id}
                               plan={plan}
+                              journeys={journeys}
                               assets={assets}
                               hideValues={hideValues}
                               onDelete={setDeletePlanId}

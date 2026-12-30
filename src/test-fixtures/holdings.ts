@@ -66,8 +66,11 @@ function makeSubTotalValues(
     unrealisedGain: 5000,
     totalGain: 5000,
     gainOnDay: 100,
+    changePercent: 100 / 14900,
+    gainOnDayLeftOut: [],
     weight: 0.25,
-    weightedIrr: 0.05,
+    irr: 0.05,
+    leftOut: [],
     ...overrides,
   }
 }
@@ -189,6 +192,7 @@ export interface MakeHoldingsOptions {
    */
   viewTotals?: Partial<SubTotalValues> | null
   valueIn?: ValueIn
+  soldHidden?: number
 }
 
 export function makeHoldings(options: MakeHoldingsOptions = {}): Holdings {
@@ -198,6 +202,7 @@ export function makeHoldings(options: MakeHoldingsOptions = {}): Holdings {
     totals = {},
     viewTotals,
     valueIn = ValueIn.PORTFOLIO,
+    soldHidden = 0,
   } = options
 
   return {
@@ -205,6 +210,7 @@ export function makeHoldings(options: MakeHoldingsOptions = {}): Holdings {
     currency: portfolio.currency,
     portfolio,
     valueIn,
+    totalsIn: valueIn,
     // Passing null intentionally produces a Holdings with no viewTotals so
     // tests can exercise the missing-totals branch. The outer
     // `as unknown as Holdings` cast covers this deliberate type bypass.
@@ -228,6 +234,7 @@ export function makeHoldings(options: MakeHoldingsOptions = {}): Holdings {
       currency: portfolio.currency,
       ...totals,
     },
+    soldHidden,
   } as unknown as Holdings
 }
 

@@ -2,6 +2,7 @@ import React, { useState } from "react"
 import type {
   FiMetrics,
   HeadlineMetric,
+  LiquidAssetsWhatIf,
   PathToHorizon,
 } from "types/independence"
 import InfoTooltip from "@components/ui/Tooltip"
@@ -10,8 +11,22 @@ import StrategyGaugesStrip from "./StrategyGaugesStrip"
 import { STRATEGY_VIEW_LABELS, type StrategyView } from "./strategyView"
 import WhatIfSlider from "./WhatIfSlider"
 
-/** Lowest age the Retirement Age slider offers. */
+/** The ages the Retirement Age slider offers. */
 const MIN_RETIREMENT_AGE = 40
+const MAX_RETIREMENT_AGE = 75
+
+/** Lowest retirement age on offer: next year's, or 40 when that is later. */
+function lowestRetirementAge(
+  { currentAge, retirementAge }: ScenarioState,
+  retired: boolean,
+): number {
+  const nextAge = (currentAge ?? 0) + 1
+  // Retired: keep the age they retired at reachable.
+  if (retired || (retirementAge !== null && retirementAge < nextAge)) {
+    return Math.min(retirementAge ?? MIN_RETIREMENT_AGE, MIN_RETIREMENT_AGE)
+  }
+  return Math.min(Math.max(nextAge, MIN_RETIREMENT_AGE), MAX_RETIREMENT_AGE)
+}
 
 export interface ScenarioBarProps {
   scenario: ScenarioState
@@ -38,11 +53,10 @@ export interface ScenarioBarProps {
    */
   headlineMetric?: HeadlineMetric
   /**
-   * Live derived liquid assets from holdings. Acts as the slider default
-   * (when `scenario.liquidAssets` is null) and as the upper anchor for the
-   * slider's range.
+   * The liquid assets held, where the slider rests, and the least it goes to.
+   * Null offers no slider: another amount cannot be asked.
    */
-  derivedLiquidAssets: number
+  liquidRange: LiquidAssetsWhatIf | null
   /** Plan's own inflation rate, used to compute real return on Cash→Invest display. */
   planInflation: number
   /** Plan's cash return rate (e.g. 0.015 for 1.5%). */
@@ -84,7 +98,7 @@ export default function ScenarioBar({
   view,
   onViewChange,
   headlineMetric,
-  derivedLiquidAssets,
+  liquidRange,
   planInflation,
   planCashRate,
   planEquityRate,
@@ -104,8 +118,8 @@ export default function ScenarioBar({
   // success.
   const offTrack = pathToHorizon != null
 
-  const effectiveLiquidAssets = scenario.liquidAssets ?? derivedLiquidAssets
-  const liquidMax = Math.max(derivedLiquidAssets * 2, 100_000)
+  const liquidMax = Math.max((liquidRange?.actual ?? 0) * 2, 100_000)
+  const liquidStep = Math.max(1000, Math.round(liquidMax / 100))
 
   // Compute the expected blended return for the Cash→Invest shift display.
   const cashShift =
@@ -215,13 +229,8 @@ export default function ScenarioBar({
               label="Retirement Age"
               value={scenario.retirementAge}
               onChange={(retirementAge) => onScenarioChange({ retirementAge })}
-              min={
-                retired || scenario.retirementAge <= scenario.currentAge
-                  ? // Retired: keep the age they retired at reachable.
-                    Math.min(scenario.retirementAge, MIN_RETIREMENT_AGE)
-                  : Math.max(scenario.currentAge + 1, MIN_RETIREMENT_AGE)
-              }
-              max={75}
+              min={lowestRetirementAge(scenario, retired)}
+              max={MAX_RETIREMENT_AGE}
               step={1}
               unit="y"
               formatValue={(v) => `${v}y`}
@@ -232,26 +241,32 @@ export default function ScenarioBar({
               onChange={(lifeExpectancy) =>
                 onScenarioChange({ lifeExpectancy })
               }
-              min={Math.max(scenario.retirementAge + 1, 75)}
+              min={Math.max((scenario.retirementAge ?? 0) + 1, 75)}
               max={105}
               step={1}
               unit="y"
               formatValue={(v) => `${v}y`}
             />
-            <WhatIfSlider
-              label="Liquid Assets"
-              value={effectiveLiquidAssets}
-              onChange={(v) =>
-                onScenarioChange({
-                  liquidAssets: v === derivedLiquidAssets ? null : v,
-                })
-              }
-              min={0}
-              max={liquidMax}
-              step={Math.max(1000, Math.round(liquidMax / 100))}
-              unit=""
-              formatValue={(v) => `${currency}${N0(v)}`}
-            />
+            {liquidRange && (
+              <WhatIfSlider
+                label="Liquid Assets"
+                value={scenario.liquidAssets ?? liquidRange.actual}
+                onChange={(v) =>
+                  onScenarioChange({
+                    // The steps pass the amount held by; the nearest is it.
+                    liquidAssets:
+                      Math.abs(v - liquidRange.actual) < liquidStep / 2
+                        ? null
+                        : v,
+                  })
+                }
+                min={liquidRange.least}
+                max={liquidMax}
+                step={liquidStep}
+                unit=""
+                formatValue={(v) => `${currency}${N0(v)}`}
+              />
+            )}
             <WhatIfSlider
               label="Monthly Expenses"
               value={scenario.monthlyExpenses}

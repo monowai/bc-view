@@ -6,7 +6,7 @@ import {
   scenarioToPlanUpdatePayload,
   type ScenarioPayloadCtx,
 } from "../scenarioToPayload"
-import type { ScenarioState } from "../types"
+import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "../types"
 
 const plan: RetirementPlan = {
   id: "p1",
@@ -57,24 +57,91 @@ const ctx: ScenarioPayloadCtx = {
   plan,
   selectedPortfolioIds: [],
   displayCurrency: "SGD",
-  monthlyInvestment: 2000,
   derivedLiquidAssets: 250_000,
   derivedNonSpendableAssets: 600_000,
 }
 
 describe("scenarioToPayload", () => {
+  it("leaves out every figure of a scenario not filled in yet", () => {
+    const body = JSON.parse(
+      JSON.stringify(scenarioToPayload(DEFAULT_SCENARIO_STATE, ctx)),
+    )
+    for (const field of [
+      "monthlyExpenses",
+      "pensionMonthly",
+      "socialSecurityMonthly",
+      "otherIncomeMonthly",
+      "inflationRate",
+      "currentAge",
+      "retirementAge",
+      "lifeExpectancy",
+    ]) {
+      expect(body).not.toHaveProperty(field)
+    }
+  })
+
+  it("sends a 0 the user chose", () => {
+    const payload = scenarioToPayload(
+      { ...scenario, monthlyExpenses: 0, inflation: 0 },
+      ctx,
+    )
+    expect(payload.monthlyExpenses).toBe(0)
+    expect(payload.inflationRate).toBe(0)
+  })
+
+  it("never states the saving or the rent, which svc-retire works out", () => {
+    const earning = { ...plan, workingIncomeMonthly: 8000 }
+    const payload = scenarioToPayload(scenario, { ...ctx, plan: earning })
+    expect(payload).not.toHaveProperty("monthlyContribution")
+    expect(payload).not.toHaveProperty("rentalIncomeMonthly")
+  })
+
+  it("leaves out assets that are not known, never sending them as 0", () => {
+    const body = JSON.parse(
+      JSON.stringify(
+        scenarioToPayload(scenario, {
+          ...ctx,
+          derivedLiquidAssets: null,
+          derivedNonSpendableAssets: null,
+        }),
+      ),
+    )
+    expect(body).not.toHaveProperty("liquidAssets")
+    expect(body).not.toHaveProperty("nonSpendableAssets")
+  })
+
   it("seeds derived asset totals when scenario liquidAssets is null", () => {
     const payload = scenarioToPayload(scenario, ctx)
     expect(payload.liquidAssets).toBe(250_000)
     expect(payload.nonSpendableAssets).toBe(600_000)
   })
 
-  it("uses scenario liquidAssets override when non-null", () => {
-    const payload = scenarioToPayload(
-      { ...scenario, liquidAssets: 400_000 },
-      ctx,
-    )
-    expect(payload.liquidAssets).toBe(400_000)
+  describe("a what-if amount of liquid assets", () => {
+    const moved = { ...scenario, liquidAssets: 400_000 }
+
+    it("is sent beside what is held", () => {
+      const payload = scenarioToPayload(moved, ctx)
+      expect(payload.whatIfLiquidAssets).toBe(400_000)
+      expect(payload.liquidAssets).toBe(250_000)
+    })
+
+    it("is sent alone on a shared plan", () => {
+      const payload = scenarioToPayload(moved, { ...ctx, isSharedPlan: true })
+      expect(payload.whatIfLiquidAssets).toBe(400_000)
+      expect(payload).not.toHaveProperty("liquidAssets")
+    })
+
+    it("takes the place of what is held on a client's plan", () => {
+      const client = { ...ctx, plan: { ...plan, clientId: "client-1" } }
+      const payload = scenarioToPayload(moved, client)
+      expect(payload.liquidAssets).toBe(400_000)
+      expect(payload).not.toHaveProperty("whatIfLiquidAssets")
+    })
+
+    it("is left out when the slider was not moved", () => {
+      const payload = scenarioToPayload(scenario, ctx)
+      expect(payload).not.toHaveProperty("whatIfLiquidAssets")
+    })
   })
 
   it("passes pension, SS and other income through as separate fields", () => {
@@ -105,22 +172,10 @@ describe("scenarioToPayload", () => {
     expect(payload.lifeExpectancy).toBeUndefined()
   })
 
-  it("omits portfolioIds / monthlyContribution / rentalIncomeMonthly when isSharedPlan", () => {
-    // Regression: those values come from the VIEWER'S holdings, contributions
-    // and PrivateAssetConfig entries. Sending them on a shared plan made
-    // svc-retire run the projection against Mike's 9 portfolios + Mike's
-    // rental income instead of the owner's M2M-resolved data.
-    const payload = scenarioToPayload(scenario, {
-      ...ctx,
-      isSharedPlan: true,
-      rentalIncome: {
-        monthlyNetByCurrency: { SGD: 1500 },
-        totalMonthlyInPlanCurrency: 1500,
-      },
-    })
+  it("omits portfolioIds when isSharedPlan", () => {
+    // They come from the VIEWER'S holdings: svc-retire reads the owner's.
+    const payload = scenarioToPayload(scenario, { ...ctx, isSharedPlan: true })
     expect("portfolioIds" in payload).toBe(false)
-    expect("monthlyContribution" in payload).toBe(false)
-    expect("rentalIncomeMonthly" in payload).toBe(false)
   })
 
   it("passes plan return rates unchanged when realReturn is null", () => {
@@ -150,28 +205,6 @@ describe("scenarioToPayload", () => {
   it("omits definedContribution when not provided", () => {
     const payload = scenarioToPayload(scenario, ctx)
     expect("definedContribution" in payload).toBe(false)
-  })
-
-  it("includes rentalIncomeMonthly when rentalIncome has a positive total", () => {
-    const payload = scenarioToPayload(scenario, {
-      ...ctx,
-      rentalIncome: {
-        monthlyNetByCurrency: { SGD: 1500 },
-        totalMonthlyInPlanCurrency: 1500,
-      },
-    })
-    expect(payload.rentalIncomeMonthly).toBe(1500)
-  })
-
-  it("omits rentalIncomeMonthly when total is zero", () => {
-    const payload = scenarioToPayload(scenario, {
-      ...ctx,
-      rentalIncome: {
-        monthlyNetByCurrency: {},
-        totalMonthlyInPlanCurrency: 0,
-      },
-    })
-    expect("rentalIncomeMonthly" in payload).toBe(false)
   })
 
   describe("cashToInvestPercent slider", () => {
@@ -250,6 +283,17 @@ describe("applyRealReturn", () => {
 })
 
 describe("scenarioToPlanUpdatePayload", () => {
+  it("keeps the plan's own figures where the scenario has none", () => {
+    const payload = scenarioToPlanUpdatePayload(DEFAULT_SCENARIO_STATE, plan)
+    expect(payload).toMatchObject({
+      monthlyExpenses: 5000,
+      pensionMonthly: 800,
+      socialSecurityMonthly: 200,
+      otherIncomeMonthly: 100,
+      inflationRate: 0.025,
+    })
+  })
+
   // Regression #1118: svc-retire's PATCH /plans/{id} consumes a full
   // PlanRequest — any field absent from the body falls back to backend
   // defaults (planningHorizonYears 25, expensesCurrency "USD", feeRate 0,

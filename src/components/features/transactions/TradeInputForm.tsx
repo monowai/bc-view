@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from "react"
+import { completeValue } from "@lib/leftOut"
 import { Controller, useForm } from "react-hook-form"
 import { yupResolver } from "@hookform/resolvers/yup"
 import { Portfolio, QuickSellData, BrokerWithAccounts } from "types/beancounter"
@@ -31,6 +32,9 @@ import {
 import { rootLoader } from "@components/ui/PageLoader"
 import TradeTypeController from "@components/features/transactions/TradeTypeController"
 import SettlementAccountSelect from "@components/features/transactions/SettlementAccountSelect"
+import CashPortfolioField, {
+  useCashPortfolio,
+} from "@components/features/transactions/CashPortfolioField"
 import BrokerSelectionDialog from "@components/features/transactions/BrokerSelectionDialog"
 import TrnFormDialog, {
   HeaderIconButton,
@@ -43,6 +47,7 @@ import {
   TrnSummary,
 } from "@components/features/transactions/TrnFormParts"
 import Alert from "@components/ui/Alert"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import AssetSearch from "@components/features/assets/AssetSearch"
 import { AssetOption } from "types/beancounter"
 import { NumericFormat } from "react-number-format"
@@ -116,7 +121,8 @@ const TradeInputForm: React.FC<{
   // Aggregate context: the trade lands in `portfolio`, but weights should be
   // expressed against the whole aggregate. When set, these drive the displayed
   // current weight and the target-weight slider instead of `portfolio.marketValue`.
-  weightBasisMarketValue?: number
+  /** Null when the holdings' total is not known: nothing can be weighed. */
+  weightBasisMarketValue?: number | null
   currentWeightOverride?: number | null
   // Edit mode props - when transaction is provided, form is in edit mode
   editMode?: EditModeProps
@@ -139,7 +145,7 @@ const TradeInputForm: React.FC<{
     reset,
     getValues,
     getFieldState,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, isSubmitted },
   } = useForm({
     resolver: yupResolver(schema),
     defaultValues,
@@ -387,7 +393,12 @@ const TradeInputForm: React.FC<{
 
   // Weight basis: aggregate market value when supplied (aggregated view),
   // otherwise the single portfolio's own market value.
-  const weightBasis = weightBasisMarketValue ?? portfolio.marketValue
+  // The sizing helpers weigh nothing against 0. A total that is not known must
+  // not fall back to the portfolio's own, which is a different valuation.
+  const weightBasis =
+    (weightBasisMarketValue === undefined
+      ? completeValue(portfolio)
+      : weightBasisMarketValue) ?? 0
   // `price` is the asset's trade currency but `weightBasis` is base currency.
   // fxRate (trade->base) reconciles them so weights/target-sizing are correct
   // for foreign-currency holdings. Defaults to 1 for same-currency positions.
@@ -720,11 +731,25 @@ const TradeInputForm: React.FC<{
     return allCashBalances
   }, [allCashBalances])
 
+  // A saved transaction opens on the account it has: no default replaces it
+  // until its currency or broker changes. Reads the form as it is now, because
+  // on the first pass the rendered values are still the blank form's.
+  const keepsSavedAccount = useCallback(
+    (): boolean =>
+      !!transaction?.cashAsset &&
+      watch("settlementAccount")?.value === transaction.cashAsset.id &&
+      watch("tradeCurrency")?.value === transaction.tradeCurrency.code &&
+      (watch("brokerId") || "") === (transaction.broker?.id ?? ""),
+    [transaction, watch],
+  )
+
   // Auto-set default settlement account when trade currency changes
   // Skip if a broker with a matching settlement account is selected
   useEffect(() => {
     const currentSettlement = watch("settlementAccount")
     const currentBrokerId = watch("brokerId")
+
+    if (keepsSavedAccount()) return
 
     if (
       currentBrokerId &&
@@ -759,6 +784,7 @@ const TradeInputForm: React.FC<{
     setValue,
     watch,
     brokers,
+    keepsSavedAccount,
   ])
 
   // Watch brokerId for auto-selecting settlement account
@@ -767,6 +793,7 @@ const TradeInputForm: React.FC<{
   // Auto-select settlement account based on broker's default for the currency
   useEffect(() => {
     if (!selectedBrokerId || !currentTradeCurrency) return
+    if (keepsSavedAccount()) return
 
     const resolved = resolveBrokerSettlementAccount({
       brokerId: selectedBrokerId,
@@ -783,6 +810,7 @@ const TradeInputForm: React.FC<{
     brokers,
     allBankAccounts,
     setValue,
+    keepsSavedAccount,
   ])
 
   // The form may fill a broker for the user when none is chosen (create mode
@@ -890,6 +918,19 @@ const TradeInputForm: React.FC<{
     editedTradeAmount,
   ])
 
+  // An expense or income can move the cash of another portfolio than its own.
+  const settlement = watch("settlementAccount")
+  const namedAccountId =
+    settlement?.market === "CASH" ? "" : (settlement?.value ?? "")
+  const asksCash = modalOpen && isSimpleAmountType(type?.value)
+  const cashPortfolio = useCashPortfolio({
+    accountId: asksCash ? namedAccountId : "",
+    portfolio: effectivePortfolio,
+    portfolios,
+    transaction: asksCash ? transaction : undefined,
+    formKey: brokerFillEpoch,
+  })
+
   if (marketsLoading || tradeAccountsLoading || ccyLoading)
     return rootLoader("Loading...")
 
@@ -914,7 +955,14 @@ const TradeInputForm: React.FC<{
   const needsPrice = !isSimpleAmount && (!price || price <= 0)
   const closeForm = (): void =>
     isEditMode ? editMode?.onClose() : setModalOpen(false)
-  const submitForm = handleSubmit(async (data) => {
+  const submitForm = handleSubmit(async (values) => {
+    // Enter submits past the disabled button.
+    if (cashPortfolio.pending) return
+    if (cashPortfolio.shown && !cashPortfolio.value) {
+      setActiveTab("settlement")
+      return
+    }
+    const data = { ...values, cashPortfolioId: cashPortfolio.toSave }
     if (isEditMode && transaction && editMode) {
       await submitEditMode({
         data: data as any,
@@ -957,7 +1005,8 @@ const TradeInputForm: React.FC<{
       })
     }
   })
-  const hasChanges = isDirty || portfolioChanged || modelChanged
+  const hasChanges =
+    isDirty || portfolioChanged || modelChanged || cashPortfolio.changed
 
   return (
     <>
@@ -1050,7 +1099,7 @@ const TradeInputForm: React.FC<{
           submitLabel={isEditMode ? "Save" : "Submit"}
           submittingLabel="Saving..."
           isSubmitting={isSubmitting}
-          submitDisabled={isEditMode && !hasChanges}
+          submitDisabled={(isEditMode && !hasChanges) || cashPortfolio.pending}
           summary={
             <TrnSummary
               testId="trade-summary"
@@ -1221,47 +1270,44 @@ const TradeInputForm: React.FC<{
                   </div>
                 )}
 
-                {/* Amount - shown for EXPENSE/INCOME types */}
+                {/* Amount and fees side by side, so that the description below them
+                    needs no scrolling. */}
                 {isSimpleAmount && (
                   <div>
-                    <label htmlFor="trade-amount" className={labelClass}>
-                      {isIncome ? "Income Amount" : "Expense Amount"}
-                    </label>
-                    <Controller
-                      name="tradeAmount"
-                      control={control as any}
-                      render={({ field }) => (
-                        <MathInput
-                          id="trade-amount"
-                          value={field.value}
-                          onChange={field.onChange}
-                          emptyAs={0}
-                          className={`${inputClass} text-lg font-medium`}
-                          placeholder={
-                            isIncome
-                              ? "Enter income amount"
-                              : "Enter expense amount"
-                          }
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="trade-amount" className={labelClass}>
+                          {isIncome ? "Income Amount" : "Expense Amount"}
+                        </label>
+                        <Controller
+                          name="tradeAmount"
+                          control={control as any}
+                          render={({ field }) => (
+                            <MathInput
+                              id="trade-amount"
+                              value={field.value}
+                              onChange={field.onChange}
+                              emptyAs={0}
+                              className={inputClass}
+                              placeholder="0.00"
+                            />
+                          )}
                         />
-                      )}
-                    />
+                      </div>
+                      <TrnMathField
+                        name="fees"
+                        control={control as any}
+                        label={"Fees"}
+                        labelClassName={labelClass}
+                        inputClassName={inputClass}
+                      />
+                    </div>
                     <p className="text-xs text-gray-500 mt-1">
                       {isIncome
                         ? "This amount will be credited to the settlement account"
                         : "This amount will be debited from the settlement account"}
                     </p>
                   </div>
-                )}
-
-                {/* Fees - shown for EXPENSE/INCOME types */}
-                {isSimpleAmount && (
-                  <TrnMathField
-                    name="fees"
-                    control={control as any}
-                    label={"Fees"}
-                    labelClassName={labelClass}
-                    inputClassName={inputClass}
-                  />
                 )}
 
                 {/* Quantity, Price, Fees - hidden for EXPENSE/INCOME types */}
@@ -1580,6 +1626,13 @@ const TradeInputForm: React.FC<{
                   />
                 </div>
 
+                <CashPortfolioField
+                  cash={cashPortfolio}
+                  portfolio={effectivePortfolio}
+                  isIncome={isIncome}
+                  invalid={isSubmitted}
+                />
+
                 {/* Charges — hidden for EXPENSE/INCOME (they have fees on Trade tab) */}
                 {!isSimpleAmount && (
                   <TrnMathField
@@ -1691,32 +1744,14 @@ const TradeInputForm: React.FC<{
             {formErrors.length > 0 && <Alert>{formErrors.join(" ")}</Alert>}
             {submitError && <Alert>{submitError}</Alert>}
 
-            {/* Auto-settle warnings: trade saved but compensating cash transfer
-                was skipped (e.g. funding portfolio has no balance in the trade
-                currency). The form stays open so they can be read. */}
-            {submitWarnings.length > 0 && (
-              <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-amber-800">
-                  <i className="fas fa-triangle-exclamation"></i>
-                  Saved with warnings
-                </div>
-                <ul className="list-inside list-disc space-y-1 text-xs text-amber-900">
-                  {submitWarnings.map((w, i) => (
-                    <li key={i}>{w}</li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  className="text-xs font-semibold text-amber-800 underline"
-                  onClick={() => {
-                    setSubmitWarnings([])
-                    setModalOpen(false)
-                  }}
-                >
-                  Dismiss & close
-                </button>
-              </div>
-            )}
+            <SavedWithWarnings
+              warnings={submitWarnings}
+              dismissLabel="Dismiss & close"
+              onDismiss={() => {
+                setSubmitWarnings([])
+                setModalOpen(false)
+              }}
+            />
           </form>
         </TrnFormDialog>
       )}

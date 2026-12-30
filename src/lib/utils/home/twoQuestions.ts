@@ -9,9 +9,24 @@ import type {
   CompositePhaseInfo,
   CompositeProjectionResult,
 } from "types/independence"
-import { countOf, signClass, signOf } from "@utils/formatters"
-import { liquidityColor } from "@lib/wealth/liquidityGroups"
-import { compositeOutlook } from "@lib/independence/compositeOutlook"
+import {
+  countOf,
+  formatPercentValue,
+  signClass,
+  signOf,
+} from "@utils/formatters"
+import {
+  barShare,
+  knownShares,
+  liquidityColor,
+} from "@lib/wealth/liquidityGroups"
+import {
+  VALUATION_NOT_KNOWN,
+  compositeOutlook,
+  lacksValuation,
+} from "@lib/independence/compositeOutlook"
+import { propertyNotes } from "@lib/independence/propertySales"
+import { planWarnings } from "@lib/independence/planNotes"
 import { isJourneyRetired } from "@lib/independence/retiredMetrics"
 import { survivalTone, type SurvivalTone } from "@lib/independence/survivalTone"
 
@@ -63,7 +78,8 @@ export type WealthAnswer =
   | { kind: "unavailable"; message: string }
   | {
       kind: "ready"
-      total: number
+      /** Null when something held has no known value. */
+      total: number | null
       change: WealthChange | null
       /** What follows the change, or stands alone without one. */
       spread: WealthSpread
@@ -72,26 +88,31 @@ export type WealthAnswer =
 
 export const WEALTH_QUESTION = "What do I have?"
 
-/** A sliver still shows: the narrowest segment is one part in a hundred. */
-const MIN_SEGMENT = 1
-
-/** How the total splits by liquidity group, percentages as the backend sent them. */
+/**
+ * How the total splits by liquidity group, percentages as the backend sent
+ * them. Without a share for each there is no bar: it would show parts of a
+ * total that is not known, or that is zero or less.
+ */
 export function wealthSplit(
   breakdown: NetWorthClassification[],
 ): ProportionBar | null {
   if (breakdown.length === 0) return null
   const legend = breakdown.map((group) => ({
     text: group.classification,
-    figure: `${group.percentage.toFixed(0)}%`,
+    figure: formatPercentValue(group.percentage),
   }))
   return {
     label: breakdown
-      .map((g) => `${g.classification} ${g.percentage.toFixed(0)} percent`)
+      .map(({ classification, percentage }) =>
+        percentage === null
+          ? `${classification} without a share`
+          : `${classification} ${percentage.toFixed(1)} percent`,
+      )
       .join(", "),
     legend,
-    segments: breakdown.map((group) => ({
-      weight: Math.max(group.percentage, MIN_SEGMENT),
-      color: liquidityColor(group.classification),
+    segments: knownShares(breakdown).map(({ classification, percentage }) => ({
+      weight: barShare(percentage),
+      color: liquidityColor(classification),
     })),
   }
 }
@@ -204,20 +225,36 @@ function verdictHeadline(
  */
 export function independenceAnswer({
   projection,
+  neverSell,
   failed,
+  reason,
   hidden,
 }: {
   projection: CompositeProjectionResult | null
+  /** The owner's choice never to sell property for want of money. */
+  neverSell: boolean
   failed: boolean
+  /** Why it failed, where the service said. */
+  reason?: string
   hidden: boolean
 }): IndependenceAnswer {
+  if (projection && lacksValuation(projection))
+    return {
+      kind: "unavailable",
+      question: isJourneyRetired(projection)
+        ? RETIRED_QUESTION
+        : WORKING_QUESTION,
+      message: VALUATION_NOT_KNOWN,
+    }
   const outlook = compositeOutlook(projection ?? undefined)
   if (!projection || !outlook)
     return failed
       ? {
           kind: "unavailable",
           question: WORKING_QUESTION,
-          message: "Your plan could not be worked out just now.",
+          message: reason
+            ? `Your plan could not be worked out: ${reason}`
+            : "Your plan could not be worked out just now.",
         }
       : { kind: "loading" }
   const retired = isJourneyRetired(projection)
@@ -234,7 +271,11 @@ export function independenceAnswer({
     kind: "ready",
     question,
     headline: verdictHeadline(projection, retired),
-    sentence: outlook.headline,
+    sentence: [
+      outlook.headline,
+      ...propertyNotes(projection, neverSell),
+      ...planWarnings(projection),
+    ].join(" "),
     stages: stageBar(projection.phases),
   }
 }

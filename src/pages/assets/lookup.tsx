@@ -36,7 +36,12 @@ import {
   formatMoney,
   formatPercent,
   formatQuantity,
+  formatKnown,
+  formatSignedMoney,
+  gainLossClass,
+  signTone,
 } from "@lib/formatters"
+import { percentOf } from "@lib/known"
 import Alert from "@components/ui/Alert"
 import EmptyState from "@components/ui/EmptyState"
 import PreviouslyHeld, {
@@ -92,12 +97,6 @@ function assetOptionFromQuery(
     currency: queryString(query.currency),
     type: queryString(query.type),
   }
-}
-
-function changeClass(change: number): string {
-  if (change < 0) return "text-red-600"
-  if (change > 0) return "text-emerald-700"
-  return "text-gray-600"
 }
 
 function deleteTitle(checking: boolean, held: boolean): string {
@@ -548,22 +547,26 @@ function AssetLookupPage(): React.ReactElement {
               <div data-testid="last-close" className="shrink-0">
                 <div className="flex flex-wrap items-baseline gap-x-3">
                   <span className="font-mono text-xl font-semibold text-gray-900 tabular-nums">
-                    {formatCurrency(lastClose.close, closeDecimals)}
+                    {formatKnown(lastClose.close, (close) =>
+                      formatCurrency(close, closeDecimals),
+                    )}
                   </span>
                   {/* No previous close = no real change; don't show 0.00%. */}
-                  {lastClose.previousClose > 0 && (
-                    <span
-                      className={`inline-flex items-center gap-1 font-mono text-sm font-medium tabular-nums ${changeClass(lastClose.change)}`}
-                    >
-                      {lastClose.change !== 0 && (
-                        <i
-                          aria-hidden="true"
-                          className={`fas ${lastClose.change > 0 ? "fa-caret-up" : "fa-caret-down"}`}
-                        ></i>
-                      )}
-                      {`${lastClose.change > 0 ? "+" : ""}${formatCurrency(lastClose.change, closeDecimals)} (${lastClose.changePercent > 0 ? "+" : ""}${formatPercent(lastClose.changePercent)})`}
-                    </span>
-                  )}
+                  {!!lastClose.previousClose &&
+                    lastClose.change !== null &&
+                    lastClose.changePercent !== null && (
+                      <span
+                        className={`inline-flex items-center gap-1 font-mono text-sm font-medium tabular-nums ${signTone(lastClose.change, "text-gray-600")}`}
+                      >
+                        {lastClose.change !== 0 && (
+                          <i
+                            aria-hidden="true"
+                            className={`fas ${lastClose.change > 0 ? "fa-caret-up" : "fa-caret-down"}`}
+                          ></i>
+                        )}
+                        {`${lastClose.change > 0 ? "+" : ""}${formatCurrency(lastClose.change, closeDecimals)} (${lastClose.changePercent > 0 ? "+" : ""}${formatPercent(lastClose.changePercent)})`}
+                      </span>
+                    )}
                 </div>
                 <p className="mt-0.5 text-xs text-gray-500">
                   {lastClose.priceDate
@@ -757,7 +760,7 @@ function AssetLookupPage(): React.ReactElement {
                             {"Value"}
                           </th>
                           <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell">
-                            {"Gain"}
+                            {"Unrealised"}
                           </th>
                           <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                             {"Actions"}
@@ -768,14 +771,11 @@ function AssetLookupPage(): React.ReactElement {
                         {visiblePositions.map((ap, idx) => {
                           const moneyValues =
                             ap.position?.moneyValues?.PORTFOLIO
-                          const gain = moneyValues
-                            ? (moneyValues.marketValue || 0) -
-                              (moneyValues.costValue || 0)
-                            : 0
-                          const gainPercent =
-                            moneyValues && moneyValues.costValue
-                              ? (gain / moneyValues.costValue) * 100
-                              : 0
+                          const gain = moneyValues?.unrealisedGain ?? null
+                          const gainPercent = percentOf(
+                            gain,
+                            moneyValues?.costValue ?? null,
+                          )
                           const portfolio = ap.portfolio
                           const currencyCode =
                             portfolio?.currency.code ??
@@ -856,40 +856,43 @@ function AssetLookupPage(): React.ReactElement {
                               </td>
                               <td className="px-4 py-3 text-right text-gray-700 hidden sm:table-cell tabular-nums">
                                 {moneyValues
-                                  ? formatMoney(
-                                      moneyValues.costValue || 0,
-                                      portfolio.currency.code,
+                                  ? formatKnown(moneyValues.costValue, (cost) =>
+                                      formatMoney(
+                                        cost,
+                                        portfolio.currency.code,
+                                      ),
                                     )
                                   : "-"}
                               </td>
                               <td className="px-4 py-3 text-right text-gray-900 font-medium tabular-nums">
                                 {moneyValues
-                                  ? formatMoney(
-                                      moneyValues.marketValue || 0,
-                                      portfolio.currency.code,
+                                  ? formatKnown(
+                                      moneyValues.marketValue,
+                                      (value) =>
+                                        formatMoney(
+                                          value,
+                                          portfolio.currency.code,
+                                        ),
                                     )
                                   : "-"}
                               </td>
                               <td className="px-4 py-3 text-right hidden md:table-cell tabular-nums">
                                 {moneyValues ? (
-                                  <div
-                                    className={
-                                      gain >= 0
-                                        ? "text-emerald-700"
-                                        : "text-red-600"
-                                    }
-                                  >
+                                  <div className={gainLossClass(gain)}>
                                     <div>
-                                      {gain > 0 ? "+" : ""}
-                                      {formatMoney(
-                                        gain,
-                                        portfolio.currency.code,
+                                      {formatKnown(gain, (known) =>
+                                        formatSignedMoney(
+                                          known,
+                                          portfolio.currency.code,
+                                        ),
                                       )}
                                     </div>
-                                    <div className="text-xs">
-                                      ({gainPercent >= 0 ? "+" : ""}
-                                      {gainPercent.toFixed(1)}%)
-                                    </div>
+                                    {gainPercent !== null && (
+                                      <div className="text-xs">
+                                        ({gainPercent >= 0 ? "+" : ""}
+                                        {gainPercent.toFixed(1)}%)
+                                      </div>
+                                    )}
                                   </div>
                                 ) : (
                                   "-"

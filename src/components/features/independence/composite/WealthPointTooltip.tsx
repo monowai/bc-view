@@ -17,11 +17,14 @@ export interface WealthPointTooltipProps {
   hideValues: boolean
   /** Plan phase at this age, for the "Age 69 — Go-Go" heading. */
   planName?: string
+  /** The balance is that of the year's start, not of its end. */
+  isYearStart?: boolean
 }
 
 /** Series the reader is hovering, in the order they should read. */
 const SERIES_LABELS: Record<string, string> = {
-  endingBalance: "Balance",
+  balance: "Balance",
+  target: "Your target",
   p50: "Middle outcome",
   liquidValue: "You can spend this",
   housingValue: "Tied up in property",
@@ -36,9 +39,9 @@ const SERIES_ORDER = Object.keys(SERIES_LABELS)
  * name first and a compact figure second, which is the reverse of what the
  * hover is for. The reader put the cursor on a point to learn its value, so
  * the exact amount leads in the largest type and the series name sits under
- * it as a caption. That caption is "Balance": the point is the year-end
- * balance, not a spendable amount — what can be spent is the "made of" lens. The axis stays compact; the hover is where the precision
- * lives.
+ * it as a caption. That caption is "Balance": the point is the balance
+ * of the year, not a spendable amount — what can be spent is the "made of"
+ * lens. The axis stays compact; the hover is where the precision lives.
  *
  * The Monte Carlo bands are drawn as stacked base+width areas so the fill
  * can float, and their raw keys (`p10Base`, `outerWidth`, …) mean nothing to
@@ -51,6 +54,7 @@ export default function WealthPointTooltip({
   currency,
   hideValues,
   planName,
+  isYearStart = false,
 }: WealthPointTooltipProps): React.ReactElement | null {
   if (!active || !payload?.length) return null
 
@@ -74,7 +78,10 @@ export default function WealthPointTooltip({
 
   const rows = SERIES_ORDER.filter((key) => byKey.has(key)).map((key) => ({
     key,
-    label: SERIES_LABELS[key],
+    label:
+      key === "balance" && isYearStart
+        ? "Balance as the year starts"
+        : SERIES_LABELS[key],
     value: exact(byKey.get(key) ?? 0),
   }))
 

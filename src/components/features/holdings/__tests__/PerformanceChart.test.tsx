@@ -161,6 +161,55 @@ describe("PerformanceChart", () => {
     ).toBeInTheDocument()
   })
 
+  it("names the holdings its figures leave out", () => {
+    mockUseSwr.mockReturnValue({
+      data: {
+        data: {
+          ...mockPerformanceData.data,
+          leftOut: [
+            { assetId: "p", code: "P", name: "Pension", reason: "NO_COST" },
+          ],
+        },
+      },
+      isLoading: false,
+      error: undefined,
+    } as ReturnType<typeof useSwr>)
+
+    render(<PerformanceChart portfolioCode="TEST" />)
+
+    expect(screen.getByText("without Pension")).toBeInTheDocument()
+  })
+
+  it("says why there is no growth when all that is held is kept out of it", () => {
+    mockUseSwr.mockReturnValue({
+      data: {
+        data: {
+          ...mockPerformanceData.data,
+          series: mockPerformanceData.data.series.map((point) => ({
+            ...point,
+            growthOf1000: null,
+            cumulativeReturn: null,
+            netContributions: null,
+          })),
+          leftOut: [
+            { assetId: "h", code: "H", name: "House", reason: "NOT_MEASURED" },
+          ],
+        },
+      },
+      isLoading: false,
+      error: undefined,
+    } as ReturnType<typeof useSwr>)
+
+    render(<PerformanceChart portfolioCode="TEST" />)
+
+    expect(screen.getByTestId("no-growth")).toHaveTextContent(
+      /^No growth to showHouse is kept out of performance$/,
+    )
+    expect(screen.queryByText("TWR Return")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("area-investmentGain")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "1Y" })).toBeInTheDocument()
+  })
+
   it("shows gain chart by default", () => {
     mockUseSwr.mockReturnValue({
       data: mockPerformanceData,
@@ -199,7 +248,9 @@ describe("PerformanceChart", () => {
     render(<PerformanceChart portfolioCode="TEST" />)
 
     fireEvent.click(screen.getByRole("tab", { name: "Guide" }))
-    fireEvent.click(screen.getByRole("tab", { name: "Investment Gain" }))
+    fireEvent.click(
+      screen.getByRole("tab", { name: "Value less contributions" }),
+    )
 
     expect(screen.getByTestId("area-investmentGain")).toBeInTheDocument()
     expect(screen.queryByTestId("performance-guide")).not.toBeInTheDocument()
@@ -225,7 +276,7 @@ describe("PerformanceChart", () => {
     ).toBeInTheDocument()
     expect(screen.getByText("Contributions & Dividends")).toBeInTheDocument()
     expect(guide.textContent).toContain("eliminates the effect of cash flow")
-    expect(guide.textContent).toContain("annualised return")
+    expect(guide.textContent).toContain("return a year")
   })
 
   it("displays TWR percentage in stats header", () => {
@@ -249,7 +300,11 @@ describe("PerformanceChart", () => {
 
     render(<PerformanceChart portfolioCode="TEST" />)
 
-    expect(screen.getByText("+$10K")).toBeInTheDocument()
+    // Not the "Net Gain" of the header, which svc-position works out otherwise.
+    expect(screen.getByText("+$10K").parentElement).toHaveTextContent(
+      "Value less contributions",
+    )
+    expect(screen.queryByText(/Gain/)).not.toBeInTheDocument()
   })
 
   it("displays portfolio value in stats header", () => {
@@ -276,6 +331,57 @@ describe("PerformanceChart", () => {
     expect(
       screen.getByText("incl. $1K dividends (1.85% yield)"),
     ).toBeInTheDocument()
+  })
+
+  describe("with holdings left out of the income", () => {
+    const [first, , last] = mockPerformanceData.data.series
+    const renderWith = (
+      cumulativeDividends: number | null,
+      data: Partial<PerformanceResponse["data"]>,
+    ): HTMLElement => {
+      mockUseSwr.mockReturnValue({
+        data: {
+          data: {
+            ...mockPerformanceData.data,
+            series: [first, { ...last, cumulativeDividends }],
+            ...data,
+          },
+        },
+        isLoading: false,
+        error: undefined,
+      } as ReturnType<typeof useSwr>)
+      return render(<PerformanceChart portfolioCode="TEST" />).container
+    }
+    const savings = {
+      assetId: "s",
+      code: "S",
+      name: "Savings",
+      reason: "NO_RATE" as const,
+    }
+
+    it("names them at the income line alone", () => {
+      const container = renderWith(1200, { incomeLeftOut: [savings] })
+      expect(container).toHaveTextContent(
+        "incl. $1K dividends (1.85% yield)without Savings",
+      )
+      expect(screen.getAllByText(/without/)).toHaveLength(1)
+    })
+
+    it("says the income is not known when none of it is", () => {
+      expect(renderWith(null, { incomeLeftOut: [savings] })).toHaveTextContent(
+        "incl. – dividendswithout Savings",
+      )
+    })
+
+    it("names an overdrawn account like any other", () => {
+      expect(
+        renderWith(1200, { incomeLeftOut: [{ ...savings, debt: true }] }),
+      ).toHaveTextContent("yield)without Savings")
+    })
+
+    it("says nothing when an older service sends no list", () => {
+      expect(renderWith(1200, {})).not.toHaveTextContent("without")
+    })
   })
 
   it("renders time range selector buttons", () => {
@@ -689,5 +795,56 @@ describe("PerformanceChart", () => {
       expect(screen.getByTestId("line-portfolio")).toBeInTheDocument()
       expect(screen.getByTestId("line-benchmark")).toBeInTheDocument()
     })
+  })
+
+  it("shows no growth, rather than 0%, once the portfolio is worth less than nothing", () => {
+    const { data } = mockPerformanceData
+    mockUseSwr.mockReturnValue({
+      data: {
+        ...mockPerformanceData,
+        data: {
+          ...data,
+          series: data.series.map((point, i) =>
+            i === data.series.length - 1
+              ? { ...point, growthOf1000: null, cumulativeReturn: null }
+              : point,
+          ),
+        },
+      },
+      isLoading: false,
+      error: undefined,
+    } as ReturnType<typeof useSwr>)
+
+    render(<PerformanceChart portfolioCode="TEST" />)
+
+    expect(screen.getByText("TWR Return").nextSibling).toHaveTextContent(/^–$/)
+  })
+
+  it("shows a dash for a gain that is not known, never 0", () => {
+    const [first, , last] = mockPerformanceData.data.series
+    mockUseSwr.mockReturnValue({
+      data: {
+        data: {
+          ...mockPerformanceData.data,
+          series: [
+            first,
+            {
+              ...last,
+              marketValue: null,
+              growthOf1000: null,
+              cumulativeReturn: null,
+            },
+          ],
+        },
+      },
+      isLoading: false,
+      error: undefined,
+    } as ReturnType<typeof useSwr>)
+
+    const { container } = render(<PerformanceChart portfolioCode="TEST" />)
+
+    expect(screen.getAllByText("–").length).toBeGreaterThan(0)
+    expect(container).not.toHaveTextContent("NaN")
+    expect(container).not.toHaveTextContent("-$55")
   })
 })

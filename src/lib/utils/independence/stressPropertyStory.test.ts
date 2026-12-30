@@ -42,7 +42,7 @@ describe("stressPropertyStory", () => {
         neverSell: false,
         projection: owning(0),
       }).note,
-    ).toMatch(/^Property sold/)
+    ).toMatch(/^Your home is sold/)
   })
 
   it("calls a run that kept the property one where savings ran out", () => {
@@ -55,7 +55,7 @@ describe("stressPropertyStory", () => {
       }),
     ).toEqual({
       ranOutLabel: "Savings ran out",
-      note: "Your property was kept in every market. Where savings ran out, you still own it — this test did not sell it to keep going.",
+      note: "Your home was kept in every market. Where savings ran out, you still own it — this test did not sell it to keep going.",
     })
   })
 
@@ -66,7 +66,7 @@ describe("stressPropertyStory", () => {
         projection: owning(800_000),
       }).note,
     ).toBe(
-      "Your property was kept in every market, and savings covered spending in all of them.",
+      "Your home was kept in every market, and savings covered spending in all of them.",
     )
   })
 
@@ -78,7 +78,7 @@ describe("stressPropertyStory", () => {
       }),
     ).toEqual({
       ranOutLabel: "Ran out",
-      note: "Property sold to cover spending in 17% of markets, typically around age 86.",
+      note: "Your home is sold to cover spending in 170 of 1,000 runs, typically at 86.",
     })
   })
 
@@ -89,7 +89,7 @@ describe("stressPropertyStory", () => {
         projection: owning(800_000),
       }).note,
     ).toBe(
-      'Property sold to cover spending in 17% of markets, typically around age 86. "Ran out" counts markets where the money ran out even after the sale.',
+      'Your home is sold to cover spending in 170 of 1,000 runs, typically at 86. "Ran out" counts markets where the money ran out even after the sale.',
     )
   })
 
@@ -100,7 +100,40 @@ describe("stressPropertyStory", () => {
         projection: owning(800_000),
       }).note,
     ).toBe(
-      "Your property was never sold — savings covered spending in every market.",
+      "Your home was never sold — savings covered spending in every market.",
+    )
+  })
+
+  const withPlannedSale = (depletedCount: number): MonteCarloResult => ({
+    ...result(depletedCount),
+    yearlyBands: [
+      {
+        ...fixtureMonteCarloResult.yearlyBands[0],
+        age: 70,
+        propertySales: [{ reason: "PLANNED", runs: 985, medianAmount: 0 }],
+      },
+    ],
+  })
+
+  it("does not call a home kept that the owner planned to sell", () => {
+    expect(
+      stressPropertyStory(withPlannedSale(170), {
+        neverSell: true,
+        projection: owning(800_000),
+      }).note,
+    ).toBe(
+      "Your home is sold at 70, as planned, in 985 of 1,000 runs. It was never sold to cover spending.",
+    )
+  })
+
+  it("does not call a home never sold that the owner planned to sell", () => {
+    expect(
+      stressPropertyStory(withPlannedSale(0), {
+        neverSell: false,
+        projection: owning(800_000),
+      }).note,
+    ).toBe(
+      "Your home is sold at 70, as planned, in 985 of 1,000 runs. It was never sold to cover spending.",
     )
   })
 })

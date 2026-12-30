@@ -422,19 +422,19 @@ const PATIENCE_MILESTONES: MilestoneDefinition[] = [
       {
         tier: 1,
         label: "Seed",
-        description: "Total gain is positive",
+        description: "Net gain is positive",
         icon: "fa-seedling",
       },
       {
         tier: 2,
         label: "Growth",
-        description: "Total gain exceeds 10% of cost",
+        description: "Net gain exceeds 10% of cost",
         icon: "fa-leaf",
       },
       {
         tier: 3,
         label: "Canopy",
-        description: "Total gain exceeds 50% of cost",
+        description: "Net gain exceeds 50% of cost",
         icon: "fa-tree",
       },
     ],

@@ -6,6 +6,7 @@ import type {
 } from "types/beancounter"
 import type { StatementCategory } from "types/independence"
 import { dataOrThrow, jsonInit, throwIfFailed } from "@utils/api/client/request"
+import { parseWarnings } from "@utils/trns/tradeSubmit"
 import { statementForm } from "@utils/api/client/independence"
 
 export const bankStatementReadUrl = "/api/agent/bank-statement"
@@ -73,10 +74,11 @@ export async function previewAccountStatement(
   return dataOrThrow<AccountStatementPreview>(res, ACCOUNT_CHECK_FAILED)
 }
 
-/** Records the confirmed lines, all or nothing. */
+/** Records the confirmed lines, all or nothing, and returns what to check in the cash after. */
 export async function commitAccountStatement(
   request: AccountStatementCommitRequest,
-): Promise<void> {
+): Promise<string[]> {
   const res = await fetch(accountCommitUrl, jsonInit("POST", request))
   await throwIfFailed(res, "The lines could not be recorded in the account.")
+  return parseWarnings(res)
 }

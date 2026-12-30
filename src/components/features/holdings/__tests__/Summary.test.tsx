@@ -18,6 +18,11 @@ jest.mock("@lib/holdings/holdingState", () => ({
   }),
 }))
 
+let mockHideValues = false
+jest.mock("@hooks/usePrivacyMode", () => ({
+  usePrivacyMode: () => ({ hideValues: mockHideValues }),
+}))
+
 const mockPortfolio: Portfolio = makePortfolio({
   id: "test-portfolio",
   marketValue: 10000,
@@ -251,6 +256,10 @@ describe("Summary Mobile View Tests (TDD)", () => {
 })
 
 describe("Summary as-at date and gain colours", () => {
+  afterEach(() => {
+    mockHideValues = false
+  })
+
   beforeEach(() => mockSetAsAt.mockClear())
 
   const dateInputs = (container: HTMLElement): HTMLInputElement[] =>
@@ -287,6 +296,15 @@ describe("Summary as-at date and gain colours", () => {
     fireEvent.change(dateInputs(container)[0], { target: { value: "" } })
     await new Promise((r) => setTimeout(r, 0))
     expect(mockSetAsAt).not.toHaveBeenCalled()
+  })
+
+  it("hides the IRR with the other figures on a narrow screen", () => {
+    mockHideValues = true
+    const { container, getAllByText } = render(
+      <SummaryRowMobile {...mockSummary} />,
+    )
+    expect(container).not.toHaveTextContent("15.00")
+    expect(getAllByText("****")).toHaveLength(4)
   })
 
   it.each([

@@ -1,13 +1,29 @@
 import React, { useState, useMemo } from "react"
 import WealthSection from "@components/features/wealth/WealthSection"
 import Alert from "@components/ui/Alert"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { Portfolio, Currency } from "types/beancounter"
-import { TIME_RANGES, formatFull } from "@lib/chart/performanceConstants"
-import { formatCompactSymbol } from "@lib/formatters"
+import {
+  TIME_RANGES,
+  formatFull,
+  percentOfCost,
+} from "@lib/chart/performanceConstants"
+import {
+  formatCompactSymbol,
+  formatSignedPercent,
+  NO_FIGURE,
+  signClass,
+  formatKnown,
+  gainLossClass,
+} from "@lib/formatters"
 import { useAggregatedPerformance } from "@hooks/useAggregatedPerformance"
+import NoGrowth, { hasNoGrowth } from "@components/features/holdings/NoGrowth"
 import { isLiquidPortfolio } from "@lib/wealth/liquidityGroups"
 import dynamic from "next/dynamic"
 import ChartPlaceholder from "@components/ui/ChartPlaceholder"
+
+/** svc-position's `investmentGain`: over the period shown, not since the start. */
+const VALUE_CHANGE_LESS_CONTRIBUTIONS = "Value change less contributions"
 
 const GainAreaChart = dynamic(
   () => import("@components/features/holdings/GainAreaChart"),
@@ -39,7 +55,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
   )
   const excludedCount = portfolios.length - liquidPortfolios.length
 
-  const { series, xirr, isLoading, error } = useAggregatedPerformance(
+  const { series, xirr, leftOut, isLoading, error } = useAggregatedPerformance(
     liquidPortfolios,
     months,
     displayCurrency?.code ?? null,
@@ -51,7 +67,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
     if (series.length === 0) return null
     const last = series[series.length - 1]
     return {
-      twrPct: last.cumulativeReturn * 100,
+      twr: last.cumulativeReturn,
       growthOf1000: last.growthOf1000,
       marketValue: last.marketValue,
       contributed: last.netContributions, // period-only
@@ -60,15 +76,16 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
     }
   }, [series])
 
-  // XIRR is the headline. >=12M windows are annualised by the solver;
-  // shorter windows return simple ROI (cumulative) per IrrCalculator's
-  // minHoldingDays fallback. Label accordingly so the user can interpret.
-  const xirrPct = xirr != null ? xirr * 100 : null
+  // XIRR is the headline. svc-position gives a yearly rate for a year or more
+  // and the return of the window below that. Label accordingly.
   const isAnnualised = months >= 12
-  const headlinePct = xirrPct ?? stats?.twrPct ?? 0
-  const isPositive = headlinePct >= 0
+  const headline = xirr ?? stats?.twr ?? null
   const fmtCompact = (v: number): string => formatCompactSymbol(v, sym, 1)
+  const knownCompact = (v: number | null): string => formatKnown(v, fmtCompact)
   const fmtFull = (v: number): string => formatFull(v, sym)
+
+  const isShown = !isLoading && !error && stats !== null
+  const isOutside = hasNoGrowth(series, leftOut)
 
   return (
     <WealthSection
@@ -139,8 +156,11 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
           </div>
         )}
 
-        {!isLoading && !error && series.length > 0 && stats && (
+        {isShown && isOutside && <NoGrowth leftOut={leftOut} />}
+
+        {isShown && !isOutside && (
           <>
+            <LeftOutNote leftOut={leftOut} />
             {/* Key metrics row — stacks on mobile, 3 columns from sm up.
                   divide-y on stacked, divide-x once side-by-side. */}
             <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-gray-100 mb-4 py-3 border-y border-gray-100">
@@ -148,7 +168,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
               <div
                 className="px-4 py-3 sm:py-0"
                 title={
-                  xirrPct != null
+                  xirr !== null
                     ? "XIRR = money-weighted return on your actual cash flows. " +
                       "TWR (below) = strategy/market return, ignores when you contributed."
                     : "TWR cumulative return. XIRR unavailable for this window."
@@ -158,32 +178,22 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
                   Investment Return
                 </div>
                 <div
-                  className={`text-2xl font-bold tracking-tight tabular-nums ${isPositive ? "text-gain" : "text-loss"}`}
+                  className={`text-2xl font-bold tracking-tight tabular-nums ${signClass(headline)}`}
                 >
-                  {isPositive ? "+" : ""}
-                  {headlinePct.toFixed(2)}%
-                  <span className="text-xs font-normal text-gray-500 ml-1">
-                    {xirrPct != null
-                      ? isAnnualised
-                        ? "/ yr"
-                        : "cumulative"
-                      : isAnnualised
-                        ? "TWR / yr"
-                        : "TWR"}
-                  </span>
+                  {formatSignedPercent(headline)}
+                  {headline !== null && (
+                    <span className="text-xs font-normal text-gray-500 ml-1">
+                      {xirr === null
+                        ? "TWR"
+                        : isAnnualised
+                          ? "/ yr"
+                          : "cumulative"}
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs tabular-nums text-gray-500 mt-0.5">
-                  {xirrPct != null
-                    ? `TWR ${stats.twrPct >= 0 ? "+" : ""}${stats.twrPct.toFixed(2)}% · ${sym}1,000 → ${sym}${stats.growthOf1000.toLocaleString(
-                        undefined,
-                        { maximumFractionDigits: 0 },
-                      )}`
-                    : `${sym}1,000 → ${sym}${stats.growthOf1000.toLocaleString(
-                        undefined,
-                        {
-                          maximumFractionDigits: 0,
-                        },
-                      )}`}
+                  {xirr !== null && `TWR ${formatSignedPercent(stats.twr)} · `}
+                  {`${sym}1,000 → ${stats.growthOf1000 === null ? NO_FIGURE : `${sym}${stats.growthOf1000.toLocaleString(undefined, { maximumFractionDigits: 0 })}`}`}
                 </div>
               </div>
 
@@ -193,30 +203,30 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
                   Total Value
                 </div>
                 <div className="text-2xl font-bold tracking-tight tabular-nums text-gray-900">
-                  {fmtCompact(stats.marketValue)}
+                  {knownCompact(stats.marketValue)}
                 </div>
                 <div
                   className="text-xs tabular-nums text-gray-500 mt-0.5"
-                  title={`Lifetime contributed: ${fmtFull(stats.lifetimeContributed)}`}
+                  title={`Lifetime contributed: ${formatKnown(stats.lifetimeContributed, fmtFull)}`}
                 >
-                  {fmtCompact(stats.contributed)} contributed (period)
+                  {knownCompact(stats.contributed)} contributed (period)
                 </div>
               </div>
 
-              {/* Investment Gain */}
+              {/* How the value moved in the period, less the money put in */}
               <div className="px-4 py-3 sm:py-0">
                 <div className="text-xs font-medium text-gray-500 mb-1">
-                  Investment Gain
+                  {VALUE_CHANGE_LESS_CONTRIBUTIONS}
                 </div>
                 <div
-                  className={`text-2xl font-bold tracking-tight tabular-nums ${stats.gain >= 0 ? "text-gain" : "text-loss"}`}
+                  className={`text-2xl font-bold tracking-tight tabular-nums ${gainLossClass(stats.gain)}`}
                 >
-                  {stats.gain >= 0 ? "+" : ""}
-                  {fmtCompact(stats.gain)}
+                  {stats.gain !== null && stats.gain >= 0 ? "+" : ""}
+                  {knownCompact(stats.gain)}
                 </div>
                 <div className="text-xs tabular-nums text-gray-500 mt-0.5">
                   {stats.lifetimeContributed !== 0
-                    ? `${((stats.gain / Math.abs(stats.lifetimeContributed)) * 100).toFixed(1)}% on cost`
+                    ? `${percentOfCost(stats.gain, stats.lifetimeContributed)} of contributions`
                     : "\u00A0"}
                 </div>
               </div>
@@ -224,6 +234,7 @@ const WealthPerformanceChart: React.FC<WealthPerformanceChartProps> = ({
 
             {/* Chart */}
             <GainAreaChart
+              label={VALUE_CHANGE_LESS_CONTRIBUTIONS}
               data={series}
               gradientId="wealthGainFill"
               formatTick={fmtCompact}

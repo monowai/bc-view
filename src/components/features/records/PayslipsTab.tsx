@@ -2,6 +2,7 @@ import React, { useState } from "react"
 import { Payslip } from "types/beancounter"
 import Alert from "@components/ui/Alert"
 import EmptyState from "@components/ui/EmptyState"
+import SavedWithWarnings from "@components/ui/SavedWithWarnings"
 import Spinner from "@components/ui/Spinner"
 import PayslipModal from "@components/features/independence/PayslipModal"
 import CpfSourceNote from "@components/features/independence/CpfSourceNote"
@@ -32,7 +33,8 @@ function PayslipRow({
   payslip: Payslip
   onEdit: (payslip: Payslip) => void
 }): React.ReactElement {
-  const { accept, pending, error } = useSettlePayslip(p)
+  const { accept, pending, error, warnings, dismissWarnings } =
+    useSettlePayslip(p)
   const proposed = p.status === "PROPOSED"
   const date = formatDate(p.tradeDate)
   return (
@@ -61,7 +63,7 @@ function PayslipRow({
           {formatCurrency(p.netPay)}
         </td>
         <td className={`${TD} space-x-2 text-right`}>
-          {proposed && (
+          {proposed && warnings.length === 0 && (
             <AcceptPayslipButton
               accept={accept}
               pending={pending}
@@ -80,6 +82,17 @@ function PayslipRow({
           </button>
         </td>
       </tr>
+      {warnings.length > 0 && (
+        <tr>
+          <td colSpan={COLUMNS} className="px-4 pb-3">
+            <SavedWithWarnings
+              warnings={warnings}
+              dismissLabel="Done"
+              onDismiss={dismissWarnings}
+            />
+          </td>
+        </tr>
+      )}
       {error && (
         <tr>
           <td colSpan={COLUMNS} className="px-4 pb-3">

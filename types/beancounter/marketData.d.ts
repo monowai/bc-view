@@ -18,10 +18,10 @@ export interface NewsResponse {
 }
 
 export interface PriceData {
-  change: number
-  close: number
-  previousClose: number
-  changePercent: number
+  change: number | null
+  close: number | null
+  previousClose: number | null
+  changePercent: number | null
   priceDate: string
 }
 

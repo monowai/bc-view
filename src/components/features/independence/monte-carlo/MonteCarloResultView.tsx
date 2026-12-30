@@ -1,5 +1,6 @@
 import React from "react"
 import { MonteCarloResult, RetirementProjection } from "types/independence"
+import { simulatedPlannedSales } from "@lib/independence/propertySales"
 import { FanChart } from "./FanChart"
 import { ConfidenceRibbon } from "./ConfidenceRibbon"
 import { DepletionHistogram } from "./DepletionHistogram"
@@ -138,9 +139,9 @@ export function MonteCarloResultView({
                       <div className="flex justify-between items-center">
                         <span
                           className="text-gray-600 cursor-help underline decoration-dotted decoration-gray-300 underline-offset-2"
-                          title="Share of stress scenarios that liquidated illiquid assets before horizon end"
+                          title="Share of runs that sold illiquid assets to cover spending before the plan ends"
                         >
-                          Sold
+                          Sold to cover spending
                         </span>
                         <span className="font-medium text-gray-900">
                           {soldPct.toFixed(1)}% (
@@ -163,12 +164,17 @@ export function MonteCarloResultView({
                       )}
                       {result.liquidatedCount === 0 && (
                         <p className="text-xs text-gray-500 italic pt-1">
-                          Liquid stayed above sell threshold in every scenario.
+                          Never sold to cover spending in any run.
                         </p>
                       )}
                     </>
                   )
                 })()}
+                {simulatedPlannedSales(result).map((sale) => (
+                  <p key={sale} className="text-xs text-gray-600 pt-1">
+                    {sale}
+                  </p>
+                ))}
               </>
             ) : (
               <p className="text-xs text-gray-500 italic pt-1">

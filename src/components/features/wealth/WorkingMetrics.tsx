@@ -281,17 +281,21 @@ function PropertySale({
 }): React.ReactElement {
   const { hideValues } = usePrivacyMode()
   if (hideValues) return HIDDEN_VALUE
-  const { liquidationAge, hasProperty } = outlook
+  const { propertySale, depletionAge, hasProperty } = outlook
   let value = MUTED_VALUE
   let note: string | null = null
-  if (liquidationAge) {
+  if (propertySale) {
     value = (
       <>
-        <span className={VALUE_CLS}>{liquidationAge}</span>
+        <span className={VALUE_CLS}>{propertySale.age}</span>
         <span className={UNIT_CLS}>years old</span>
       </>
     )
-    note = "When liquid assets run low"
+    note =
+      propertySale.reason === "PLANNED" ? "As planned" : "To cover spending"
+  } else if (hasProperty && depletionAge != null) {
+    value = <span className={VALUE_CLS}>Kept</span>
+    note = `Money runs out at ${depletionAge}`
   } else if (hasProperty) {
     value = <span className="text-2xl font-bold text-gain">Not needed</span>
     note = "Liquid assets sufficient"

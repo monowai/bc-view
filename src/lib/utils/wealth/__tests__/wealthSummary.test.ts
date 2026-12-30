@@ -50,6 +50,22 @@ describe("toWealthSummary", () => {
     expect(summary.flowsOutOnDay).toBe(0)
   })
 
+  it("carries the day's percent when it is measured against what the change counts", () => {
+    const summary = toWealthSummary(
+      makeNetWorth({ gainOnDayValue: 60_000, gainOnDayPercent: 0.42 }),
+      NO_SORT,
+    )
+    expect(summary.gainOnDayPercent).toBe(0.42)
+  })
+
+  it("leaves the percent of an older svc-position alone: it is of the whole total", () => {
+    const summary = toWealthSummary(
+      makeNetWorth({ gainOnDayPercent: 0.21 }),
+      NO_SORT,
+    )
+    expect(summary.gainOnDayPercent).toBeUndefined()
+  })
+
   it("passes the classification breakdown through as-is", () => {
     const netWorth = makeNetWorth()
     const summary = toWealthSummary(netWorth, NO_SORT)
@@ -175,5 +191,28 @@ describe("EMPTY_WEALTH_SUMMARY", () => {
     expect(Object.isFrozen(EMPTY_WEALTH_SUMMARY.classificationBreakdown)).toBe(
       true,
     )
+  })
+
+  it("keeps what is not known unknown, and sorts it last either way", () => {
+    const [first, second] = makeNetWorth().portfolios
+    const netWorth = makeNetWorth({
+      totalValue: null,
+      gainOnDay: null,
+      flowsOnDay: null,
+      portfolios: [
+        { ...first, code: "UNKNOWN", value: null, percentage: null },
+        { ...second, code: "KNOWN", value: -5 },
+      ],
+    })
+    const summary = toWealthSummary(netWorth, NO_SORT)
+    expect(summary.totalValue).toBeNull()
+    expect(summary.totalGainOnDay).toBeNull()
+    expect(summary.flowsOnDay).toBeNull()
+    for (const direction of ["asc", "desc"] as const) {
+      expect(codes({ key: "value", direction }, netWorth)).toEqual([
+        "KNOWN",
+        "UNKNOWN",
+      ])
+    }
   })
 })

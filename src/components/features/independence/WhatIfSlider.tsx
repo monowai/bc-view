@@ -1,8 +1,10 @@
 import React from "react"
+import { restingSlider } from "./restingSlider"
 
 interface WhatIfSliderProps {
   label: string
-  value: number
+  /** Null when not set: shown so, and nothing is reported until it is chosen. */
+  value: number | null
   onChange: (value: number) => void
   min: number
   max: number
@@ -21,11 +23,10 @@ export default function WhatIfSlider({
   unit,
   formatValue,
 }: WhatIfSliderProps): React.ReactElement {
-  const displayValue = formatValue
-    ? formatValue(value)
-    : `${value > 0 ? "+" : ""}${value}${unit}`
-  const isPositive = value > 0
-  const isNegative = value < 0
+  const show = formatValue ?? ((v: number) => `${v > 0 ? "+" : ""}${v}${unit}`)
+  const displayValue = value === null ? "Not set" : show(value)
+  const isPositive = value !== null && value > 0
+  const isNegative = value !== null && value < 0
 
   return (
     <div className="space-y-2">
@@ -48,17 +49,13 @@ export default function WhatIfSlider({
         min={min}
         max={max}
         step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-orange-500"
+        {...restingSlider(value, min, onChange)}
+        aria-valuetext={displayValue}
+        className={`w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-orange-500 ${value === null ? "opacity-50" : ""}`}
       />
       <div className="flex justify-between text-xs text-gray-500">
         <span>{formatValue ? formatValue(min) : `${min}${unit}`}</span>
-        <span>
-          {formatValue
-            ? formatValue(max)
-            : `${max > 0 ? "+" : ""}${max}${unit}`}
-        </span>
+        <span>{show(max)}</span>
       </div>
     </div>
   )

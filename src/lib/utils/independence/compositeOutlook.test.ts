@@ -110,14 +110,12 @@ describe("trajectoryStatement", () => {
   const path = (
     dipBelowAge: number | null,
     recoveryAge: number | null = null,
-    liquidationAge?: number,
   ): Parameters<typeof trajectoryStatement>[1] => ({
     dipBelowAge,
     recoveryAge,
-    liquidationAge,
   })
 
-  it("says nothing when the balance holds and nothing is sold", () => {
+  it("says nothing when the balance holds", () => {
     expect(trajectoryStatement(lasts, path(null))).toBeNull()
   })
 
@@ -143,33 +141,5 @@ describe("trajectoryStatement", () => {
     expect(trajectoryStatement(runsOut, path(66, 71))).toBe(
       "Your balance dips under the target at age 66 and is back above it by 71.",
     )
-  })
-
-  describe("property sale", () => {
-    // A plan that only lasts because the house is sold has to say so: the
-    // owner is agreeing to move, not just to spend down.
-    it("names the sale that falls inside a dip", () => {
-      expect(trajectoryStatement(lasts, path(66, 71, 70))).toBe(
-        "Your balance dips under the target at age 66; your property sells at 70, and the balance is back above it by 71.",
-      )
-    })
-
-    it("names the sale the money leans on when it lasts", () => {
-      expect(trajectoryStatement(lasts, path(74, null, 80))).toBe(
-        "From age 74 your balance sits below the target. That's expected this late on — there are fewer years left to fund, and the money still lasts. The plan sells your property at age 80 to keep it going.",
-      )
-    })
-
-    it("names the sale even when the balance never dips", () => {
-      expect(trajectoryStatement(lasts, path(null, null, 80))).toBe(
-        "The plan sells your property at age 80 to keep it going.",
-      )
-    })
-
-    it("says the sale is not enough when the money still runs out", () => {
-      expect(trajectoryStatement(runsOut, path(74, null, 79))).toBe(
-        "The slide starts at age 74, when your balance falls back below the target. Even selling your property at 79 doesn't stop it running out.",
-      )
-    })
   })
 })

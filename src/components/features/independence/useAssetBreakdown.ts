@@ -1,5 +1,15 @@
 import { useMemo } from "react"
-import { HoldingContract, ValueInOption } from "types/beancounter"
+import { HoldingContract, Position, ValueInOption } from "types/beancounter"
+import type { RetirementProjection } from "types/independence"
+import { knownPart } from "@lib/leftOut"
+import { lacksValuation } from "@lib/independence/compositeOutlook"
+
+/** Whether anything is held; an amount that is not known is something held. */
+export const holdsAssets = (
+  liquid: number | null,
+  nonSpendable: number | null,
+): boolean =>
+  [liquid, nonSpendable].some((amount) => amount === null || amount > 0)
 
 /** Default non-spendable categories (property typically can't be easily liquidated) */
 export const DEFAULT_NON_SPENDABLE_CATEGORIES = ["Property", "Real Estate"]
@@ -15,13 +25,14 @@ export const DEFAULT_NON_SPENDABLE_CATEGORIES = ["Property", "Real Estate"]
  */
 export const INCOME_STREAM_CATEGORIES = ["Policies", "Pension"]
 
+/** Each amount is the known part; null when something is held in it and none of it has a value. */
 export interface AssetBreakdown {
   /** Liquid/spendable assets (everything except property) */
-  liquidAssets: number
+  liquidAssets: number | null
   /** Non-spendable/illiquid assets (property, real estate) */
-  nonSpendableAssets: number
+  nonSpendableAssets: number | null
   /** Total assets (liquid + non-spendable) */
-  totalAssets: number
+  totalAssets: number | null
   /** Whether holdings data is available */
   hasAssets: boolean
   /** Whether holdings data has been received (true even when portfolio is empty) */
@@ -83,25 +94,57 @@ function calculateAssetBreakdown(
     }
   }
 
-  let liquid = 0
-  let nonSpendable = 0
-
-  Object.values(holdingsData.positions).forEach((position) => {
-    const category = position.asset?.assetCategory?.name || "Uncategorised"
-    const value = position.moneyValues?.[valueIn]?.marketValue || 0
-
-    if (nonSpendableCategories.includes(category)) {
-      nonSpendable += value
-    } else {
-      liquid += value
-    }
-  })
+  const positions = Object.values(holdingsData.positions)
+  const isNonSpendable = ({ asset }: Position): boolean =>
+    nonSpendableCategories.includes(
+      asset?.assetCategory?.name || "Uncategorised",
+    )
+  const valueOf = (held: Position[]): number | null =>
+    knownPart(
+      held,
+      valueIn,
+      ({ moneyValues }) => moneyValues?.[valueIn]?.marketValue ?? null,
+    ).value
+  const liquid = valueOf(positions.filter((p) => !isNonSpendable(p)))
+  const nonSpendable = valueOf(positions.filter(isNonSpendable))
 
   return {
     liquidAssets: liquid,
     nonSpendableAssets: nonSpendable,
-    totalAssets: liquid + nonSpendable,
-    hasAssets: liquid > 0 || nonSpendable > 0,
+    totalAssets: valueOf(positions),
+    hasAssets: holdsAssets(liquid, nonSpendable),
+    isLoaded: true,
+  }
+}
+
+const NOT_KNOWN: AssetBreakdown = {
+  liquidAssets: null,
+  nonSpendableAssets: null,
+  totalAssets: null,
+  hasAssets: false,
+  isLoaded: false,
+}
+
+/**
+ * What svc-retire counted as held, in the plan's own currency: the form in
+ * which a request states it. Not known without a projection.
+ */
+export function projectedAssets(
+  projection: RetirementProjection | null | undefined,
+): AssetBreakdown {
+  if (!projection || lacksValuation(projection)) return NOT_KNOWN
+  const inPlanCurrency = (amount: number): number =>
+    amount / (projection.displayFxRate || 1)
+  const asked = inPlanCurrency(projection.liquidAssets)
+  const nonSpendableAssets = inPlanCurrency(projection.totalAssets) - asked
+  // A what-if amount is no answer to what is held.
+  const liquidAssets = projection.liquidAssetsWhatIf?.actual ?? asked
+  const totalAssets = liquidAssets + nonSpendableAssets
+  return {
+    liquidAssets,
+    nonSpendableAssets,
+    totalAssets,
+    hasAssets: holdsAssets(liquidAssets, nonSpendableAssets),
     isLoaded: true,
   }
 }

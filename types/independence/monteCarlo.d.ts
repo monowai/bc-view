@@ -1,4 +1,4 @@
-import type { ProjectionWarning } from "./projection"
+import type { ProjectionWarning, PropertySaleReason } from "./projection"
 
 // ============ Monte Carlo Simulation ============
 
@@ -48,6 +48,16 @@ export interface YearlyPercentileBand {
   p75: number
   p90: number
   p95: number
+  /** The year's sales, empty without one. Absent from an older svc-retire. */
+  propertySales?: SimulatedPropertySale[]
+}
+
+/** How many of the runs sold property in a year, for one reason. */
+export interface SimulatedPropertySale {
+  reason: PropertySaleReason
+  runs: number
+  /** Middle of what those runs got for it. */
+  medianAmount: number
 }
 
 export interface DepletionAgeDistribution {

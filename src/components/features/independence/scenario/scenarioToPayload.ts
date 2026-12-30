@@ -4,26 +4,22 @@ import {
   parseExcludedRentalAssetIds,
   toPlanRequestPayload,
 } from "@lib/independence/planHelpers"
-import type { RentalIncomeData } from "../useUnifiedProjection"
 import type { ScenarioState } from "./types"
 
 /**
  * Caller-supplied context the ScenarioState alone can't carry: portfolio
- * filtering, derived asset totals, rental income, etc.
+ * filtering, derived asset totals, etc.
  */
 export interface ScenarioPayloadCtx {
   plan: RetirementPlan
   selectedPortfolioIds: string[]
   displayCurrency?: string
-  /** Monthly investment contribution amount (pre-retirement). */
-  monthlyInvestment: number
   /** Defined contribution override (svc-retire calculates from contributions otherwise). */
   definedContribution?: number
-  rentalIncome?: RentalIncomeData
-  /** Liquid assets derived from live holdings (fallback when `scenario.liquidAssets` is null). */
-  derivedLiquidAssets: number
+  /** Liquid assets derived from live holdings. */
+  derivedLiquidAssets: number | null
   /** Non-spendable assets derived from live holdings. */
-  derivedNonSpendableAssets: number
+  derivedNonSpendableAssets: number | null
   /**
    * Set when the viewer doesn't own the plan. Omits `liquidAssets` /
    * `nonSpendableAssets` from the projection request so svc-retire's
@@ -31,8 +27,35 @@ export interface ScenarioPayloadCtx {
    * instead of accepting the viewer's caller-scoped totals.
    */
   isSharedPlan?: boolean
+  /** Whether property is kept from sale for want of money; left out, as stored. */
+  neverSellIlliquid?: boolean
   /** Request the optional ProjectionDebug block in the response. */
   includeDebug?: boolean
+}
+
+/**
+ * The plan's own figures as the scenario has them; one the scenario does not
+ * state is the plan's.
+ */
+export function scenarioPlanFigures(
+  scenario: ScenarioState,
+  plan: RetirementPlan,
+): Pick<
+  RetirementPlan,
+  | "monthlyExpenses"
+  | "pensionMonthly"
+  | "socialSecurityMonthly"
+  | "otherIncomeMonthly"
+  | "inflationRate"
+> {
+  return {
+    monthlyExpenses: scenario.monthlyExpenses ?? plan.monthlyExpenses,
+    pensionMonthly: scenario.pensionMonthly ?? plan.pensionMonthly,
+    socialSecurityMonthly:
+      scenario.socialSecurityMonthly ?? plan.socialSecurityMonthly,
+    otherIncomeMonthly: scenario.otherIncomeMonthly ?? plan.otherIncomeMonthly,
+    inflationRate: scenario.inflation ?? plan.inflationRate,
+  }
 }
 
 /**
@@ -41,6 +64,10 @@ export interface ScenarioPayloadCtx {
  * and the Monte Carlo endpoint (`/api/independence/projection/{id}/monte-carlo`).
  * Backend accepts the same shape for both — see ProjectionRequest +
  * MonteCarloRequest in svc-retire.
+ *
+ * The monthly saving and the rent are never stated: svc-retire works them out,
+ * from the plan, the current work scenario and the premiums, and from what the
+ * properties earn, and answers with what it used in `planInputs`.
  */
 export function scenarioToPayload(
   scenario: ScenarioState,
@@ -52,14 +79,15 @@ export function scenarioToPayload(
   const payload: Record<string, unknown> = {
     currency: ctx.plan.expensesCurrency,
     displayCurrency: ctx.displayCurrency,
-    monthlyExpenses: scenario.monthlyExpenses,
+    // A figure the scenario does not state is left out, never sent as 0.
+    monthlyExpenses: scenario.monthlyExpenses ?? undefined,
     cashReturnRate,
     equityReturnRate,
     housingReturnRate,
-    inflationRate: scenario.inflation,
-    pensionMonthly: scenario.pensionMonthly,
-    socialSecurityMonthly: scenario.socialSecurityMonthly,
-    otherIncomeMonthly: scenario.otherIncomeMonthly,
+    inflationRate: scenario.inflation ?? undefined,
+    pensionMonthly: scenario.pensionMonthly ?? undefined,
+    socialSecurityMonthly: scenario.socialSecurityMonthly ?? undefined,
+    otherIncomeMonthly: scenario.otherIncomeMonthly ?? undefined,
     targetBalance: ctx.plan.targetBalance,
   }
 
@@ -77,14 +105,11 @@ export function scenarioToPayload(
     payload.equityAllocation = ctx.plan.equityAllocation + movedCash
   }
 
-  // `portfolioIds` and `monthlyContribution` come from the viewer's own
-  // holdings + contributions. On a shared plan svc-retire resolves the
-  // OWNER's portfolios + contributions via the M2M path — sending the
-  // viewer's values overrides that and re-introduces the leak (Mike's
-  // 9 portfolios + his monthly investment land on Ruby's projection).
+  // `portfolioIds` come from the viewer's own holdings. On a shared plan
+  // svc-retire resolves the OWNER's portfolios via the M2M path — sending
+  // the viewer's overrides that and re-introduces the leak.
   if (!ctx.isSharedPlan) {
     payload.portfolioIds = ctx.selectedPortfolioIds
-    payload.monthlyContribution = ctx.monthlyInvestment
   }
 
   // Age-related inputs come from the viewer's UserIndependenceSettings via
@@ -96,31 +121,37 @@ export function scenarioToPayload(
   // svc-retire resolves them from plan-owner settings. Per-field dirty
   // tracking for legitimate what-if overrides is a follow-up.
   if (!ctx.isSharedPlan) {
-    payload.currentAge = scenario.currentAge
-    payload.retirementAge = scenario.retirementAge
-    payload.lifeExpectancy = scenario.lifeExpectancy
+    payload.currentAge = scenario.currentAge ?? undefined
+    payload.retirementAge = scenario.retirementAge ?? undefined
+    payload.lifeExpectancy = scenario.lifeExpectancy ?? undefined
+  }
+
+  // svc-retire reads what a client holds from the request alone, so there a
+  // what-if takes its place; elsewhere it is asked beside what is held.
+  const isClientPlan = ctx.plan.clientId != null
+  const whatIfLiquid = scenario.liquidAssets
+  if (whatIfLiquid !== null && !isClientPlan) {
+    payload.whatIfLiquidAssets = whatIfLiquid
   }
 
   // For owned plans the viewer's holdings are correct projection inputs;
   // for shared plans they belong to the viewer, NOT the plan owner — let
   // svc-retire resolve them server-side via the M2M + ?systemUserId path.
   if (!ctx.isSharedPlan) {
-    payload.liquidAssets = scenario.liquidAssets ?? ctx.derivedLiquidAssets
-    payload.nonSpendableAssets = ctx.derivedNonSpendableAssets
-  } else if (scenario.liquidAssets != null) {
-    // Slider explicitly overrode liquid for what-if even on a shared plan.
-    payload.liquidAssets = scenario.liquidAssets
+    // An amount that is not known is left out, never sent as less than is
+    // held: svc-retire then reads the holdings and says what is missing.
+    payload.liquidAssets =
+      (isClientPlan ? whatIfLiquid : null) ??
+      ctx.derivedLiquidAssets ??
+      undefined
+    payload.nonSpendableAssets = ctx.derivedNonSpendableAssets ?? undefined
   }
 
   if (ctx.definedContribution != null) {
     payload.definedContribution = ctx.definedContribution
   }
-  // `rentalIncome` is computed from the viewer's PrivateAssetConfig
-  // entries. Ruby has none locally — Mike's rental income would override
-  // svc-retire's owner-scoped resolution. Omit on the shared path; server
-  // resolves rental income from plan-owner's configs.
-  if (!ctx.isSharedPlan && ctx.rentalIncome?.totalMonthlyInPlanCurrency) {
-    payload.rentalIncomeMonthly = ctx.rentalIncome.totalMonthlyInPlanCurrency
+  if (ctx.neverSellIlliquid !== undefined) {
+    payload.neverSellIlliquid = ctx.neverSellIlliquid
   }
   if (ctx.includeDebug) {
     payload.includeDebug = true
@@ -206,11 +237,7 @@ export function scenarioToPlanUpdatePayload(
   return {
     ...toPlanRequestPayload(plan),
     name: plan.name,
-    monthlyExpenses: scenario.monthlyExpenses,
-    pensionMonthly: scenario.pensionMonthly,
-    socialSecurityMonthly: scenario.socialSecurityMonthly,
-    otherIncomeMonthly: scenario.otherIncomeMonthly,
-    inflationRate: scenario.inflation,
+    ...scenarioPlanFigures(scenario, plan),
     equityReturnRate: rates.equityReturnRate,
     cashReturnRate: rates.cashReturnRate,
     housingReturnRate: rates.housingReturnRate,

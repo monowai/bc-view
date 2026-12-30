@@ -17,7 +17,9 @@ const makeItem = (
   assetName: overrides.assetName ?? "Apple Inc",
   snapshotWeight: overrides.snapshotWeight ?? 0.5,
   snapshotValue: overrides.snapshotValue ?? 5000,
-  snapshotQuantity: overrides.snapshotQuantity ?? 50,
+  snapshotQuantity:
+    overrides.snapshotQuantity ??
+    (overrides.snapshotValue ?? 5000) / (overrides.snapshotPrice || 100),
   snapshotPrice: overrides.snapshotPrice ?? 100,
   priceCurrency: overrides.priceCurrency ?? "USD",
   planTargetWeight: overrides.planTargetWeight ?? 0.6,
@@ -72,8 +74,10 @@ const makeExecution = (
   snapshotTotalValue: overrides.snapshotTotalValue ?? 10000,
   snapshotCashValue: overrides.snapshotCashValue ?? 1000,
   totalPortfolioValue: overrides.totalPortfolioValue ?? 10000,
+  actionThreshold: overrides.actionThreshold ?? 10,
   currency: overrides.currency ?? "USD",
   status: overrides.status ?? "DRAFT",
+  actions: overrides.actions,
   mode: overrides.mode ?? "REBALANCE",
   items: overrides.items ?? [
     makeItem(),
@@ -90,6 +94,8 @@ const makeExecution = (
     makeCashItem(),
   ],
   cashSummary: overrides.cashSummary ?? {
+    currency: overrides.currency ?? "USD",
+    targetCash: 1000,
     currentCash: 1000,
     cashFromSales: 0,
     cashForPurchases: 0,
@@ -101,26 +107,9 @@ const makeExecution = (
   updatedAt: overrides.updatedAt ?? "2025-01-01",
 })
 
-/** Standard SWR mock: accounts + brokers */
-function setupSwrMocks(
-  accounts: Record<string, unknown> = {},
-  brokers: unknown[] = [],
-): void {
-  mockUseSwr.mockImplementation(((key: string) => {
-    if (key === "/api/assets?category=ACCOUNT") {
-      return {
-        data: { data: accounts },
-        isLoading: false,
-        error: undefined,
-      }
-    }
-    // brokers
-    return {
-      data: { data: brokers },
-      isLoading: false,
-      error: undefined,
-    }
-  }) as typeof useSwr)
+/** Nothing loaded: no brokers and no portfolio */
+function setupSwrMocks(): void {
+  mockUseSwr.mockReturnValue({ data: undefined } as ReturnType<typeof useSwr>)
 }
 
 /** Mock fetch to return an execution, with optional extra responses queued after */
@@ -534,7 +523,9 @@ describe("useRebalanceExecution", () => {
     })
 
     const item = result.current.displayItems.find((i) => i.assetId === "a1")
-    expect(item?.effectiveTarget).toBe(0.55)
+    // 55% of the 90% that is not cash. Weights sum to 1 with cash included
+    // (svc-rebalance REQUIREMENTS.md), so 55% + 10% cash would leave a gap.
+    expect(item?.effectiveTarget).toBe(0.495)
   })
 
   it("handleSetToCurrent copies snapshot weight for single item", async () => {
@@ -747,6 +738,7 @@ describe("useRebalanceExecution", () => {
           data: {
             transactionsCreated: 3,
             transactionIds: ["t1", "t2", "t3"],
+            warnings: ["Funding portfolio will be overdrawn"],
           },
         },
       },
@@ -762,6 +754,7 @@ describe("useRebalanceExecution", () => {
     expect(commitResult).toEqual({
       portfolioId: "portfolio-1",
       transactionStatus: "PROPOSED",
+      warnings: ["Funding portfolio will be overdrawn"],
     })
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/rebalance/executions/exec-1/commit",
@@ -791,6 +784,67 @@ describe("useRebalanceExecution", () => {
 
     expect(commitResult).toBeUndefined()
     expect(result.current.states.error).toBe("Server error")
+  })
+
+  it("works out trades and reads again when the server lets it be changed", async () => {
+    jest.useFakeTimers()
+    try {
+      const at = new Date(Date.now() + 60_000).toISOString()
+      const waiting = makeExecution({
+        status: "IN_PROGRESS",
+        actions: { change: false, changeFrom: at, leaveOut: [] },
+      })
+      const open = {
+        ...waiting,
+        actions: { change: true, changeFrom: null, leaveOut: [] },
+      }
+      const { result } = await renderWithExecution(waiting)
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ data: open }),
+      })
+
+      await act(() => jest.advanceTimersByTimeAsync(59_000))
+      expect(global.fetch).not.toHaveBeenCalled()
+      await act(() => jest.advanceTimersByTimeAsync(2_000))
+
+      expect(result.current.execution?.actions?.change).toBe(true)
+      const asset = result.current.displayItems.find((i) => !i.isCash)!
+      act(() => result.current.handlers.targetChange(asset.assetId, 0))
+      const edited = result.current.displayItems.find(
+        (i) => i.assetId === asset.assetId,
+      )
+      expect(edited?.deltaQuantity).toBe(-asset.snapshotQuantity)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it("shows how far a refused commit got, and can leave a trade out", async () => {
+    const { result } = await renderWithExecution(makeExecution())
+    const fetchMock = jest.fn((_url: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "POST"
+          ? { ok: false, json: () => Promise.resolve({ message: "Refused" }) }
+          : {
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  data: makeExecution({ status: "IN_PROGRESS" }),
+                }),
+            },
+      ),
+    )
+    global.fetch = fetchMock as unknown as typeof fetch
+
+    await act(async () => {
+      await result.current.handlers.commit(["a2"])
+    })
+
+    const sent = fetchMock.mock.calls[0][1]?.body as string
+    expect(JSON.parse(sent).leaveOut).toEqual(["a2"])
+    expect(result.current.execution?.status).toBe("IN_PROGRESS")
+    expect(result.current.states.error).toBe("Refused")
   })
 
   // --- Cash summary ---
@@ -1221,12 +1275,12 @@ describe("useRebalanceExecution", () => {
     )
     await act(async () => {})
 
-    // Non-cash item seeded from returnAdjustedTarget (matches the applied
+    // Non-cash item seeded from returnAdjustedTarget x the 90% not in cash (matches the applied
     // override); cash has none, so it falls back to its own effectiveTarget.
     expect(
       result.current.displayItems.find((i) => i.assetId === "a1")
         ?.originalTarget,
-    ).toBe(0.55)
+    ).toBe(0.495)
     expect(
       result.current.displayItems.find((i) => i.assetId === "cash")
         ?.originalTarget,
@@ -1486,148 +1540,139 @@ describe("useRebalanceExecution", () => {
   })
 })
 
-// --- Commit: broker settlement cash asset resolution (#1157) ---
-//
-// The execute-screen commit path must resolve cashAssetId the same way
-// InvestCashDialog does (resolveBrokerCashAssetId over brokers +
-// accountAssets), not omit it outright — otherwise broker-tagged trades
-// settle into the generic currency cash asset instead of the broker's own
-// settlement account.
-describe("commit: broker settlement cash asset resolution (#1157)", () => {
-  // This describe is a sibling of the main `describe("useRebalanceExecution")`
-  // block above, not nested inside it, so it does not inherit that block's
-  // beforeEach (mockUseSwr.mockReset / fresh global.fetch) — without its own
-  // reset here, global.fetch (and its mockResolvedValueOnce queue) would
-  // accumulate calls across these tests and findCommitCall() below could
-  // match a previous test's commit request instead of this test's own.
+// --- Commit: the portfolio decides settlement (svc-rebalance#87) ---
+describe("commit: broker", () => {
+  // A sibling of the main describe, so it resets the mocks itself.
   beforeEach(() => {
     mockUseSwr.mockReset()
     global.fetch = jest.fn()
   })
 
-  const brokerWithUsdSettlement = {
-    id: "broker-1",
-    name: "IBKR",
-    settlementAccounts: [{ currencyCode: "USD", accountId: "cash-asset-usd" }],
-  }
-  // A second broker so a two-broker fixture never triggers the "exactly one
-  // broker" auto-select convenience — keeps selectedBrokerId under explicit
-  // test control.
-  const otherBroker = {
-    id: "broker-2",
-    name: "Schwab",
-    settlementAccounts: [],
+  const brokers = [
+    {
+      id: "broker-1",
+      name: "IBKR",
+      settlementAccounts: [
+        { currencyCode: "USD", accountId: "cash-asset-usd" },
+      ],
+    },
+    { id: "broker-2", name: "Schwab", settlementAccounts: [] },
+  ]
+
+  /** The user's brokers and the portfolio, which is undefined when it cannot be read. */
+  const mockSettings = (owned: unknown[], portfolio?: unknown): void => {
+    const answers: Record<string, unknown> = {
+      "/api/brokers?includeAccounts=true": owned,
+      "/api/portfolios/p1": portfolio,
+    }
+    mockUseSwr.mockImplementation(((key: string) => ({
+      data: answers[key] ? { data: answers[key] } : undefined,
+    })) as unknown as typeof useSwr)
   }
 
-  const findCommitCall = (): [string, RequestInit] | undefined =>
-    (global.fetch as jest.Mock).mock.calls.find(
-      ([url, opts]: [string, RequestInit]) =>
-        url === "/api/rebalance/executions/exec-1/commit" &&
-        opts?.method === "POST",
-    )
-
-  it("includes the broker's resolved settlement cash asset when a broker with a matching account is selected", async () => {
-    setupSwrMocks({}, [brokerWithUsdSettlement, otherBroker])
-    const exec = makeExecution({ currency: "USD" })
+  /** The body of a commit, the user having picked a broker or not. */
+  const commitBody = async (
+    defaultBrokerId: string | null,
+    pick?: string,
+    owned: unknown[] = brokers,
+  ): Promise<Record<string, unknown>> => {
+    mockSettings(owned, { id: "p1", defaultBrokerId })
     const { result } = await renderWithExecution(
-      exec,
+      makeExecution({ currency: "USD", portfolioIds: ["p1", "p2"] }),
       {},
-      {
-        ok: true,
-        data: { data: { transactionsCreated: 1, transactionIds: ["t1"] } },
-      },
+      { ok: true, data: { data: { transactionsCreated: 1 } } },
     )
-
-    act(() => {
-      result.current.setSelectedBrokerId("broker-1")
-    })
-
+    if (pick) act(() => result.current.setSelectedBrokerId(pick))
     await act(async () => {
       await result.current.handlers.commit()
     })
+    const call = (global.fetch as jest.Mock).mock.calls.find(
+      ([url]) => url === "/api/rebalance/executions/exec-1/commit",
+    )
+    return JSON.parse(call[1].body)
+  }
 
-    const call = findCommitCall()
-    expect(call).toBeDefined()
-    const body = JSON.parse(call![1].body as string)
-    expect(body.cashAssetId).toBe("cash-asset-usd")
+  it("starts at the default broker of the portfolio being committed to", async () => {
+    expect(await commitBody("broker-2")).toEqual({
+      portfolioId: "p1",
+      transactionStatus: "PROPOSED",
+      brokerId: "broker-2",
+    })
+  })
+
+  it("sends the broker picked and leaves the cash account to its settings", async () => {
+    expect(await commitBody("broker-2", "broker-1")).toEqual({
+      portfolioId: "p1",
+      transactionStatus: "PROPOSED",
+      brokerId: "broker-1",
+    })
+  })
+
+  it("names no broker when neither the portfolio nor the user does", async () => {
+    expect(await commitBody(null)).toEqual({
+      portfolioId: "p1",
+      transactionStatus: "PROPOSED",
+    })
+  })
+
+  it("starts at the only broker when the portfolio has no default", async () => {
+    const body = await commitBody(null, undefined, [brokers[0]])
     expect(body.brokerId).toBe("broker-1")
   })
 
-  it("omits cashAssetId when no broker is selected", async () => {
-    setupSwrMocks({}, [brokerWithUsdSettlement, otherBroker])
-    const exec = makeExecution({ currency: "USD" })
-    const { result } = await renderWithExecution(
-      exec,
-      {},
-      {
-        ok: true,
-        data: { data: { transactionsCreated: 1, transactionIds: ["t1"] } },
-      },
-    )
-
-    await act(async () => {
-      await result.current.handlers.commit()
-    })
-
-    const call = findCommitCall()
-    expect(call).toBeDefined()
-    const body = JSON.parse(call![1].body as string)
-    expect(body).not.toHaveProperty("cashAssetId")
+  it("leaves a default broker the user does not own to the portfolio", async () => {
+    const body = await commitBody("someone-elses", undefined, [brokers[0]])
+    expect(body).not.toHaveProperty("brokerId")
   })
 
-  it("omits cashAssetId when the selected broker has no settlement account for the execution's currency", async () => {
-    // Two brokers (not one) so the "exactly one broker" auto-select
-    // convenience never fires — selectedBrokerId stays under this test's
-    // explicit control.
-    setupSwrMocks({}, [brokerWithUsdSettlement, otherBroker])
-    const exec = makeExecution({ currency: "EUR" })
-    const { result } = await renderWithExecution(
-      exec,
-      {},
-      {
-        ok: true,
-        data: { data: { transactionsCreated: 1, transactionIds: ["t1"] } },
-      },
-    )
-
-    act(() => {
-      result.current.setSelectedBrokerId("broker-1")
-    })
-
-    await act(async () => {
-      await result.current.handlers.commit()
-    })
-
-    const call = findCommitCall()
-    expect(call).toBeDefined()
-    const body = JSON.parse(call![1].body as string)
-    expect(body).not.toHaveProperty("cashAssetId")
-    // Broker is still tagged even though no settlement account matched.
-    expect(body.brokerId).toBe("broker-1")
-  })
+  it.each([
+    ["the user's own", { id: "p1", defaultBrokerId: "broker-2" }, undefined],
+    [
+      "not the user's",
+      { id: "p1", defaultBrokerId: "someone-elses" },
+      "PORTFOLIO_DEFAULT",
+    ],
+    ["not set", { id: "p1", defaultBrokerId: null }, "NO_ACCOUNT"],
+    ["not known", undefined, "NOT_KNOWN"],
+  ])(
+    "says what naming no broker means when the default is %s",
+    async (_, portfolio, expected) => {
+      mockSettings(brokers, portfolio)
+      const { result } = await renderWithExecution(
+        makeExecution({ portfolioIds: ["p1"] }),
+      )
+      expect(result.current.withoutBroker).toBe(expected)
+    },
+  )
 })
 
-// --- Characterization: mixed-currency client math ---
-//
-// `makeItem`/`makeExecution` already default `priceCurrency`/`currency` to
-// "USD" but accept overrides, so no fixture-factory changes were needed for
-// this block — see the top-level fixtures above.
-describe("characterization: mixed-currency client math (#1154/#1156)", () => {
-  // These tests document what the CURRENT client math in
-  // useRebalanceExecution.ts actually produces when an execution's items
-  // carry a `priceCurrency` that differs from the execution/portfolio's own
-  // reporting currency. The hook's computed memo (useRebalanceExecution.ts
-  // ~lines 642-788) never reads `priceCurrency` at all: `totalPortfolioValue`,
-  // `snapshotValue`, `snapshotCashValue` and `snapshotPrice` are all treated
-  // as plain numbers in one implicit unit. In particular `deltaQuantity`
-  // (line ~699-703) divides a delta expressed in the execution's reporting
-  // currency by `snapshotPrice`, which may be quoted in a different currency
-  // entirely — silently mixing currencies to produce a share count. These
-  // tests pin that behavior for future refactors; they do NOT bless it as
-  // correct. The fix belongs on the backend (#1154) per the
-  // backend-drives-data hard rule.
+describe("an execution with booked trades", () => {
+  it.each(["save", "refresh"] as const)(
+    "gives the server's reason for refusing to %s",
+    async (change) => {
+      setupSwrMocks()
+      const { result } = await renderWithExecution(
+        makeExecution({ status: "IN_PROGRESS" }),
+        {},
+        {
+          ok: false,
+          status: 400,
+          data: { message: "Some of its trades are already booked" },
+        },
+      )
+      await act(async () => {
+        await result.current.handlers[change]()
+      })
+      expect(result.current.states.error).toContain("already booked")
+    },
+  )
+})
 
-  it("a) an asset priced in USD inside an SGD-reporting execution: deltaValue/deltaQuantity mix the two currencies without conversion", async () => {
+// Money in an execution is all in its own currency, snapshotPrice included.
+// `priceCurrency` only says what `nativePrice` is in, so it must not change any
+// figure here.
+describe("mixed-currency client math (#1154/#1156)", () => {
+  it("a) an asset priced in USD inside an SGD-reporting execution: trades are sized at the SGD snapshotPrice", async () => {
     const exec = makeExecution({
       currency: "SGD",
       totalPortfolioValue: 10000,
@@ -1667,13 +1712,12 @@ describe("characterization: mixed-currency client math (#1154/#1156)", () => {
     // (the item's own snapshotValue, also nominally SGD per the DTO) = 4000.
     expect(usdItem?.deltaValue).toBeCloseTo(4000, 6)
     // deltaQuantity = round(deltaValue / snapshotPrice) = round(4000 / 100)
-    // = 40 -- a "4000 SGD" delta divided by a "100 USD" price, treated as
-    // the same unit. priceCurrency is never consulted.
+    // = 40. Both are SGD.
     expect(usdItem?.deltaQuantity).toBe(40)
 
     // Cash summary: the 4000 buy has to be funded from somewhere. Nothing
     // was sold, cashPositionChange is 0 (cash target == current), so the
-    // hook reports a deposit requirement of exactly the mismatched delta.
+    // hook reports a deposit requirement of exactly that delta.
     expect(result.current.cashSummary.cashForPurchases).toBeCloseTo(4000, 6)
     expect(result.current.cashSummary.cashFromSales).toBe(0)
     expect(result.current.cashSummary.netImpact).toBeCloseTo(-4000, 6)
@@ -1681,7 +1725,7 @@ describe("characterization: mixed-currency client math (#1154/#1156)", () => {
     expect(result.current.cashSummary.projectedCash).toBeCloseTo(-3000, 6)
 
     // projectedWeight: excluded rows aside, projectedTotal only ever sums
-    // snapshotValue + deltaValue across items -- again currency-blind. Cash
+    // snapshotValue + deltaValue across items. Cash
     // is clamped to 0 (can't fund the deposit from itself), so the USD item
     // ends up owning 100% of the projected total.
     expect(usdItem?.projectedWeight).toBeCloseTo(1, 6)
@@ -1690,7 +1734,7 @@ describe("characterization: mixed-currency client math (#1154/#1156)", () => {
     expect(cash?.projectedWeight).toBe(0)
   })
 
-  it("b) a plan-only asset (no held position) quoted in EUR inside an SGD-reporting execution gets a full target allocation and a currency-blind share count", async () => {
+  it("b) a plan-only asset (no held position) quoted in EUR inside an SGD-reporting execution is sized at its SGD snapshotPrice", async () => {
     const exec = makeExecution({
       currency: "SGD",
       totalPortfolioValue: 10000,
@@ -1740,10 +1784,9 @@ describe("characterization: mixed-currency client math (#1154/#1156)", () => {
     // = 0.9; effectiveTarget = (0.5 / 1.0) * 0.9 = 0.45 for both non-cash rows.
     expect(planOnly?.effectiveTarget).toBeCloseTo(0.45, 10)
     // targetValue = 10000 * 0.45 = 4500 (SGD); deltaValue = 4500 - 0 = 4500,
-    // even though the asset has never been held and is quoted in EUR.
+    // even though the asset has never been held and trades in EUR.
     expect(planOnly?.deltaValue).toBeCloseTo(4500, 6)
-    // deltaQuantity = round(4500 / 50) = 90 "shares" -- again the SGD-valued
-    // delta is divided by a EUR-quoted price with no FX applied.
+    // deltaQuantity = round(4500 / 50) = 90 shares. Both are SGD.
     expect(planOnly?.deltaQuantity).toBe(90)
 
     const held = result.current.displayItems.find(
@@ -1755,20 +1798,16 @@ describe("characterization: mixed-currency client math (#1154/#1156)", () => {
 
     // This scenario happens to be self-funding (sale of `held` == purchase
     // of `plan-only`), so cash is untouched and the projected weights land
-    // exactly on the (currency-blind) target weights.
+    // exactly on the target weights.
     expect(result.current.cashSummary.netImpact).toBeCloseTo(0, 6)
     expect(result.current.cashSummary.projectedCash).toBeCloseTo(1000, 6)
     expect(planOnly?.projectedWeight).toBeCloseTo(0.45, 6)
     expect(held?.projectedWeight).toBeCloseTo(0.45, 6)
   })
 
-  it("c) two portfolios with different native currencies are flattened into one item list with no per-portfolio currency segregation", async () => {
-    // ExecutionDto exposes a single aggregate `currency` field and
-    // ExecutionItemDto carries no portfolioId -- the hook's surface has no
-    // concept of "this item belongs to that portfolio's currency". This
-    // test documents that: with portfolioIds.length === 2, the compute pass
-    // still just sums raw item numbers regardless of each item's own
-    // (notionally per-portfolio) priceCurrency.
+  it("c) two portfolios with different native currencies make one item list in the execution currency", async () => {
+    // The server converts every portfolio's values to the execution currency,
+    // so items from different portfolios add up directly.
     const exec = makeExecution({
       portfolioIds: ["portfolio-usd", "portfolio-sgd"],
       currency: "SGD",
@@ -1829,10 +1868,7 @@ describe("characterization: mixed-currency client math (#1154/#1156)", () => {
     // targetValue = 20000 * 0.45 = 9000 for both.
     expect(usdItem?.deltaValue).toBeCloseTo(1000, 6) // 9000 - 8000
     expect(sgdItem?.deltaValue).toBeCloseTo(-1000, 6) // 9000 - 10000
-    // deltaQuantity divides the aggregate-currency delta by each item's own
-    // native price -- USD price for the "USD portfolio" item, SGD price for
-    // the "SGD portfolio" item -- with no currency-aware boundary between
-    // the two portfolios' contributions to the flattened items array.
+    // deltaQuantity = deltaValue / snapshotPrice, both in SGD.
     expect(usdItem?.deltaQuantity).toBe(5) // round(1000 / 200)
     expect(sgdItem?.deltaQuantity).toBe(-2) // round(-1000 / 500)
 
@@ -1846,5 +1882,264 @@ describe("characterization: mixed-currency client math (#1154/#1156)", () => {
       0,
     )
     expect(total).toBeCloseTo(1, 5)
+  })
+})
+
+// These figures are the ones svc-rebalance's RebalanceEngine gives for the same
+// inputs. The screen shows them while the user edits, and the server books its own.
+describe("client math matches the server's engine", () => {
+  const find = (items: DisplayItem[], assetId: string): DisplayItem =>
+    items.find((i) => i.assetId === assetId)!
+
+  const held = (
+    assetId: string,
+    weight: number,
+    value: number,
+    overrides: Partial<ExecutionItemDto> = {},
+  ): ExecutionItemDto =>
+    makeItem({
+      id: assetId,
+      assetId,
+      snapshotWeight: weight,
+      snapshotValue: value,
+      planTargetWeight: weight,
+      effectiveTarget: weight,
+      ...overrides,
+    })
+
+  /** 10,000 in all: a 5,000, b 4,000, cash 1,000. The plan is what is held. */
+  const balanced = (overrides: Partial<ExecutionDto> = {}): ExecutionDto =>
+    makeExecution({
+      items: [held("a", 0.5, 5000), held("b", 0.4, 4000), makeCashItem()],
+      ...overrides,
+    })
+
+  it("values a trade at the whole shares it buys", async () => {
+    const { result } = await renderWithExecution(
+      balanced({
+        items: [
+          held("a", 0.5, 5000, { snapshotPrice: 300, planTargetWeight: 0.6 }),
+          held("b", 0.4, 4000, { planTargetWeight: 0.3 }),
+          makeCashItem(),
+        ],
+      }),
+    )
+
+    const a = find(result.current.displayItems, "a")
+    expect(a.deltaQuantity).toBe(3)
+    expect(a.deltaValue).toBe(900)
+    expect(result.current.cashSummary.cashForPurchases).toBe(900)
+    expect(result.current.cashSummary.projectedCash).toBe(1100)
+  })
+
+  it("sells exactly what is held, odd fraction included, on a full exit", async () => {
+    const { result } = await renderWithExecution(
+      balanced({
+        items: [
+          held("a", 0.5, 5040, { snapshotQuantity: 50.4 }),
+          held("b", 0.4, 3960),
+          makeCashItem(),
+        ],
+      }),
+    )
+
+    act(() => result.current.handlers.targetChange("a", 0))
+
+    const a = find(result.current.displayItems, "a")
+    expect(a.deltaQuantity).toBe(-50.4)
+    expect(a.deltaValue).toBe(-5040)
+  })
+
+  it("leaves a trade at or below the action threshold out of the trades and the cash", async () => {
+    const { result } = await renderWithExecution(
+      balanced({ actionThreshold: 100 }),
+    )
+
+    act(() => result.current.handlers.targetChange("a", 0.51))
+    expect(result.current.activeItems).toHaveLength(0)
+    expect(find(result.current.displayItems, "a").deltaQuantity).toBe(0)
+    expect(result.current.cashSummary.cashForPurchases).toBe(0)
+
+    act(() => result.current.handlers.targetChange("a", 0.52))
+    expect(result.current.activeItems.map((i) => i.assetId)).toEqual(["a"])
+    expect(result.current.cashSummary.cashForPurchases).toBe(200)
+  })
+
+  it("trades small amounts in a small portfolio", async () => {
+    const { result } = await renderWithExecution(
+      balanced({
+        totalPortfolioValue: 1000,
+        snapshotCashValue: 100,
+        actionThreshold: 1,
+        items: [
+          held("a", 0.5, 500, { snapshotPrice: 10 }),
+          held("b", 0.4, 400, { snapshotPrice: 10 }),
+          makeCashItem({ snapshotValue: 100 }),
+        ],
+      }),
+    )
+
+    act(() => result.current.handlers.targetChange("a", 0.55))
+
+    expect(result.current.activeItems.map((i) => i.assetId)).toEqual(["a"])
+  })
+
+  it("projects the cash the sales leave when the cash target is raised", async () => {
+    const { result } = await renderWithExecution(balanced())
+
+    act(() => result.current.handlers.setAllToZero())
+
+    expect(result.current.cashSummary.cashFromSales).toBe(9000)
+    expect(result.current.cashSummary.targetCash).toBe(10000)
+    expect(result.current.cashSummary.netImpact).toBe(0)
+    expect(result.current.cashSummary.projectedCash).toBe(10000)
+  })
+
+  it("keeps a private asset out of the targets the others share", async () => {
+    const { result } = await renderWithExecution(
+      balanced({
+        items: [
+          held("a", 0.9, 9000),
+          held("cpf", 0, 5000, { planTargetWeight: 0.3, isPrivate: true }),
+          makeCashItem(),
+        ],
+      }),
+    )
+
+    expect(find(result.current.displayItems, "a").effectiveTarget).toBe(0.9)
+    const cpf = find(result.current.displayItems, "cpf")
+    expect(cpf.effectiveTarget).toBe(0)
+    expect(cpf.deltaValue).toBe(0)
+  })
+
+  it("leaves room for the cash held when targets are return-adjusted", async () => {
+    const { result } = await renderWithExecution(
+      balanced({
+        items: [
+          held("a", 0.5, 5000, { returnAdjustedTarget: 0.6 }),
+          held("b", 0.4, 4000, { returnAdjustedTarget: 0.4 }),
+          makeCashItem(),
+        ],
+      }),
+    )
+
+    act(() => result.current.handlers.setAllToAdjusted())
+
+    const { displayItems, cashSummary } = result.current
+    expect(find(displayItems, "a").effectiveTarget).toBe(0.54)
+    expect(
+      displayItems.reduce((sum, i) => sum + i.effectiveTarget, 0),
+    ).toBeCloseTo(1, 6)
+    expect(cashSummary.netImpact).toBe(0)
+  })
+
+  it("asks to save the return-adjusted targets it seeds on create", async () => {
+    mockFetchWithExecution(balanced())
+    const { result } = renderHook(() =>
+      useRebalanceExecution({ planId: "plan-1", portfolioIds: ["p"] }),
+    )
+    await act(async () => {})
+
+    expect(result.current.states.hasChanges).toBe(true)
+  })
+
+  it("has nothing to save on a new ad-hoc execution", async () => {
+    const adhocItem = (id: string, weight: number): ExecutionItemDto => ({
+      ...held(id, weight, weight * 10000),
+      returnAdjustedTarget: undefined,
+    })
+    mockFetchWithExecution(
+      balanced({
+        planId: null,
+        items: [adhocItem("a", 0.5), adhocItem("b", 0.4), makeCashItem()],
+      }),
+    )
+    const { result } = renderHook(() =>
+      useRebalanceExecution({
+        portfolioIds: ["p"],
+        adhoc: true,
+        currency: "USD",
+      }),
+    )
+    await act(async () => {})
+
+    expect(result.current.states.hasChanges).toBe(false)
+    expect(result.current.activeItems).toHaveLength(0)
+  })
+
+  it("tells the server to drop an override that was reset to the plan", async () => {
+    const exec = balanced({
+      items: [
+        held("a", 0.5, 5000, { hasOverride: true, effectiveTarget: 0.2 }),
+        held("b", 0.4, 4000),
+        makeCashItem(),
+      ],
+    })
+    const { result } = await renderWithExecution(
+      exec,
+      {},
+      { ok: true, data: { data: exec } },
+    )
+
+    act(() => result.current.handlers.setAllToTarget())
+    act(() => result.current.handlers.targetChange("b", 0.3))
+    await act(async () => {
+      await result.current.handlers.save()
+    })
+
+    const body = JSON.parse(
+      (global.fetch as jest.Mock).mock.calls.at(-1)![1].body,
+    )
+    const update = (id: string): Record<string, unknown> =>
+      body.itemUpdates.find((u: { assetId: string }) => u.assetId === id)
+    expect(update("a").clearTargetOverride).toBe(true)
+    expect(update("b").clearTargetOverride).toBe(false)
+    expect(update("b").effectiveTargetOverride).toBe(0.3)
+  })
+
+  it("shows the server's trades for a sum of cash being invested", async () => {
+    const { result } = await renderWithExecution(
+      balanced({
+        mode: "INVEST_CASH",
+        investmentAmount: 600,
+        actionThreshold: 0,
+        items: [
+          held("a", 0.6, 5000, { deltaQuantity: 4, deltaValue: 400 }),
+          held("b", 0.4, 4000, { deltaQuantity: 2, deltaValue: 200 }),
+          makeCashItem({
+            snapshotWeight: 0,
+            effectiveTarget: 0,
+            deltaValue: -600,
+            deltaQuantity: -600,
+          }),
+        ],
+      }),
+    )
+
+    expect(find(result.current.displayItems, "a").deltaQuantity).toBe(4)
+    expect(result.current.cashSummary.cashForPurchases).toBe(600)
+    expect(result.current.cashSummary.cashFromSales).toBe(0)
+    expect(result.current.cashSummary.targetCash).toBe(400)
+    expect(result.current.cashSummary.projectedCash).toBe(400)
+    expect(result.current.cashSummary.netImpact).toBe(0)
+  })
+
+  it("shows what was booked once the execution is completed", async () => {
+    const { result } = await renderWithExecution(
+      balanced({
+        status: "COMPLETED",
+        items: [
+          held("a", 0.5, 5000, {
+            planTargetWeight: 0.9,
+            locked: true,
+            deltaQuantity: 7,
+            deltaValue: 700,
+          }),
+          makeCashItem(),
+        ],
+      }),
+    )
+
+    expect(find(result.current.displayItems, "a").deltaQuantity).toBe(7)
   })
 })

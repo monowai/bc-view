@@ -1,10 +1,16 @@
 import type {
   Finding,
   MonteCarloResult,
-  ProjectionWarning,
   RetirementPlan,
   RetirementProjection,
 } from "types/independence"
+import type { ScenarioState } from "@components/features/independence/scenario/types"
+import { planNotes } from "../planNotes"
+import {
+  propertySaleSentence,
+  propertySales,
+  withPropertyNotes,
+} from "../propertySales"
 import {
   FIRE_LENS_CODES,
   REPORT_TEMPLATE_VERSION,
@@ -33,7 +39,8 @@ export function has<T>(v: T | null | undefined): v is T {
 export interface ReportAges {
   /** Absent until the owner sets a date of birth; the cover prints a dash. */
   currentAge?: number
-  retirementAge: number
+  /** Absent until the owner sets one; printed as not set. */
+  retirementAge?: number
   lifeExpectancy: number
 }
 
@@ -42,8 +49,12 @@ export interface BuildReportInput {
   projection: RetirementProjection
   mc: MonteCarloResult | null
   ages: ReportAges
+  /** The owner's choice never to sell property for want of money. */
+  neverSell: boolean
   /** Display symbol, e.g. "S$". */
   currencySymbol: string
+  /** Set when the figures are those of a what-if, not of the saved plan. */
+  whatIf?: Pick<ScenarioState, "liquidAssets">
   /** Seed sent with the Monte Carlo request; printed so a reader can re-run it. */
   seed?: number
 }
@@ -75,6 +86,8 @@ export interface ReportModel {
     valueBasis: string
     strategy: string
     ageLine: string
+    /** Null for the saved plan. */
+    whatIf: string | null
   }
   verdict: {
     headline: string
@@ -97,21 +110,6 @@ export interface ReportModel {
   }
   assumptions: ReportRow[]
   footer: { line: string; disclaimer: string; templateVersion: string }
-}
-
-const WARNING_TEXT: Record<ProjectionWarning, string> = {
-  RENTAL_INCOME_UNAVAILABLE:
-    "Rental income could not be fetched; the projection excludes it.",
-  NO_EXPENSES: "No expenses are recorded; the plan's monthly figure was used.",
-  VALUATION_UNAVAILABLE:
-    "A portfolio valuation was unavailable; the last known value was used.",
-  WORK_SCENARIO_MISSING:
-    "No active work scenario; working income was taken from the plan.",
-}
-
-/** Report text for a projection warning; unknown codes print verbatim. */
-export function warningText(code: string): string {
-  return WARNING_TEXT[code as ProjectionWarning] ?? code
 }
 
 const VALUE_BASIS_TEXT: Record<string, string> = {
@@ -170,6 +168,9 @@ function peakWealth(projection: RetirementProjection): WealthPoint | null {
   return peak
 }
 
+const retirementAgeText = (ages: ReportAges): string =>
+  has(ages.retirementAge) ? `${ages.retirementAge}` : "not set"
+
 function buildVerdict(
   input: BuildReportInput,
   sym: string,
@@ -187,7 +188,9 @@ function buildVerdict(
     {
       label: "Liquid wealth at independence",
       value: moneyShort(liquidAtRetirement, sym),
-      caption: phrases.KPI_AT_AGE({ age: String(ages.retirementAge) }),
+      caption: has(ages.retirementAge)
+        ? phrases.KPI_AT_AGE({ age: String(ages.retirementAge) })
+        : "",
     },
     {
       label: "Sustainable monthly spend",
@@ -251,7 +254,7 @@ function buildVerdict(
     headline: first?.title ?? "",
     detail: first?.detail ?? "",
     kpis,
-    sentence,
+    sentence: withPropertyNotes(sentence, projection, input.neverSell),
   }
 }
 
@@ -266,7 +269,7 @@ function buildStanding(
   const fiProgress = percent(Math.max(0, fi.fiProgress))
   const fiNumber = money(fi.fiNumber, sym)
   const coast = projection.findings?.some((f) => f.code === "COAST_FI_REACHED")
-  if (coast) {
+  if (coast && has(ages.retirementAge)) {
     return phrases.STANDING_COAST({
       fiProgress,
       fiNumber,
@@ -293,15 +296,7 @@ function buildMilestones(
       phrases.MILESTONE_FI_AGE({ age: String(projection.fiAchievementAge) }),
     )
   }
-  const sold = projection.yearlyProjections?.some((r) => r.propertyLiquidated)
-  if (sold && has(projection.liquidationAge)) {
-    out.push(
-      phrases.MILESTONE_PROPERTY_SOLD({
-        age: String(projection.liquidationAge),
-        amount: money(projection.liquidBalanceAtLiquidation ?? 0, sym),
-      }),
-    )
-  }
+  out.push(...propertySales(projection).map(propertySaleSentence))
   if (has(projection.cpfLifeAge)) {
     out.push(phrases.MILESTONE_CPF_LIFE({ age: String(projection.cpfLifeAge) }))
   }
@@ -366,7 +361,7 @@ export function buildInsights(
     if (gloss) out.gloss = gloss
     return out
   })
-  const warnings = (projection.warnings ?? []).map(warningText)
+  const warnings = planNotes(projection)
   return {
     findings,
     warnings,
@@ -374,10 +369,27 @@ export function buildInsights(
   }
 }
 
+function scenarioText(
+  { liquidAssetsWhatIf }: RetirementProjection,
+  whatIf: BuildReportInput["whatIf"],
+  sym: string,
+): string {
+  if (!whatIf) return phrases.SCENARIO_NONE()
+  if (whatIf.liquidAssets === null || !liquidAssetsWhatIf) {
+    return phrases.SCENARIO_WHAT_IF()
+  }
+  const liquid = phrases.SCENARIO_LIQUID_ASSETS({
+    asked: money(whatIf.liquidAssets, sym),
+    held: money(liquidAssetsWhatIf.actual, sym),
+  })
+  return `${phrases.SCENARIO_WHAT_IF()} ${liquid}`
+}
+
 function buildAssumptions(
   projection: RetirementProjection,
   ages: ReportAges,
   sym: string,
+  scenario: string,
 ): ReportRow[] {
   const inputs = projection.planInputs
   const rows: ReportRow[] = []
@@ -397,11 +409,11 @@ function buildAssumptions(
   if (has(projection.liquidationThresholdPercent)) {
     rows.push({
       label: "Liquidation threshold",
-      value: `${projection.liquidationThresholdPercent}% of liquid at ${ages.retirementAge}`,
+      value: `${projection.liquidationThresholdPercent}% of liquid at ${has(ages.retirementAge) ? ages.retirementAge : "independence"}`,
     })
   }
   rows.push(
-    { label: "Independence age", value: String(ages.retirementAge) },
+    { label: "Independence age", value: retirementAgeText(ages) },
     { label: "Planning horizon", value: `age ${ages.lifeExpectancy}` },
   )
   if (inputs) {
@@ -424,12 +436,13 @@ function buildAssumptions(
       value: projection.displayFxRate.toFixed(4),
     })
   }
-  rows.push({ label: "Scenario", value: phrases.SCENARIO_NONE() })
+  rows.push({ label: "Scenario", value: scenario })
   return rows
 }
 
 export function buildReport(input: BuildReportInput): ReportModel {
-  const { plan, projection, mc, ages, currencySymbol: sym } = input
+  const { plan, projection, mc, ages, whatIf, currencySymbol: sym } = input
+  const scenario = scenarioText(projection, whatIf, sym)
   const seed = mc && has(input.seed) ? input.seed : null
   return {
     cover: {
@@ -445,15 +458,16 @@ export function buildReport(input: BuildReportInput): ReportModel {
       ageLine: phrases.AGE_LINE({
         currentAge: !has(ages.currentAge) ? "—" : String(ages.currentAge),
         lifeExpectancy: String(ages.lifeExpectancy),
-        retirementAge: String(ages.retirementAge),
+        retirementAge: retirementAgeText(ages),
       }),
+      whatIf: whatIf ? scenario : null,
     },
     verdict: buildVerdict(input, sym),
     standing: { sentence: buildStanding(projection, ages, sym) },
     journey: { milestones: buildMilestones(projection, sym) },
     stress: buildStress(mc, seed, ages, sym),
     insights: buildInsights(projection),
-    assumptions: buildAssumptions(projection, ages, sym),
+    assumptions: buildAssumptions(projection, ages, sym, scenario),
     footer: {
       line: phrases.FOOTER({
         planName: plan.name,

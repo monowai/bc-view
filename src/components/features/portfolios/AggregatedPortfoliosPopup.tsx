@@ -1,6 +1,7 @@
 import React from "react"
 import Link from "next/link"
 import Dialog from "@components/ui/Dialog"
+import { formatPercentValue } from "@lib/formatters"
 import { PortfolioWeight } from "@lib/holdings/aggregatedActions"
 
 interface AggregatedPortfoliosPopupProps {
@@ -40,7 +41,7 @@ const AggregatedPortfoliosPopup: React.FC<AggregatedPortfoliosPopupProps> = ({
               </span>
             </span>
             <span className="font-medium text-gray-900 tabular-nums shrink-0">
-              {row.weight.toFixed(1)}%
+              {formatPercentValue(row.weight)}
             </span>
           </Link>
         </li>

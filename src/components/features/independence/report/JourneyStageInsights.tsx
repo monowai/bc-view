@@ -1,4 +1,5 @@
 import React, { useMemo } from "react"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import type { RetirementPlan } from "types/independence"
 import { currencySymbolFor } from "@lib/formatters"
 import { buildLifestyleSummary } from "@lib/independence/lifestyleSummary"
@@ -25,6 +26,8 @@ export interface JourneyStageInsightsProps {
   /** The journey's display currency, so stage figures read in one currency. */
   displayCurrency: string
   hideValues: boolean
+  /** The journey's choice never to sell property for want of money. */
+  neverSell: boolean
 }
 
 export default function JourneyStageInsights({
@@ -33,11 +36,13 @@ export default function JourneyStageInsights({
   assets,
   displayCurrency,
   hideValues,
+  neverSell,
 }: JourneyStageInsightsProps): React.ReactElement {
   const { projection, isLoading, error } = useFiProjectionSimple({
     plan,
     assets,
     displayCurrency,
+    neverSellIlliquid: neverSell,
   })
   const { expenses } = usePlanExpenses(plan.id)
   const { labels } = useExpenseCategories()
@@ -79,7 +84,7 @@ export default function JourneyStageInsights({
     if (error) {
       return (
         <p className="text-red-700">
-          This stage could not be projected: {error.message}
+          This stage could not be projected: <ProjectionFailure error={error} />
         </p>
       )
     }

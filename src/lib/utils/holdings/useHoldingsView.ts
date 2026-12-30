@@ -32,7 +32,8 @@ interface UseHoldingsViewResult {
   // Computed data
   holdings: Holdings | null
   allocationData: ReturnType<typeof transformHoldingsToAllocationSlices>
-  allocationTotalValue: number
+  /** The known part; null when that is nothing. */
+  allocationTotalValue: number | null
 }
 
 /**
@@ -164,7 +165,7 @@ export function useHoldingsView(
   ])
 
   // Calculate allocation data from the already-calculated holdings
-  // This uses the pre-calculated weightedIrr from subTotals for consistency with SubTotal display
+  // with each group's IRR as its subtotal shows it
   const allocationData = useMemo(() => {
     if (!holdings) return []
     return transformHoldingsToAllocationSlices(
@@ -172,10 +173,6 @@ export function useHoldingsView(
       holdingState.valueIn.value,
     )
   }, [holdings, holdingState.valueIn.value])
-
-  const allocationTotalValue = useMemo(() => {
-    return allocationData.reduce((sum, slice) => sum + slice.value, 0)
-  }, [allocationData])
 
   return {
     viewMode: holdingState.viewMode,
@@ -187,6 +184,6 @@ export function useHoldingsView(
     handleToggleCategory,
     holdings,
     allocationData,
-    allocationTotalValue,
+    allocationTotalValue: holdings?.viewTotals.marketValue ?? null,
   }
 }

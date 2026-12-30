@@ -1,6 +1,9 @@
 import React from "react"
 import { GroupedSubtotals } from "types/beancounter"
+import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue, ResponsiveFormatValue } from "@components/ui/MoneyUtils"
+import { formatSignedPercent, signClass } from "@lib/formatters"
 import { getSubTotalCellClasses as getCellClasses } from "@lib/holdings/cellClasses"
 
 interface SubTotalProps extends GroupedSubtotals {
@@ -25,12 +28,17 @@ export function buildSubTotalCells({
   const gainOnDayElement = isCashGroup ? (
     "-"
   ) : (
-    <span
-      key="gainOnDay"
-      className={`tabular-nums ${gainOnDay < 0 ? "text-red-600" : gainOnDay > 0 ? "text-emerald-700" : "text-slate-600"}`}
-    >
-      <ResponsiveFormatValue value={gainOnDay} />
-    </span>
+    <React.Fragment key="gainOnDay">
+      <span
+        className={`tabular-nums ${signClass(gainOnDay, "text-slate-600")}`}
+      >
+        <ResponsiveFormatValue value={gainOnDay} />
+      </span>
+      <LeftOutNote
+        leftOut={subTotals[valueIn].gainOnDayLeftOut}
+        className="block text-xs font-normal"
+      />
+    </React.Fragment>
   )
 
   return [
@@ -46,14 +54,13 @@ export function buildSubTotalCells({
       key="marketValue"
       value={subTotals[valueIn].marketValue}
     />, // summary.value
-    <span key="irr" className="group relative cursor-help text-slate-400">
-      -
-      <span className="invisible group-hover:visible absolute right-0 bottom-full mb-1 z-10 w-48 p-2 bg-slate-800 text-white text-xs rounded shadow-lg">
-        {
-          "IRR not computed for subtotals. See portfolio summary for overall IRR."
-        }
-      </span>
-    </span>, // irr - hidden in subtotals with tooltip
+    <span
+      key="irr"
+      data-testid="subtotal-irr"
+      className={`tabular-nums ${signClass(subTotals[valueIn].irr, "text-slate-600")}`}
+    >
+      {formatSignedPercent(subTotals[valueIn].irr)}
+    </span>,
     <ResponsiveFormatValue
       key="dividends"
       value={subTotals[valueIn].dividends}
@@ -68,26 +75,23 @@ export function buildSubTotalCells({
     />, // gain.realised
     <span
       key="weight"
-      className={`tabular-nums ${
-        subTotals[valueIn].weight < 0
-          ? "text-red-600"
-          : subTotals[valueIn].weight > 0
-            ? "text-emerald-700"
-            : "text-slate-600"
-      }`}
+      className={`tabular-nums ${signClass(subTotals[valueIn].weight, "text-slate-600")}`}
     >
       <FormatValue
         value={subTotals[valueIn].weight}
         multiplier={100}
+        suffix="%"
         isPublic
       />
-      %
     </span>, // weight (swapped with irr)
     "-", // alpha
-    <ResponsiveFormatValue
-      key="totalGain"
-      value={subTotals[valueIn].totalGain}
-    />, // gain
+    <React.Fragment key="totalGain">
+      <ResponsiveFormatValue value={subTotals[valueIn].totalGain} />
+      <LeftOutNote
+        leftOut={gainLeftOut(subTotals[valueIn].leftOut)}
+        className="block text-xs font-normal"
+      />
+    </React.Fragment>, // gain
   ]
 }
 
@@ -114,7 +118,11 @@ export default function SubTotal({
         className="holding-footer text-xs sm:text-sm bg-wealth-50/60 hover:bg-wealth-100/60 transition-colors duration-150"
       >
         <td className="px-0.5 py-1.5 sm:px-1 md:px-2 xl:px-3 text-left font-semibold text-wealth-700">
-          Sub Total - {subTotals[valueIn].currency.code}
+          Sub Total - {subTotals[valueIn].currency.code}{" "}
+          <LeftOutNote
+            leftOut={valueLeftOut(subTotals[valueIn].leftOut)}
+            className="block text-xs font-normal"
+          />
         </td>
         {cells.map((item, index) => (
           <td key={index} className={getCellClasses(index)}>

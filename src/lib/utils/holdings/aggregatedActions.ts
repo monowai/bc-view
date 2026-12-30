@@ -1,4 +1,6 @@
 import { Portfolio, PortfolioBreakdown, QuickSellData } from "types/beancounter"
+import { compareKnown, percentOf, timesKnown } from "../known"
+import { isDebt, knownTotal } from "../leftOut"
 
 /**
  * Minimal shape of the aggregated holdings groups needed to find, per asset,
@@ -33,7 +35,7 @@ export function indexBreakdownByAssetId(
 
 interface WeightPosition {
   asset: { id: string }
-  moneyValues?: Record<string, { weight?: number } | undefined>
+  moneyValues?: Record<string, { weight?: number | null } | undefined>
 }
 interface WeightGroup {
   positions: WeightPosition[]
@@ -116,12 +118,14 @@ export interface PortfolioWeight {
   portfolioId: string
   portfolioCode: string
   portfolioName: string
-  /** Percentage of the view's market value */
-  weight: number
+  /** Percentage of the view's known market value; null when not known. */
+  weight: number | null
 }
 
 interface WeightedPosition {
-  moneyValues: { PORTFOLIO?: { marketValue: number } }
+  moneyValues: Partial<
+    Record<"PORTFOLIO" | "TRADE", { marketValue: number | null }>
+  >
   quantityValues: { total: number }
   portfolioBreakdown?: PortfolioBreakdown[]
 }
@@ -130,21 +134,25 @@ interface WeightedPosition {
  * Each portfolio's share of an aggregated view, heaviest first. A position's
  * value is split by the quantity each portfolio holds. Uses the PORTFOLIO
  * bucket, the only one in a single currency across every position.
- * `selected` portfolios that hold nothing are listed at zero.
+ * `selected` portfolios that hold nothing are listed at zero. The weights are
+ * of the known part: a holding without a value is in none, and a portfolio
+ * with nothing else has none. Nor has any when the view is worth zero or less,
+ * or a debt is left out of it.
  */
 export function portfolioWeights(
   positions: Record<string, WeightedPosition>,
   selected: Portfolio[] = [],
 ): PortfolioWeight[] {
-  const values = new Map<string, PortfolioWeight>()
+  type Row = Omit<PortfolioWeight, "weight"> & { parts: (number | null)[] }
+  const values = new Map<string, Row>()
   const entry = (
     portfolioId: string,
     portfolioCode: string,
     portfolioName: string,
-  ): PortfolioWeight => {
+  ): Row => {
     const existing = values.get(portfolioId)
     if (existing) return existing
-    const created = { portfolioId, portfolioCode, portfolioName, weight: 0 }
+    const created = { portfolioId, portfolioCode, portfolioName, parts: [] }
     values.set(portfolioId, created)
     return created
   }
@@ -152,25 +160,29 @@ export function portfolioWeights(
   for (const position of Object.values(positions)) {
     const total = position.quantityValues.total
     if (total === 0) continue
-    const marketValue = position.moneyValues.PORTFOLIO?.marketValue ?? 0
+    const marketValue = position.moneyValues.PORTFOLIO?.marketValue ?? null
     for (const row of position.portfolioBreakdown ?? []) {
-      entry(row.portfolioId, row.portfolioCode, row.portfolioName).weight +=
-        marketValue * (row.quantity / total)
+      const held = entry(row.portfolioId, row.portfolioCode, row.portfolioName)
+      held.parts.push(timesKnown(marketValue, row.quantity / total))
     }
   }
   for (const portfolio of selected) {
     entry(portfolio.id, portfolio.code, portfolio.name)
   }
 
-  const rows = [...values.values()]
-  const viewTotal = Math.abs(rows.reduce((sum, row) => sum + row.weight, 0))
+  const rows = [...values.values()].map(({ parts, ...row }) => ({
+    ...row,
+    value: knownTotal(parts),
+  }))
+  const leavesOutDebt = Object.values(positions).some(
+    (p) => (p.moneyValues.PORTFOLIO?.marketValue ?? null) === null && isDebt(p),
+  )
+  const total = leavesOutDebt ? null : knownTotal(rows.map((row) => row.value))
   return rows
-    .map((row) => ({
-      ...row,
-      weight: viewTotal === 0 ? 0 : (row.weight / viewTotal) * 100,
-    }))
+    .map(({ value, ...row }) => ({ ...row, weight: percentOf(value, total) }))
     .sort(
       (a, b) =>
-        b.weight - a.weight || a.portfolioCode.localeCompare(b.portfolioCode),
+        compareKnown(a.weight, b.weight, "desc") ||
+        a.portfolioCode.localeCompare(b.portfolioCode),
     )
 }

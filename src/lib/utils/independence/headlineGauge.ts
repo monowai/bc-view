@@ -1,9 +1,10 @@
 import type { FiMetrics, HeadlineMetric } from "types/independence"
+import { formatKnown } from "@lib/formatters"
 
 export interface HeadlineGauge {
   label: string
-  /** Raw percentage value used for colour theming. */
-  value: number
+  /** Raw percentage value used for colour theming; null when not known. */
+  value: number | null
   /** Pre-formatted text shown next to the label (e.g. "54.0%" or "3.3 / 13y"). */
   display: string
   /** 0-100 width for progress bars (already clamped). */
@@ -42,12 +43,12 @@ export function pickHeadlineGauge(
   metric: HeadlineMetric | undefined,
   fi: HeadlineFigures | undefined,
 ): HeadlineGauge {
-  const fiProgress = fi?.fiProgress ?? 0
+  const fiProgress = fi?.fiProgress ?? null
   const earlyRetirement: HeadlineGauge = {
     label: "Progress",
     value: fiProgress,
-    display: `${fiProgress.toFixed(1)}%`,
-    fillPercent: clamp(fiProgress),
+    display: formatKnown(fiProgress, (percent) => `${percent.toFixed(1)}%`),
+    fillPercent: clamp(fiProgress ?? 0),
     byline: "Progress toward FI Number",
   }
   if (metric === "RETIREMENT_AGE_FI" && fi?.retirementAgeFiProgress != null) {

@@ -125,6 +125,43 @@ describe("buildWealthJourneyChartData", () => {
     expect(chartData[0].annuitizedValue).toBe(0)
   })
 
+  it("shows what a year opens with where asked, as the chart beside it does", () => {
+    const { chartData, hasHousingLayer } = buildWealthJourneyChartData(
+      [
+        makeYear({ housingValue: 500_000, annuitizedValue: 10_000 }),
+        makeYear({
+          age: 46,
+          startingBalance: 103_000,
+          endingBalance: 107_000,
+          housingValue: 515_000,
+          annuitizedValue: 11_000,
+        }),
+      ],
+      true,
+    )
+    expect(hasHousingLayer).toBe(true)
+    expect(chartData).toEqual([
+      // What the property was worth as the first year opened is not answered,
+      // and without it the whole would seem to jump a year later.
+      { age: 45, planName: "My Independence Plan" },
+      {
+        age: 46,
+        planName: "My Independence Plan",
+        liquidValue: 103_000,
+        housingValue: 500_000,
+        annuitizedValue: 10_000,
+      },
+    ])
+  })
+
+  it("shows the first year's start when nothing is locked", () => {
+    const { chartData } = buildWealthJourneyChartData(
+      [makeYear(), makeYear({ age: 46, startingBalance: 103_000 })],
+      true,
+    )
+    expect(chartData.map((d) => d.liquidValue)).toEqual([100_000, 103_000])
+  })
+
   describe("netHousingValue", () => {
     it("returns raw housing when no CPF MA exists", () => {
       expect(netHousingValue({ housingValue: 500_000 })).toBe(500_000)

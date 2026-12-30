@@ -33,6 +33,7 @@ const projection = {
     {
       age: 65,
       year: 2040,
+      startingBalance: 95000,
       endingBalance: 90000,
       investment: 100,
       withdrawals: 50,
@@ -87,6 +88,13 @@ describe("TimelineTabContent — wealth and cash-flow chart frames", () => {
       expect(p.tick).toEqual({ fontSize: 12 })
       expect(p.tickFormatter(25000)).toBe("$25k")
     })
+  })
+
+  it("draws what each year opens with, the amount the FI chart has at that age", () => {
+    renderTab(false)
+    expect(mockCaptured.ComposedChart[0].data).toEqual([
+      { age: 65, liquidValue: 95000 },
+    ])
   })
 
   it("masks the money axis in privacy mode", () => {

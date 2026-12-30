@@ -21,8 +21,8 @@ import {
 } from "types/independence"
 import { Currency } from "types/beancounter"
 import { wizardMessages } from "@lib/independence/messages"
-import { currencySymbolFor } from "@lib/formatters"
-import { useIndependencePlanCurrency } from "@components/features/independence/useIndependencePlanCurrency"
+import { currencySymbolFor, formatCurrencySymbol } from "@lib/formatters"
+import { useFxRate } from "@hooks/useFxRate"
 import MathInput from "@components/ui/MathInput"
 import Spinner from "@components/ui/Spinner"
 import TabBar, { TabItem } from "@components/ui/TabBar"
@@ -118,12 +118,15 @@ export default function ExpensesStep({
   // own currency; picking a different currency here only adds a converted
   // read-out beside each one. Ephemeral — it is a way to sanity-check what
   // this lifestyle costs somewhere else, not a plan setting.
-  const { displayCurrency, setDisplayCurrency, fxRate, fxRateLoaded } =
-    useIndependencePlanCurrency(expensesCurrency)
-  const isConverted =
-    Boolean(displayCurrency) &&
-    displayCurrency !== expensesCurrency &&
-    fxRateLoaded
+  const [displayCurrency, setDisplayCurrency] = useState<string | null>(null)
+  const { rate, isPending: ratePending } = useFxRate(
+    expensesCurrency,
+    displayCurrency ?? undefined,
+  )
+  const isOtherCurrency =
+    displayCurrency !== null && displayCurrency !== expensesCurrency
+  // Null: nothing to show beside the plan's own amounts.
+  const fxRate = isOtherCurrency ? rate : null
   const { data: currenciesData } = useSwr<{ data: Currency[] }>(
     ccyKey,
     simpleFetcher(ccyKey),
@@ -142,8 +145,8 @@ export default function ExpensesStep({
       .map((c) => c.code)
       .filter((code) => code !== expensesCurrency),
   ]
-  const inDisplayCurrency = (amount: number): string =>
-    `${displaySymbol}${Math.round(amount * fxRate).toLocaleString()}`
+  const inDisplayCurrency = (amount: number, at: number): string =>
+    formatCurrencySymbol(Math.round(amount * at), displaySymbol)
 
   const categories = categoriesData?.data || []
   const systemCategories = categories.filter(
@@ -312,13 +315,13 @@ export default function ExpensesStep({
           {/* Display-currency overlay — read-only second opinion on the same
               stored amounts. */}
           <div className="mt-3 flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-            {isConverted && (
+            {fxRate !== null && (
               <>
                 <span
                   data-testid="converted-total"
                   className="text-lg font-semibold tabular-nums text-independence-700"
                 >
-                  ≈ {inDisplayCurrency(totalMonthlyExpenses)}
+                  ≈ {inDisplayCurrency(totalMonthlyExpenses, fxRate)}
                 </span>
                 <span
                   data-testid="display-fx-rate"
@@ -327,6 +330,11 @@ export default function ExpensesStep({
                   @ {fxRate.toFixed(4)}
                 </span>
               </>
+            )}
+            {isOtherCurrency && !ratePending && rate === null && (
+              <span role="status" className="text-xs text-independence-700">
+                {`There is no rate for ${displayCurrency} just now, so the amounts are in ${expensesCurrency}.`}
+              </span>
             )}
             <label
               htmlFor="expensesDisplayCurrency"
@@ -509,12 +517,12 @@ export default function ExpensesStep({
 
                       {/* Converted read-out — never editable, so it sits
                           outside the input rather than replacing its value. */}
-                      {isConverted && (
+                      {fxRate !== null && (
                         <span
                           data-testid="converted-row-amount"
                           className="shrink-0 text-xs tabular-nums text-gray-500"
                         >
-                          ≈ {inDisplayCurrency(amount)}
+                          ≈ {inDisplayCurrency(amount, fxRate)}
                         </span>
                       )}
 

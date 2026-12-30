@@ -5,6 +5,8 @@ import { getPositionsUrl } from "@utils/api/bcConfig"
 import { NextApiRequest, NextApiResponse } from "next"
 import { VALUE_IN_OPTIONS } from "types/constants"
 import { getReportCategory, REPORT_CATEGORIES } from "@utils/categoryMapping"
+import { leftOutOf, mergeLeftOut } from "@lib/leftOut"
+import type { LeftOut } from "types/beancounter"
 import { todayIso } from "@lib/formatters"
 
 interface HoldingWeight {
@@ -19,8 +21,11 @@ interface HoldingWeight {
 
 interface WeightsResponse {
   weights: HoldingWeight[]
+  /** Of the holdings whose value is known. */
   totalValue: number
   currency: string
+  /** The holdings with no known value: they have no weight. */
+  leftOut: LeftOut[]
 }
 
 export default async function holdingsWeights(
@@ -87,6 +92,7 @@ export default async function holdingsWeights(
         priceCurrency?: string
       }
     >()
+    const leftOut: LeftOut[] = []
     let totalValue = 0
     let currency = "USD"
 
@@ -134,8 +140,12 @@ export default async function holdingsWeights(
 
         // Use marketValue in portfolio currency
         const value =
-          position.moneyValues?.[VALUE_IN_OPTIONS.PORTFOLIO]?.marketValue || 0
-        if (value <= 0) continue
+          position.moneyValues?.[VALUE_IN_OPTIONS.PORTFOLIO]?.marketValue
+        if (value === null) {
+          leftOut.push(leftOutOf(position))
+          continue
+        }
+        if (!(value > 0)) continue
 
         const assetId = asset.id
 
@@ -191,6 +201,7 @@ export default async function holdingsWeights(
       weights,
       totalValue,
       currency,
+      leftOut: mergeLeftOut([leftOut]),
     }
 
     res.status(200).json(result)

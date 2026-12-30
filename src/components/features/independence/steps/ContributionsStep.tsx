@@ -52,12 +52,12 @@ function getNetRentalIncome(config: PrivateAssetConfig): number {
   return Math.max(0, config.monthlyRentalIncome - totalExpenses)
 }
 
-// Net rental income in plan currency; undefined while its FX rate is unknown.
+// Net rental income in plan currency; null while its FX rate is not known.
 function rentalInPlanCurrency(
   config: PrivateAssetConfig,
   planCurrency: string,
   fxRates: Record<string, number>,
-): number | undefined {
+): number | null {
   const netIncome = getNetRentalIncome(config)
   if (config.rentalCurrency === planCurrency) return netIncome
   return convertAt(
@@ -197,9 +197,9 @@ export default function ContributionsStep({
     return rates
   }, [fxData])
 
-  // Total rental income converted to plan currency. A rental whose rate has
-  // not arrived is left out (its row shows a placeholder) rather than added
-  // as if already in plan currency.
+  // Total rental income converted to plan currency. A rental without a rate is
+  // left out rather than added as if already in plan currency: its row shows a
+  // placeholder, and once the rates are in, a note names it.
   const totalRentalIncome = useMemo(() => {
     return rentalProperties
       .filter((c) => !excludedRentalIds.has(c.assetId))
@@ -209,6 +209,13 @@ export default function ContributionsStep({
         0,
       )
   }, [rentalProperties, excludedRentalIds, planCurrency, fxRates])
+  const rentalsWithoutRate = fxData
+    ? rentalProperties.filter(
+        (c) =>
+          !excludedRentalIds.has(c.assetId) &&
+          rentalInPlanCurrency(c, planCurrency, fxRates) === null,
+      )
+    : []
 
   // Watch income-related fields for summary
   const workingIncomeMonthly =
@@ -531,7 +538,7 @@ export default function ContributionsStep({
                       className={`text-sm font-medium ${isExcluded ? "text-gray-500 line-through" : "text-green-700"}`}
                     >
                       {planCurrency}{" "}
-                      {convertedIncome === undefined
+                      {convertedIncome === null
                         ? "–"
                         : Math.round(convertedIncome).toLocaleString()}
                       {needsConversion && (
@@ -548,6 +555,13 @@ export default function ContributionsStep({
                 )
               })}
             </div>
+            {rentalsWithoutRate.length > 0 && (
+              <p className="mt-2 text-xs text-gray-600">
+                {`Not counted, as no exchange rate is known: ${rentalsWithoutRate
+                  .map((c) => assetNames[c.assetId] || c.assetId)
+                  .join(", ")}`}
+              </p>
+            )}
             <p className="text-xs text-green-700 mt-2">
               <i className="fas fa-info-circle mr-1"></i>
               Net of expenses. Configure in Accounts &gt; Real Estate.

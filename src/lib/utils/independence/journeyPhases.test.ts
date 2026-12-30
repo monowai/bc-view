@@ -5,8 +5,10 @@ import {
   journeyPhasePlans,
   landingPlan,
   parseJourneyPhases,
+  planJourney,
   portfoliosForJourney,
   primaryJourney,
+  unlinkedPlanChoice,
 } from "./journeyPhases"
 
 function makeJourney(
@@ -311,5 +313,56 @@ describe("portfoliosForJourney", () => {
         journeysLoading: false,
       }),
     ).toEqual([])
+  })
+})
+
+describe("planJourney", () => {
+  const journeyWith = (
+    id: string,
+    planIds: string[] = [],
+  ): IndependencePlan => ({
+    ...makeJourney({ id }),
+    phases: JSON.stringify(planIds.map((planId) => ({ planId, fromAge: 60 }))),
+  })
+  const legacy = { id: "p1", independencePlanId: undefined }
+
+  it("is the journey the plan is linked to", () => {
+    const linked = { id: "p1", independencePlanId: "j2" }
+    expect(
+      planJourney(linked, [journeyWith("j1", ["p1"]), journeyWith("j2")])?.id,
+    ).toBe("j2")
+    expect(planJourney(linked, [journeyWith("j1")])).toBeUndefined()
+  })
+
+  it("is the only journey for a plan with no link", () => {
+    expect(planJourney(legacy, [journeyWith("j1")])?.id).toBe("j1")
+    expect(planJourney(legacy, [])).toBeUndefined()
+  })
+
+  it("is the one whose timeline names a plan with no link", () => {
+    expect(
+      planJourney(legacy, [journeyWith("j1"), journeyWith("j2", ["p1"])])?.id,
+    ).toBe("j2")
+  })
+
+  it("does not choose between several", () => {
+    expect(
+      planJourney(legacy, [journeyWith("j1"), journeyWith("j2")]),
+    ).toBeUndefined()
+  })
+})
+
+describe("unlinkedPlanChoice", () => {
+  const journey = makeJourney({ id: "j1", neverSellIlliquid: true })
+
+  it("is the journey's choice for a plan with no link to it", () => {
+    expect(unlinkedPlanChoice({}, journey)).toBe(true)
+  })
+
+  it("is left to svc-retire for a linked plan, and without a journey", () => {
+    expect(
+      unlinkedPlanChoice({ independencePlanId: journey.id }, journey),
+    ).toBeUndefined()
+    expect(unlinkedPlanChoice({}, undefined)).toBeUndefined()
   })
 })

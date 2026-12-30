@@ -12,6 +12,7 @@ import type {
   MonteCarloResult,
   RetirementPlan,
 } from "types/independence"
+import type { PropertyChoice } from "@components/features/independence/usePropertyChoice"
 import type { CompositeMonteCarloRunArgs } from "@components/features/independence/useCompositeMonteCarloSimulation"
 
 /**
@@ -54,6 +55,11 @@ export interface CompositeProjectionValue {
   compositeWorkScenarioId: string | undefined
   setCompositeWorkScenarioId: (id: string | undefined) => void
   /**
+   * Whether property may be sold for want of money. A change re-runs the
+   * projection, and a stress test already on the page.
+   */
+  property: PropertyChoice
+  /**
    * Re-run the projection for the same request. For levers that change a
    * stage plan in place (its rates, its inheritance) — the request the
    * projection keys off is unchanged, so nothing else would re-fetch it.
@@ -65,6 +71,8 @@ export interface CompositeProjectionValue {
    * falling back to a local derivation for first paint (bc-view #1144).
    */
   currentAge?: number
+  /** No stage could be laid out, as the owner's date of birth is not set. */
+  needsBirthDate: boolean
 
   // Results
   projection: CompositeProjectionResult | undefined
@@ -72,7 +80,7 @@ export interface CompositeProjectionValue {
   isLoading: boolean
   /** See useCompositeProjection — 'no answer yet' vs 'asked and got nothing'. */
   isSettled: boolean
-  error: string | null
+  error: Error | null
 
   /** The one stress run shared by the verdict and the chart. */
   mc: CompositeMonteCarloState

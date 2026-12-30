@@ -15,14 +15,30 @@ import { useAssetBreakdown } from "@components/features/independence"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import Spinner from "@components/ui/Spinner"
 import Alert from "@components/ui/Alert"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
+import { restingSlider } from "@components/features/independence/restingSlider"
 import { plansKey, projectionKey } from "@utils/api/client/independence"
+import { throwIfFailed } from "@utils/api/client/request"
+import {
+  currentAgeFromSettings,
+  planRetirementAge,
+} from "@lib/independence/age"
+import { lessKnown } from "@lib/known"
 
 const PROJECTION_DEBOUNCE_MS = 300
 
+/** Whose ages the sliders start from. An age never set is not guessed. */
+interface OwnerAges {
+  currentAge?: number
+  retirementAge?: number
+  lifeExpectancy?: number
+}
+
 interface Sliders {
-  currentAge: number
-  retirementAge: number
-  lifeExpectancy: number
+  /** An age is null when it is not set: shown so, and left out of requests. */
+  currentAge: number | null
+  retirementAge: number | null
+  lifeExpectancy: number | null
   liquidAssets: number
   monthlyExpenses: number
   pensionMonthly: number
@@ -32,39 +48,15 @@ interface Sliders {
   inflationRate: number
 }
 
-const DEFAULT_LIFE_EXPECTANCY = 90
-const DEFAULT_CURRENT_AGE = 50
-
 function planToSliders(
   plan: RetirementPlan,
   liquidFromAssets: number,
-  settingsYearOfBirth: number | undefined,
-  settingsLifeExpectancy: number | undefined,
-  resolvedRetirementAge?: number,
+  owner: OwnerAges,
 ): Sliders {
-  const currentYear = new Date().getFullYear()
-  // RetirementPlan entity doesn't persist yearOfBirth/lifeExpectancy —
-  // those live on UserIndependenceSettings. Fall through plan → settings →
-  // sensible default. Without this Wookie-shape plans (no yearOfBirth on
-  // settings, no lifeExpectancy on plan) produced NaN slider bounds and
-  // crashed the page.
-  const yearOfBirth = plan.yearOfBirth ?? settingsYearOfBirth
-  const currentAge = yearOfBirth
-    ? currentYear - yearOfBirth
-    : DEFAULT_CURRENT_AGE
-  const lifeExpectancy =
-    plan.lifeExpectancy ?? settingsLifeExpectancy ?? DEFAULT_LIFE_EXPECTANCY
-  // Shared plans pass `resolvedRetirementAge` from the projection's
-  // planInputs echo (server-resolved from the OWNER's settings).
-  // currentAge+5 is the wrong baseline for shared — Ruby retires ~15
-  // years from now, not 5.
-  const retirementAge =
-    resolvedRetirementAge ??
-    Math.min(lifeExpectancy - 1, Math.max(currentAge + 1, currentAge + 5))
   return {
-    currentAge,
-    retirementAge,
-    lifeExpectancy,
+    currentAge: owner.currentAge ?? null,
+    retirementAge: owner.retirementAge ?? null,
+    lifeExpectancy: plan.lifeExpectancy ?? owner.lifeExpectancy ?? null,
     liquidAssets: Math.round(liquidFromAssets),
     monthlyExpenses: plan.monthlyExpenses,
     pensionMonthly: plan.pensionMonthly,
@@ -82,9 +74,9 @@ interface LocalMetrics {
   bridgePct: number | null
   covPct: number
   pvToday: number | null
-  bridgeYears: number
-  yearsToRetirement: number
-  yearsInRetirement: number
+  bridgeYears: number | null
+  yearsToRetirement: number | null
+  yearsInRetirement: number | null
   realReturnRate: number
   netMonthlyExpenses: number
   totalMonthlyIncome: number
@@ -96,9 +88,19 @@ function annuityPv(rate: number, periods: number): number {
   return (1 - Math.pow(1 + rate, -periods)) / rate
 }
 
+/** Years between two ages, at least [floor]: null when either is not set. */
+function yearsBetween(
+  from: number | null,
+  to: number | null,
+  floor: number,
+): number | null {
+  const years = lessKnown(to, from)
+  return years === null ? null : Math.max(floor, years)
+}
+
 function computeLocal(s: Sliders): LocalMetrics {
-  const yearsToRetirement = Math.max(1, s.retirementAge - s.currentAge)
-  const yearsInRetirement = Math.max(0, s.lifeExpectancy - s.retirementAge)
+  const yearsToRetirement = yearsBetween(s.currentAge, s.retirementAge, 1)
+  const yearsInRetirement = yearsBetween(s.retirementAge, s.lifeExpectancy, 0)
   const pensionMonthly =
     s.pensionMonthly + s.socialSecurityMonthly + s.otherIncomeMonthly
   const totalMonthlyIncome = pensionMonthly
@@ -110,6 +112,8 @@ function computeLocal(s: Sliders): LocalMetrics {
   let raPct: number | null = null
   let pvToday: number | null = null
   if (
+    yearsToRetirement !== null &&
+    yearsInRetirement !== null &&
     yearsInRetirement > 0 &&
     fiNumber > 0 &&
     pensionMonthly > 0 &&
@@ -125,7 +129,11 @@ function computeLocal(s: Sliders): LocalMetrics {
   const annualExp = s.monthlyExpenses * 12
   const bridgeYears =
     annualExp > 0 ? s.liquidAssets / annualExp : yearsToRetirement
-  if (yearsToRetirement > 0 && pensionMonthly > 0) {
+  if (
+    yearsToRetirement !== null &&
+    bridgeYears !== null &&
+    pensionMonthly > 0
+  ) {
     bridgePct = Math.min((bridgeYears / yearsToRetirement) * 100, 100)
   }
 
@@ -159,6 +167,11 @@ const fmtPct = (n: number | null | undefined, digits = 1): string =>
 
 const fmtMoney = (currency: string, n: number | null | undefined): string =>
   n == null ? "—" : `${currency} ${fmt(Math.round(n))}`
+
+const fmtYears = (n: number | null | undefined, digits = 0): string =>
+  n == null ? "—" : `${n.toFixed(digits)}y`
+
+const fmtAge = (n: number | null): string => (n === null ? "not set" : `${n}`)
 
 function colorFor(pct: number | null | undefined): string {
   if (pct == null) return "bg-gray-300"
@@ -245,7 +258,8 @@ function Gauge({
 
 interface SliderFieldProps {
   label: string
-  value: number
+  /** Null when not set. */
+  value: number | null
   min: number
   max: number
   step: number
@@ -262,7 +276,7 @@ function SliderField({
   format,
   onChange,
 }: SliderFieldProps): React.ReactElement {
-  const display = format ? format(value) : fmt(value)
+  const display = value === null ? "Not set" : (format ?? fmt)(value)
   return (
     <div className="mb-3">
       <label className="flex justify-between text-xs text-gray-500 mb-1">
@@ -274,8 +288,8 @@ function SliderField({
         min={min}
         max={max}
         step={step}
-        value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
+        {...restingSlider(value, min, onChange)}
+        aria-valuetext={display}
         className="w-full accent-independence-600"
       />
     </div>
@@ -288,7 +302,7 @@ function IndependenceDebug(): React.ReactElement {
   const [projection, setProjection] = useState<RetirementProjection | null>(
     null,
   )
-  const [projError, setProjError] = useState<string | null>(null)
+  const [projError, setProjError] = useState<Error | null>(null)
   const [projLoading, setProjLoading] = useState(false)
   // Last POSTed body — surfaced on the debug page so any viewer-scoped
   // value sneaking into a shared-plan projection request is visible
@@ -356,16 +370,21 @@ function IndependenceDebug(): React.ReactElement {
   // `selectedPlan` is compared by reference (it can change without its id
   // changing, e.g. after the plans list refreshes) and the rest as a
   // primitive signature.
+  const ownerAges: OwnerAges = isSharedPlan
+    ? (projection?.planInputs ?? {})
+    : {
+        currentAge: currentAgeFromSettings(settings),
+        retirementAge: planRetirementAge(settings),
+        lifeExpectancy: settings?.lifeExpectancy,
+      }
   const seedSignature = [
     assets.hasAssets,
     assets.liquidAssets,
-    settings?.yearOfBirth,
-    settings?.lifeExpectancy,
+    ownerAges.currentAge,
+    ownerAges.retirementAge,
+    ownerAges.lifeExpectancy,
     isSharedPlan,
     projection?.liquidAssets,
-    projection?.planInputs?.yearOfBirth,
-    projection?.planInputs?.lifeExpectancy,
-    projection?.planInputs?.retirementAge,
   ].join("|")
   const [prevSeed, setPrevSeed] = useState<{
     plan: typeof selectedPlan
@@ -377,24 +396,10 @@ function IndependenceDebug(): React.ReactElement {
       const seedLiquid = isSharedPlan
         ? (projection?.liquidAssets ?? 0)
         : assets.liquidAssets
-      const seedYearOfBirth = isSharedPlan
-        ? projection?.planInputs?.yearOfBirth
-        : settings?.yearOfBirth
-      const seedLifeExpectancy = isSharedPlan
-        ? projection?.planInputs?.lifeExpectancy
-        : settings?.lifeExpectancy
-      const seedRetirementAge = isSharedPlan
-        ? projection?.planInputs?.retirementAge
-        : undefined
-      setSliders(
-        planToSliders(
-          selectedPlan,
-          seedLiquid,
-          seedYearOfBirth,
-          seedLifeExpectancy,
-          seedRetirementAge,
-        ),
-      )
+      // Nothing to slide from when something held has no known value.
+      if (seedLiquid !== null) {
+        setSliders(planToSliders(selectedPlan, seedLiquid, ownerAges))
+      }
     }
   }
 
@@ -426,22 +431,21 @@ function IndependenceDebug(): React.ReactElement {
           includeDebug: true,
         }
         if (!isSharedPlan) {
-          body.currentAge = sliders.currentAge
-          body.retirementAge = sliders.retirementAge
-          body.lifeExpectancy = sliders.lifeExpectancy
+          body.currentAge = sliders.currentAge ?? undefined
+          body.retirementAge = sliders.retirementAge ?? undefined
+          body.lifeExpectancy = sliders.lifeExpectancy ?? undefined
           body.liquidAssets = sliders.liquidAssets
           body.nonSpendableAssets = assets.nonSpendableAssets
         }
-        setLastRequestBody(body)
+        const sent = JSON.stringify(body)
+        setLastRequestBody(JSON.parse(sent))
         const res = await fetch(projectionKey(selectedPlan.id), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: sent,
           signal: controller.signal,
         })
-        if (!res.ok) {
-          throw new Error(`Projection failed: ${res.status}`)
-        }
+        await throwIfFailed(res, `Projection failed: ${res.status}`)
         const result: ProjectionResponse = await res.json()
         if (!controller.signal.aborted) {
           setProjection(result.data)
@@ -449,7 +453,7 @@ function IndependenceDebug(): React.ReactElement {
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return
         if (!controller.signal.aborted) {
-          setProjError(err instanceof Error ? err.message : String(err))
+          setProjError(err instanceof Error ? err : new Error(String(err)))
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -549,7 +553,7 @@ function IndependenceDebug(): React.ReactElement {
                 <SliderField
                   label="Retirement age"
                   value={sliders.retirementAge}
-                  min={Math.max(sliders.currentAge + 1, 40)}
+                  min={Math.max((sliders.currentAge ?? 0) + 1, 40)}
                   max={80}
                   step={1}
                   onChange={updateSlider("retirementAge")}
@@ -557,7 +561,7 @@ function IndependenceDebug(): React.ReactElement {
                 <SliderField
                   label="Life expectancy"
                   value={sliders.lifeExpectancy}
-                  min={Math.max(sliders.retirementAge + 1, 70)}
+                  min={Math.max((sliders.retirementAge ?? 0) + 1, 70)}
                   max={105}
                   step={1}
                   onChange={updateSlider("lifeExpectancy")}
@@ -634,7 +638,12 @@ function IndependenceDebug(): React.ReactElement {
               <div>
                 {projError && (
                   <div className="mb-3">
-                    <Alert>{projError}</Alert>
+                    <Alert>
+                      <ProjectionFailure
+                        error={projError}
+                        isSharedPlan={isSharedPlan}
+                      />
+                    </Alert>
                   </div>
                 )}
 
@@ -645,12 +654,13 @@ function IndependenceDebug(): React.ReactElement {
                     </strong>
                     {projLoading && <Spinner label="Recalculating…" />}
                   </div>
-                  Age <b>{sliders.currentAge}</b>, retire at{" "}
-                  <b>{sliders.retirementAge}</b> (in {local?.yearsToRetirement}
-                  y), live to <b>{sliders.lifeExpectancy}</b>. Liquid{" "}
+                  Age <b>{fmtAge(sliders.currentAge)}</b>, retire at{" "}
+                  <b>{fmtAge(sliders.retirementAge)}</b> (in{" "}
+                  {fmtYears(local?.yearsToRetirement)}), live to{" "}
+                  <b>{fmtAge(sliders.lifeExpectancy)}</b>. Liquid{" "}
                   <b>{fmtMoney(currency, sliders.liquidAssets)}</b>. Expenses{" "}
                   <b>{fmtMoney(currency, sliders.monthlyExpenses)}/mo</b>.
-                  Guaranteed income from {sliders.retirementAge}:{" "}
+                  Guaranteed income from {fmtAge(sliders.retirementAge)}:{" "}
                   <b>
                     {fmtMoney(
                       currency,
@@ -687,8 +697,8 @@ function IndependenceDebug(): React.ReactElement {
                       <b>
                         {fmtMoney(currency, fiMetrics?.pvGuaranteedIncomeToday)}
                       </b>{" "}
-                      ({local?.yearsInRetirement}y of income starting in{" "}
-                      {local?.yearsToRetirement}y). Local PV:{" "}
+                      ({fmtYears(local?.yearsInRetirement)} of income starting
+                      in {fmtYears(local?.yearsToRetirement)}). Local PV:{" "}
                       <b>{fmtMoney(currency, local?.pvToday)}</b>.
                     </>
                   }
@@ -701,18 +711,14 @@ function IndependenceDebug(): React.ReactElement {
                   localPct={local?.bridgePct}
                   metaParts={
                     <>
-                      Liquid covers{" "}
-                      <b>
-                        {fiMetrics?.bridgeYears != null
-                          ? `${fiMetrics.bridgeYears.toFixed(1)}y`
-                          : "—"}
-                      </b>{" "}
+                      Liquid covers <b>{fmtYears(fiMetrics?.bridgeYears, 1)}</b>{" "}
                       of full expenses (backend). Local:{" "}
-                      <b>{local?.bridgeYears.toFixed(1)}y</b>. Need{" "}
+                      <b>{fmtYears(local?.bridgeYears, 1)}</b>. Need{" "}
                       <b>
-                        {fiMetrics?.bridgeYearsNeeded ??
-                          local?.yearsToRetirement}
-                        y
+                        {fmtYears(
+                          fiMetrics?.bridgeYearsNeeded ??
+                            local?.yearsToRetirement,
+                        )}
                       </b>{" "}
                       of bridge.
                     </>
@@ -940,10 +946,12 @@ function IndependenceDebug(): React.ReactElement {
                       </b>
                     </div>
                     <div>
-                      yearsToRetirement: <b>{local?.yearsToRetirement}</b>
+                      yearsToRetirement:{" "}
+                      <b>{local?.yearsToRetirement ?? "—"}</b>
                     </div>
                     <div>
-                      yearsInRetirement: <b>{local?.yearsInRetirement}</b>
+                      yearsInRetirement:{" "}
+                      <b>{local?.yearsInRetirement ?? "—"}</b>
                     </div>
                     <div>
                       rentalIncomeMonthly (backend):{" "}

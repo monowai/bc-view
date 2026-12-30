@@ -1,7 +1,7 @@
 import React from "react"
 import useSwr from "swr"
 import { marketsKey, simpleFetcher } from "@utils/api/fetchHelper"
-import { formatQuantity, todayIso } from "@utils/formatters"
+import { formatCurrency, formatQuantity, todayIso } from "@utils/formatters"
 import type { Market, ReconcilePreviewRow } from "types/beancounter"
 import {
   chooseAmong,
@@ -261,7 +261,11 @@ export default function HoldingsTable({
                   )}
                 </td>
                 <td className={cellClass}>
-                  {preview?.trnType === "ADD" ? (
+                  {preview?.costEstimated ? (
+                    <span className="text-xs text-gray-600">
+                      The record date
+                    </span>
+                  ) : preview?.trnType === "ADD" ? (
                     <>
                       <input
                         type="date"
@@ -298,6 +302,11 @@ export default function HoldingsTable({
                     }
                     className={`${inputClass} w-32 text-right`}
                   />
+                  {preview?.costEstimated && preview.cost != null && (
+                    <span className="block text-xs text-gray-600 mt-1 tabular-nums">
+                      {`Estimated: ${formatCurrency(preview.cost)}`}
+                    </span>
+                  )}
                 </td>
                 <td className={cellClass}>
                   <RowStatusCell

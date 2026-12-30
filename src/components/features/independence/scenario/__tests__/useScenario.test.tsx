@@ -77,6 +77,13 @@ describe("useScenario", () => {
     expect(result.current.isDirty).toBe(false)
   })
 
+  it("is the plan's own again once a slider is back where it was", () => {
+    const { result } = renderHook(() => useScenario(plan, settings))
+    act(() => result.current.setScenario({ liquidAssets: 100_000 }))
+    act(() => result.current.setScenario({ liquidAssets: null }))
+    expect(result.current.isDirty).toBe(false)
+  })
+
   it("does NOT re-seed when plan reference changes after initial seed", () => {
     // User in mid-edit; a save reloads `plan` with new updatedDate. We must
     // preserve the user's slider changes.

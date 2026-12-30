@@ -1,6 +1,7 @@
 export * from "./beancounter/trn"
 export * from "./beancounter/tradeActions"
 export * from "./beancounter/holdings"
+export * from "./beancounter/leftOut"
 export * from "./beancounter/portfolio"
 export * from "./beancounter/asset"
 export * from "./beancounter/user"

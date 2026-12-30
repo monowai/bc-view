@@ -13,6 +13,7 @@ import { wizardMessages } from "@lib/independence/messages"
 import { normalizeAllocation } from "@lib/independence/planHelpers"
 import { toPercent } from "@lib/independence/conversions"
 import { journeyAssumptionsHref } from "@lib/independence/editPhase"
+import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
 import MathInput from "@components/ui/MathInput"
 import { INPUT_CLS_BASE } from "@lib/ui/formClasses"
@@ -95,6 +96,7 @@ export default function AssumptionsStep({
 }: AssumptionsStepProps): React.ReactElement {
   const hasAppliedAllocation = useRef(false)
   const [isLoadingAllocation, setIsLoadingAllocation] = useState(false)
+  const [allocationKnown, setAllocationKnown] = useState(true)
 
   // Withdrawal order only matters once there's a wrapper pool to order
   // against liquid — same signal EditPlanDetailsModal uses.
@@ -131,10 +133,25 @@ export default function AssumptionsStep({
         .then((res) => res.json())
         .then((response: AllocationResponse) => {
           if (response.data) {
-            const { cashAllocation, equityAllocation, housingAllocation } =
-              response.data
-            const total = cashAllocation + equityAllocation + housingAllocation
-            if (total > 0) {
+            const {
+              totalValue,
+              cashAllocation,
+              equityAllocation,
+              housingAllocation,
+            } = response.data
+            // Without a value for everything held there is no split to copy,
+            // nor of a total that is zero or less.
+            const hasSplit =
+              cashAllocation !== null &&
+              equityAllocation !== null &&
+              housingAllocation !== null
+            setAllocationKnown(
+              hasSplit || (totalValue !== null && totalValue <= 0),
+            )
+            if (
+              hasSplit &&
+              cashAllocation + equityAllocation + housingAllocation > 0
+            ) {
               const norm = normalizeAllocation(
                 equityAllocation,
                 cashAllocation,
@@ -292,6 +309,11 @@ export default function AssumptionsStep({
           ></i>
         </button>
 
+        {!allocationKnown && (
+          <Alert variant="info" className="mb-4">
+            {msg.allocationNotKnown}
+          </Alert>
+        )}
         {openSections.allocation && (
           <div className="px-4 py-4 space-y-4">
             <div className="flex items-center justify-between">

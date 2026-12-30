@@ -5,15 +5,19 @@ import { withPageAuthRequired } from "@auth0/nextjs-auth0/client"
 import { ccyKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { errorOut } from "@components/errors/ErrorOut"
 import { rootLoader } from "@components/ui/PageLoader"
-import { Currency, FxResponse, HoldingContract } from "types/beancounter"
+import Spinner from "@components/ui/Spinner"
+import { Currency, HoldingContract } from "types/beancounter"
 import { ValueIn } from "@components/features/holdings/GroupByOptions"
 import {
+  slicesTotal,
   transformToAllocationSlices,
   GroupingMode,
 } from "@lib/allocation/aggregateHoldings"
 import AllocationChart from "@components/features/allocation/AllocationChart"
 import AllocationControls from "@components/features/allocation/AllocationControls"
-import { postFxRates } from "@utils/api/client/fx"
+import { useFxRate } from "@hooks/useFxRate"
+import { convertAt } from "@lib/currency"
+import { totalsViewOf } from "@lib/holdings/calculateHoldings"
 import { aggregatedHoldingsCodesKey } from "@utils/api/client/holdings"
 
 export default withPageAuthRequired(function Allocation(): React.ReactElement {
@@ -31,8 +35,6 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
 
   // Currency display state (same pattern as portfolios)
   const [displayCurrency, setDisplayCurrency] = useState<Currency | null>(null)
-  const [baseCurrency, setBaseCurrency] = useState<Currency | null>(null)
-  const [fxRate, setFxRate] = useState<number>(1)
 
   const { data, error, isLoading } = useSwr<{ data: HoldingContract }>(
     aggregatedHoldingsKey,
@@ -50,35 +52,19 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
 
   // Set default display currency from portfolio's currency
   useEffect(() => {
-    if (data?.data?.portfolio?.currency && !baseCurrency) {
-      const portfolioCurrency = data.data.portfolio.currency
-      setBaseCurrency(portfolioCurrency)
-      setDisplayCurrency(portfolioCurrency)
+    if (data?.data?.portfolio?.currency && !displayCurrency) {
+      setDisplayCurrency(data.data.portfolio.currency)
     }
-  }, [data, baseCurrency])
+  }, [data, displayCurrency])
 
-  // Fetch FX rate when display currency changes
-  useEffect(() => {
-    if (!baseCurrency || !displayCurrency) return
-    if (baseCurrency.code === displayCurrency.code) {
-      setFxRate(1)
-      return
-    }
+  // svc-position's total of this view, in the currency its values are in
+  const total = data?.data?.totals[totalsViewOf(data.data, valueIn)]
+  const baseCurrency = total?.currency ?? data?.data?.portfolio.currency
 
-    postFxRates({
-      rateDate: "today",
-      pairs: [{ from: baseCurrency.code, to: displayCurrency.code }],
-    })
-      .then((res) => res.json())
-      .then((fxResponse: FxResponse) => {
-        const pairKey = `${baseCurrency.code}:${displayCurrency.code}`
-        const rate = fxResponse.data?.rates?.[pairKey]?.rate
-        if (rate) {
-          setFxRate(rate)
-        }
-      })
-      .catch(console.error)
-  }, [baseCurrency, displayCurrency])
+  const { rate: fxRate, isPending: ratePending } = useFxRate(
+    baseCurrency?.code,
+    displayCurrency?.code,
+  )
 
   const allocationData = useMemo(() => {
     if (!data?.data) return []
@@ -86,13 +72,14 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
     // Apply FX rate to values
     return slices.map((slice) => ({
       ...slice,
-      value: slice.value * fxRate,
+      value: convertAt(slice.value, fxRate),
     }))
   }, [data, groupBy, valueIn, fxRate])
 
-  const totalValue = useMemo(() => {
-    return allocationData.reduce((sum, slice) => sum + slice.value, 0)
-  }, [allocationData])
+  const totalValue =
+    total?.marketValue === undefined
+      ? slicesTotal(allocationData)
+      : convertAt(total.marketValue, fxRate)
 
   const currencySymbol = useMemo(() => {
     return displayCurrency?.symbol || "$"
@@ -154,11 +141,17 @@ export default withPageAuthRequired(function Allocation(): React.ReactElement {
           onValueInChange={setValueIn}
         />
 
-        <AllocationChart
-          data={allocationData}
-          totalValue={totalValue}
-          currencySymbol={currencySymbol}
-        />
+        {ratePending ? (
+          <div className="py-16 text-center">
+            <Spinner label="Loading..." size="lg" />
+          </div>
+        ) : (
+          <AllocationChart
+            data={allocationData}
+            totalValue={totalValue}
+            currencySymbol={currencySymbol}
+          />
+        )}
       </div>
     </div>
   )

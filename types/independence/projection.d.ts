@@ -1,3 +1,4 @@
+import type { LeftOut } from "types/beancounter"
 import type { HeadlineMetric, PrimaryStrategy, WithdrawalOrder } from "./plan"
 
 // ============ Projection Warnings ============
@@ -7,11 +8,35 @@ import type { HeadlineMetric, PrimaryStrategy, WithdrawalOrder } from "./plan"
  */
 export type ProjectionWarning =
   | "RENTAL_INCOME_UNAVAILABLE"
+  | "PENSION_CONFIGS_UNAVAILABLE"
   | "NO_EXPENSES"
   | "VALUATION_UNAVAILABLE"
   | "WORK_SCENARIO_MISSING"
+  | "SPEND_BUDGET_UNAVAILABLE"
+  | "SPEND_FX_UNAVAILABLE"
+
+/** A planned sale that changes nothing: outside the years of its plan, or of a home already sold by then. */
+export interface UnreachedSale {
+  planId: string
+  assetId: string
+  disposalAge: number
+  description?: string | null
+}
 
 // ============ Projections ============
+/**
+ * Why a property is sold: PLANNED is one of the owner's own planned sales,
+ * OUT_OF_MONEY a sale to keep paying for spending when savings run low.
+ */
+export type PropertySaleReason = "PLANNED" | "OUT_OF_MONEY"
+
+/** One reason property is sold in a projected year. */
+export interface PropertySale {
+  reason: PropertySaleReason
+  /** What the sale put into savings, in the row's currency; 0 when all of it bought a new home. */
+  amount: number
+}
+
 export interface ProjectionRequest {
   /** Total assets (liquid + non-spendable). Auto-resolved if portfolioIds provided. */
   totalAssets?: number
@@ -144,6 +169,8 @@ export interface YearlyAccumulation {
    * sub-accounts) whose withdrawal tax treatment differs from the rest of the
    * balance. Undefined/null when no wrapper configs exist for the plan. */
   shieldedValue?: number
+  /** The year's sales, empty without one. Absent from an older svc-retire. */
+  propertySales?: PropertySale[]
 }
 
 /** Breakdown of income sources for a projection year */
@@ -193,6 +220,8 @@ export interface YearlyProjection {
   totalWealth: number
   /** True if property was liquidated this year (when liquid assets fell below 10%) */
   propertyLiquidated?: boolean
+  /** The year's sales, empty without one. Absent from an older svc-retire. */
+  propertySales?: PropertySale[]
   /** Net life event amount (income - expense) for this year */
   lifeEventAmount?: number
   /**
@@ -234,6 +263,11 @@ export interface FiMetrics {
   netMonthlyExpenses: number
   /** Total monthly income (pension + social security + other + rental) */
   totalMonthlyIncome: number
+  /**
+   * The part of {@link totalMonthlyIncome} that is paid now, which
+   * {@link netMonthlyExpenses} takes off. Absent from an older svc-retire.
+   */
+  incomeInPaymentMonthly?: number | null
   /** Savings rate as percentage of working income (null if not working) */
   savingsRate?: number
   /** Estimated years to reach FI using nominal returns (null if already FI or no savings) */
@@ -437,11 +471,21 @@ export interface PathToHorizon {
   requiredReturnRate: number | null
 }
 
+/** What the liquid assets of a plan can be asked as; in the plan's currency. */
+export interface LiquidAssetsWhatIf {
+  /** What is held, whatever was asked. */
+  actual: number
+  /** The least that can be asked: accounts with rules of their own stay as held. */
+  least: number
+}
+
 export interface RetirementProjection {
   planId: string
   asOfDate: string
   totalAssets: number
   liquidAssets: number
+  /** Null when no other amount can be asked; an older svc-retire leaves it out. */
+  liquidAssetsWhatIf?: LiquidAssetsWhatIf | null
   monthlyExpenses: number
   runwayMonths: number
   runwayYears: number
@@ -468,12 +512,20 @@ export interface RetirementProjection {
   liquidationThresholdPercent?: number
   /** Financial Independence (FIRE) metrics */
   fiMetrics?: FiMetrics
-  /** Age at which FI is achieved (liquid assets >= FI number) */
-  fiAchievementAge?: number
+  /**
+   * First age whose year opens with the FI number, risen with prices since
+   * today; null when it is never reached.
+   */
+  fiAchievementAge?: number | null
   /** FIRE path projections - what happens if you retire at FI age instead of planned retirement */
   firePathProjections?: YearlyProjection[]
   /** The original plan currency before display conversion */
   planCurrency?: string
+  /**
+   * What is held today by category, pensions in no portfolio included; in
+   * display currency. Empty when the amounts were entered or sent.
+   */
+  assetBreakdown?: Array<{ category: string; value: number }>
   /** FX rate applied for display conversion (1.0 if same as planCurrency) */
   displayFxRate?: number
   /** Plan input values used in calculations (in display currency) */
@@ -529,6 +581,13 @@ export interface RetirementProjection {
   cpfLifeAge?: number
   /** Data quality warnings - empty means all data fetched successfully */
   warnings?: ProjectionWarning[]
+  /**
+   * Holdings the figures were worked out without, as their value is not known.
+   * Absent from an older svc-retire.
+   */
+  leftOut?: LeftOut[]
+  /** Absent from an older svc-retire. */
+  unreachedSales?: UnreachedSale[]
   /** Plan-level insights derived from the projection (Plan Insights list). */
   findings?: Finding[]
   /**
@@ -591,4 +650,27 @@ export interface ScenarioResult {
 
 export interface ScenarioComparison {
   scenarios: ScenarioResult[]
+}
+
+/** What POST /projection/lump-sum takes: a lump sum policy and its premiums. */
+export interface LumpSumProjectionRequest {
+  monthlyContribution: number
+  /** Decimal fraction. */
+  expectedReturnRate: number
+  currentAge: number
+  payoutAge: number
+  /** Decimal fraction the premiums rise by each year; svc-retire takes 2.5% without it. */
+  inflationRate?: number
+  /** Premiums stop at this age; svc-retire takes them until the payout without it. */
+  retirementAge?: number
+  /** What is in the policy today; an older svc-retire leaves it out of the payout. */
+  startingBalance?: number
+}
+
+/** What those premiums come to when the policy pays. */
+export interface LumpSumProjection {
+  projectedPayout: number
+  totalContributions: number
+  interestEarned: number
+  yearsToMaturity: number
 }

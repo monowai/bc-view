@@ -1,4 +1,5 @@
 import React from "react"
+import { formatPercent, NO_FIGURE } from "@lib/formatters"
 import { holdingYears, formatHoldingPeriod } from "@lib/holdings/holdingPeriod"
 
 interface ProgressBarProps {
@@ -55,7 +56,8 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
 }
 
 interface AlphaProgressProps {
-  irr: number
+  /** Null when the holding has no return: no bar, and no figure. */
+  irr: number | null
   lastTradeDate?: string
   className?: string
 }
@@ -87,7 +89,8 @@ export const AlphaProgress: React.FC<AlphaProgressProps> = ({
     return irr * timeFactor
   }
 
-  const timeWeightedAlpha = calculateTimeWeightedAlpha(irr, lastTradeDate)
+  const timeWeightedAlpha =
+    irr === null ? null : calculateTimeWeightedAlpha(irr, lastTradeDate)
 
   // Determine color based on time-weighted alpha performance
   const getColor = (alpha: number): "blue" | "green" | "purple" | "gray" => {
@@ -106,11 +109,11 @@ export const AlphaProgress: React.FC<AlphaProgressProps> = ({
       </div>
       <div className="flex-1">
         <ProgressBar
-          value={Math.abs(timeWeightedAlpha)}
+          value={Math.abs(timeWeightedAlpha ?? 0)}
           maxValue={0.3} // Show relative to 30% max for IRR scaling
           showLabel={false} // We'll show our own label
           size="sm"
-          color={getColor(timeWeightedAlpha)}
+          color={getColor(timeWeightedAlpha ?? 0)}
         />
       </div>
 
@@ -120,8 +123,13 @@ export const AlphaProgress: React.FC<AlphaProgressProps> = ({
         style={{ zIndex: 9999 }}
       >
         <div className="font-semibold">Time-Weighted Alpha</div>
-        <div>Raw IRR: {(irr * 100).toFixed(1)}%</div>
-        <div>Adjusted Alpha: {(timeWeightedAlpha * 100).toFixed(1)}%</div>
+        <div>Raw IRR: {irr === null ? NO_FIGURE : formatPercent(irr, 1)}</div>
+        <div>
+          Adjusted Alpha:{" "}
+          {timeWeightedAlpha === null
+            ? NO_FIGURE
+            : formatPercent(timeWeightedAlpha, 1)}
+        </div>
         {lastTradeDate && (
           <div className="mt-1 text-gray-300">
             Position opened: {new Date(lastTradeDate).toLocaleDateString()}

@@ -1,5 +1,5 @@
 import type { RetirementProjection } from "types/independence"
-import { makeCompositeProjection, makePlan } from "@test-fixtures/independence"
+import { makeCompositeProjection } from "@test-fixtures/independence"
 import { journeyWorkingBasis, phaseWorkingBasis } from "./workingBasis"
 
 const row = (age: number, endingBalance: number): never =>
@@ -69,12 +69,31 @@ describe("journeyWorkingBasis", () => {
     expect(yearsToFi).toBe(16)
   })
 
+  it("takes the age and the years svc-retire answers", () => {
+    const { yearsToFi, fiAge } = journeyWorkingBasis({
+      ...journey,
+      fiAchievementAge: 68,
+      realYearsToFi: 18,
+    }).outlook!
+    expect(fiAge).toBe(68)
+    expect(yearsToFi).toBe(18)
+  })
+
   it("is independent once liquid assets reach the journey's number", () => {
     const { independent } = journeyWorkingBasis({
       ...journey,
       liquidAssets: 1_000_000,
+      fiProgress: 100,
     }).outlook!
     expect(independent).toBe(true)
+  })
+
+  it("shows progress as not known when the journey states none", () => {
+    const { headline } = journeyWorkingBasis({
+      ...journey,
+      fiProgress: undefined,
+    }).outlook!
+    expect(headline.display).toBe("–")
   })
 
   it("echoes the journey's FI number, gap and savings rate", () => {
@@ -94,9 +113,8 @@ describe("journeyWorkingBasis", () => {
   })
 
   it("reads the property sale from the journey", () => {
-    const { liquidationAge, hasProperty } =
-      journeyWorkingBasis(journey).outlook!
-    expect(liquidationAge).toBe(82)
+    const { propertySale, hasProperty } = journeyWorkingBasis(journey).outlook!
+    expect(propertySale).toEqual({ age: 82, reason: "OUT_OF_MONEY" })
     expect(hasProperty).toBe(true)
   })
 
@@ -118,55 +136,53 @@ describe("journeyWorkingBasis", () => {
 })
 
 describe("phaseWorkingBasis", () => {
-  const plan = makePlan({
-    workingIncomeMonthly: 2000,
-    workingExpensesMonthly: 2000,
-    bonusMonthly: 2350,
-    investmentAllocationPercent: 0.8,
-  })
-
-  it("prefers the projection's contribution echo", () => {
-    const basis = phaseWorkingBasis(
-      {
-        preRetirementAccumulation: { monthlyContribution: 1500 },
-      } as unknown as RetirementProjection,
-      plan,
-    )
+  it("shows the contribution svc-retire used", () => {
+    const basis = phaseWorkingBasis({
+      preRetirementAccumulation: { monthlyContribution: 1500 },
+    } as unknown as RetirementProjection)
     expect(basis.monthlyContribution).toBe(1500)
   })
 
-  it("computes the contribution from the plan until a projection lands", () => {
-    const basis = phaseWorkingBasis(null, plan)
-    expect(basis.monthlyContribution).toBe(1880)
+  it("does not know the contribution until a projection lands", () => {
+    const basis = phaseWorkingBasis(null)
+    expect(basis.monthlyContribution).toBeUndefined()
     expect(basis.outlook).toBeNull()
   })
 
+  it("does not know years that contradict the age beside them", () => {
+    const { outlook } = phaseWorkingBasis({
+      currency: "USD",
+      fiAchievementAge: 61,
+      fiMetrics: { realYearsToFi: 4 },
+      planInputs: { currentAge: 50 },
+      yearlyProjections: [],
+    } as unknown as RetirementProjection)
+    expect(outlook).toMatchObject({ yearsToFi: null, fiAge: 61 })
+  })
+
   it("reads the outlook from the phase projection", () => {
-    const { outlook } = phaseWorkingBasis(
-      {
-        currency: "USD",
-        fiAchievementAge: 61,
-        nonSpendableAtRetirement: 500_000,
-        fiMetrics: {
-          fiNumber: 900_000,
-          gapToFi: 300_000,
-          savingsRate: 20,
-          fiProgress: 30,
-          realYearsToFi: 10.6,
-          isFinanciallyIndependent: false,
-        },
-        yearlyProjections: [
-          { age: 79, propertyLiquidated: false },
-          { age: 80, propertyLiquidated: true },
-        ],
-      } as unknown as RetirementProjection,
-      plan,
-    )
+    const { outlook } = phaseWorkingBasis({
+      currency: "USD",
+      fiAchievementAge: 61,
+      nonSpendableAtRetirement: 500_000,
+      fiMetrics: {
+        fiNumber: 900_000,
+        gapToFi: 300_000,
+        savingsRate: 20,
+        fiProgress: 30,
+        realYearsToFi: 10.6,
+        isFinanciallyIndependent: false,
+      },
+      yearlyProjections: [
+        { age: 79, propertyLiquidated: false },
+        { age: 80, propertyLiquidated: true },
+      ],
+    } as unknown as RetirementProjection)
     expect(outlook).toMatchObject({
       independent: false,
       yearsToFi: 11,
       fiAge: 61,
-      liquidationAge: 80,
+      propertySale: { age: 80, reason: "OUT_OF_MONEY" },
       hasProperty: true,
       fiNumber: 900_000,
       gapToFi: 300_000,

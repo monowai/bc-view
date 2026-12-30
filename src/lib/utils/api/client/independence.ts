@@ -7,8 +7,10 @@
  * the URL, method, headers and body and return the raw `Response`, so each
  * caller keeps its own error wording.
  */
-import { jsonInit, throwIfFailed } from "@utils/api/client/request"
+import { dataOrThrow, jsonInit, throwIfFailed } from "@utils/api/client/request"
 import type {
+  LumpSumProjection,
+  LumpSumProjectionRequest,
   PayslipTemplateRequest,
   PlanExpense,
   PlanExpenseRequest,
@@ -378,8 +380,13 @@ export function runCompositeMonteCarlo(request: unknown): Promise<Response> {
   return fetch(compositeMonteCarloUrl, jsonInit("POST", request))
 }
 
-export function projectLumpSum(request: unknown): Promise<Response> {
-  return fetch(lumpSumProjectionUrl, jsonInit("POST", request))
+export async function projectLumpSum(
+  request: LumpSumProjectionRequest,
+): Promise<LumpSumProjection> {
+  return dataOrThrow(
+    await fetch(lumpSumProjectionUrl, jsonInit("POST", request)),
+    "Failed to project the payout",
+  )
 }
 
 // ---- Card statement read ----

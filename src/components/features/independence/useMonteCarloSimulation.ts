@@ -10,21 +10,23 @@ import {
 } from "./scenario/scenarioToPayload"
 import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./scenario/types"
 import { AssetBreakdown } from "./useAssetBreakdown"
-import { RentalIncomeData } from "./useUnifiedProjection"
 import { runMonteCarlo } from "@utils/api/client/independence"
+import { throwIfFailed } from "@utils/api/client/request"
 
 export interface UseMonteCarloSimulationProps {
   plan: RetirementPlan | undefined
   assets: AssetBreakdown
-  monthlyInvestment?: number
   /** Unified scenario state — same shape as useUnifiedProjection. */
   scenario?: ScenarioState
-  rentalIncome?: RentalIncomeData
   displayCurrency?: string
   /**
-   * When true the simulation keeps illiquid assets (property, real-estate)
-   * in place and models spending from liquid savings only. Sent to the
-   * backend as-is; omitted from the request body when false/undefined.
+   * The plan is someone else's: its owner's ages and holdings are left for
+   * svc-retire to read, as in useUnifiedProjection.
+   */
+  isSharedPlan?: boolean
+  /**
+   * True keeps property from being sold for want of money, false lets it be
+   * sold. Left out, svc-retire uses the stored choice.
    */
   neverSellIlliquid?: boolean
   /**
@@ -52,10 +54,9 @@ interface UseMonteCarloSimulationResult {
 export function useMonteCarloSimulation({
   plan,
   assets,
-  monthlyInvestment = 0,
   scenario = DEFAULT_SCENARIO_STATE,
-  rentalIncome,
   displayCurrency,
+  isSharedPlan = false,
   neverSellIlliquid,
   seed,
 }: UseMonteCarloSimulationProps): UseMonteCarloSimulationResult {
@@ -79,17 +80,14 @@ export function useMonteCarloSimulation({
           plan,
           selectedPortfolioIds: [], // Monte Carlo doesn't filter portfolios
           displayCurrency,
-          monthlyInvestment,
-          rentalIncome,
           derivedLiquidAssets: assets.liquidAssets,
           derivedNonSpendableAssets: assets.nonSpendableAssets,
+          isSharedPlan,
+          neverSellIlliquid,
         }
         const requestBody: Record<string, unknown> = {
           ...scenarioToPayload(scenario, ctx),
           iterations,
-        }
-        if (neverSellIlliquid) {
-          requestBody.neverSellIlliquid = true
         }
         if (seed !== undefined) {
           requestBody.seed = seed
@@ -97,13 +95,7 @@ export function useMonteCarloSimulation({
 
         const response = await runMonteCarlo(plan.id, requestBody)
 
-        if (run !== latestRun.current) return
-        if (!response.ok) {
-          const errorMsg = "Failed to run Monte Carlo simulation"
-          console.error(errorMsg)
-          setError(new Error(errorMsg))
-          return
-        }
+        await throwIfFailed(response, "Failed to run Monte Carlo simulation")
 
         const data: MonteCarloResponse = await response.json()
         if (run !== latestRun.current) return
@@ -119,10 +111,9 @@ export function useMonteCarloSimulation({
     [
       plan,
       assets,
-      monthlyInvestment,
-      rentalIncome,
       scenario,
       displayCurrency,
+      isSharedPlan,
       neverSellIlliquid,
       seed,
     ],

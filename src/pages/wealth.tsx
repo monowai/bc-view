@@ -16,7 +16,8 @@ import {
 } from "@components/features/independence"
 import ShareInviteDialog from "@components/features/portfolios/ShareInviteDialog"
 import { errorOut } from "@components/errors/ErrorOut"
-import { useFxRates } from "@hooks/useFxRates"
+import { useDisplayCurrency } from "@hooks/useDisplayCurrency"
+import { unlinkedPlanChoice } from "@lib/independence/journeyPhases"
 import { usePrimaryPlan } from "@components/features/independence/usePrimaryPlan"
 import { useJourneyProjection } from "@components/features/wealth/useJourneyProjection"
 import WealthHeroSection from "@components/features/wealth/WealthHeroSection"
@@ -29,6 +30,7 @@ import QuickActionCards from "@components/features/wealth/QuickActionCards"
 import PayslipModal from "@components/features/independence/PayslipModal"
 import WealthPerformanceChart from "@components/features/wealth/WealthPerformanceChart"
 import { useNetWorth } from "@components/features/wealth/useNetWorth"
+import { useWealthHoldings } from "@components/features/wealth/useWealthHoldings"
 import {
   EMPTY_WEALTH_SUMMARY,
   toWealthSummary,
@@ -106,7 +108,7 @@ function WealthDashboard({
     isLoading: portfolioLoading,
   } = useSwr(portfoliosKey, simpleFetcher(portfoliosKey))
 
-  // Fetch aggregated holdings for asset classification breakdown
+  // Fetch aggregated holdings for the independence projection
   // Use SWR caching to persist across refreshes
   const holdingKeyUrl = holdingKey("aggregated", "today")
   const { data: holdingsResponse, isLoading: holdingsLoading } = useSwr<{
@@ -142,13 +144,11 @@ function WealthDashboard({
   )
   const zenMode = deriveZenModeFromPreferences(portfolios.length, preferences)
 
-  // FX rates for the allocation chart slices (the headline arrives already
-  // converted by svc-position)
   const sourceCurrencyCodes = useMemo(
     () => portfolioCurrencyCodes(portfolios),
     [portfolios],
   )
-  const { displayCurrency, setDisplayCurrency, fxRates, fxReady } = useFxRates(
+  const { displayCurrency, setDisplayCurrency } = useDisplayCurrency(
     currencies,
     sourceCurrencyCodes,
   )
@@ -191,17 +191,25 @@ function WealthDashboard({
     [netWorth, sortConfig],
   )
 
+  // Closed charts need no holdings, and the page opens without them.
+  const { holdings: chartedHoldings, isLoading: chartsLoading } =
+    useWealthHoldings(collapsedSections.charts ? null : displayCurrency)
+
   // Calculate asset breakdown from holdings
   // Only calculate when holdings have finished loading
   const assets = useAssetBreakdown(holdingsLoading ? undefined : holdingsData)
 
   // Fetch FI projection using shared hook
   // Uses PORTFOLIO currency values (default) for asset breakdown
-  const { projection: projectionData, isLoading: projectionLoading } =
-    useFiProjectionSimple({
-      plan: primaryPlan,
-      assets,
-    })
+  const {
+    projection: projectionData,
+    isLoading: projectionLoading,
+    error: projectionError,
+  } = useFiProjectionSimple({
+    plan: primaryPlan,
+    assets,
+    neverSellIlliquid: unlinkedPlanChoice(primaryPlan, journey),
+  })
 
   // The independence tiles report on the journey, not on one phase of it.
   const {
@@ -218,9 +226,8 @@ function WealthDashboard({
   }
 
   // Render the headline once, when the server has it — never a client-side
-  // approximation that corrects itself a beat later. Holdings stay in the
-  // gate so the allocation charts never read an in-flight pot as empty.
-  if (portfolioLoading || holdingsLoading || !fxReady || netWorthLoading) {
+  // approximation that corrects itself a beat later.
+  if (portfolioLoading || !displayCurrency || netWorthLoading) {
     return <WealthSkeleton />
   }
 
@@ -331,8 +338,8 @@ function WealthDashboard({
           {/* Asset Allocation — surfaced above Independence metrics */}
           <AssetAllocationCharts
             summary={summary}
-            holdings={holdingsData}
-            fxRates={fxRates}
+            holdings={chartedHoldings}
+            isLoading={chartsLoading}
             displayCurrency={displayCurrency}
             collapsed={collapsedSections.charts}
             onToggle={() => toggleSection("charts")}
@@ -349,7 +356,8 @@ function WealthDashboard({
               journeyProjectionLoading={
                 journeysLoading || journeyProjectionLoading
               }
-              journeyProjectionFailed={journeyProjectionError !== undefined}
+              projectionError={projectionError}
+              journeyProjectionError={journeyProjectionError}
               monthlyInvestmentData={monthlyInvestmentData}
               displayCurrency={displayCurrency}
               collapsed={collapsedSections.independence}

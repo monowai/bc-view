@@ -69,8 +69,8 @@ describe("GrandTotal Component", () => {
       // Check marketValue (allow for comma formatting)
       expect(dataCells[4]).toHaveTextContent(/12,?643\.74/)
 
-      // Check IRR - hidden in grand total, shows "-" with tooltip
-      expect(dataCells[5]).toHaveTextContent("-")
+      // Check IRR - the return of the whole
+      expect(dataCells[5]).toHaveTextContent("+5.00%")
 
       // Check weight (100.00%) - weight is now at data[9] (swapped with irr)
       expect(dataCells[9]).toHaveTextContent("100.00%")
@@ -138,8 +138,8 @@ describe("GrandTotal Component", () => {
       // data[4] → HEADER_INDICES.MARKET_VALUE (5)
       expect(dataCells[4]).toHaveTextContent(/12,?643\.74/) // marketValue
 
-      // data[5] → HEADER_INDICES.IRR (6) - hidden in grand total
-      expect(dataCells[5]).toHaveTextContent("-") // irr hidden, shows dash with tooltip
+      // data[5] → HEADER_INDICES.IRR (6)
+      expect(dataCells[5]).toHaveTextContent("+5.00%")
 
       // data[9] → HEADER_INDICES.WEIGHT (10) - swapped with irr
       expect(dataCells[9]).toHaveTextContent("100.00%") // weight
@@ -216,9 +216,9 @@ describe("GrandTotal Component", () => {
       expect(dataCells[4]).not.toHaveClass("hidden")
       expect(dataCells[4]).toHaveTextContent(/12,?643\.74/)
 
-      // IRR should be visible on mobile (mobile: true) - IRR is now at data[5], hidden in grand total
+      // IRR should be visible on mobile (mobile: true) - IRR is now at data[5]
       expect(dataCells[5]).not.toHaveClass("hidden")
-      expect(dataCells[5]).toHaveTextContent("-") // IRR hidden, shows dash with tooltip
+      expect(dataCells[5]).toHaveTextContent("+5.00%")
 
       // weight should be hidden on mobile portrait, visible on landscape+ (mobile: false) - weight is now at data[9] (swapped with irr)
       expect(dataCells[9]).toHaveClass("hidden")
@@ -342,8 +342,7 @@ describe("GrandTotal Component", () => {
         GRANDTOTAL_LAYOUT.DATA_CELLS_SLICE_START,
       )
 
-      // IRR is hidden in grand total - shows "-" with tooltip
-      expect(dataCells[5]).toHaveTextContent("-")
+      expect(dataCells[5]).toHaveTextContent("+5.00%")
 
       // Weight should show % and be multiplied by 100 - Weight is now at data[9] (swapped with irr)
       expect(dataCells[9]).toHaveTextContent("100.00%") // 1.0 * 100 = 100.00%
@@ -364,9 +363,9 @@ describe("GrandTotal Component", () => {
       expect(tbody?.children.length).toBe(0)
     })
 
-    it("handles null gainOnDay value", () => {
+    it("shows a gain on the day that is not known as a dash", () => {
       const holdingsWithNullGain = grandTotalHoldings({
-        viewTotals: { gainOnDay: null as unknown as number },
+        viewTotals: { gainOnDay: null },
       })
 
       renderGrandTotal({ holdings: holdingsWithNullGain })
@@ -379,7 +378,7 @@ describe("GrandTotal Component", () => {
       )
       const gainOnDayCell = dataCells[GRANDTOTAL_LAYOUT.GAIN_ON_DAY_POSITION] // gainOnDay cell
 
-      expect(gainOnDayCell).toHaveTextContent("0.00") // null gainOnDay becomes 0 via ||0, FormatValue now correctly shows 0 values
+      expect(gainOnDayCell).toHaveTextContent(/^–$/) // not known is never 0
     })
   })
 })

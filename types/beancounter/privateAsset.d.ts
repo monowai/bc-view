@@ -168,7 +168,3 @@ export interface TaxRateRequest {
 export interface TaxRateResponse {
   data: TaxRate
 }
-
-export interface TaxRatesResponse {
-  data: TaxRate[]
-}

@@ -36,6 +36,58 @@ describe("WhatIfSlider", () => {
     expect(slider).toHaveValue("50")
   })
 
+  it("says a value is not set, and reports one only once it is moved", () => {
+    render(<WhatIfSlider {...defaultProps} value={null} />)
+
+    expect(screen.getByText("Not set")).toBeInTheDocument()
+    const slider = screen.getByRole("slider")
+    expect(slider).toHaveAttribute("aria-valuetext", "Not set")
+    expect(defaultProps.onChange).not.toHaveBeenCalled()
+
+    fireEvent.change(slider, { target: { value: "70" } })
+    expect(defaultProps.onChange).toHaveBeenCalledWith(70)
+  })
+
+  describe("resting at the start, not set", () => {
+    const renderUnset = (): HTMLElement => {
+      render(<WhatIfSlider {...defaultProps} value={null} min={40} />)
+      return screen.getByRole("slider")
+    }
+
+    it("takes the value it rests on when clicked there", () => {
+      fireEvent.click(renderUnset())
+      expect(defaultProps.onChange).toHaveBeenCalledWith(40)
+    })
+
+    it.each(["Enter", " ", "Home", "PageDown", "ArrowLeft", "ArrowDown"])(
+      "takes the value it rests on when %p is pressed",
+      (key) => {
+        fireEvent.keyDown(renderUnset(), { key })
+        expect(defaultProps.onChange).toHaveBeenCalledWith(40)
+      },
+    )
+
+    it("does not let the space bar scroll the page as well", () => {
+      expect(fireEvent.keyDown(renderUnset(), { key: " " })).toBe(false)
+    })
+
+    it.each(["Tab", "Shift", "ArrowRight"])(
+      "takes nothing from %p itself",
+      (key) => {
+        fireEvent.keyDown(renderUnset(), { key })
+        expect(defaultProps.onChange).not.toHaveBeenCalled()
+      },
+    )
+  })
+
+  it("reports nothing more for a click where it is already set", () => {
+    render(<WhatIfSlider {...defaultProps} value={0} />)
+    const slider = screen.getByRole("slider")
+    fireEvent.click(slider)
+    fireEvent.keyDown(slider, { key: "Home" })
+    expect(defaultProps.onChange).not.toHaveBeenCalled()
+  })
+
   it("calls onChange when slider value changes", () => {
     render(<WhatIfSlider {...defaultProps} />)
 

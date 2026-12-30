@@ -1,12 +1,17 @@
 import { useState, useEffect } from "react"
 import type { PensionProjection } from "@lib/independence/planHelpers"
+import { countsBalance } from "@lib/independence/lumpSum"
+import { monthlyPremium } from "@lib/independence/policyAssumptions"
+import { toErrorMessage } from "@lib/formatters"
 import { projectLumpSum } from "@utils/api/client/independence"
+import type { PrivateAssetConfig } from "types/beancounter"
 
 interface LumpSumAssetConfig {
   assetId: string
   payoutAge?: number
   expectedReturnRate?: number
   monthlyContribution?: number
+  contributionFrequency?: PrivateAssetConfig["contributionFrequency"]
   rentalCurrency?: string
 }
 
@@ -21,106 +26,92 @@ export interface UseIndependencePlanProjectionsResult {
   pensionProjections: PensionProjection[]
 }
 
+/**
+ * `inflationRate` and `retirementAge` are those the plan shown was projected
+ * with; nothing is projected before they are known.
+ */
 export function useIndependencePlanProjections(
   lumpSumAssets: LumpSumAsset[],
   currentAge: number | undefined,
   planCurrency: string,
+  inflationRate: number | undefined,
+  retirementAge: number | undefined,
 ): UseIndependencePlanProjectionsResult {
   const [pensionProjections, setPensionProjections] = useState<
     PensionProjection[]
   >([])
 
   useEffect(() => {
-    const fetchPensionProjections = async (): Promise<void> => {
-      if (!lumpSumAssets.length || currentAge === undefined) {
-        setPensionProjections([])
-        return
+    const project = async ({
+      config,
+      assetName,
+      currentValue,
+      category,
+    }: LumpSumAsset): Promise<PensionProjection[]> => {
+      const { payoutAge, expectedReturnRate } = config
+      if (
+        currentAge === undefined ||
+        inflationRate === undefined ||
+        payoutAge == null ||
+        expectedReturnRate == null
+      ) {
+        return []
       }
 
-      const projections: PensionProjection[] = []
-
-      for (const asset of lumpSumAssets) {
-        const { config, assetName, currentValue, category } = asset
-
-        if (config.payoutAge == null || config.expectedReturnRate == null) {
-          continue
-        }
-
-        if (currentAge >= config.payoutAge) {
-          projections.push({
-            assetId: config.assetId,
-            assetName,
-            currentValue,
-            projectedValue: currentValue,
-            payoutAge: config.payoutAge,
-            currency: config.rentalCurrency || planCurrency,
-            category,
-          })
-          continue
-        }
-
-        try {
-          const response = await projectLumpSum({
-            monthlyContribution: config.monthlyContribution || 0,
-            expectedReturnRate: config.expectedReturnRate,
-            currentAge: currentAge,
-            payoutAge: config.payoutAge,
-          })
-
-          if (!response.ok) {
-            // Fallback to current value when API fails
-            projections.push({
-              assetId: config.assetId,
-              assetName,
-              currentValue,
-              projectedValue: currentValue,
-              payoutAge: config.payoutAge,
-              currency: config.rentalCurrency || planCurrency,
-              category,
-            })
-            continue
-          }
-
-          const data = await response.json()
-          const yearsToMaturity = config.payoutAge - currentAge
-          const grownCurrentValue =
-            currentValue *
-            Math.pow(1 + config.expectedReturnRate, yearsToMaturity)
-          const contributionFV = data.data?.projectedPayout || 0
-          const totalProjected = grownCurrentValue + contributionFV
-
-          projections.push({
-            assetId: config.assetId,
-            assetName,
-            currentValue,
-            projectedValue: totalProjected,
-            payoutAge: config.payoutAge,
-            currency: config.rentalCurrency || planCurrency,
-            category,
-          })
-        } catch (err) {
-          console.error(
-            `Failed to fetch projection for ${config.assetId}:`,
-            err,
-          )
-          // Fallback to current value on error
-          projections.push({
-            assetId: config.assetId,
-            assetName,
-            currentValue,
-            projectedValue: currentValue,
-            payoutAge: config.payoutAge,
-            currency: config.rentalCurrency || planCurrency,
-            category,
-          })
-        }
+      const policy = {
+        assetId: config.assetId,
+        assetName,
+        currentValue,
+        payoutAge,
+        currency: config.rentalCurrency || planCurrency,
+        category,
+      }
+      if (currentAge >= payoutAge) {
+        return [{ ...policy, projectedValue: currentValue }]
       }
 
-      setPensionProjections(projections)
+      try {
+        const payout = await projectLumpSum({
+          monthlyContribution: monthlyPremium(
+            config.monthlyContribution,
+            config.contributionFrequency,
+          ),
+          expectedReturnRate,
+          currentAge,
+          payoutAge,
+          inflationRate,
+          retirementAge,
+          startingBalance: currentValue,
+        })
+        const grownCurrentValue = countsBalance(payout, currentValue)
+          ? 0
+          : currentValue *
+            Math.pow(1 + expectedReturnRate, payoutAge - currentAge)
+        return [
+          {
+            ...policy,
+            projectedValue: grownCurrentValue + payout.projectedPayout,
+          },
+        ]
+      } catch (err) {
+        return [
+          {
+            ...policy,
+            projectedValue: null,
+            notProjected: toErrorMessage(err),
+          },
+        ]
+      }
     }
 
-    fetchPensionProjections()
-  }, [lumpSumAssets, currentAge, planCurrency])
+    let isCurrent = true
+    void Promise.all(lumpSumAssets.map(project)).then((projections) => {
+      if (isCurrent) setPensionProjections(projections.flat())
+    })
+    return () => {
+      isCurrent = false
+    }
+  }, [lumpSumAssets, currentAge, planCurrency, inflationRate, retirementAge])
 
   return { pensionProjections }
 }

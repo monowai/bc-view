@@ -76,11 +76,12 @@ const defaultProps = {
 }
 
 function setHookReturn(
-  value: Omit<AggregatedPerformance, "xirr"> & { xirr?: number | null },
+  value: Omit<AggregatedPerformance, "xirr" | "leftOut"> &
+    Partial<AggregatedPerformance>,
 ): void {
   mockUseAggregatedPerformance.useAggregatedPerformance = jest
     .fn()
-    .mockReturnValue({ xirr: null, ...value })
+    .mockReturnValue({ xirr: null, leftOut: [], ...value })
 }
 
 describe("WealthPerformanceChart", () => {
@@ -105,6 +106,46 @@ describe("WealthPerformanceChart", () => {
 
     fireEvent.click(screen.getByText("Wealth Performance"))
     expect(defaultProps.onToggle).toHaveBeenCalled()
+  })
+
+  it("names the holdings its figures leave out", () => {
+    setHookReturn({
+      series: mockSeries,
+      leftOut: [
+        { assetId: "p", code: "P", name: "Pension", reason: "NO_COST" },
+      ],
+      isLoading: false,
+      error: undefined,
+    })
+
+    render(<WealthPerformanceChart {...defaultProps} />)
+
+    expect(screen.getByText("without Pension")).toBeInTheDocument()
+  })
+
+  it("says why there is no growth when all that is held is kept out of it", () => {
+    setHookReturn({
+      series: mockSeries.map((point) => ({
+        ...point,
+        growthOf1000: null,
+        cumulativeReturn: null,
+        netContributions: null,
+        lifetimeContributions: null,
+        investmentGain: null,
+      })),
+      leftOut: [
+        { assetId: "h", code: "H", name: "House", reason: "NOT_MEASURED" },
+      ],
+      isLoading: false,
+      error: undefined,
+    })
+
+    render(<WealthPerformanceChart {...defaultProps} />)
+
+    expect(screen.getByTestId("no-growth")).toHaveTextContent(
+      /^No growth to showHouse is kept out of performance$/,
+    )
+    expect(screen.queryByText("Investment Return")).not.toBeInTheDocument()
   })
 
   it("renders loading skeleton when loading", () => {
@@ -161,7 +202,10 @@ describe("WealthPerformanceChart", () => {
 
     render(<WealthPerformanceChart {...defaultProps} />)
 
-    expect(screen.getByText("+$15K")).toBeInTheDocument()
+    expect(screen.getByText("+$15K").parentElement).toHaveTextContent(
+      "Value change less contributions",
+    )
+    expect(screen.queryByText(/Gain/)).not.toBeInTheDocument()
   })
 
   it("renders time range buttons", () => {
@@ -252,5 +296,48 @@ describe("WealthPerformanceChart", () => {
     render(<WealthPerformanceChart {...defaultProps} portfolios={[liquid]} />)
 
     expect(screen.queryByText("(liquid only)")).not.toBeInTheDocument()
+  })
+
+  it("shows no growth, rather than 0%, once the portfolios are worth less than nothing", () => {
+    const last = {
+      ...mockSeries[2],
+      growthOf1000: null,
+      cumulativeReturn: null,
+    }
+    setHookReturn({
+      series: [mockSeries[0], last],
+      isLoading: false,
+      error: undefined,
+    })
+
+    const { container } = render(<WealthPerformanceChart {...defaultProps} />)
+
+    expect(container).toHaveTextContent("$1,000 → –")
+    expect(container).not.toHaveTextContent("0.00%")
+  })
+
+  it("shows dashes for totals that are not known, never 0", () => {
+    jest
+      .mocked(mockUseAggregatedPerformance.useAggregatedPerformance)
+      .mockReturnValue({
+        series: [
+          mockSeries[0],
+          {
+            ...mockSeries[2],
+            marketValue: null,
+            netContributions: null,
+            lifetimeContributions: null,
+            investmentGain: null,
+            growthOf1000: null,
+            cumulativeReturn: null,
+          },
+        ],
+        xirr: null,
+        isLoading: false,
+        error: undefined,
+      } as unknown as AggregatedPerformance)
+    const { container } = render(<WealthPerformanceChart {...defaultProps} />)
+    expect(screen.getAllByText("–").length).toBeGreaterThanOrEqual(3)
+    expect(container).not.toHaveTextContent("NaN")
   })
 })

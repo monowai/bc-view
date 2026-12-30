@@ -19,6 +19,8 @@ import { getAssetCurrency, isAccount, isCash } from "@lib/assets/assetUtils"
 import { rootLoader } from "@components/ui/PageLoader"
 import { errorOut } from "@components/errors/ErrorOut"
 import useSwr from "swr"
+import { portfoliosKey } from "@utils/api/client/portfolios"
+import { fundingPortfolioId } from "@lib/portfolio/fundingPortfolio"
 import { cashLadderKey, settledTradeKey } from "@utils/api/client/trns"
 import Link from "next/link"
 import { tradesHighlightHref } from "@lib/trns/trnLinks"
@@ -41,6 +43,7 @@ import {
   TrnStatusBadge,
   TrnTableHead,
   TRN_DRILL_LINK,
+  TrnWarningsDialog,
 } from "@components/features/transactions/TrnListParts"
 import { useTrnListDelete } from "@components/features/transactions/useTrnListDelete"
 
@@ -339,9 +342,7 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
   )
 
   // The funding portfolio the auto-settle legs move cash to and from.
-  const fundingId =
-    portfolioData.data?.data?.cashPortfolioId ??
-    portfolioData.data?.data?.owner?.cashPortfolioId
+  const fundingId = fundingPortfolioId(portfolioData.data?.data)
   const fundingData = useSwr<{ data: Portfolio }>(
     fundingId ? portfolioKey(fundingId) : null,
     fundingId ? simpleFetcher(portfolioKey(fundingId)) : null,
@@ -353,6 +354,17 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
     [cashLadderData.data],
   )
 
+  // A trade can name another portfolio than the usual one to move its cash.
+  const namesPayer = entries.some((trn) => trn.cashPortfolioId)
+  const payersData = useSwr<{ data: Portfolio[] }>(
+    namesPayer ? portfoliosKey : null,
+    simpleFetcher(portfoliosKey),
+  )
+  const payerCode = (trade: Transaction): string | undefined =>
+    trade.cashPortfolioId
+      ? payersData.data?.data.find((p) => p.id === trade.cashPortfolioId)?.code
+      : fundingCode
+
   useTrnHighlight(entries.length > 0)
 
   // Each auto-settle leg beside the trade it settles; hovering either row of a
@@ -361,7 +373,7 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
   const [hoveredPair, setHoveredPair] = useState<string | null>(null)
   const describe = (trn: Transaction, pair?: LadderPair): string =>
     pair && isAutoSettleLeg(trn)
-      ? legDescription(trn, pair, fundingCode)
+      ? legDescription(trn, pair, payerCode(pair.trade))
       : formatTransaction(trn)
   const pairHover = (
     pair?: LadderPair,
@@ -431,8 +443,14 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
     [],
   )
 
-  const { deletePending, requestDelete, cancelDelete, confirmDelete } =
-    useTrnListDelete(cashLadderData.mutate)
+  const {
+    deletePending,
+    requestDelete,
+    cancelDelete,
+    confirmDelete,
+    warnings,
+    dismissWarnings,
+  } = useTrnListDelete(cashLadderData.mutate)
 
   // Loading states
   if (!router.isReady) {
@@ -503,7 +521,7 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
                           <PairDescription
                             trade={row.trade}
                             leg={row.leg}
-                            fundingCode={fundingCode}
+                            fundingCode={payerCode(row.trade)}
                             onToggle={() => togglePair(row.trade.id)}
                             onOpenSettledTrade={openSettledTrade}
                           />
@@ -601,7 +619,7 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
                           <PairDescription
                             trade={row.trade}
                             leg={row.leg}
-                            fundingCode={fundingCode}
+                            fundingCode={payerCode(row.trade)}
                             onToggle={() => togglePair(row.trade.id)}
                             onOpenSettledTrade={openSettledTrade}
                           />
@@ -699,6 +717,7 @@ export default withPageAuthRequired(function CashLadder(): React.ReactElement {
           </>
         )}
       </div>
+      <TrnWarningsDialog warnings={warnings} onDismiss={dismissWarnings} />
       {deletePending && (
         <TrnDeleteConfirm onConfirm={confirmDelete} onCancel={cancelDelete} />
       )}

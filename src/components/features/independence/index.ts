@@ -13,7 +13,6 @@ export {
 export {
   useUnifiedProjection,
   useFiProjectionSimple,
-  type RentalIncomeData,
 } from "./useUnifiedProjection"
 
 // Components

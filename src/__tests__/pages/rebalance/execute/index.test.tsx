@@ -28,12 +28,13 @@ const mockSetPageContext = setPageContext as jest.Mock
 jest.mock("@components/features/rebalance/hooks/useRebalanceExecution")
 const mockUseRebalanceExecution = useRebalanceExecution as jest.Mock
 
+const mockPush = jest.fn()
 jest.mock("next/router", () => ({
   useRouter: () => ({
     query: { executionId: "exec-1" },
     replace: jest.fn(),
     back: jest.fn(),
-    push: jest.fn(),
+    push: mockPush,
   }),
 }))
 
@@ -193,9 +194,12 @@ function mockHookResult(
       netImpact: 0,
       projectedCash: 1000,
     },
+    unpricedItems: [],
+    incomplete: false,
     brokers: [],
     selectedBrokerId: undefined,
     setSelectedBrokerId: jest.fn(),
+    withoutBroker: "NO_ACCOUNT",
     states: {
       loading: false,
       saving: false,
@@ -381,6 +385,75 @@ describe("ExecuteRebalancePage", () => {
     expect(query).toMatch(/DRAFT/)
   })
 
+  describe("a holding with no price", () => {
+    const unpriced = makeItem({
+      assetCode: "NOPRICE",
+      unpriced: true,
+      snapshotPrice: null,
+      snapshotWeight: 0,
+    })
+    const trade = makeItem({ assetId: "a2", assetCode: "XYZ" })
+
+    it("is named, has no current weight, and stops the rebalance from being executed", () => {
+      mockHookResult([unpriced, trade], {
+        unpricedItems: [unpriced],
+        incomplete: true,
+      })
+      render(<ExecuteRebalancePage />)
+
+      expect(screen.getByRole("alert")).toHaveTextContent(/NOPRICE/)
+      const row = screen
+        .getByText("NOPRICE", { selector: "td *" })
+        .closest("tr")
+      expect(within(row!).queryByText("0.00%")).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByText(/Review Transactions/))
+      expect(
+        screen.getByRole("button", { name: /Execute Transactions/ }),
+      ).toBeDisabled()
+    })
+
+    it("no longer stops it once the user excludes it, but is still named", () => {
+      const excluded = { ...unpriced, isExcluded: true }
+      mockHookResult([excluded, trade], { unpricedItems: [excluded] })
+      render(<ExecuteRebalancePage />)
+
+      expect(screen.getByRole("alert")).toHaveTextContent(/NOPRICE/)
+      fireEvent.click(screen.getByText(/Review Transactions/))
+      expect(
+        screen.getByRole("button", { name: /Execute Transactions/ }),
+      ).toBeEnabled()
+    })
+  })
+
+  it("says when a price is the plan's own, and how old it is", () => {
+    mockHookResult([
+      makeItem({ priceSource: "PLAN", priceDate: "2025-06-30" }),
+      makeItem({ assetId: "a2", priceSource: "MARKET" }),
+    ])
+    render(<ExecuteRebalancePage />)
+
+    expect(screen.getAllByText(/Plan price/)).toHaveLength(1)
+    expect(screen.getByText(/Plan price/)).toHaveTextContent("2025-06-30")
+  })
+
+  it("labels the price in the AI prompt with the currency it is in", () => {
+    mockHookResult([
+      makeItem({
+        assetCode: "XYZ",
+        nativePrice: 100,
+        snapshotPrice: 165,
+        priceCurrency: "EUR",
+      }),
+    ])
+    render(<ExecuteRebalancePage />)
+    fireEvent.click(screen.getByTitle("Ask AI about this asset"))
+
+    expect(screen.getByTestId("insight-query")).toHaveTextContent(
+      "Current price: 100.00 EUR",
+    )
+  })
+
   it("renders the configuration table columns with Target adjacent to After %, trade breakdown split into its own Trade column", () => {
     mockHookResult([makeItem()])
     render(<ExecuteRebalancePage />)
@@ -402,7 +475,7 @@ describe("ExecuteRebalancePage", () => {
     ])
   })
 
-  it("CASH row's delta cell mirrors cashSummary.netImpact exactly — not the row's own (stale) deltaValue", () => {
+  it("CASH row's delta cell shows how far the trades move cash — not the row's own (stale) deltaValue", () => {
     mockHookResult(
       [
         makeItem({
@@ -433,7 +506,28 @@ describe("ExecuteRebalancePage", () => {
     expect(within(cashRow!).queryByText("+1.00")).not.toBeInTheDocument()
   })
 
-  it("CASH row's delta cell shows netImpact in red when negative, and a Deposit sub-line when projected cash is negative", () => {
+  it("CASH row's delta cell shows the cash raised when the sales fund a higher cash target", () => {
+    mockHookResult(
+      [makeItem({ assetId: "cash", assetCode: "CASH", isCash: true })],
+      {
+        cashSummary: {
+          currentMarketValue: 10000,
+          currentCash: 1000,
+          targetCash: 4000,
+          cashFromSales: 3000,
+          cashForPurchases: 0,
+          netImpact: 0,
+          projectedCash: 4000,
+        },
+      },
+    )
+    render(<ExecuteRebalancePage />)
+
+    const cashRow = screen.getByText("CASH").closest("tr")
+    expect(within(cashRow!).getByText("+3,000.00")).toBeInTheDocument()
+  })
+
+  it("CASH row's delta cell shows a fall in cash in red, and a Deposit sub-line when projected cash is negative", () => {
     mockHookResult(
       [
         makeItem({
@@ -720,6 +814,8 @@ describe("ExecuteRebalancePage", () => {
             execution: stableExecution,
             displayItems: items,
             activeItems: [],
+            unpricedItems: [],
+            incomplete: false,
             cashSummary: {
               currentMarketValue: 10000,
               currentCash: 1000,
@@ -732,6 +828,7 @@ describe("ExecuteRebalancePage", () => {
             brokers: [],
             selectedBrokerId: undefined,
             setSelectedBrokerId: jest.fn(),
+            withoutBroker: "NO_ACCOUNT",
             states: {
               loading: false,
               saving: false,
@@ -995,6 +1092,62 @@ describe("ExecuteRebalancePage", () => {
 
   // --- Commit confirmation when targets are off (#1155) ---
 
+  it("offers only to book the rest once some trades are booked", async () => {
+    const commit = jest.fn().mockResolvedValue(undefined)
+    const items = [
+      makeItem({ assetId: "a1", assetCode: "AAPL", locked: true }),
+      makeItem({ assetId: "a2", assetCode: "MSFT" }),
+    ]
+    const { execution } = mockHookResult(items, {
+      activeItems: items,
+      handlers: { commit },
+    } as unknown as Partial<UseRebalanceExecutionResult>)
+    execution!.status = "IN_PROGRESS"
+    execution!.actions = { change: false, changeFrom: null, leaveOut: ["a2"] }
+    const { rerender } = render(<ExecuteRebalancePage />)
+
+    expect(screen.getByText(/already booked/)).toBeInTheDocument()
+    expect(screen.getAllByText("Booked")).toHaveLength(1)
+    expect(screen.queryByText("Refresh")).not.toBeInTheDocument()
+    expect(screen.queryByText("Back")).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Leave out AAPL")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText("Leave out MSFT"))
+    fireEvent.click(screen.getByRole("button", { name: /Book the rest/ }))
+    await waitFor(() => expect(commit).toHaveBeenCalledWith(["a2"]))
+
+    // The server found it booked after all: it is shown as booked and no longer sent.
+    items[1].locked = true
+    execution!.actions = { change: false, changeFrom: null, leaveOut: [] }
+    rerender(<ExecuteRebalancePage />)
+    expect(screen.getAllByText("Booked")).toHaveLength(2)
+    commit.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: /Book the rest/ }))
+    await waitFor(() => expect(commit).toHaveBeenCalledWith([]))
+  })
+
+  it("follows the server on whether an unanswered rebalance can be changed", () => {
+    const { execution } = mockHookResult([makeItem({ assetId: "a1" })])
+    execution!.status = "IN_PROGRESS"
+    execution!.actions = {
+      change: false,
+      changeFrom: "2026-01-05T10:10:00Z",
+      leaveOut: [],
+    }
+    const { rerender } = render(<ExecuteRebalancePage />)
+    expect(screen.getByText(/not answered/)).toHaveTextContent(
+      new Date("2026-01-05T10:10:00Z").toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    )
+    expect(screen.queryByText("Refresh")).not.toBeInTheDocument()
+
+    execution!.actions = { change: true, changeFrom: null, leaveOut: [] }
+    rerender(<ExecuteRebalancePage />)
+    expect(screen.getByText("Refresh")).toBeInTheDocument()
+    expect(screen.queryByText(/not answered/)).not.toBeInTheDocument()
+  })
+
   describe("commit confirmation", () => {
     function goToPreviewStep(): void {
       fireEvent.click(
@@ -1006,6 +1159,7 @@ describe("ExecuteRebalancePage", () => {
       const commit = jest.fn().mockResolvedValue({
         portfolioId: "portfolio-1",
         transactionStatus: "PROPOSED",
+        warnings: [],
       })
       mockHookResult(
         [
@@ -1042,10 +1196,39 @@ describe("ExecuteRebalancePage", () => {
       await waitFor(() => expect(commit).toHaveBeenCalledTimes(1))
     })
 
+    it("shows what was warned about before going to the proposed trades", async () => {
+      const commit = jest.fn().mockResolvedValue({
+        portfolioId: "portfolio-1",
+        transactionStatus: "PROPOSED",
+        warnings: ["Funding portfolio will be overdrawn"],
+      })
+      mockHookResult([makeItem({ effectiveTarget: 1 })], {
+        handlers: { commit },
+      })
+      mockPush.mockClear()
+      render(<ExecuteRebalancePage />)
+      goToPreviewStep()
+      fireEvent.click(
+        screen.getByRole("button", { name: /Execute Transactions/i }),
+      )
+
+      expect(
+        await screen.findByText("Funding portfolio will be overdrawn"),
+      ).toBeInTheDocument()
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(
+        screen.queryByRole("button", { name: /Execute Transactions/i }),
+      ).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+      expect(mockPush).toHaveBeenCalledWith("/trns/proposed")
+    })
+
     it("commits directly with no confirm dialog when included targets sum to 100%", async () => {
       const commit = jest.fn().mockResolvedValue({
         portfolioId: "portfolio-1",
         transactionStatus: "PROPOSED",
+        warnings: [],
       })
       mockHookResult(
         [

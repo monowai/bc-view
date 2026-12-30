@@ -65,8 +65,6 @@ const defaultNetWorthData: UseNetWorthDataResult = {
   currencies: [{ code: "USD", symbol: "$", name: "US Dollar" }],
   displayCurrency: { code: "USD", symbol: "$", name: "US Dollar" },
   setDisplayCurrency: jest.fn(),
-  fxRates: { USD: 1 },
-  fxReady: true,
   isLoading: false,
 }
 
@@ -163,6 +161,28 @@ describe("NetWorthTab", () => {
       expect(
         screen.getByText(/How each portfolio counts in this plan/),
       ).toBeInTheDocument()
+    })
+
+    it("names what a portfolio's value does not count", () => {
+      mockNetWorthData = {
+        ...defaultNetWorthData,
+        portfolios: [
+          {
+            ...mockPortfolio1,
+            leftOut: [
+              {
+                assetId: "acme",
+                code: "ACME",
+                name: "Acme",
+                reason: "NO_PRICE",
+              },
+            ],
+          },
+          mockPortfolio2,
+        ],
+      }
+      render(<NetWorthTab />)
+      expect(screen.getByText("without Acme")).toBeInTheDocument()
     })
 
     it("names the plan whose wealth definition is being edited", () => {

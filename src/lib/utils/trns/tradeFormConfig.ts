@@ -1,3 +1,4 @@
+import type { SettlementAccountOption } from "@components/features/transactions/SettlementAccountSelect"
 import * as yup from "yup"
 import { Transaction } from "types/beancounter"
 import { todayIso } from "@lib/formatters"
@@ -59,7 +60,11 @@ export const defaultValues = {
   quantity: 0,
   price: 0,
   tradeCurrency: { value: "USD", label: "USD" },
-  settlementAccount: { value: "", label: "", currency: "" },
+  settlementAccount: {
+    value: "",
+    label: "",
+    currency: "",
+  } as SettlementAccountOption,
   tradeAmount: 0,
   cashAmount: 0,
   fees: 0,
@@ -126,6 +131,7 @@ export const schema = yup.object().shape({
       value: yup.string(),
       label: yup.string(),
       currency: yup.string(),
+      market: yup.string(),
     })
     .nullable(),
   cashAmount: yup.number(),

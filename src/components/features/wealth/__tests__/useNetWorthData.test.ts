@@ -12,12 +12,10 @@ import { useNetWorthData } from "../useNetWorthData"
 
 jest.mock("swr")
 
-jest.mock("@hooks/useFxRates", () => ({
-  useFxRates: () => ({
+jest.mock("@hooks/useDisplayCurrency", () => ({
+  useDisplayCurrency: () => ({
     displayCurrency: { code: "USD", symbol: "$", name: "US Dollar" },
     setDisplayCurrency: jest.fn(),
-    fxRates: { USD: 1 },
-    fxReady: true,
   }),
 }))
 
@@ -54,11 +52,11 @@ function makePortfolio(id: string, code: string): StubPortfolio {
   return { id, code, base: usd, currency: usd, marketValue: 10000 }
 }
 
-// SWR call ordering inside useNetWorthData (with useFxRates mocked):
+// SWR call ordering inside useNetWorthData (with useDisplayCurrency mocked):
 //   index 0 → portfoliosKey (portfolios)
-//   index 1 → holdingKeyUrl (aggregated holdings)
-//   index 2 → ccyKey (currencies)
-const HOLDINGS_SWR_CALL_INDEX = 1
+//   index 1 → ccyKey (currencies)
+//   index 2 → aggregated holdings
+const HOLDINGS_SWR_CALL_INDEX = 2
 
 describe("useNetWorthData — holdings URL scoping", () => {
   beforeEach(() => {
@@ -66,13 +64,15 @@ describe("useNetWorthData — holdings URL scoping", () => {
   })
 
   describe("when excludedPortfolioIds is not provided", () => {
-    it("uses the unscoped holdings URL (no ids param)", () => {
+    it("asks for all holdings, in the display currency as the headline is", () => {
       buildSwrMock({
         0: { data: { data: [makePortfolio("pf-1", "ALPHA")] } },
       })
       renderHook(() => useNetWorthData())
       const holdingsKey = mockUseSwr.mock.calls[HOLDINGS_SWR_CALL_INDEX][0]
-      expect(holdingsKey).toBe("/api/holdings/aggregated?asAt=today")
+      expect(holdingsKey).toBe(
+        "/api/holdings/aggregated?asAt=today&currency=USD",
+      )
     })
   })
 
@@ -157,7 +157,7 @@ describe("useNetWorthData — holdings URL scoping", () => {
       // "No allocation data available" for a pot that is merely in flight.
       buildSwrMock({
         0: { data: { data: [makePortfolio("pf-1", "ALPHA")] } },
-        1: { data: undefined, isLoading: true },
+        [HOLDINGS_SWR_CALL_INDEX]: { data: undefined, isLoading: true },
       })
       const { result } = renderHook(() => useNetWorthData())
       expect(result.current.isLoading).toBe(true)

@@ -1,6 +1,7 @@
 import useSwr from "swr"
 import type { MonteCarloResponse, MonteCarloResult } from "types/independence"
 import type { MonteCarloRun } from "@lib/independence/retiredBasis"
+import { throwIfFailed } from "@utils/api/client/request"
 
 /** Fixed seed: the dashboard figure must not wobble between page loads. */
 export const DASHBOARD_SEED = 20261119
@@ -20,7 +21,7 @@ export function useSeededMonteCarlo(simulation: MonteCarloRun | null): {
     async () => {
       if (!simulation) throw new Error("No simulation to run")
       const res = await simulation.run(DASHBOARD_SEED)
-      if (!res.ok) throw new Error("Failed to run Monte Carlo simulation")
+      await throwIfFailed(res, "Failed to run Monte Carlo simulation")
       const body: MonteCarloResponse = await res.json()
       return body.data
     },

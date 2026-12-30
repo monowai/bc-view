@@ -1,5 +1,6 @@
 import type { NetWorth } from "types/beancounter"
 import type { TodayChange, WealthSummary } from "@lib/wealth/liquidityGroups"
+import { compareKnown } from "@lib/known"
 
 export type SortConfig = {
   key: string | null
@@ -26,6 +27,7 @@ const emptyWealthSummary: WealthSummary = {
   flowsOutOnDay: 0,
   portfolioCount: 0,
   healthcareReserve: 0,
+  standaloneCompositeValue: 0,
   classificationBreakdown: noRows(),
   portfolioBreakdown: noRows(),
 }
@@ -41,8 +43,8 @@ function comparePortfolioRows(
 ): (a: PortfolioRow, b: PortfolioRow) => number {
   return (a, b) => {
     if (!sortConfig.key) return 0
-    let aVal: string | number
-    let bVal: string | number
+    let aVal: string | number | null
+    let bVal: string | number | null
     switch (sortConfig.key) {
       case "code":
         aVal = a.code.toLowerCase()
@@ -67,19 +69,36 @@ function comparePortfolioRows(
       const result = aVal.localeCompare(bVal)
       return sortConfig.direction === "asc" ? result : -result
     }
-    const result = (aVal as number) - (bVal as number)
-    return sortConfig.direction === "asc" ? result : -result
+    return compareKnown(
+      aVal as number | null,
+      bVal as number | null,
+      sortConfig.direction,
+    )
   }
 }
 
 /** Today's move of the total, with flows an older svc-position omits as none. */
-export function toTodayChange(netWorth: NetWorth): TodayChange {
+export function toTodayChange({
+  totalValue,
+  gainOnDay,
+  gainOnDayValue,
+  gainOnDayPercent,
+  flowsOnDay = 0,
+  flowsInOnDay = 0,
+  flowsOutOnDay = 0,
+  leftOut,
+  standaloneCompositeValue,
+}: NetWorth): TodayChange {
   return {
-    totalValue: netWorth.totalValue,
-    totalGainOnDay: netWorth.gainOnDay,
-    flowsOnDay: netWorth.flowsOnDay ?? 0,
-    flowsInOnDay: netWorth.flowsInOnDay ?? 0,
-    flowsOutOnDay: netWorth.flowsOutOnDay ?? 0,
+    totalValue,
+    totalGainOnDay: gainOnDay,
+    gainOnDayPercent:
+      gainOnDayValue === undefined ? undefined : gainOnDayPercent,
+    flowsOnDay,
+    flowsInOnDay,
+    flowsOutOnDay,
+    standaloneCompositeValue,
+    leftOut,
   }
 }
 
@@ -99,6 +118,7 @@ export function toWealthSummary(
       value: p.value,
       percentage: p.percentage,
       irr: p.irr,
+      leftOut: p.leftOut,
     }))
     .sort(comparePortfolioRows(sortConfig))
 

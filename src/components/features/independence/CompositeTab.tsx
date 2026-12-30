@@ -2,6 +2,8 @@ import React from "react"
 import Link from "next/link"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
+import { lacksValuation } from "@lib/independence/compositeOutlook"
+import PlanWarnings from "@components/features/independence/PlanWarnings"
 import type {
   RetirementPlan,
   UserIndependenceSettings,
@@ -13,6 +15,9 @@ import {
   CompositeProjectionValue,
   useCompositeProjectionContext,
 } from "./composite/CompositeProjectionContext"
+import ProjectionFailure from "./ProjectionFailure"
+import StagesNeedBirthDate from "./StagesNeedBirthDate"
+import PropertySaleChoice from "./PropertySaleChoice"
 import PlanVerdict from "./composite/PlanVerdict"
 import WealthOverTime from "./composite/WealthOverTime"
 import PhaseSpendList from "./composite/PhaseSpendList"
@@ -71,9 +76,23 @@ export default function CompositeTab({
   const { result, neverSellIlliquid, isRunning, error, runSimulation } =
     useCompositeMonteCarloSimulation()
 
+  const { phases, displayCurrency, property } = projectionState
+  const setNeverSell = (neverSell: boolean): void => {
+    property.setNeverSell(neverSell)
+    if (result) {
+      void runSimulation({
+        iterations: result.iterations,
+        phases,
+        displayCurrency,
+        neverSellIlliquid: neverSell,
+      })
+    }
+  }
+
   const contextValue: CompositeProjectionValue = {
     plans,
     ...projectionState,
+    property: { ...property, setNeverSell },
     mc: { result, neverSellIlliquid, isRunning, error, run: runSimulation },
   }
 
@@ -111,8 +130,16 @@ function renderMode(mode: CompositeMode): React.ReactElement {
 }
 
 function PlanNarrative(): React.ReactElement {
-  const { projection, phases, isLoading, isSettled, error } =
-    useCompositeProjectionContext()
+  const {
+    projection,
+    phases,
+    needsBirthDate,
+    isLoading,
+    isSettled,
+    error,
+    property,
+    mc,
+  } = useCompositeProjectionContext()
   const hasRows = (projection?.yearlyProjections?.length ?? 0) > 0
 
   // Nothing is claimed until the hook has settled. Every state below is an
@@ -130,6 +157,8 @@ function PlanNarrative(): React.ReactElement {
       </div>
     )
   }
+
+  if (needsBirthDate) return <StagesNeedBirthDate />
 
   // Without stages there is no projection to run, and useCompositeProjection
   // returns early without setting an error — so every section below renders
@@ -159,7 +188,12 @@ function PlanNarrative(): React.ReactElement {
   // One projection, so one failure message. Reported here rather than inside
   // each section: the verdict and the chart both read the same `error`, so
   // letting each render it printed the same sentence twice.
-  if (error) return <Alert>{error}</Alert>
+  if (error)
+    return (
+      <Alert>
+        <ProjectionFailure error={error} />
+      </Alert>
+    )
 
   // Stages exist but nothing came back and nothing is in flight — the
   // projection service is unreachable or refused the request. Previously this
@@ -173,9 +207,15 @@ function PlanNarrative(): React.ReactElement {
     )
   }
 
+  if (projection && lacksValuation(projection)) {
+    return <PlanWarnings projection={projection} />
+  }
+
   return (
     <div className="space-y-8">
+      {projection && <PlanWarnings projection={projection} />}
       <PlanVerdict />
+      <PropertySaleChoice choice={property} disabled={mc.isRunning} />
       <WealthOverTime />
 
       {hasRows && (

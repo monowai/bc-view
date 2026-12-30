@@ -4,6 +4,7 @@ import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
 import { fetcher, portfoliosKey } from "@utils/api/fetchHelper"
 import WeightsSummary from "../common/WeightsSummary"
+import { UnpricedAlert } from "../execution/PriceNotes"
 import HoldingWeightsEditor from "./HoldingWeightsEditor"
 import { toWeightPercent } from "@lib/rebalance/weights"
 import { AssetWeightWithDetails } from "types/rebalance"
@@ -37,6 +38,7 @@ const ImportHoldingsDialog: React.FC<ImportHoldingsDialogProps> = ({
   const [selectedPortfolioId, setSelectedPortfolioId] = useState<string>("")
   const [loadingWeights, setLoadingWeights] = useState(false)
   const [weights, setWeights] = useState<AssetWeightWithDetails[]>([])
+  const [unpricedAssets, setUnpricedAssets] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
 
   // Fetch portfolios
@@ -84,7 +86,9 @@ const ImportHoldingsDialog: React.FC<ImportHoldingsDialogProps> = ({
       )
 
       if (response.ok) {
-        const result: { data: HoldingWeightDto[] } = await response.json()
+        const result: { data: HoldingWeightDto[]; unpricedAssets?: string[] } =
+          await response.json()
+        setUnpricedAssets(result.unpricedAssets ?? [])
         const newWeights: AssetWeightWithDetails[] = result.data.map(
           (w, index) => ({
             assetId: w.assetId,
@@ -177,6 +181,10 @@ const ImportHoldingsDialog: React.FC<ImportHoldingsDialogProps> = ({
               </span>
             </div>
           </div>
+
+          <UnpricedAlert names={unpricedAssets}>
+            {"The weights below are of the other holdings only."}
+          </UnpricedAlert>
 
           <HoldingWeightsEditor
             weights={weights}

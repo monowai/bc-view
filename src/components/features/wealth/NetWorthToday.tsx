@@ -1,35 +1,44 @@
 import React from "react"
 import { FormatValue } from "@components/ui/MoneyUtils"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import {
+  formatKnown,
   formatSignedNumber,
   formatSignedPercent,
+  NO_FIGURE,
   signClass,
   signOf,
 } from "@lib/formatters"
+import { addKnown, lessKnown, partOf, timesKnown } from "@lib/known"
+import { changeLeftOut } from "@lib/leftOut"
 import type { TodayChange } from "@lib/wealth/liquidityGroups"
 
 /** "+$1,235" as plain text, for a tooltip: the symbol goes after the sign. */
-const signedText = (value: number, symbol: string): string => {
-  const signed = formatSignedNumber(value, 0)
-  return `${signed[0]}${symbol}${signed.slice(1)}`
-}
+const signedText = (value: number | null, symbol: string): string =>
+  formatKnown(value, (known) => {
+    const signed = formatSignedNumber(known, 0)
+    return `${signed[0]}${symbol}${signed.slice(1)}`
+  })
 
 /** "+$1,235" with the privacy-aware amount. */
-const SignedMoney: React.FC<{ value: number; symbol: string }> = ({
+const SignedMoney: React.FC<{ value: number | null; symbol: string }> = ({
   value,
   symbol,
-}) => (
-  <>
-    {signOf(value)}
-    {symbol}
-    <FormatValue value={Math.abs(value)} scale={0} />
-  </>
-)
+}) =>
+  value === null ? (
+    <>{NO_FIGURE}</>
+  ) : (
+    <>
+      {signOf(value)}
+      {symbol}
+      <FormatValue value={Math.abs(value)} scale={0} />
+    </>
+  )
 
 /** One signed money figure of today's change, in the data face. */
 const Figure: React.FC<{
-  value: number
+  value: number | null
   symbol: string
   tone: string
   children?: React.ReactNode
@@ -65,32 +74,53 @@ const Term: React.FC<{
 )
 
 /**
+ * The day's move as a fraction, null when there is nothing to measure it
+ * against. An older svc-position does not send it: it is then measured against
+ * yesterday's net worth, which backs out both the move and the external cash
+ * flows, so today's spending does not distort it.
+ */
+function gainFraction({
+  totalValue,
+  totalGainOnDay: gain,
+  gainOnDayPercent,
+  flowsOnDay: flows,
+}: TodayChange): number | null {
+  if (gainOnDayPercent !== undefined) return timesKnown(gainOnDayPercent, 0.01)
+  return partOf(gain, lessKnown(lessKnown(totalValue, gain), flows))
+}
+
+/**
  * Today's change of the net worth, as the wealth page and the home page show
  * it: the market's move with its percent, and when cash moved, Markets + Cash
- * flow = Net. Nothing shows on a day nothing moved, or in hide-values mode.
+ * flow = Net. A holding restated today is not in it, and is named. Nothing
+ * shows on a day nothing moved, or in hide-values mode; a move that is not
+ * known shows a dash.
  */
 const NetWorthToday: React.FC<{ change: TodayChange; symbol: string }> = ({
-  change: {
-    totalValue,
+  change,
+  symbol,
+}) => {
+  const {
     totalGainOnDay: gain,
     flowsOnDay: flows,
     flowsInOnDay,
     flowsOutOnDay,
-  },
-  symbol,
-}) => {
+    leftOut,
+    standaloneCompositeValue,
+  } = change
   const { hideValues } = usePrivacyMode()
-  if ((gain === 0 && flows === 0) || hideValues) return null
-  // Today's change = market movement (gain, cash excluded) + external cash
-  // flows (deposits, income, withdrawals, spending). Yesterday's net worth backs
-  // both out, so the market percent is not distorted by today's spending.
-  const previousValue = totalValue - gain - flows
-  const gainPercent =
-    previousValue > 0 ? (
-      <span className="ml-1.5 font-normal">
-        ({formatSignedPercent(gain / previousValue)})
-      </span>
-    ) : null
+  const notCounted = changeLeftOut(leftOut)
+  const isStill = gain === 0 && flows === 0 && notCounted.length === 0
+  if (isStill || hideValues) return null
+  const fraction = gainFraction(change)
+  // The portfolio list measures its percent without the outside accounts.
+  const percentIsOf = standaloneCompositeValue === 0 ? "" : " of net worth"
+  const gainPercent = fraction !== null && (
+    <span className="ml-1.5 font-normal">
+      ({formatSignedPercent(fraction)}
+      {percentIsOf})
+    </span>
+  )
 
   return (
     <p
@@ -121,14 +151,15 @@ const NetWorthToday: React.FC<{ change: TodayChange; symbol: string }> = ({
           {gain !== 0 && (
             <Term operator="=" label="Net">
               <Figure
-                value={gain + flows}
+                value={addKnown(gain, flows)}
                 symbol={symbol}
-                tone={signClass(gain + flows)}
+                tone={signClass(addKnown(gain, flows))}
               />
             </Term>
           )}
         </>
       )}
+      <LeftOutNote leftOut={notCounted} />
     </p>
   )
 }

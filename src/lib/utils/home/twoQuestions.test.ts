@@ -8,6 +8,8 @@ import {
   type IndependenceAnswer,
   type WealthAnswer,
 } from "./twoQuestions"
+import { VALUATION_NOT_KNOWN } from "@lib/independence/compositeOutlook"
+import type { PropertySaleReason } from "types/independence"
 import { makeNetWorth } from "@test-fixtures/portfolio"
 import { makeCompositeProjection } from "@test-fixtures/independence"
 
@@ -51,6 +53,10 @@ describe("wealthAnswer", () => {
 
   it("carries the backend's total as it came", () => {
     expect(wealthOf({ totalValue: 1284300.42 }).total).toBe(1284300.42)
+  })
+
+  it("keeps a total that is not known unknown", () => {
+    expect(wealthOf({ totalValue: null }).total).toBeNull()
   })
 
   it("shows a gain with an up arrow and the gain colour", () => {
@@ -134,17 +140,29 @@ describe("wealthSplit", () => {
     ])
   })
 
-  it("names each group with its whole percentage", () => {
+  it("gives an overdraft no segment, and names its share below zero", () => {
+    const split = wealthSplit([
+      { classification: "Investment", value: 1100, percentage: 110 },
+      { classification: "Cash", value: -100, percentage: -10 },
+    ])
+    expect(split?.segments).toEqual([
+      { weight: 110, color: "#3B82F6" },
+      { weight: 0, color: "#10B981" },
+    ])
+    expect(split?.legend[1]).toEqual({ text: "Cash", figure: "-10.0%" })
+  })
+
+  it("gives the shares to one place, as the wealth page does, so that together they read as 100%", () => {
     expect(wealthSplit(breakdown)?.legend).toEqual([
-      { text: "Investment", figure: "58%" },
-      { text: "Property", figure: "27%" },
-      { text: "Mystery", figure: "0%" },
+      { text: "Investment", figure: "57.6%" },
+      { text: "Property", figure: "27.2%" },
+      { text: "Mystery", figure: "0.3%" },
     ])
   })
 
   it("labels the bar in words", () => {
     expect(wealthSplit(breakdown)?.label).toBe(
-      "Investment 58 percent, Property 27 percent, Mystery 0 percent",
+      "Investment 57.6 percent, Property 27.2 percent, Mystery 0.3 percent",
     )
   })
 })
@@ -176,24 +194,127 @@ const RETIRED = { ...WORKING, currentAge: 61 }
 const planOf = (
   projection: typeof WORKING,
   hidden = false,
+  neverSell = false,
 ): Extract<IndependenceAnswer, { kind: "ready" }> =>
-  readyPlan(independenceAnswer({ projection, failed: false, hidden }))
+  readyPlan(
+    independenceAnswer({ projection, neverSell, failed: false, hidden }),
+  )
 
 describe("independenceAnswer", () => {
   it("is loading until the projection arrives", () => {
     expect(
-      independenceAnswer({ projection: null, failed: false, hidden: false }),
+      independenceAnswer({
+        projection: null,
+        neverSell: false,
+        failed: false,
+        hidden: false,
+      }),
     ).toEqual({ kind: "loading" })
   })
 
   it("keeps the question and says so when the plan could not be projected", () => {
     expect(
-      independenceAnswer({ projection: null, failed: true, hidden: false }),
+      independenceAnswer({
+        projection: null,
+        neverSell: false,
+        failed: true,
+        hidden: false,
+      }),
     ).toEqual({
       kind: "unavailable",
       question: "Can I stop working?",
       message: "Your plan could not be worked out just now.",
     })
+  })
+
+  it("says why when the service gave a reason", () => {
+    expect(
+      independenceAnswer({
+        projection: null,
+        neverSell: false,
+        failed: true,
+        reason: "No FX rate available for AUD->USD",
+        hidden: false,
+      }),
+    ).toMatchObject({
+      message:
+        "Your plan could not be worked out: No FX rate available for AUD->USD",
+    })
+  })
+
+  it("gives no verdict on a plan worked out without what is held", () => {
+    expect(
+      independenceAnswer({
+        projection: makeCompositeProjection({
+          warnings: ["VALUATION_UNAVAILABLE"],
+        }),
+        neverSell: false,
+        failed: false,
+        hidden: false,
+      }),
+    ).toEqual({
+      kind: "unavailable",
+      question: "Can I stop working?",
+      message: VALUATION_NOT_KNOWN,
+    })
+  })
+
+  it("names with the verdict what the plan was worked out without", () => {
+    const answer = planOf({
+      ...WORKING,
+      leftOut: [
+        { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+      ],
+    })
+    expect(answer.sentence).toBe(
+      "Your money lasts to age 95. Worked out without Acme, as its value is not known.",
+    )
+  })
+
+  it("says with the verdict when the home is sold, and why", () => {
+    const [year] = WORKING.yearlyProjections
+    const soldFor = (reason: PropertySaleReason): string =>
+      planOf({
+        ...WORKING,
+        yearlyProjections: [
+          { ...year, propertySales: [{ reason, amount: 1 }] },
+        ],
+      }).sentence
+    expect(soldFor("OUT_OF_MONEY")).toBe(
+      `Your money lasts to age ${year.age}. Your home is sold at ${year.age} to cover spending.`,
+    )
+    expect(soldFor("PLANNED")).toBe(
+      `Your money lasts to age ${year.age}. Your home is sold at ${year.age}, as planned.`,
+    )
+  })
+
+  it("says the home is kept when money runs out and it is never sold", () => {
+    const [year] = WORKING.yearlyProjections
+    const { age } = year
+    expect(
+      planOf(
+        {
+          ...WORKING,
+          isSustainable: false,
+          depletionAge: age,
+          yearlyProjections: [
+            { ...year, housingValue: 500_000, propertySales: [] },
+          ],
+        },
+        false,
+        true,
+      ).sentence,
+    ).toBe(`Your money runs out at age ${age}. Your home is kept.`)
+  })
+
+  it("says with the verdict that the pension settings are left out", () => {
+    const answer = planOf({
+      ...WORKING,
+      warnings: ["PENSION_CONFIGS_UNAVAILABLE"],
+    })
+    expect(answer.sentence).toBe(
+      "Your money lasts to age 95. Your pension settings could not be loaded, so this plan leaves them out.",
+    )
   })
 
   it("answers a working user whose money lasts with the retirement age", () => {
@@ -318,5 +439,18 @@ describe("oddsLine", () => {
     [0, "Lasts in 0 of 100 simulated markets", "negative"],
   ])("reads a success rate of %s as %s (%s)", (successRate, text, tone) => {
     expect(oddsLine({ successRate, failed: false })).toEqual({ text, tone })
+  })
+})
+
+describe("wealthSplit with a share that is not known", () => {
+  it("says so and draws no bar", () => {
+    const [first, second] = makeNetWorth().classificationBreakdown
+    const split = wealthSplit([
+      { ...first, percentage: null },
+      { ...second, percentage: 40 },
+    ])
+    expect(split?.segments).toEqual([])
+    expect(split?.legend.map((item) => item.figure)).toEqual(["–", "40.0%"])
+    expect(split?.label).toContain(`${first.classification} without a share`)
   })
 })

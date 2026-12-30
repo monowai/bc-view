@@ -66,13 +66,19 @@ const props = {
     isLoaded: true,
   },
   scenario: DEFAULT_SCENARIO_STATE,
-  effectiveCurrency: "S$",
-  planCurrency: "SGD",
+  effectiveCurrency: "SGD",
   ages: { currentAge: 52, retirementAge: 60, lifeExpectancy: 90 },
   hideValues: false,
 }
 
 describe("IndependenceReportContainer", () => {
+  it("says on its cover that it is a what-if, and only then", () => {
+    const { rerender } = render(<IndependenceReportContainer {...props} />)
+    expect(screen.queryByText(/^What-if/)).not.toBeInTheDocument()
+    rerender(<IndependenceReportContainer {...props} isWhatIf />)
+    expect(screen.getAllByText(/^What-if/)).toHaveLength(2)
+  })
+
   beforeEach(() => {
     mockRunSimulation.mockClear()
     capturedHookProps = undefined
@@ -99,24 +105,16 @@ describe("IndependenceReportContainer", () => {
     expect(mockRunSimulation).toHaveBeenCalledTimes(2)
   })
 
-  it("should not re-run when rental income arrives with its currencies in a different order", () => {
-    const rental = {
-      monthlyNetByCurrency: { SGD: 2000, NZD: 1500 },
-      totalMonthlyInPlanCurrency: 3300,
-    }
-    const { rerender } = render(
-      <IndependenceReportContainer {...props} rentalIncome={rental} />,
-    )
+  it("should test with the owner's property choice, and again when it changes", () => {
+    const { rerender } = render(<IndependenceReportContainer {...props} />)
     rerender(
       <IndependenceReportContainer
         {...props}
-        rentalIncome={{
-          monthlyNetByCurrency: { NZD: 1500, SGD: 2000 },
-          totalMonthlyInPlanCurrency: 3300,
-        }}
+        property={{ neverSell: true, request: true }}
       />,
     )
-    expect(mockRunSimulation).toHaveBeenCalledTimes(1)
+    expect(capturedHookProps?.neverSellIlliquid).toBe(true)
+    expect(mockRunSimulation).toHaveBeenCalledTimes(2)
   })
 
   it("should surface a failed simulation instead of the not-run message", () => {

@@ -7,18 +7,28 @@ import {
   DEFAULT_NON_SPENDABLE_CATEGORIES,
   INCOME_STREAM_CATEGORIES,
 } from "@components/features/independence"
+import LeftOutNote from "@components/ui/LeftOutNote"
+import type { LeftOut } from "types/beancounter"
 import Spinner from "@components/ui/Spinner"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
+import { formatCurrencySymbol, formatKnown } from "@lib/formatters"
+import { lessKnown } from "@lib/known"
 
 interface AssetsBreakdownProps {
   categorySlices: AllocationSlice[]
   spendableCategories: string[]
   onToggleCategory: (category: string) => void
   pensionProjections: PensionProjection[]
-  totalAssets: number
-  liquidAssets: number
+  /** As svc-retire gives them, in the currency shown; null when not known. */
+  totalAssets: number | null
+  liquidAssets: number | null
+  /** What the totals do not count. */
+  leftOut?: LeftOut[]
   effectiveCurrency: string
-  effectiveFxRate: number
+  /** The projection that values all this has not arrived yet. */
+  isPending: boolean
+  /** Why the projection gives no figures. */
+  failure?: React.ReactNode
   isCalculating: boolean
   holdingsLoaded: boolean
   usingManualAssets: boolean
@@ -44,8 +54,10 @@ export default function AssetsBreakdown({
   pensionProjections,
   totalAssets,
   liquidAssets,
+  leftOut,
   effectiveCurrency,
-  effectiveFxRate,
+  isPending,
+  failure,
   isCalculating,
   holdingsLoaded,
   usingManualAssets,
@@ -92,6 +104,11 @@ export default function AssetsBreakdown({
     return rows.filter((row) => row.code.toUpperCase() !== "MA")
   }
   const { hideValues } = usePrivacyMode()
+  const nonSpendable = lessKnown(totalAssets, liquidAssets)
+  const amount = (value: number | null): string =>
+    formatKnown(value, (known) =>
+      formatCurrencySymbol(Math.round(known), effectiveCurrency),
+    )
 
   return (
     <div className="bg-white rounded-xl shadow-md p-6">
@@ -114,9 +131,15 @@ export default function AssetsBreakdown({
         )}
       </div>
 
-      {!holdingsLoaded && !usingManualAssets ? (
+      {failure ? (
+        <p className="py-8 text-center text-gray-600">{failure}</p>
+      ) : !holdingsLoaded && !usingManualAssets ? (
         <div className="text-center py-8 text-gray-500">
           <Spinner label={"Loading holdings..."} size="lg" />
+        </div>
+      ) : isPending ? (
+        <div className="text-center py-8 text-gray-500">
+          <Spinner label={"Calculating projection..."} size="lg" />
         </div>
       ) : categorySlices.length === 0 ? (
         <div className="text-center py-8 text-gray-500">
@@ -208,9 +231,7 @@ export default function AssetsBreakdown({
                                 : "text-gray-500"
                           }`}
                         >
-                          {hideValues
-                            ? HIDDEN_VALUE
-                            : `${effectiveCurrency}${Math.round(slice.value * effectiveFxRate).toLocaleString()}`}
+                          {hideValues ? HIDDEN_VALUE : amount(slice.value)}
                         </span>
                       </div>
                     </div>
@@ -235,7 +256,7 @@ export default function AssetsBreakdown({
                               >
                                 {hideValues
                                   ? HIDDEN_VALUE
-                                  : `${effectiveCurrency}${Math.round(row.balance * effectiveFxRate).toLocaleString()}`}
+                                  : amount(row.balance)}
                               </span>
                             </div>
                           )
@@ -280,9 +301,7 @@ export default function AssetsBreakdown({
                         </span>
                       </div>
                       <span className="font-medium text-gray-500">
-                        {hideValues
-                          ? HIDDEN_VALUE
-                          : `${effectiveCurrency}${Math.round(slice.value * effectiveFxRate).toLocaleString()}`}
+                        {hideValues ? HIDDEN_VALUE : amount(slice.value)}
                       </span>
                     </div>
                   </div>
@@ -317,9 +336,14 @@ export default function AssetsBreakdown({
                             <div className="text-xs text-green-700 mt-0.5">
                               {hideValues
                                 ? HIDDEN_VALUE
-                                : `${effectiveCurrency}${Math.round(proj.monthlyPayout * effectiveFxRate).toLocaleString()}/month`}
+                                : `${amount(proj.monthlyPayout)}/month`}
                             </div>
                           )}
+                        {proj.notProjected && (
+                          <div className="text-xs text-amber-700 mt-0.5">
+                            {`Not projected: ${proj.notProjected}`}
+                          </div>
+                        )}
                       </div>
                       <div className="text-right">
                         <div className="text-xs text-gray-500">Current</div>
@@ -328,7 +352,7 @@ export default function AssetsBreakdown({
                         >
                           {hideValues
                             ? HIDDEN_VALUE
-                            : `${effectiveCurrency}${Math.round(proj.currentValue * effectiveFxRate).toLocaleString()}`}
+                            : amount(proj.currentValue)}
                         </div>
                         <div className="text-xs text-purple-600 mt-2">
                           Projected
@@ -338,7 +362,7 @@ export default function AssetsBreakdown({
                         >
                           {hideValues
                             ? HIDDEN_VALUE
-                            : `${effectiveCurrency}${Math.round(proj.projectedValue * effectiveFxRate).toLocaleString()}`}
+                            : amount(proj.projectedValue)}
                         </div>
                       </div>
                     </div>
@@ -353,13 +377,14 @@ export default function AssetsBreakdown({
               {"Today"}
             </p>
             <div className="flex justify-between text-sm">
-              <span className="text-gray-500">{"Total Assets"}</span>
+              <span className="text-gray-500">
+                {"Total Assets"}{" "}
+                <LeftOutNote leftOut={leftOut} className="text-xs" />
+              </span>
               <span
                 className={`font-medium ${hideValues ? "text-gray-500" : ""}`}
               >
-                {hideValues
-                  ? HIDDEN_VALUE
-                  : `${effectiveCurrency}${Math.round(totalAssets * effectiveFxRate).toLocaleString()}`}
+                {hideValues ? HIDDEN_VALUE : amount(totalAssets)}
               </span>
             </div>
             <div className="flex justify-between text-sm">
@@ -369,12 +394,10 @@ export default function AssetsBreakdown({
               <span
                 className={`font-medium ${hideValues ? "text-gray-500" : "text-independence-700"}`}
               >
-                {hideValues
-                  ? HIDDEN_VALUE
-                  : `${effectiveCurrency}${Math.round(liquidAssets * effectiveFxRate).toLocaleString()}`}
+                {hideValues ? HIDDEN_VALUE : amount(liquidAssets)}
               </span>
             </div>
-            {totalAssets > liquidAssets && (
+            {(nonSpendable === null || nonSpendable > 0) && (
               <>
                 <div className="flex items-center justify-between text-sm">
                   <button
@@ -396,9 +419,7 @@ export default function AssetsBreakdown({
                     )}
                   </button>
                   <span className="font-medium text-gray-500">
-                    {hideValues
-                      ? HIDDEN_VALUE
-                      : `${effectiveCurrency}${Math.round((totalAssets - liquidAssets) * effectiveFxRate).toLocaleString()}`}
+                    {hideValues ? HIDDEN_VALUE : amount(nonSpendable)}
                   </span>
                 </div>
                 {healthcareReserve > 0 &&
@@ -417,7 +438,7 @@ export default function AssetsBreakdown({
                         >
                           {hideValues
                             ? HIDDEN_VALUE
-                            : `${effectiveCurrency}${Math.round(healthcareReserve * effectiveFxRate).toLocaleString()}`}
+                            : amount(healthcareReserve)}
                         </span>
                       </div>
                     </div>

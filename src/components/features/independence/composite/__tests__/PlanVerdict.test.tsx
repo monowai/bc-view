@@ -2,7 +2,10 @@ import React from "react"
 import { render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import type { CompositeProjectionResult } from "types/independence"
-import { makeCompositeCtx } from "@test-fixtures/independence"
+import {
+  makeCompositeCtx,
+  makePropertyChoice,
+} from "@test-fixtures/independence"
 import {
   CompositeProjectionProvider,
   type CompositeProjectionValue,
@@ -62,6 +65,20 @@ describe("PlanVerdict target ending balance", () => {
     renderWithCtx({ projection: projection() })
 
     expect(screen.queryByText(/target ending balance/i)).not.toBeInTheDocument()
+  })
+
+  it("labels the amounts with the currency they are in, not the one just chosen", () => {
+    renderWithCtx({
+      displayCurrency: "NZD",
+      projection: projection({
+        targetBalance: 500_000,
+        surplusOrDeficit: 120_000,
+      }),
+    })
+    expect(screen.getByText(/target ending balance/i)).toHaveTextContent(
+      "S$500K",
+    )
+    expect(screen.queryByText(/NZ\$/)).not.toBeInTheDocument()
   })
 
   it("shows a green surplus line when the balance clears the target", () => {
@@ -148,8 +165,35 @@ describe("PlanVerdict dip below the target", () => {
     renderWithCtx({ projection: projection({ liquidationAge: 80 }) })
 
     expect(
-      screen.getByText(/sells your property at age 80/i),
+      screen.getByText("Your home is sold at 80 to cover spending."),
     ).toBeInTheDocument()
+  })
+
+  const runsOut = projection({
+    isSustainable: false,
+    depletionAge: 63,
+    yearlyProjections: [
+      { ...(row(63, 0) as object), housingValue: 500_000, propertySales: [] },
+    ] as never,
+  })
+
+  it("says the home is kept when money runs out and it is never sold", () => {
+    renderWithCtx({
+      projection: runsOut,
+      property: makePropertyChoice({ neverSell: true }),
+    })
+    expect(
+      screen.getByText("Your money runs out at age 63."),
+    ).toBeInTheDocument()
+    expect(screen.getByText("Your home is kept.")).toBeInTheDocument()
+  })
+
+  it("hides what happens to the home in privacy mode", () => {
+    jest
+      .requireMock("@hooks/usePrivacyMode")
+      .usePrivacyMode.mockReturnValueOnce({ hideValues: true })
+    renderWithCtx({ projection: projection({ liquidationAge: 80 }) })
+    expect(screen.queryByText(/your home/i)).not.toBeInTheDocument()
   })
 })
 
@@ -286,5 +330,23 @@ describe("PlanVerdict for a retired owner without a planned draw", () => {
     expect(tile).toHaveTextContent("Planned draw this year")
     expect(tile).toHaveTextContent("—")
     expect(tile).not.toHaveTextContent("S$0")
+  })
+})
+
+describe("PlanVerdict with svc-retire's own age", () => {
+  it("shows its age and years, not those of today's number", () => {
+    renderWithCtx({
+      projection: projection({ fiAchievementAge: 64, realYearsToFi: 5 }),
+    })
+    expect(screen.getByText("age 64")).toBeInTheDocument()
+    expect(screen.getByText("5 years from now")).toBeInTheDocument()
+  })
+
+  it("shows a dash for years that contradict the age", () => {
+    renderWithCtx({
+      projection: projection({ fiAchievementAge: 64, realYearsToFi: 11 }),
+    })
+    expect(screen.getByText("age 64")).toBeInTheDocument()
+    expect(screen.getByText("– years from now")).toBeInTheDocument()
   })
 })

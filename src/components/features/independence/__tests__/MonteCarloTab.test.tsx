@@ -1,13 +1,16 @@
 import React from "react"
-import { render, screen } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import { render, screen, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import type {
   MonteCarloResult,
   RetirementPlan,
   RetirementProjection,
 } from "types/independence"
-import { makePlan as basePlan } from "@test-fixtures/independence"
+import {
+  makePlan as basePlan,
+  retirementAgeMissing,
+} from "@test-fixtures/independence"
+import { ApiError } from "@utils/api/client/request"
 import type { AssetBreakdown } from "../useAssetBreakdown"
 import type { UseMonteCarloSimulationProps } from "../useMonteCarloSimulation"
 
@@ -16,6 +19,7 @@ const mockRunSimulation = jest.fn()
 let capturedHookProps: UseMonteCarloSimulationProps | undefined = undefined
 let mockHookResult: MonteCarloResult | null = null
 let mockIsRunning = false
+let mockError: Error | null = null
 
 jest.mock("../useMonteCarloSimulation", () => ({
   useMonteCarloSimulation: (props: UseMonteCarloSimulationProps) => {
@@ -23,7 +27,7 @@ jest.mock("../useMonteCarloSimulation", () => ({
     return {
       result: mockHookResult,
       isRunning: mockIsRunning,
-      error: null,
+      error: mockError,
       runSimulation: mockRunSimulation,
     }
   },
@@ -179,10 +183,7 @@ const displayProjection: RetirementProjection = {
 const mockProps = {
   plan: makePlan(),
   assets,
-  monthlyInvestment: 2000,
   scenario,
-  rentalIncome: undefined,
-  displayCurrency: "SGD",
   hideValues: false,
   currency: "S$",
   displayProjection,
@@ -202,7 +203,7 @@ describe("MonteCarloTab snapshot baseline", () => {
   })
 })
 
-describe("MonteCarloTab — never-force-sell illiquid toggle", () => {
+describe("MonteCarloTab property choice", () => {
   beforeEach(() => {
     capturedHookProps = undefined
     mockRunSimulation.mockClear()
@@ -210,37 +211,95 @@ describe("MonteCarloTab — never-force-sell illiquid toggle", () => {
     mockIsRunning = false
   })
 
-  it("renders the toggle unchecked by default", () => {
+  it("has no tick of its own", () => {
     render(<MonteCarloTab {...mockProps} />)
-    const toggle = screen.getByRole("checkbox", {
-      name: /Never force-sell illiquid/i,
-    })
-    expect(toggle).toBeInTheDocument()
-    expect(toggle).not.toBeChecked()
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
   })
 
-  it("passes neverSellIlliquid as falsy to the hook when toggle is OFF", () => {
-    render(<MonteCarloTab {...mockProps} />)
-    expect(capturedHookProps?.neverSellIlliquid).toBeFalsy()
-  })
-
-  it("passes neverSellIlliquid: true to the hook after toggling ON", async () => {
-    const user = userEvent.setup()
-    render(<MonteCarloTab {...mockProps} />)
-
-    await user.click(
-      screen.getByRole("checkbox", { name: /Never force-sell illiquid/i }),
+  it("says what the choice says, false included", () => {
+    render(
+      <MonteCarloTab
+        {...mockProps}
+        property={{ neverSell: false, request: false }}
+      />,
     )
-
-    // React re-renders after toggle → hook called with updated props
-    expect(capturedHookProps?.neverSellIlliquid).toBe(true)
+    expect(capturedHookProps?.neverSellIlliquid).toBe(false)
   })
 
-  it("disables the toggle while the simulation is running", () => {
-    mockIsRunning = true
-    render(<MonteCarloTab {...mockProps} />)
+  const changeChoice = (): void => {
+    const { rerender } = render(
+      <MonteCarloTab
+        {...mockProps}
+        property={{ neverSell: false, request: undefined }}
+      />,
+    )
+    rerender(
+      <MonteCarloTab
+        {...mockProps}
+        property={{ neverSell: true, request: true }}
+      />,
+    )
+  }
+
+  it("runs a test already on the page again when a slider moves", async () => {
+    mockHookResult = fixtureMonteCarloResult
+    const { rerender } = render(<MonteCarloTab {...mockProps} />)
+    for (const liquidAssets of [300_000, 400_000]) {
+      rerender(
+        <MonteCarloTab
+          {...mockProps}
+          scenario={{ ...mockProps.scenario, liquidAssets }}
+        />,
+      )
+    }
+    await waitFor(() => expect(mockRunSimulation).toHaveBeenCalledTimes(1))
+  })
+
+  it("runs a test already on the page again when the choice changes", async () => {
+    mockHookResult = fixtureMonteCarloResult
+    changeChoice()
+    await waitFor(() => expect(mockRunSimulation).toHaveBeenCalled())
+    expect(mockRunSimulation).toHaveBeenCalledTimes(1)
+    expect(mockRunSimulation).toHaveBeenCalledWith(1000)
+  })
+
+  it("runs no test nobody asked for", () => {
+    changeChoice()
+    expect(mockRunSimulation).not.toHaveBeenCalled()
+  })
+})
+
+describe("MonteCarloTab — a refused stress test", () => {
+  beforeEach(() => {
+    mockHookResult = null
+    mockIsRunning = false
+    const { message, code } = retirementAgeMissing
+    mockError = new ApiError(400, message, code)
+  })
+  afterEach(() => {
+    mockError = null
+  })
+
+  it.each([
+    ["leads the owner to the age it needs", false, 1],
+    ["gives a reader of a shared plan only the reason", true, 0],
+  ])("%s", (_, isSharedPlan, links) => {
+    render(
+      <MonteCarloTab
+        plan={makePlan()}
+        assets={assets}
+        scenario={scenario}
+        hideValues={false}
+        currency="SGD"
+        displayProjection={displayProjection}
+        isSharedPlan={isSharedPlan}
+      />,
+    )
     expect(
-      screen.getByRole("checkbox", { name: /Never force-sell illiquid/i }),
-    ).toBeDisabled()
+      screen.getByText(retirementAgeMissing.message, { exact: false }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryAllByRole("link", { name: "Set it on your profile" }),
+    ).toHaveLength(links)
   })
 })

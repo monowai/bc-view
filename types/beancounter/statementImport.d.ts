@@ -53,6 +53,8 @@ export interface ShownHolding {
   price?: number
   marketValue?: number
   gainLoss?: number
+  /** As printed; money in another currency than the asset's is no cost. */
+  currency?: string
 }
 
 /** Request body of POST /brokers/reconcile. */
@@ -66,6 +68,11 @@ export interface ShownHoldings {
   brokerName?: string
   accountNumber?: string
   rows: ShownHolding[]
+  /**
+   * The record date (yyyy-MM-dd). Sending it says this page tells the user when
+   * a cost is an estimate: a missing cost is then what the holding is worth.
+   */
+  recordDate?: string
 }
 
 export type ReconcileRowStatus =
@@ -101,6 +108,8 @@ export interface ReconcilePreviewRow {
   quantity: number | null
   /** The cost of `quantity`, for an ADD. */
   cost: number | null
+  /** `cost` is what the holding is worth, not what was paid. */
+  costEstimated?: boolean
   status: ReconcileRowStatus
   warnings: ReconcileRowWarning[]
   /** Where `market` came from; null when there is none. */
@@ -146,6 +155,8 @@ export interface ConfirmedRow {
   quantity: number
   /** Total cost of `quantity`; an ADD needs one. */
   cost?: number
+  /** `cost` is what the holding is worth; the transaction says so. */
+  costEstimated?: boolean
   /** This row's date, e.g. when the holding was opened; the submission's when absent. */
   tradeDate?: string
 }

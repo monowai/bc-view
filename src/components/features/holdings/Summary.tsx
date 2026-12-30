@@ -1,5 +1,8 @@
 import React, { ReactElement, useCallback } from "react"
+import { formatPercent, NO_FIGURE, signTone } from "@lib/formatters"
 import { Portfolio, PortfolioSummary } from "types/beancounter"
+import { gainLeftOut, valueLeftOut } from "@lib/leftOut"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { Control, Controller, useForm } from "react-hook-form"
 import { useHoldingState } from "@lib/holdings/holdingState"
@@ -130,13 +133,6 @@ function AsAtDateForm({
       />
     </form>
   )
-}
-
-/** Gain-or-loss colour for a signed value. */
-function signColorClass(value: number): string {
-  if (value > 0) return "text-emerald-700"
-  if (value < 0) return "text-red-600"
-  return "text-slate-700"
 }
 
 /** The display breakpoint a summary column starts showing from. */
@@ -288,15 +284,7 @@ export default function SummaryHeader({
   portfolios,
 }: SummaryHeaderProps): ReactElement {
   const asAtForm = useAsAtForm()
-  const holdingState = useHoldingState()
-  const displayCurrencyOption = holdingState.displayCurrency
-
-  // Get currency display for header - use custom display currency if set
-  const displayCurrency =
-    displayCurrencyOption?.mode === "CUSTOM" &&
-    displayCurrencyOption?.customCode
-      ? displayCurrencyOption.customCode
-      : portfolioSummary?.currency?.code || "Mixed"
+  const displayCurrency = portfolioSummary?.currency?.code || "Mixed"
   const currencyTotals = portfolioSummary?.totals !== undefined
   const totals = portfolioSummary?.totals
 
@@ -306,7 +294,13 @@ export default function SummaryHeader({
     {
       content:
         currencyTotals && totals ? (
-          <FormatValue value={totals.marketValue} defaultValue="-" />
+          <>
+            <FormatValue value={totals.marketValue} defaultValue="-" />
+            <LeftOutNote
+              leftOut={valueLeftOut(totals.leftOut)}
+              className="block text-xs font-normal text-slate-500"
+            />
+          </>
         ) : (
           <div>-</div>
         ),
@@ -356,16 +350,7 @@ export default function SummaryHeader({
     {
       content:
         currencyTotals && totals ? (
-          <>
-            <FormatValue
-              value={totals.irr}
-              defaultValue="-"
-              multiplier={100}
-              scale={2}
-              isPublic
-            />
-            {"%"}
-          </>
+          <>{totals.irr === null ? NO_FIGURE : formatPercent(totals.irr)}</>
         ) : (
           <div>-</div>
         ),
@@ -375,7 +360,13 @@ export default function SummaryHeader({
     {
       content:
         currencyTotals && totals ? (
-          <FormatValue value={totals.gain} defaultValue="-" />
+          <>
+            <FormatValue value={totals.gain} />
+            <LeftOutNote
+              leftOut={gainLeftOut(totals.leftOut)}
+              className="block text-xs font-normal text-slate-500"
+            />
+          </>
         ) : (
           <div>-</div>
         ),
@@ -384,8 +375,8 @@ export default function SummaryHeader({
     }, // summary.gain
   ]
 
-  const irrColorClass = signColorClass(totals?.irr || 0)
-  const gainColorClass = signColorClass(totals?.gain || 0)
+  const irrColorClass = signTone(totals?.irr, "text-slate-700")
+  const gainColorClass = signTone(totals?.gain, "text-slate-700")
 
   return (
     <thead className="hidden xl:table-header-group">
@@ -442,19 +433,10 @@ export function SummaryRowMobile({
   totals,
   currency,
 }: PortfolioSummary): ReactElement {
-  const holdingState = useHoldingState()
-  const displayCurrencyOption = holdingState.displayCurrency
   const currencyTotals = totals !== undefined
 
-  // Get effective display currency code
-  const displayCurrencyCode =
-    displayCurrencyOption?.mode === "CUSTOM" &&
-    displayCurrencyOption?.customCode
-      ? displayCurrencyOption.customCode
-      : currency?.code
-
-  const irrColorClass = signColorClass(totals?.irr || 0)
-  const gainColorClass = signColorClass(totals?.gain || 0)
+  const irrColorClass = signTone(totals?.irr, "text-slate-700")
+  const gainColorClass = signTone(totals?.gain, "text-slate-700")
 
   return (
     <div className="xl:hidden [@media(max-height:500px)_and_(orientation:landscape)]:hidden mx-2 my-3 relative">
@@ -477,11 +459,15 @@ export function SummaryRowMobile({
                   "-"
                 )}
               </div>
-              {displayCurrencyCode && (
+              {currency?.code && (
                 <div className="text-micro md:text-xs text-slate-400 mt-0.5">
-                  {displayCurrencyCode}
+                  {currency.code}
                 </div>
               )}
+              <LeftOutNote
+                leftOut={valueLeftOut(totals?.leftOut)}
+                className="block text-micro leading-tight md:text-xs text-slate-500"
+              />
             </div>
 
             {/* Dividends - Hidden on mobile */}
@@ -506,12 +492,12 @@ export function SummaryRowMobile({
               <div
                 className={`font-semibold text-lg md:text-2xl tabular-nums ${gainColorClass}`}
               >
-                {currencyTotals ? (
-                  <FormatValue value={totals.gain} defaultValue="-" />
-                ) : (
-                  "-"
-                )}
+                {currencyTotals ? <FormatValue value={totals.gain} /> : "-"}
               </div>
+              <LeftOutNote
+                leftOut={gainLeftOut(totals?.leftOut)}
+                className="block text-micro leading-tight md:text-xs text-slate-500"
+              />
             </div>
 
             {/* IRR - Color coded with background pill */}
@@ -526,11 +512,13 @@ export function SummaryRowMobile({
                   <>
                     <FormatValue
                       value={totals.irr}
-                      defaultValue="-"
+                      defaultValue={NO_FIGURE}
                       multiplier={100}
                       scale={2}
                     />
-                    <span className="text-sm md:text-lg ml-0.5">%</span>
+                    {totals.irr !== null && (
+                      <span className="text-sm md:text-lg ml-0.5">%</span>
+                    )}
                   </>
                 ) : (
                   "-"

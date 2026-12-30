@@ -345,6 +345,8 @@ export interface YearTableRow {
   expenses: number
   ending: number
   total: number
+  /** What happens that year, said above its figures. */
+  notes?: string[]
 }
 
 /** Appendix year-by-year table. */
@@ -377,19 +379,28 @@ export function YearByYearTable({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr
-              key={r.key}
-              className="border-b border-gray-100 even:bg-gray-50"
-            >
-              <td className="py-0.5">{r.age}</td>
-              {showStage && <td className="py-0.5">{r.stage}</td>}
-              <td className="py-0.5 text-right">{money(r.starting)}</td>
-              <td className="py-0.5 text-right">{money(r.growth)}</td>
-              <td className="py-0.5 text-right">{money(r.income)}</td>
-              <td className="py-0.5 text-right">{money(r.expenses)}</td>
-              <td className="py-0.5 text-right">{money(r.ending)}</td>
-              <td className="py-0.5 text-right">{money(r.total)}</td>
-            </tr>
+            <React.Fragment key={r.key}>
+              {r.notes?.map((note) => (
+                <tr key={note} className="bg-amber-50 text-amber-900">
+                  <td
+                    colSpan={showStage ? 8 : 7}
+                    className="py-0.5 font-medium"
+                  >
+                    {note}
+                  </td>
+                </tr>
+              ))}
+              <tr className="border-b border-gray-100 even:bg-gray-50">
+                <td className="py-0.5">{r.age}</td>
+                {showStage && <td className="py-0.5">{r.stage}</td>}
+                <td className="py-0.5 text-right">{money(r.starting)}</td>
+                <td className="py-0.5 text-right">{money(r.growth)}</td>
+                <td className="py-0.5 text-right">{money(r.income)}</td>
+                <td className="py-0.5 text-right">{money(r.expenses)}</td>
+                <td className="py-0.5 text-right">{money(r.ending)}</td>
+                <td className="py-0.5 text-right">{money(r.total)}</td>
+              </tr>
+            </React.Fragment>
           ))}
         </tbody>
       </table>

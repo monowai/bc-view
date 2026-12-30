@@ -6,9 +6,10 @@ import {
   compositeOutlook,
   trajectoryStatement,
 } from "@lib/independence/compositeOutlook"
+import { propertyNotes } from "@lib/independence/propertySales"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
 import { survivalTone } from "@lib/independence/survivalTone"
-import { formatCompact, formatWholePercent } from "@lib/formatters"
+import { formatCompact, formatKnown, formatWholePercent } from "@lib/formatters"
 import { useCompositeProjectionContext } from "./CompositeProjectionContext"
 
 const HIDDEN_VALUE = "****"
@@ -26,7 +27,7 @@ const HIDDEN_VALUE = "****"
  * word and an icon, so the verdict survives a red/green colour deficiency.
  */
 export default function PlanVerdict(): React.ReactElement | null {
-  const { projection, isLoading, currentAge, displayCurrency, mc } =
+  const { projection, isLoading, currentAge, property, mc } =
     useCompositeProjectionContext()
   const { hideValues } = usePrivacyMode()
 
@@ -44,14 +45,16 @@ export default function PlanVerdict(): React.ReactElement | null {
   const answers = compositeAnswers(projection, currentAge)
   if (!outlook || !answers || !projection) return null
 
-  const money = (v: number): string =>
-    hideValues ? HIDDEN_VALUE : formatCompact(v, displayCurrency)
+  const money = (v: number | null): string =>
+    hideValues
+      ? HIDDEN_VALUE
+      : formatKnown(v, (known) =>
+          formatCompact(known, projection.displayCurrency),
+        )
 
   const successRate = mc.result?.successRate
-  const trajectory = trajectoryStatement(outlook, {
-    ...answers,
-    liquidationAge: projection.liquidationAge,
-  })
+  const trajectory = trajectoryStatement(outlook, answers)
+  const homeNotes = propertyNotes(projection, property.neverSell)
 
   // A retired owner is drawing down, so "still to save" and "you get there at"
   // answer a question they no longer have: the balance may well cross the
@@ -112,7 +115,7 @@ export default function PlanVerdict(): React.ReactElement | null {
         sub: "at this rate of spending",
       }
     }
-    if (answers.yearsToFi == null || answers.yearsToFi <= 0) {
+    if (answers.yearsToFi !== null && answers.yearsToFi <= 0) {
       return {
         label: "You get there at",
         value: `age ${answers.fiCrossingAge}`,
@@ -122,7 +125,7 @@ export default function PlanVerdict(): React.ReactElement | null {
     return {
       label: "You get there at",
       value: `age ${answers.fiCrossingAge}`,
-      sub: `${answers.yearsToFi} year${answers.yearsToFi === 1 ? "" : "s"} from now`,
+      sub: `${formatKnown(answers.yearsToFi, String)} year${answers.yearsToFi === 1 ? "" : "s"} from now`,
     }
   })()
 
@@ -132,13 +135,22 @@ export default function PlanVerdict(): React.ReactElement | null {
       className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900"
     >
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <h2
             id="plan-verdict-headline"
             className="text-2xl font-bold leading-tight tracking-tight text-gray-900 sm:text-3xl dark:text-gray-100"
           >
             {hideValues ? "Your plan is hidden." : outlook.headline}
           </h2>
+          {!hideValues && homeNotes.length > 0 && (
+            <p className="mt-1.5 max-w-prose font-medium text-gray-900 dark:text-gray-100">
+              <i
+                aria-hidden="true"
+                className="fas fa-home mr-2 text-independence-700 dark:text-independence-300"
+              />
+              {homeNotes.join(" ")}
+            </p>
+          )}
           <p className="mt-1.5 max-w-prose text-sm text-gray-600 dark:text-gray-400">
             {hideValues
               ? "Turn off privacy mode to see where this plan lands."
@@ -204,7 +216,7 @@ export default function PlanVerdict(): React.ReactElement | null {
         ) : (
           <KpiCard
             label={answers.isAchieved ? "You're over by" : "Still to save"}
-            value={money(Math.abs(answers.gap))}
+            value={money(answers.gap === null ? null : Math.abs(answers.gap))}
             tone={answers.isAchieved ? "positive" : "default"}
             sub={answers.isAchieved ? "past the target" : "to reach the target"}
           />

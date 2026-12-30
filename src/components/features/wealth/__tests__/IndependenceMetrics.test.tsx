@@ -77,10 +77,12 @@ const makePlan = (overrides: Partial<RetirementPlan> = {}): RetirementPlan =>
 const maryPlan = makePlan()
 
 interface JourneyProps {
+  projectionLoading?: boolean
   journey?: IndependencePlan
   journeyProjection?: CompositeProjectionResult | null
   journeyProjectionLoading?: boolean
-  journeyProjectionFailed?: boolean
+  journeyProjectionError?: Error
+  projectionError?: Error
 }
 
 const render_ = (
@@ -165,14 +167,27 @@ describe("IndependenceMetrics — Monthly Investment target", () => {
     expect(screen.getByText("/ $1,880")).toBeInTheDocument()
   })
 
-  it("falls back to the full net-contribution formula (incl. bonus, net of taxes) when no echo", () => {
-    // (2000 + 2350 - 2000 - 0) × 0.8 = 1880 — bonus included, not dropped.
+  it("names no target of its own when svc-retire gave none", () => {
+    // The plan's own pay less spending would come to 1,880.
     render_(null)
-    expect(screen.getByText("/ $1,880")).toBeInTheDocument()
+    expect(screen.getByText("Monthly target unavailable")).toBeInTheDocument()
+    expect(screen.queryByText("/ $1,880")).not.toBeInTheDocument()
+  })
+
+  it("does not call the target unavailable while it is being worked out", () => {
+    render_(null, 0, { projectionLoading: true })
+    expect(
+      screen.queryByText("Monthly target unavailable"),
+    ).not.toBeInTheDocument()
   })
 
   it("keeps the actual (this-month invested) as the headline number", () => {
-    render_(null, 0)
+    render_(
+      {
+        preRetirementAccumulation: { monthlyContribution: 1880 },
+      } as unknown as RetirementProjection,
+      0,
+    )
     // Actual is genuinely 0 (no BUY/SELL this month); target is still 1,880.
     expect(screen.getByText("0% of monthly target")).toBeInTheDocument()
   })
@@ -276,9 +291,10 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
     render_(phase, 0, {
       journey,
       journeyProjection: null,
-      journeyProjectionFailed: true,
+      journeyProjectionError: new Error("No rate"),
     })
     expect(screen.getByText(PHASE_ONLY)).toBeInTheDocument()
+    expect(screen.getByText("No rate")).toBeInTheDocument()
     expect(screen.getByText(NEEDS_JOURNEY)).toBeInTheDocument()
   })
 
@@ -288,9 +304,14 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
   })
 
   it("says nothing of a journey projection on an account with no journey", () => {
-    render_(phase, 0, { journeyProjectionFailed: true })
+    render_(phase, 0, { journeyProjectionError: new Error("No rate") })
     expect(screen.queryByText(PHASE_ONLY)).not.toBeInTheDocument()
     expect(screen.getByText(NEEDS_JOURNEY)).toBeInTheDocument()
+  })
+
+  it("says why the only plan there is could not be projected", () => {
+    render_(null, 0, { projectionError: new Error("No rate") })
+    expect(screen.getByText("No rate")).toBeInTheDocument()
   })
 
   it("does not call the figures the phase's while the journey is still loading", () => {
@@ -298,7 +319,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
       journey,
       journeyProjection: null,
       journeyProjectionLoading: true,
-      journeyProjectionFailed: true,
+      journeyProjectionError: new Error("No rate"),
     })
     expect(screen.getByText("Calculating...")).toBeInTheDocument()
     expect(screen.queryByText(PHASE_ONLY)).not.toBeInTheDocument()
@@ -308,7 +329,7 @@ describe("IndependenceMetrics — retired tiles report on the journey", () => {
     render_(phase, 0, {
       journey,
       journeyProjection,
-      journeyProjectionFailed: true,
+      journeyProjectionError: new Error("No rate"),
     })
     expect(screen.getByText("Over plan")).toBeInTheDocument()
     expect(screen.queryByText(PHASE_ONLY)).not.toBeInTheDocument()
@@ -424,7 +445,7 @@ describe("IndependenceMetrics — working-years tiles report on the journey", ()
   })
 
   it("reports independence once the journey's liquid assets reach its number", () => {
-    working({ liquidAssets: 1_000_000 })
+    working({ liquidAssets: 1_000_000, fiProgress: 100 })
     expect(screen.getByText("FI Achieved!")).toBeInTheDocument()
     expect(screen.getByText("Financially Independent!")).toBeInTheDocument()
   })

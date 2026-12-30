@@ -55,6 +55,11 @@ export interface IndependencePlan {
    * falls back to its own column.
    */
   targetBalance?: number
+  /**
+   * True: property is never sold because money runs short. A sale the owner
+   * planned still happens. Absent from an older svc-retire.
+   */
+  neverSellIlliquid?: boolean
   createdDate: string
   updatedDate: string
   systemUserId?: string
@@ -107,6 +112,8 @@ export interface IndependencePlanRequest {
    * treats a stored `0`). A negative number is rejected with a 400.
    */
   targetBalance?: number | null
+  /** Leave out to keep the stored choice. */
+  neverSellIlliquid?: boolean
 }
 
 export interface IndependencePlanResponse {

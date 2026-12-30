@@ -8,7 +8,9 @@ import { amountOrBlank } from "@lib/formatters"
 import CompositeAssetEditor from "@components/features/assets/CompositeAssetEditor"
 import { CategoryOption, SectorOption } from "./accountTypes"
 import { ASSET_FORM_INPUT_CLASS } from "@components/features/assets/AssetDialogParts"
+import LumpSumPayout from "@components/features/accounts/LumpSumPayout"
 import InstitutionSelect from "@components/features/accounts/InstitutionSelect"
+import { isSpendable } from "@lib/assets/subAccounts"
 import { isActive, isUserValued, userValuedEdits } from "@lib/assets/userValued"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
@@ -18,6 +20,7 @@ import { useDiscardPrompt } from "@hooks/useDiscardPrompt"
 import { formChanged } from "@lib/formChanged"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { currentAgeFromSettings } from "@lib/independence/age"
+import { monthlyPremium } from "@lib/independence/policyAssumptions"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import PensionProjectionPanel from "@components/features/independence/scenarios/PensionProjectionPanel"
 import {
@@ -25,12 +28,29 @@ import {
   getAssetConfig,
   saveAssetConfig,
 } from "@utils/api/client/assets"
-import { getPlans, projectLumpSum } from "@utils/api/client/independence"
 import { getAssetClassification } from "@utils/api/client/classifications"
 import { getTaxRates } from "@utils/api/client/account"
 import TabBar from "@components/ui/TabBar"
 import CountrySelect from "@components/features/countries/CountrySelect"
 import { useCountries } from "@hooks/useCountries"
+
+/** A stored rate as the percentage to edit: 0 is a rate, empty is none. */
+const percentText = (rate: number | null | undefined): string =>
+  rate == null ? "" : String(Math.round(rate * 1e6) / 1e4)
+
+/** Whether svc-retire gives a policy with no return of its own the plan's average. */
+const takesPlanReturn = (policyType: PolicyType | undefined): boolean =>
+  ["US_401K", "US_IRA", "UK_ISA"].some((type) => type === policyType)
+
+/** What svc-retire makes of a policy whose return is left empty. */
+function policyReturnHint(policyType: PolicyType | undefined): string {
+  if (takesPlanReturn(policyType)) {
+    return "Annual return. Empty: your plan's average return, before and after retirement. 0: it earns nothing."
+  }
+  return policyType === "CPF"
+    ? "Annual growth rate"
+    : "Annual return. Empty or 0: it earns nothing."
+}
 
 // Private Asset Config state interface
 interface AssetConfigState {
@@ -70,8 +90,6 @@ interface AssetConfigState {
   employerMatchPercent?: number
   employerMatchCapPercent?: number
   withdrawalTaxRate?: number
-  // For projection calculation (client-side only)
-  currentAge: string
 }
 
 const defaultConfigState: AssetConfigState = {
@@ -102,7 +120,6 @@ const defaultConfigState: AssetConfigState = {
   policyType: undefined,
   lockedUntilDate: "",
   subAccounts: [],
-  currentAge: "",
 }
 
 /** As many characters as svc-data keeps. */
@@ -150,7 +167,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const accountNumber = typedNumber ?? keptNumber
   // Expected return rate as percentage (e.g., 3.0 for 3%)
   const [expectedReturnRate, setExpectedReturnRate] = useState(
-    asset.expectedReturnRate ? (asset.expectedReturnRate * 100).toString() : "",
+    percentText(asset.expectedReturnRate),
   )
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -172,22 +189,6 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
   const [countryTaxRates, setCountryTaxRates] = useState<
     Record<string, number>
   >({})
-
-  // Lump sum projection from backend
-  const [lumpSumProjection, setLumpSumProjection] = useState<{
-    projectedPayout: number
-    totalContributions: number
-    interestEarned: number
-    yearsToMaturity: number
-  } | null>(null)
-  const [projectionLoading, setProjectionLoading] = useState(false)
-  const [projectionError, setProjectionError] = useState<string | null>(null)
-
-  // User's plan data for age-based calculations
-  const [planData, setPlanData] = useState<{
-    currentAge: number
-    retirementAge: number
-  } | null>(null)
 
   // Current asset balance summed across all portfolios holding this asset
   // — used as the starting point for non-CPF POLICY projections. CPF assets
@@ -239,42 +240,10 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     fetchCountryTaxRates()
   }, [])
 
-  // Resolve POLICY projection inputs from the user's profile demographics
-  // mirrored onto svc-data's UserPreferences — keeps the Asset screen
-  // self-contained inside svc-data (no runtime svc-retire dependency for
-  // computing age). svc-retire still owns writes via the Profile modal;
-  // a successful settings PATCH there mirrors here.
-  const { preferences } = useUserPreferences()
-  useEffect(() => {
-    const categoryId = asset.assetCategory?.id
-    if (categoryId !== "POLICY") return undefined
-    const age = currentAgeFromSettings(preferences)
-    if (age === undefined) return undefined
-    let cancelled = false
-    async function deriveRetirementAge(): Promise<number> {
-      try {
-        const res = await getPlans()
-        if (!res.ok) return 65
-        const body = await res.json()
-        const firstPlan = (body?.data || [])[0]
-        const lifeExpectancy = preferences?.lifeExpectancy || 90
-        return firstPlan?.planningHorizonYears
-          ? lifeExpectancy - firstPlan.planningHorizonYears
-          : 65
-      } catch {
-        return 65
-      }
-    }
-    deriveRetirementAge().then((retirementAge) => {
-      if (cancelled) return
-      setPlanData({ currentAge: age, retirementAge })
-      setConfig((prev) => ({ ...prev, currentAge: String(age) }))
-      setLoadedConfig((prev) => ({ ...prev, currentAge: String(age) }))
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [asset.assetCategory?.id, preferences])
+  // The age comes from the profile mirrored onto svc-data's UserPreferences, so
+  // the dialog opens without asking svc-retire for it.
+  const { preferences, isLoading: preferencesLoading } = useUserPreferences()
+  const currentAge = currentAgeFromSettings(preferences)
 
   // Fetch current sector classification on mount
   useEffect(() => {
@@ -299,6 +268,17 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     }
     fetchCurrentSector()
   }, [asset.id])
+
+  // The policy as entered, in the units a projection takes.
+  const payoutAge = parseInt(config.payoutAge) || undefined
+  // The plan's average is not known here, and 0% in its place would be wrong.
+  const needsReturn =
+    !config.expectedReturnRate && takesPlanReturn(config.policyType)
+  const policyReturnRate = (parseFloat(config.expectedReturnRate) || 0) / 100
+  const monthlyContribution = monthlyPremium(
+    parseFloat(config.monthlyContribution) || 0,
+    config.contributionFrequency,
+  )
 
   // Memoize the projection-panel sub-account payload so the panel doesn't
   // re-render on every parent render. Combines the CPF sub-accounts from
@@ -380,10 +360,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                   ? "ANNUAL"
                   : "MONTHLY",
               lumpSum: data.data.lumpSum || false,
-              // Round to 1 decimal place for percentage display (e.g., 3.0%, 5.5%)
-              expectedReturnRate: data.data.expectedReturnRate
-                ? String(Math.round(data.data.expectedReturnRate * 1000) / 10)
-                : "",
+              expectedReturnRate: percentText(data.data.expectedReturnRate),
               // Composite policy support
               policyType: data.data.policyType || undefined,
               lockedUntilDate: data.data.lockedUntilDate || "",
@@ -401,7 +378,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                   balance: sa.balance || 0,
                   expectedReturnRate: sa.expectedReturnRate,
                   feeRate: sa.feeRate,
-                  liquid: sa.liquid,
+                  liquid: isSpendable(data.data.policyType, sa),
                 }),
               ),
               // CPF LIFE settings
@@ -415,8 +392,6 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
               employerMatchCapPercent:
                 data.data.employerMatchCapPercent ?? undefined,
               withdrawalTaxRate: data.data.withdrawalTaxRate ?? undefined,
-              // Client-side only for projection calculation
-              currentAge: "",
             }
             setConfig(stored)
             setLoadedConfig(stored)
@@ -440,77 +415,6 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     fetchAssetConfig()
   }, [asset.id, asset.assetCategory?.id])
 
-  // Fetch lump sum projection from backend when parameters change
-  useEffect(() => {
-    async function fetchLumpSumProjection(): Promise<void> {
-      // Only fetch for lump sum policies with required fields
-      if (!config.lumpSum || !config.payoutAge || !config.currentAge) {
-        setLumpSumProjection(null)
-        return
-      }
-
-      const contributionAmount = parseFloat(config.monthlyContribution) || 0
-      // Projection endpoint takes monthly. For ANNUAL-frequency assets the
-      // user enters a per-year figure, so divide by 12 before sending.
-      const monthlyContribution =
-        config.contributionFrequency === "ANNUAL"
-          ? contributionAmount / 12
-          : contributionAmount
-      const currentAge = parseInt(config.currentAge) || 0
-      const payoutAge = parseInt(config.payoutAge) || 0
-      const expectedReturn = (parseFloat(config.expectedReturnRate) || 0) / 100
-
-      if (
-        monthlyContribution <= 0 ||
-        currentAge <= 0 ||
-        payoutAge <= currentAge
-      ) {
-        setLumpSumProjection(null)
-        setProjectionError(null)
-        return
-      }
-
-      setProjectionLoading(true)
-      setProjectionError(null)
-      try {
-        const response = await projectLumpSum({
-          monthlyContribution,
-          expectedReturnRate: expectedReturn,
-          currentAge,
-          payoutAge,
-        })
-
-        if (response.ok) {
-          const data = await response.json()
-          setLumpSumProjection(data.data ?? null)
-          setProjectionError(data.data ? null : "Projection returned no data")
-        } else {
-          setLumpSumProjection(null)
-          setProjectionError(
-            `Backend ${response.status}: ${response.statusText}`,
-          )
-        }
-      } catch (err) {
-        console.error("Failed to fetch lump sum projection:", err)
-        setLumpSumProjection(null)
-        setProjectionError(err instanceof Error ? err.message : String(err))
-      } finally {
-        setProjectionLoading(false)
-      }
-    }
-
-    // Debounce the fetch to avoid too many requests
-    const timeoutId = setTimeout(fetchLumpSumProjection, 500)
-    return () => clearTimeout(timeoutId)
-  }, [
-    config.lumpSum,
-    config.payoutAge,
-    config.currentAge,
-    config.monthlyContribution,
-    config.contributionFrequency,
-    config.expectedReturnRate,
-  ])
-
   // Nothing is left to lose once a save is under way or has landed.
   const changed =
     !isSubmitting &&
@@ -524,9 +428,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
         sector: loadedSector,
         institutionId: asset.institutionId ?? "",
         active: isActive(asset),
-        expectedReturnRate: asset.expectedReturnRate
-          ? (asset.expectedReturnRate * 100).toString()
-          : "",
+        expectedReturnRate: percentText(asset.expectedReturnRate),
         accountNumber: keptNumber,
         config: loadedConfig,
       },
@@ -557,10 +459,12 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
       if (category === ACCOUNT_CATEGORY && accountNumber !== keptNumber)
         await saveNumber(asset.id, accountNumber)
 
-      // Convert percentage to decimal (e.g., 3.0 -> 0.03)
+      // Null clears the stored rate. A box that was empty all along leaves it:
+      // the asset may have come here without its rate.
+      const noRate = asset.expectedReturnRate == null ? undefined : null
       const returnRate = expectedReturnRate
         ? parseFloat(expectedReturnRate) / 100
-        : undefined
+        : noRate
       await onSave(asset.id, {
         code,
         name,
@@ -647,6 +551,54 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  const projections = (): React.ReactElement => {
+    if (preferencesLoading) return <Spinner label="Loading..." />
+    if (needsReturn) {
+      return (
+        <p className="text-sm text-gray-500">
+          An empty return stands for your plan&apos;s average, which is not
+          known here. Enter an annual return on the Planning tab to view
+          projections.
+        </p>
+      )
+    }
+    return (
+      <>
+        {/* A policy that pays out once, rather than as a monthly annuity
+                like CPF Life. */}
+        {config.lumpSum && payoutAge && (
+          <LumpSumPayout
+            currentAge={currentAge}
+            payoutAge={payoutAge}
+            monthlyContribution={monthlyContribution}
+            currentBalance={assetCurrentBalance}
+            currency={currency}
+            expectedReturnRate={policyReturnRate}
+            contributionFrequency={config.contributionFrequency}
+          />
+        )}
+        {currentAge && payoutAge ? (
+          <PensionProjectionPanel
+            policyType={config.policyType}
+            cpfLifePlan={config.cpfLifePlan}
+            payoutAge={payoutAge}
+            expectedReturnRate={policyReturnRate}
+            monthlyContribution={monthlyContribution}
+            subAccounts={projectionSubAccounts}
+            currency={currency}
+            currentAge={currentAge}
+          />
+        ) : (
+          <p className="text-sm text-gray-500">
+            {
+              "Set Payout Age + ensure your Profile yearOfBirth is set to view projections."
+            }
+          </p>
+        )}
+      </>
+    )
   }
 
   return (
@@ -856,7 +808,9 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                {"Annual return rate for retirement projections (default 3%)"}
+                {
+                  "Annual return for retirement projections. Empty: 3%. 0: it earns nothing."
+                }
               </p>
             </div>
           </div>
@@ -1034,7 +988,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
                           </span>
                         </div>
                         <p className="text-xs text-gray-500 mt-1">
-                          {"Annual growth rate"}
+                          {policyReturnHint(config.policyType)}
                         </p>
                       </div>
                     </div>
@@ -1460,132 +1414,7 @@ const EditAccountDialog: React.FC<EditAccountDialogProps> = ({
 
         {/* Projections Tab (POLICY only) */}
         {activeTab === "projections" && showProjectionsTab && (
-          <div className="space-y-4">
-            {/* Lump-sum summary card — shown when the policy pays out as a
-                lump (vs. monthly annuity like CPF Life). Mirrors backend
-                /api/projection/lump-sum already fetched above. */}
-            {config.lumpSum && config.payoutAge && (
-              <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-green-700 font-medium">
-                    <i className="fas fa-calculator mr-2"></i>
-                    {"Projected Payout at Independence"}
-                  </label>
-                  {planData && (
-                    <span className="text-green-700 text-xs">
-                      Based on your profile (age {planData.currentAge})
-                    </span>
-                  )}
-                </div>
-                {!planData ? (
-                  <p className="text-green-700 text-xs">
-                    <i className="fas fa-info-circle mr-1"></i>
-                    {"Set yearOfBirth in your Profile to see projected payout."}
-                  </p>
-                ) : projectionLoading ? (
-                  <div className="flex items-center justify-center py-2">
-                    <Spinner className="mr-2 text-green-700" />
-                    <span className="text-green-700 text-sm">
-                      {"Loading..."}
-                    </span>
-                  </div>
-                ) : lumpSumProjection ? (
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center">
-                      <span className="text-green-700">
-                        {`At age ${config.payoutAge}:`}
-                      </span>
-                      <span className="text-green-800 font-bold text-lg">
-                        $
-                        {lumpSumProjection.projectedPayout.toLocaleString(
-                          undefined,
-                          {
-                            minimumFractionDigits: 0,
-                            maximumFractionDigits: 0,
-                          },
-                        )}
-                      </span>
-                    </div>
-                    <div className="text-xs text-green-700 space-y-1">
-                      <div className="flex justify-between">
-                        <span>{"Years to maturity:"}</span>
-                        <span>{lumpSumProjection.yearsToMaturity}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>{"Total contributions:"}</span>
-                        <span>
-                          $
-                          {lumpSumProjection.totalContributions.toLocaleString(
-                            undefined,
-                            {
-                              minimumFractionDigits: 0,
-                              maximumFractionDigits: 0,
-                            },
-                          )}
-                        </span>
-                      </div>
-                      {lumpSumProjection.interestEarned > 0 && (
-                        <div className="flex justify-between">
-                          <span>{"Interest earned:"}</span>
-                          <span>
-                            $
-                            {lumpSumProjection.interestEarned.toLocaleString(
-                              undefined,
-                              {
-                                minimumFractionDigits: 0,
-                                maximumFractionDigits: 0,
-                              },
-                            )}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : projectionError ? (
-                  <p className="text-red-600 text-xs">
-                    <i className="fas fa-exclamation-triangle mr-1"></i>
-                    {`Projection failed: ${projectionError}. Adjust the contribution or return rate and the projection will retry.`}
-                  </p>
-                ) : (
-                  <p className="text-green-700 text-xs">
-                    {parseFloat(config.monthlyContribution || "0") <= 0
-                      ? `Enter ${config.contributionFrequency === "ANNUAL" ? "annual" : "monthly"} contribution on the Planning tab to see projected payout.`
-                      : "Adjusting projection inputs on the Planning tab will refresh this view automatically."}
-                  </p>
-                )}
-              </div>
-            )}
-            {planData?.currentAge && config.payoutAge ? (
-              <PensionProjectionPanel
-                policyType={config.policyType}
-                cpfLifePlan={config.cpfLifePlan}
-                payoutAge={parseInt(config.payoutAge) || undefined}
-                expectedReturnRate={
-                  parseFloat(config.expectedReturnRate) / 100 || undefined
-                }
-                monthlyContribution={(() => {
-                  // ANNUAL-frequency assets store the per-year figure; the
-                  // projection endpoint takes monthly, so divide by 12.
-                  // Matches the same conversion in the lump-sum projection
-                  // fetch in this dialog.
-                  const raw = parseFloat(config.monthlyContribution) || 0
-                  if (!raw) return undefined
-                  return config.contributionFrequency === "ANNUAL"
-                    ? raw / 12
-                    : raw
-                })()}
-                subAccounts={projectionSubAccounts}
-                currency={currency}
-                currentAge={planData.currentAge}
-              />
-            ) : (
-              <p className="text-sm text-gray-500">
-                {
-                  "Set Payout Age + ensure your Profile yearOfBirth is set to view projections."
-                }
-              </p>
-            )}
-          </div>
+          <div className="space-y-4">{projections()}</div>
         )}
 
         {error && <Alert className="mt-4">{error}</Alert>}

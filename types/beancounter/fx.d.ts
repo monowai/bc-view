@@ -5,7 +5,10 @@ export interface FxRate {
   from: Currency
   to: Currency
   rate: number
+  /** The day asked for. */
   date: string
+  /** The day the rate is from. Absent from an older svc-data. */
+  rateDate?: string
 }
 
 export interface FxPairResults {

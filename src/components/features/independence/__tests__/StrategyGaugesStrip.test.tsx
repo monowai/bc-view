@@ -29,6 +29,13 @@ describe("StrategyGaugesStrip headline", () => {
   })
 })
 
+it("dashes the progress nobody has worked out, and never says 0%", () => {
+  render(<StrategyGaugesStrip view="FIRE" singleHeadline />)
+  expect(screen.getByText("FIRE Progress")).toBeInTheDocument()
+  expect(screen.getByText("–")).toBeInTheDocument()
+  expect(screen.queryByText("0.0%")).not.toBeInTheDocument()
+})
+
 describe("StrategyGaugesStrip plan headline metric", () => {
   // The plans-list card and the Wealth tab both feature the plan's
   // effectiveHeadlineMetric. The projection header has to agree with them,
