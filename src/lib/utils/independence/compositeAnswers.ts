@@ -1,4 +1,12 @@
 import type { CompositeProjectionResult } from "types/independence"
+import { fiStanding, yearsAgreeing } from "./fiCalculations"
+import {
+  dipBelowTarget,
+  targetByAge,
+  yearsOf,
+  yearsOpening,
+  type FiPoint,
+} from "./fiTrajectory"
 
 /**
  * The handful of numbers the composite plan page leads with.
@@ -12,18 +20,20 @@ import type { CompositeProjectionResult } from "types/independence"
  * from its own rows — nothing is re-modelled in the browser.
  */
 export interface CompositeAnswers {
-  /** Backend-authoritative FI number (25× duration-weighted net spend). */
-  fiNumber: number
-  /** Liquid (spendable) assets today, per the projection echo. */
-  currentLiquid: number
+  /** The service's FI number (25× duration-weighted net spend); null without one. */
+  fiNumber: number | null
   /** Distance to the FI number. Positive = still to go, negative = surplus. */
-  gap: number
+  gap: number | null
   /** True once liquid assets have reached the FI number. */
   isAchieved: boolean
-  /** First projected age whose ending balance reaches the FI number. */
+  /** The age the balance reaches the FI number; null when it never does. */
   fiCrossingAge: number | null
-  /** Years from today to {@link fiCrossingAge}. */
+  /** Years from today to {@link fiCrossingAge}; null when not known. */
   yearsToFi: number | null
+  /** The balance against the FI number, as the chart draws them. */
+  points: FiPoint[]
+  /** The FI number rises with prices, and each point is the start of its year. */
+  isRising: boolean
   /**
    * First age the trajectory crosses back under the FI line after clearing it.
    * Worth saying out loud — "FI at 61" alone would be a half-truth.
@@ -41,60 +51,78 @@ export interface CompositeAnswers {
 }
 
 /**
- * Derive the page's headline numbers from a composite projection.
+ * The balance against the target, and the age the one reaches the other.
  *
- * Scans `yearlyProjections` only, deliberately: those are the drawdown years
- * the FI number is defined against. `accumulationProjections` (pre-retirement)
- * are charted, but treating them as FI crossings would answer a different
- * question from the one the FI number asks.
+ * svc-retire's age, and the lines that cross at it. An older one does not
+ * answer it: then the drawdown years as they end, against today's number.
  */
+function crossing(
+  projection: CompositeProjectionResult,
+  fiNumber: number | null,
+  currentAge: number | undefined,
+): Pick<CompositeAnswers, "points" | "isRising" | "fiCrossingAge"> {
+  const { fiAchievementAge } = projection
+  if (fiAchievementAge !== undefined) {
+    const inflation =
+      projection.fiInflationRate ??
+      projection.phases[0]?.assumptions?.inflationRate
+    return {
+      points: yearsOpening(
+        yearsOf(projection),
+        targetByAge(fiNumber, inflation, currentAge),
+      ),
+      isRising: true,
+      fiCrossingAge: fiAchievementAge,
+    }
+  }
+  const points = (projection.yearlyProjections ?? []).map((row) => ({
+    age: row.age,
+    balance: row.endingBalance,
+    target: fiNumber || null,
+    closedYear: row.year,
+  }))
+  return {
+    points,
+    isRising: false,
+    fiCrossingAge:
+      points.find((p) => p.target !== null && p.balance >= p.target)?.age ??
+      null,
+  }
+}
+
+/** The page's headline numbers, from a composite projection. */
 export function compositeAnswers(
   projection: CompositeProjectionResult | undefined,
   currentAge: number | undefined,
 ): CompositeAnswers | null {
   if (!projection) return null
 
-  const fiNumber = projection.fiNumber ?? 0
-  const currentLiquid = projection.liquidAssets ?? 0
-  const rows = projection.yearlyProjections ?? []
-
-  // One predicate for every crossing. The headline age and the "dips below"
-  // sentence used to carry separate copies of the `>= fiNumber` test, so
-  // changing the rule in one place would have left them quietly answering
-  // different questions.
-  const reached = (r: (typeof rows)[number]): boolean =>
-    r.endingBalance >= fiNumber
-  const firstAbove = fiNumber > 0 ? rows.findIndex(reached) : -1
-  const fiCrossingAge =
-    firstAbove === -1 ? null : (rows[firstAbove].age ?? null)
-  const dipIndex =
-    firstAbove === -1
-      ? -1
-      : rows.findIndex((r, i) => i > firstAbove && !reached(r))
-  const recoveryIndex =
-    dipIndex === -1 ? -1 : rows.findIndex((r, i) => i > dipIndex && reached(r))
-  const dipBelowAge = dipIndex === -1 ? null : (rows[dipIndex].age ?? null)
-  const recoveryAge =
-    recoveryIndex === -1 ? null : (rows[recoveryIndex].age ?? null)
-
+  const standing = fiStanding(projection, {
+    liquidAssets: projection.liquidAssets,
+  })
+  const fiNumber = standing?.fiNumber ?? null
   const ownerAge = projection.currentAge ?? currentAge
+  const reached = crossing(projection, fiNumber, ownerAge)
+  const { fiCrossingAge } = reached
+  const yearsBetween =
+    fiCrossingAge !== null && currentAge !== undefined
+      ? fiCrossingAge - currentAge
+      : null
   const retired =
     projection.retirementAge != null &&
     ownerAge != null &&
     ownerAge >= projection.retirementAge
 
   return {
+    ...reached,
+    ...dipBelowTarget(reached.points, fiCrossingAge),
     fiNumber,
-    currentLiquid,
-    gap: fiNumber - currentLiquid,
-    isAchieved: fiNumber > 0 && currentLiquid >= fiNumber,
-    fiCrossingAge,
+    gap: standing?.gapToFi ?? null,
+    isAchieved: standing?.isAchieved ?? false,
     yearsToFi:
-      fiCrossingAge != null && currentAge != null
-        ? fiCrossingAge - currentAge
-        : null,
-    dipBelowAge,
-    recoveryAge,
+      projection.realYearsToFi === undefined
+        ? yearsBetween
+        : yearsAgreeing(projection.realYearsToFi, ownerAge, fiCrossingAge),
     retired,
   }
 }

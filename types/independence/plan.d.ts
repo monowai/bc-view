@@ -116,6 +116,13 @@ export interface RetirementPlan {
    * or null leaves the stored choice alone.
    */
   withdrawalOrder?: WithdrawalOrder
+  /**
+   * True: property is never sold because money runs short. A sale the owner
+   * planned still happens. Only read for a
+   * plan in no journey: a stage follows its journey's choice. Absent from an
+   * older svc-retire.
+   */
+  neverSellIlliquid?: boolean
 }
 
 export interface PlanCopyRequest {
@@ -212,6 +219,8 @@ export interface PlanRequest {
    * PATCH semantics: null/absent on update leaves the stored choice alone.
    */
   withdrawalOrder?: WithdrawalOrder | null
+  /** Leave out to keep the stored choice. */
+  neverSellIlliquid?: boolean
 }
 
 export interface PlanResponse {

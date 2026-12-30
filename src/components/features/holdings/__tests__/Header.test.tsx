@@ -49,7 +49,7 @@ describe("Holdings Table Headers (TDD - Mobile Layout)", () => {
       expect(marketValueColumn?.mobile).toBe(true)
     })
 
-    it("should hide Total Gain on mobile portrait to save space", () => {
+    it("should hide Net Gain on mobile portrait to save space", () => {
       const gainColumn = headers.find((h) => h.key === "gain")
 
       expect(gainColumn).toBeDefined()
@@ -90,7 +90,7 @@ describe("Gain column", () => {
       </table>,
     )
 
-    expect(screen.getByTitle(TOTAL_GAIN_HELP)).toHaveTextContent("Gain")
+    expect(screen.getByTitle(TOTAL_GAIN_HELP)).toHaveTextContent("Net Gain")
     expect(TOTAL_GAIN_HELP).toContain("less expenses")
   })
 })

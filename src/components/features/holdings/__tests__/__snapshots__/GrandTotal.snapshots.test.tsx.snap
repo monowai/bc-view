@@ -173,9 +173,8 @@ exports[`GrandTotal Snapshot Tests matches desktop snapshot: desktop-layout 1`] 
         colspan="1"
       >
         <span>
-          100.00
+          100.00%
         </span>
-        %
       </td>
       <td
         class="px-0.5 py-1.5 sm:px-1 md:px-2 xl:px-3 bg-blue-100/60 text-xs md:text-sm font-medium text-center hidden xl:table-cell  "
@@ -378,9 +377,8 @@ exports[`GrandTotal Snapshot Tests matches mobile snapshot: mobile-layout 1`] = 
         colspan="1"
       >
         <span>
-          100.00
+          100.00%
         </span>
-        %
       </td>
       <td
         class="px-0.5 py-1.5 sm:px-1 md:px-2 xl:px-3 bg-blue-100/60 text-xs md:text-sm font-medium text-center hidden xl:table-cell  "
@@ -583,9 +581,8 @@ exports[`GrandTotal Snapshot Tests matches tablet snapshot: tablet-layout 1`] = 
         colspan="1"
       >
         <span>
-          100.00
+          100.00%
         </span>
-        %
       </td>
       <td
         class="px-0.5 py-1.5 sm:px-1 md:px-2 xl:px-3 bg-blue-100/60 text-xs md:text-sm font-medium text-center hidden xl:table-cell  "

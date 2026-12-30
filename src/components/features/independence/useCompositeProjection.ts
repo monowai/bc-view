@@ -15,10 +15,13 @@ import type {
   CompositeScenarioComparison,
 } from "types/independence"
 import { useIndependencePlans } from "@hooks/useIndependencePlans"
-import { toErrorMessage } from "@lib/formatters"
 import { currentAgeFromSettings } from "@lib/independence/age"
 import { startFirstPhaseNowIfRetired } from "@lib/independence/phaseEdits"
 import { landingPlan } from "@lib/independence/journeyPhases"
+import {
+  usePropertyChoice,
+  type PropertyChoice,
+} from "@components/features/independence/usePropertyChoice"
 import {
   compositeRequest,
   journeyDisplayCurrency,
@@ -27,6 +30,7 @@ import {
   runCompositeProjection,
   runCompositeScenarios,
 } from "@utils/api/client/independence"
+import { throwIfFailed } from "@utils/api/client/request"
 
 const DEBOUNCE_MS = 500
 const SAVE_DEBOUNCE_MS = 1000
@@ -41,6 +45,8 @@ export interface UseCompositeProjectionResult {
   /** Work scenario ID to use for composite projections. */
   compositeWorkScenarioId: string | undefined
   setCompositeWorkScenarioId: (id: string | undefined) => void
+  /** Whether property may be sold for want of money, stored on the journey. */
+  property: PropertyChoice
   /** Re-run the projection for the same request; see CompositeProjectionValue. */
   refreshProjection: () => void
   /**
@@ -51,6 +57,8 @@ export interface UseCompositeProjectionResult {
    * derivation for first paint before any projection response exists.
    */
   currentAge: number | undefined
+  /** No stage could be laid out, as the owner's date of birth is not set. */
+  needsBirthDate: boolean
   projection: CompositeProjectionResult | undefined
   scenarios: CompositeScenarioComparison | undefined
   isLoading: boolean
@@ -64,7 +72,7 @@ export interface UseCompositeProjectionResult {
    * identical to a failed projection.
    */
   isSettled: boolean
-  error: string | null
+  error: Error | null
 }
 
 /**
@@ -74,11 +82,16 @@ export interface UseCompositeProjectionResult {
 export function buildInitialPhases(
   plans: RetirementPlan[],
   excludedPlanIds: Set<string>,
-  currentAge: number,
-  lifeExpectancy: number,
+  currentAge: number | undefined,
+  lifeExpectancy: number | undefined,
 ): CompositePhase[] {
   const included = plans.filter((p) => !excludedPlanIds.has(p.id))
-  if (included.length === 0) return []
+  if (included.length === 0 || currentAge === undefined) return []
+  // One open-ended stage has no years to share out.
+  if (included.length === 1) {
+    return [{ planId: included[0].id, fromAge: currentAge, toAge: undefined }]
+  }
+  if (lifeExpectancy === undefined) return []
 
   const totalYears = lifeExpectancy - currentAge
   const yearsPerPhase = Math.floor(totalYears / included.length)
@@ -157,15 +170,7 @@ export function useCompositeProjection(
       currentAgeFromSettings(settings) ?? currentAgeFromSettings(primaryPlan),
     [settings, primaryPlan],
   )
-  // Phase distribution (buildInitialPhases) needs a concrete number to do
-  // arithmetic with and runs BEFORE any projection exists, so it can't use
-  // the backend echo — it keeps its own fallback here. 60 is an arbitrary
-  // "reasonable default" only reachable when neither settings nor any plan
-  // carries a yearOfBirth at all (e.g. a brand-new profile); it never
-  // affects the age actually *displayed* (see `currentAge` below, which
-  // has no such fallback).
-  const phaseSeedAge = localCurrentAge ?? 60
-  const lifeExpectancy = settings?.lifeExpectancy ?? 90
+  const lifeExpectancy = settings?.lifeExpectancy
 
   const {
     plans: journeys,
@@ -185,6 +190,22 @@ export function useCompositeProjection(
     [journeys, activePlanId],
   )
   const seedKey = activePlanId ?? NO_JOURNEY
+  // Stages cannot be laid out until the owner's age is known, so a journey
+  // seeded without it is seeded again once it is.
+  const seedLatch =
+    localCurrentAge === undefined ? `${seedKey} (no age)` : seedKey
+
+  const saveNeverSell = useCallback(
+    (neverSellIlliquid: boolean) =>
+      updateJourney(seedKey, { neverSellIlliquid }),
+    [seedKey, updateJourney],
+  )
+  const property = usePropertyChoice({
+    owner: seedKey,
+    stored: activeJourney?.neverSellIlliquid,
+    save: activePlanId ? saveNeverSell : undefined,
+  })
+  const { neverSell } = property
 
   const [excludedPlanIds, setExcludedPlanIds] = useState<Set<string>>(new Set())
   const [phases, setPhases] = useState<CompositePhase[]>([])
@@ -206,7 +227,7 @@ export function useCompositeProjection(
   // and reading that gap as failure put a failure notice on screen for a
   // request that had not been made yet.
   const [hasAttempted, setHasAttempted] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Error | null>(null)
   // Bumped by `refreshProjection`. The fetch below keys off the request
   // (phases, currency, work scenario) and knows nothing of the plans' own
   // fields — a lever that edits a stage plan in place changes the answer
@@ -226,7 +247,7 @@ export function useCompositeProjection(
   // request to settle (`!journeysLoading`) keeps the seed deterministic when
   // settings resolve first.
   if (
-    seededFor !== seedKey &&
+    seededFor !== seedLatch &&
     plans.length > 0 &&
     settings &&
     !journeysLoading
@@ -260,14 +281,14 @@ export function useCompositeProjection(
       const initial = buildInitialPhases(
         plans,
         exclusions,
-        phaseSeedAge,
+        localCurrentAge,
         lifeExpectancy,
       )
       setPhases(initial)
     }
 
     setHasAttempted(false)
-    setSeededFor(seedKey)
+    setSeededFor(seedLatch)
   }
 
   // Save composite config to the active journey (debounced). Demographics
@@ -275,7 +296,7 @@ export function useCompositeProjection(
   // the composite belongs to the journey that owns it. With no journey there
   // is nowhere to persist to, so the composite stays session-local.
   useEffect(() => {
-    if (seededFor !== seedKey || phases.length === 0 || !activePlanId)
+    if (seededFor !== seedLatch || phases.length === 0 || !activePlanId)
       return undefined
 
     if (saveTimer.current) clearTimeout(saveTimer.current)
@@ -300,7 +321,7 @@ export function useCompositeProjection(
     excludedPlanIds,
     compositeWorkScenarioId,
     seededFor,
-    seedKey,
+    seedLatch,
     activePlanId,
     updateJourney,
   ])
@@ -318,17 +339,17 @@ export function useCompositeProjection(
         const rebuilt = buildInitialPhases(
           plans,
           next,
-          phaseSeedAge,
+          localCurrentAge,
           lifeExpectancy,
         )
         setPhases(rebuilt)
         return next
       })
     },
-    [plans, phaseSeedAge, lifeExpectancy],
+    [plans, localCurrentAge, lifeExpectancy],
   )
 
-  // Fetch projection when phases or currency change (debounced)
+  // Fetch projection when phases, currency or the property choice change (debounced)
   useEffect(() => {
     if (phases.length === 0) {
       return undefined
@@ -346,16 +367,8 @@ export function useCompositeProjection(
         displayCurrency,
         phases,
         compositeWorkScenarioId,
+        neverSell,
       )
-
-      // Reset result state to an error with the given message. Used for
-      // both expected HTTP-non-OK responses and unexpected network errors
-      // so we don't duplicate setter calls in two branches.
-      const reportError = (message: string): void => {
-        setError(message)
-        setProjection(undefined)
-        setScenarios(undefined)
-      }
 
       try {
         const [projRes, scenRes] = await Promise.all([
@@ -363,16 +376,7 @@ export function useCompositeProjection(
           runCompositeScenarios(request),
         ])
 
-        // Expected-failure path: the projection endpoint returned non-2xx.
-        // Handle it inline instead of throwing-and-catching-locally, which
-        // is an anti-pattern (sonarjs S3696 / similar).
-        if (!projRes.ok) {
-          const errData = await projRes.json().catch(() => ({}))
-          reportError(
-            errData.message || `Projection failed (${projRes.status})`,
-          )
-          return
-        }
+        await throwIfFailed(projRes, `Projection failed (${projRes.status})`)
 
         const projData = await projRes.json()
         setProjection(projData.data)
@@ -382,11 +386,11 @@ export function useCompositeProjection(
           setScenarios(scenData.data)
         }
       } catch (err) {
-        // Only genuinely unexpected errors reach here — fetch rejection
-        // (network down, DNS failure, CORS), response.json() parse errors
-        // on a body that claimed to be JSON but wasn't, etc.
-        const message = toErrorMessage(err, "Failed to fetch projection")
-        reportError(message)
+        setError(
+          err instanceof Error ? err : new Error("Failed to fetch projection"),
+        )
+        setProjection(undefined)
+        setScenarios(undefined)
       } finally {
         setHasAttempted(true)
         setIsLoading(false)
@@ -398,7 +402,13 @@ export function useCompositeProjection(
         clearTimeout(debounceTimer.current)
       }
     }
-  }, [phases, displayCurrency, compositeWorkScenarioId, projectionRun])
+  }, [
+    phases,
+    displayCurrency,
+    compositeWorkScenarioId,
+    neverSell,
+    projectionRun,
+  ])
 
   const refreshProjection = useCallback((): void => {
     setProjectionRun((n) => n + 1)
@@ -419,12 +429,17 @@ export function useCompositeProjection(
     toggleExclusion,
     compositeWorkScenarioId,
     setCompositeWorkScenarioId,
+    property,
     refreshProjection,
     currentAge,
+    needsBirthDate:
+      phases.length === 0 &&
+      localCurrentAge === undefined &&
+      plans.some((plan) => !excludedPlanIds.has(plan.id)),
     projection,
     scenarios,
     isLoading,
-    isSettled: seededFor === seedKey && (phases.length === 0 || hasAttempted),
+    isSettled: seededFor === seedLatch && (phases.length === 0 || hasAttempted),
     error,
   }
 }

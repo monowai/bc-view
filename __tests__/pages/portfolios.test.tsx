@@ -1,5 +1,5 @@
 import React from "react"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom"
 
 jest.mock("react-markdown", () => {
@@ -12,6 +12,7 @@ jest.mock("remark-gfm", () => () => {})
 import Portfolios from "@pages/portfolios"
 import useSWR from "swr"
 import { beforeEach, afterEach, describe, it } from "@jest/globals"
+import { makeNetWorth, USD } from "@test-fixtures/beancounter"
 import { portfolioResult, mockUserProfile } from "../fixtures"
 
 // Cast to any since withPageAuthRequired HOC strips prop types in v4
@@ -24,6 +25,8 @@ jest.mock("swr", () => ({
 }))
 
 // Setup the mock data for useSWR as needed before each test
+
+let netWorthAnswer: Record<string, unknown>
 
 // Mock fetch for /api/currencies
 const mockFetch = jest.fn()
@@ -47,12 +50,16 @@ describe("Portfolios Page", () => {
       })
     })
 
-    const mockUseSWR = jest.fn().mockReturnValue({
-      data: portfolioResult,
-      error: null,
-      mutate: jest.fn(),
-    })
-    ;(useSWR as jest.Mock).mockImplementation(() => mockUseSWR())
+    netWorthAnswer = { data: undefined, isLoading: false }
+    ;(useSWR as jest.Mock).mockImplementation((key: string | null) =>
+      key?.startsWith("/api/net-worth")
+        ? netWorthAnswer
+        : {
+            data: key === "/api/currencies" ? { data: [USD] } : portfolioResult,
+            error: null,
+            mutate: jest.fn(),
+          },
+    )
   })
 
   afterEach(() => {
@@ -78,6 +85,39 @@ describe("Portfolios Page", () => {
         )
       }).length,
     ).toBeGreaterThan(0)
+  })
+
+  it("shows the stored total at once, and the net worth when it is in", async () => {
+    netWorthAnswer = { data: undefined, isLoading: true }
+    const { rerender } = render(<PortfoliosPage user={mockUserProfile} />)
+    // Let the FX rates arrive: the net worth alone is still awaited.
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByTestId("loading")).not.toBeInTheDocument()
+    expect(
+      screen.getAllByText(portfolioResult.data[0].code).length,
+    ).toBeGreaterThan(0)
+    await waitFor(() =>
+      expect(screen.getByTestId("portfolios-summary")).toHaveTextContent(
+        /10,000.00/,
+      ),
+    )
+
+    const [first] = makeNetWorth().portfolios
+    netWorthAnswer = {
+      data: {
+        data: makeNetWorth({
+          holdingsValue: 4_321,
+          portfolios: portfolioResult.data.map(({ id }) => ({ ...first, id })),
+        }),
+      },
+      isLoading: false,
+    }
+    rerender(<PortfoliosPage user={mockUserProfile} />)
+    expect(await screen.findByTestId("portfolios-summary")).toHaveTextContent(
+      "4,321.00",
+    )
   })
 
   it("handles no portfolios correctly", async () => {

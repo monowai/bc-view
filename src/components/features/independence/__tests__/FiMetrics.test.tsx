@@ -3,13 +3,13 @@ import { render, screen, fireEvent } from "@testing-library/react"
 import type { FiMetrics as FiMetricsType } from "types/independence"
 import FiMetrics from "../FiMetrics"
 
-/** Build a minimal FiMetrics fixture for tests; non-required fields default. */
+/** What svc-retire sends for 5,000 a month and 500,000 held. */
 function mkFi(overrides: Partial<FiMetricsType> = {}): FiMetricsType {
   return {
-    fiNumber: 0,
-    fiProgress: 0,
-    gapToFi: 0,
-    netMonthlyExpenses: 0,
+    fiNumber: 1500000,
+    fiProgress: 33.33,
+    gapToFi: 1000000,
+    netMonthlyExpenses: 5000,
     totalMonthlyIncome: 0,
     isCoastFire: false,
     isFinanciallyIndependent: false,
@@ -29,9 +29,9 @@ const { usePrivacyMode } = jest.requireMock("@hooks/usePrivacyMode")
 
 describe("FiMetrics", () => {
   const defaultProps = {
-    monthlyExpenses: 5000,
     liquidAssets: 500000,
     currency: "NZD",
+    backendFiMetrics: mkFi(),
   }
 
   beforeEach(() => {
@@ -47,59 +47,132 @@ describe("FiMetrics", () => {
     expect(screen.getByText("Retirement Strategies")).toBeInTheDocument()
   })
 
-  it("calculates FI Number correctly (25x annual expenses)", () => {
+  it("shows the FI Number", () => {
     const { container } = render(<FiMetrics {...defaultProps} />)
-    // FI Number = 5000 * 12 * 25 = 1,500,000
     expect(screen.getByText("FI Number (25×)")).toBeInTheDocument()
     // Check the value appears in the output
     expect(container.textContent).toContain("1,500,000")
   })
 
-  it("calculates FI Progress correctly", () => {
+  it("shows FI Progress", () => {
     render(<FiMetrics {...defaultProps} />)
-    // Progress = 500,000 / 1,500,000 * 100 = 33.3%
     expect(screen.getByText("Progress")).toBeInTheDocument()
     // The percentage is in a span, verify it's present
     const container = screen.getByText("Progress").closest(".flex")
     expect(container).toHaveTextContent("33.3%")
   })
 
-  it("calculates savings rate when working income and monthly investment provided", () => {
+  // Worked out here the gap would be 1,000,000 and the progress 33.3%.
+  it("shows the service's progress and gap where ours would differ", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        backendFiMetrics={mkFi({ fiProgress: 40, gapToFi: 900000 })}
+      />,
+    )
+    expect(screen.getByText("40.0%")).toBeInTheDocument()
+    expect(screen.getByText("NZD900,000")).toBeInTheDocument()
+  })
+
+  it("takes the service's 0 for a figure", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        backendFiMetrics={mkFi({ fiProgress: 0 })}
+      />,
+    )
+    expect(screen.getByText("0.0%")).toBeInTheDocument()
+    expect(screen.queryByText("33.3%")).not.toBeInTheDocument()
+  })
+
+  it("needs no FI number when income pays for everything", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        backendFiMetrics={mkFi({
+          fiNumber: 0,
+          fiProgress: 100,
+          gapToFi: -500000,
+          isFinanciallyIndependent: true,
+        })}
+      />,
+    )
+    expect(screen.getByText("FI Surplus")).toBeInTheDocument()
+    expect(screen.queryByText("NZD1,500,000")).not.toBeInTheDocument()
+  })
+
+  it("shows the saving and the rate svc-retire used", () => {
+    // Worked out here, 4,000 of 10,000 would be 40%.
     render(
       <FiMetrics
         {...defaultProps}
         workingIncomeMonthly={10000}
         monthlyInvestment={4000}
+        backendFiMetrics={mkFi({ savingsRate: 35 })}
       />,
     )
-    // Savings rate = 4000 / 10000 * 100 = 40%
-    expect(screen.getByText("Savings Rate")).toBeInTheDocument()
     const savingsRow = screen.getByText("Savings Rate").closest("div")
-    expect(savingsRow).toHaveTextContent("40.0%")
+    expect(savingsRow).toHaveTextContent("35.0%NZD4,000/mo")
   })
 
-  it("does not show savings rate when no working income", () => {
-    render(<FiMetrics {...defaultProps} />)
+  it("works out no figure svc-retire did not send", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        workingIncomeMonthly={10000}
+        monthlyInvestment={4000}
+        currentAge={35}
+        retirementAge={65}
+      />,
+    )
     expect(screen.queryByText("Savings Rate")).not.toBeInTheDocument()
+    expect(screen.queryByText("Years to FI")).not.toBeInTheDocument()
+    expect(screen.queryByText("Coast FI Number")).not.toBeInTheDocument()
   })
 
   it("shows Years to FI when not yet financially independent", () => {
     render(
       <FiMetrics
         {...defaultProps}
-        workingIncomeMonthly={10000}
-        monthlyInvestment={4000}
-        expectedReturnRate={0.07}
+        backendFiMetrics={mkFi({ yearsToFi: 11, realYearsToFi: 14 })}
       />,
     )
-    expect(screen.getByText("Years to FI")).toBeInTheDocument()
+    const row = screen.getByText("Years to FI").closest("div")
+    expect(row).toHaveTextContent("~14 years")
+    expect(row).not.toHaveTextContent("11")
+  })
+
+  it("names one year as the other tiles do", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        currentAge={45}
+        fiAchievementAge={46}
+        backendFiMetrics={mkFi({ yearsToFi: 1, realYearsToFi: 1 })}
+      />,
+    )
+    const row = screen.getByText("Years to FI").closest("div")
+    expect(row).toHaveTextContent("(age 45 → 46)~1 year")
+  })
+
+  it("shows a dash for years that contradict the age the page names", () => {
+    render(
+      <FiMetrics
+        {...defaultProps}
+        currentAge={40}
+        fiAchievementAge={60}
+        backendFiMetrics={mkFi({ yearsToFi: 11, realYearsToFi: 14 })}
+      />,
+    )
+    const row = screen.getByText("Years to FI").closest("div")
+    expect(row).toHaveTextContent("Years to FI–")
   })
 
   it("shows FI achieved message when progress >= 100%", () => {
     render(
       <FiMetrics
         {...defaultProps}
-        liquidAssets={2000000} // Above FI Number of 1,500,000
+        backendFiMetrics={mkFi({ isFinanciallyIndependent: true })}
       />,
     )
     expect(screen.getByText("Financially Independent!")).toBeInTheDocument()
@@ -109,7 +182,7 @@ describe("FiMetrics", () => {
     render(
       <FiMetrics
         {...defaultProps}
-        liquidAssets={3000000} // 200% of FI Number
+        backendFiMetrics={mkFi({ fiProgress: 200 })}
       />,
     )
     // Progress should show actual percentage
@@ -141,9 +214,10 @@ describe("FiMetrics", () => {
     render(
       <FiMetrics
         {...defaultProps}
-        liquidAssets={2000000}
-        workingIncomeMonthly={10000}
-        monthlyInvestment={4000}
+        backendFiMetrics={mkFi({
+          yearsToFi: 11,
+          isFinanciallyIndependent: true,
+        })}
       />,
     )
     expect(screen.queryByText("Years to FI")).not.toBeInTheDocument()
@@ -151,36 +225,48 @@ describe("FiMetrics", () => {
 
   it("handles zero monthly expenses gracefully", () => {
     const { container } = render(
-      <FiMetrics {...defaultProps} monthlyExpenses={0} />,
+      <FiMetrics
+        {...defaultProps}
+        backendFiMetrics={mkFi({ fiNumber: 0, netMonthlyExpenses: 0 })}
+      />,
     )
     // FI Number = 0, should not crash and should show 0 values
     expect(container).toBeInTheDocument()
     expect(screen.getByText("FI Number (25×)")).toBeInTheDocument()
   })
 
-  it("uses provided expected return rate for calculations", () => {
-    // With higher return rate, years to FI should be lower
-    const { rerender } = render(
-      <FiMetrics
-        {...defaultProps}
-        workingIncomeMonthly={10000}
-        monthlyInvestment={4000}
-        expectedReturnRate={0.05}
-      />,
-    )
+  describe("Target FI Age", () => {
+    const working = {
+      ...defaultProps,
+      currentAge: 40,
+      workingIncomeMonthly: 10000,
+      monthlyInvestment: 4000,
+      realReturnRate: 0.02,
+      backendFiMetrics: mkFi({ savingsRate: 35 }),
+    }
 
-    // Re-render with higher return rate
-    rerender(
-      <FiMetrics
-        {...defaultProps}
-        workingIncomeMonthly={10000}
-        monthlyInvestment={4000}
-        expectedReturnRate={0.1}
-      />,
-    )
+    it("compares with the savings rate svc-retire used", () => {
+      render(<FiMetrics {...working} />)
+      fireEvent.click(screen.getByText("Target FI Age"))
+      expect(
+        screen.getByText("Your current rate:").parentElement,
+      ).toHaveTextContent("35.0%")
+    })
 
-    // Should still show Years to FI (just different value)
-    expect(screen.getByText("Years to FI")).toBeInTheDocument()
+    it.each([
+      ["saving", { monthlyInvestment: undefined }],
+      ["return", { realReturnRate: undefined }],
+    ])("is left out when the %s is not known", (_, unknown) => {
+      render(<FiMetrics {...working} {...unknown} />)
+      expect(screen.queryByText("Target FI Age")).not.toBeInTheDocument()
+    })
+  })
+
+  it("shows no stray 0 for a plan without pay", () => {
+    const { container } = render(
+      <FiMetrics {...defaultProps} currentAge={40} workingIncomeMonthly={0} />,
+    )
+    expect(container.textContent).toMatch(/Gap to FINZD1,000,000$/)
   })
 
   describe("Coast FIRE", () => {
@@ -191,11 +277,10 @@ describe("FiMetrics", () => {
       ...defaultProps,
       currentAge: CURRENT_AGE,
       retirementAge: RETIREMENT_AGE,
-      expectedReturnRate: 0.07,
       backendFiMetrics: mkFi({ coastFiNumber: 197000, coastFiProgress: 50 }),
     }
 
-    it("calculates Coast FI Number correctly", () => {
+    it("shows the Coast FI Number", () => {
       const { container } = render(<FiMetrics {...coastProps} />)
       expect(screen.getByText("Coast FI Number")).toBeInTheDocument()
       expect(container.textContent).toContain("Coast FI Progress")
@@ -225,6 +310,7 @@ describe("FiMetrics", () => {
             coastFiNumber: 197000,
             coastFiProgress: 50,
             fiProgress: 133,
+            isFinanciallyIndependent: true,
           })}
         />,
       )
@@ -233,7 +319,7 @@ describe("FiMetrics", () => {
     })
 
     it("does not show Coast FIRE when retirementAge not provided", () => {
-      render(<FiMetrics {...defaultProps} currentAge={CURRENT_AGE} />)
+      render(<FiMetrics {...coastProps} retirementAge={undefined} />)
       expect(screen.queryByText("Coast FI Number")).not.toBeInTheDocument()
     })
 
@@ -246,7 +332,6 @@ describe("FiMetrics", () => {
           {...defaultProps}
           currentAge={age}
           retirementAge={retireAt}
-          expectedReturnRate={0.07}
           backendFiMetrics={mkFi({
             coastFiNumber: 400000,
             coastFiProgress: 25,
@@ -293,8 +378,8 @@ describe("FiMetrics", () => {
       render(
         <FiMetrics
           {...defaultProps}
-          workingIncomeMonthly={10000}
           monthlyInvestment={4000}
+          backendFiMetrics={mkFi({ savingsRate: 40 })}
         />,
       )
       const savingsRow = screen.getByText("Savings Rate").closest("div")
@@ -310,9 +395,7 @@ describe("FiMetrics", () => {
       render(
         <FiMetrics
           {...defaultProps}
-          workingIncomeMonthly={10000}
-          monthlyInvestment={4000}
-          expectedReturnRate={0.07}
+          backendFiMetrics={mkFi({ yearsToFi: 11 })}
         />,
       )
       const yearsRow = screen.getByText("Years to FI").closest("div")
@@ -329,7 +412,6 @@ describe("FiMetrics", () => {
           {...defaultProps}
           currentAge={35}
           retirementAge={65}
-          expectedReturnRate={0.07}
           backendFiMetrics={mkFi({
             coastFiNumber: 197000,
             coastFiProgress: 50,
@@ -349,7 +431,7 @@ describe("FiMetrics", () => {
       render(
         <FiMetrics
           {...defaultProps}
-          liquidAssets={2000000} // Above FI Number
+          backendFiMetrics={mkFi({ isFinanciallyIndependent: true })}
         />,
       )
       expect(
@@ -368,7 +450,6 @@ describe("FiMetrics", () => {
           liquidAssets={250000}
           currentAge={35}
           retirementAge={65}
-          expectedReturnRate={0.07}
           backendFiMetrics={mkFi({
             coastFiNumber: 197000,
             coastFiProgress: 127,
@@ -390,7 +471,12 @@ describe("FiMetrics", () => {
     expect(progressSpan).toHaveClass("text-orange-700")
 
     // 50-75% - yellow
-    rerender(<FiMetrics {...defaultProps} liquidAssets={900000} />)
+    rerender(
+      <FiMetrics
+        {...defaultProps}
+        backendFiMetrics={mkFi({ fiProgress: 60 })}
+      />,
+    )
     progressSpan = screen
       .getByText("Progress")
       .closest(".flex")
@@ -398,7 +484,12 @@ describe("FiMetrics", () => {
     expect(progressSpan).toHaveClass("text-yellow-600")
 
     // 75-100% - blue
-    rerender(<FiMetrics {...defaultProps} liquidAssets={1200000} />)
+    rerender(
+      <FiMetrics
+        {...defaultProps}
+        backendFiMetrics={mkFi({ fiProgress: 80 })}
+      />,
+    )
     progressSpan = screen
       .getByText("Progress")
       .closest(".flex")
@@ -406,7 +497,12 @@ describe("FiMetrics", () => {
     expect(progressSpan).toHaveClass("text-blue-600")
 
     // 100%+ - green
-    rerender(<FiMetrics {...defaultProps} liquidAssets={1600000} />)
+    rerender(
+      <FiMetrics
+        {...defaultProps}
+        backendFiMetrics={mkFi({ fiProgress: 107 })}
+      />,
+    )
     progressSpan = screen
       .getByText("Progress")
       .closest(".flex")
@@ -668,7 +764,11 @@ describe("FiMetrics", () => {
         <FiMetrics
           {...defaultProps}
           liquidAssets={2_000_000}
-          backendFiMetrics={mkFi({ retirementAgeFiProgress: 150 })}
+          backendFiMetrics={mkFi({
+            fiProgress: 133,
+            isFinanciallyIndependent: true,
+            retirementAgeFiProgress: 150,
+          })}
         />,
       )
       // Classic banner wins; pension banner stays hidden to avoid duplication

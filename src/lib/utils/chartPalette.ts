@@ -65,8 +65,6 @@ export const CHART_PALETTE = {
   grid: GRAY[200],
   /** Very light grid for dense area charts. */
   gridFaint: GRAY[100],
-  /** Non-text strokes: baselines, comparison lines, neutral markers. */
-  strokeMuted: GRAY[400],
   /** Axis ticks, labels and any chart text — never lighter than gray-500. */
   text: GRAY[500],
   /** Strong neutral series (e.g. the main balance line). */

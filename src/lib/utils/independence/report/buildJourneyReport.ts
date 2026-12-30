@@ -1,3 +1,5 @@
+import { planNotes } from "../planNotes"
+import { withPropertyNotes } from "../propertySales"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
 import type {
   CompositeProjectionResult,
@@ -10,7 +12,6 @@ import {
   money,
   moneyShort,
   percent,
-  warningText,
   type ReportKpi,
   type ReportModel,
   type ReportRow,
@@ -32,6 +33,8 @@ export interface BuildJourneyReportInput {
   journeyName: string
   projection: CompositeProjectionResult
   mc: MonteCarloResult | null
+  /** The owner's choice never to sell property for want of money. */
+  neverSell: boolean
   /** Display symbol, e.g. "S$". */
   currencySymbol: string
   /** Seed sent with the Monte Carlo request; printed so a reader can re-run it. */
@@ -169,28 +172,37 @@ function buildVerdict(
     },
   ]
 
+  const withHome = (sentence: string): string =>
+    withPropertyNotes(sentence, projection, input.neverSell)
+
   if (depletionAge !== null) {
     return {
       headline: phrases.JOURNEY_HEADLINE_SHORT({
         depletionAge: String(depletionAge),
       }),
       kpis,
-      sentence: phrases.JOURNEY_SHORTFALL({
-        depletionAge: String(depletionAge),
-        shortfallYears: String(Math.max(0, ages.lifeExpectancy - depletionAge)),
-        lifeExpectancy,
-      }),
+      sentence: withHome(
+        phrases.JOURNEY_SHORTFALL({
+          depletionAge: String(depletionAge),
+          shortfallYears: String(
+            Math.max(0, ages.lifeExpectancy - depletionAge),
+          ),
+          lifeExpectancy,
+        }),
+      ),
     }
   }
   return {
     headline: phrases.JOURNEY_HEADLINE_FUNDED({ lifeExpectancy }),
     kpis,
-    sentence: mc
-      ? phrases.VERDICT_FUNDED({
-          lifeExpectancy,
-          terminalP50: money(mc.terminalBalancePercentiles.p50, sym),
-        })
-      : phrases.VERDICT_FUNDED_NO_MC({ lifeExpectancy }),
+    sentence: withHome(
+      mc
+        ? phrases.VERDICT_FUNDED({
+            lifeExpectancy,
+            terminalP50: money(mc.terminalBalancePercentiles.p50, sym),
+          })
+        : phrases.VERDICT_FUNDED_NO_MC({ lifeExpectancy }),
+    ),
   }
 }
 
@@ -298,7 +310,7 @@ export function buildJourneyReport(
       },
       sym,
     ),
-    warnings: (projection.warnings ?? []).map(warningText),
+    warnings: planNotes(projection),
     assumptions: buildAssumptions(projection, ages, sym),
     footer: {
       line: phrases.FOOTER({

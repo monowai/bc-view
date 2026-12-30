@@ -1,6 +1,7 @@
 import React from "react"
 import Link from "next/link"
 import { Currency, Portfolio } from "types/beancounter"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import {
@@ -8,8 +9,16 @@ import {
   zenSolePortfolio,
 } from "@lib/user/zenMode"
 import { netWorthHoldingsHref } from "@lib/holdings/aggregatedPath"
-import { WealthSummary, liquidityColor } from "@lib/wealth/liquidityGroups"
+import {
+  WealthSummary,
+  barShare,
+  knownShares,
+  liquidityColor,
+} from "@lib/wealth/liquidityGroups"
+import { formatPercentValue } from "@lib/formatters"
+import { valueLeftOut } from "@lib/leftOut"
 import NetWorthToday from "./NetWorthToday"
+import OutsideAccountsNote from "./OutsideAccountsNote"
 
 interface WealthHeroSectionProps {
   summary: WealthSummary
@@ -113,8 +122,11 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
           title="View all holdings contributing to your net worth"
           className="group inline-flex items-center rounded text-4xl font-bold tracking-tight tabular-nums text-gray-900 transition-colors hover:text-wealth-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-wealth-500 sm:text-5xl"
         >
-          {displayCurrency?.symbol}
-          <FormatValue value={summary.totalValue} scale={0} />
+          <FormatValue
+            symbol={displayCurrency?.symbol}
+            value={summary.totalValue}
+            scale={0}
+          />
           {zenHoldings && (
             <>
               <span className="sr-only">, view holdings</span>
@@ -142,17 +154,21 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
             ))}
           </select>
         )}
+        <LeftOutNote leftOut={valueLeftOut(summary.leftOut)} />
       </div>
       <NetWorthToday change={summary} symbol={displayCurrency?.symbol ?? ""} />
-      {summary.healthcareReserve > 0 && (
+      {summary.healthcareReserve !== 0 && (
         <p
           className="mt-1 text-sm text-gray-500"
           title="CPF MA / Medisave is a statutory healthcare reserve — counted in Net Worth, but not freely spendable."
         >
           Includes Healthcare Reserve{" "}
           <span className="font-semibold tabular-nums text-gray-900">
-            {displayCurrency?.symbol}
-            <FormatValue value={summary.healthcareReserve} scale={0} />
+            <FormatValue
+              symbol={displayCurrency?.symbol}
+              value={summary.healthcareReserve}
+              scale={0}
+            />
           </span>
         </p>
       )}
@@ -160,11 +176,11 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
       {summary.classificationBreakdown.length > 0 && (
         <div className="mt-4">
           <div className="mb-2 flex h-2 gap-px overflow-hidden rounded-full bg-gray-100">
-            {summary.classificationBreakdown.map((item) => (
+            {knownShares(summary.classificationBreakdown).map((item) => (
               <div
                 key={item.classification}
                 style={{
-                  width: `${Math.max(item.percentage, 1)}%`,
+                  width: `${barShare(item.percentage)}%`,
                   backgroundColor: liquidityColor(item.classification),
                 }}
                 title={`${item.classification}: ${item.percentage.toFixed(1)}%`}
@@ -185,11 +201,17 @@ const WealthHeroSection: React.FC<WealthHeroSectionProps> = ({
                 />
                 <span className="text-gray-600">{item.classification}</span>
                 <span className="font-semibold tabular-nums text-gray-900">
-                  {item.percentage.toFixed(0)}%
+                  {formatPercentValue(item.percentage)}
                 </span>
               </div>
             ))}
           </div>
+          <OutsideAccountsNote
+            value={summary.standaloneCompositeValue}
+            symbol={displayCurrency?.symbol}
+            where="bar"
+            className="mt-2"
+          />
         </div>
       )}
     </section>

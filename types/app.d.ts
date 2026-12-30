@@ -11,10 +11,12 @@ interface TransactionUpload {
 }
 
 interface FormatNumber {
-  value: number | null | undefined // anything but a number renders defaultValue
+  value: number | null | undefined // null is a figure that is not known
   scale?: number
   multiplier?: number
-  defaultValue?: string
+  defaultValue?: string // for undefined; null (not known) shows a dash
+  symbol?: string // currency mark before the figure, and only before a figure
+  suffix?: string // follows the figure, and only a figure ("%")
   isPublic?: boolean // If true, value is not hidden in privacy mode (e.g., percentages)
 }
 

@@ -73,8 +73,16 @@ describe("CompositeAssetEditor — CPF LIFE plan default", () => {
     const policySelect = screen.getAllByRole("combobox")[0] as HTMLSelectElement
     fireEvent.change(policySelect, { target: { value: "CPF" } })
     expect(onSubAccountsChange).toHaveBeenCalled()
-    const applied = onSubAccountsChange.mock.calls[0][0] as { code: string }[]
+    const applied = onSubAccountsChange.mock.calls[0][0] as {
+      code: string
+      liquid: boolean
+    }[]
     expect(applied.map((a) => a.code)).toEqual(["OA", "SA", "MA", "RA"])
+    // MediSave is for healthcare and the RA is set aside for CPF LIFE.
+    expect(applied.filter((a) => a.liquid).map((a) => a.code)).toEqual([
+      "OA",
+      "SA",
+    ])
   })
 
   it("resets sub-accounts and clears the CPF LIFE plan when switching away from CPF", () => {

@@ -1,9 +1,10 @@
 import type { CompositeYearlyProjection } from "types/independence"
+import type { ProjectedYear } from "./fiTrajectory"
 
-interface RowWithLockedBuckets {
-  housingValue?: number
-  cpfNonLiquidValue?: number
-}
+type RowWithLockedBuckets = Pick<
+  ProjectedYear,
+  "housingValue" | "cpfNonLiquidValue"
+>
 
 // svc-retire's RetirementPhaseProjector can leave a sub-cent housingValue
 // residue (BigDecimal scale artefacts) even for users with no real estate,
@@ -16,16 +17,15 @@ export function netHousingValue(row: RowWithLockedBuckets): number {
   return Math.max(0, rawHousing - cpfNonLiquid)
 }
 
-export interface WealthJourneyChartRow {
+/** What is held at an age; nothing when a part of it is not known. */
+export interface WealthLayers {
   age: number
-  endingBalance: number
-  totalWealth: number
-  liquidValue: number
-  housingValue: number
-  annuitizedValue: number
-  income: number
-  expenses: number
-  planId: string
+  liquidValue?: number
+  housingValue?: number
+  annuitizedValue?: number
+}
+
+export interface WealthJourneyChartRow extends WealthLayers {
   planName: string
 }
 
@@ -43,22 +43,46 @@ export interface WealthJourneyChartData {
 // told they own real estate they don't have.
 export function buildWealthJourneyChartData(
   yearlyProjections: CompositeYearlyProjection[],
+  atYearStart = false,
 ): WealthJourneyChartData {
-  const chartData: WealthJourneyChartRow[] = yearlyProjections.map((row) => ({
-    age: row.age,
-    endingBalance: row.endingBalance,
-    totalWealth: row.totalWealth,
-    liquidValue: row.endingBalance,
-    housingValue: netHousingValue(row),
-    annuitizedValue: row.annuitizedValue ?? 0,
-    income: row.income,
-    expenses: row.expenses,
-    planId: row.planId,
-    planName: row.planName,
-  }))
-
-  const hasHousingLayer = chartData.some((p) => p.housingValue > 0)
-  const hasAnnuitizedLayer = chartData.some((p) => p.annuitizedValue > 0)
-
-  return { chartData, hasHousingLayer, hasAnnuitizedLayer }
+  const chartData = wealthLayers(yearlyProjections, atYearStart).map(
+    (layers, index) => ({
+      ...layers,
+      planName: yearlyProjections[index].planName,
+    }),
+  )
+  return { chartData, ...lockedLayers(chartData) }
 }
+
+/**
+ * What is held at the end of each year, or as it opens. svc-retire answers the
+ * locked parts for the end only: a year opens with those of the year before.
+ * That leaves the first year out when there are any.
+ */
+export function wealthLayers(
+  years: ProjectedYear[],
+  atYearStart: boolean,
+): WealthLayers[] {
+  const ends = years.map((year) => ({
+    age: year.age ?? 0,
+    liquidValue: year.endingBalance,
+    housingValue: netHousingValue(year),
+    annuitizedValue: year.annuitizedValue ?? 0,
+  }))
+  if (!atYearStart) return ends
+  const { hasHousingLayer, hasAnnuitizedLayer } = lockedLayers(ends)
+  const isAllLiquid = !hasHousingLayer && !hasAnnuitizedLayer
+  return ends.map(({ age }, index) => {
+    const liquidValue = years[index].startingBalance
+    if (index > 0) return { ...ends[index - 1], age, liquidValue }
+    return isAllLiquid ? { age, liquidValue } : { age }
+  })
+}
+
+/** Which locked parts there are to draw. */
+export const lockedLayers = (
+  layers: WealthLayers[],
+): { hasHousingLayer: boolean; hasAnnuitizedLayer: boolean } => ({
+  hasHousingLayer: layers.some((p) => (p.housingValue ?? 0) > 0),
+  hasAnnuitizedLayer: layers.some((p) => (p.annuitizedValue ?? 0) > 0),
+})

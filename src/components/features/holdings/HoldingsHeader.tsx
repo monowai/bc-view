@@ -6,6 +6,7 @@ import SummaryHeader, {
   SummaryRowMobile,
 } from "./Summary"
 import { ViewMode } from "./ViewToggle"
+import { useDisplayCurrencyConversion } from "@lib/hooks/useDisplayCurrencyConversion"
 
 interface HoldingsHeaderProps {
   portfolio: Portfolio
@@ -25,7 +26,7 @@ interface HoldingsHeaderProps {
  * Renders the appropriate header layout based on screen size and view mode.
  *
  * In chart view, summary totals are hidden since the PerformanceChart
- * displays its own metrics (TWR, portfolio value, investment gain).
+ * displays its own metrics (TWR, portfolio value, value less contributions).
  */
 const HoldingsHeader: React.FC<HoldingsHeaderProps> = ({
   portfolio,
@@ -36,10 +37,12 @@ const HoldingsHeader: React.FC<HoldingsHeaderProps> = ({
   isAggregated = false,
   portfolios,
 }) => {
-  const portfolioSummary = {
-    totals: holdings.totals,
-    currency: holdings.currency,
-  }
+  const { convertTotals } = useDisplayCurrencyConversion({
+    sourceCurrency: holdings.currency,
+    portfolio,
+  })
+  const totals = convertTotals(holdings.totals)
+  const portfolioSummary = { totals, currency: totals.currency }
 
   const hideSummaryTotals = mobileOnly || viewMode === "chart"
 
@@ -56,10 +59,7 @@ const HoldingsHeader: React.FC<HoldingsHeaderProps> = ({
       />
       {!hideSummaryTotals && (
         <>
-          <SummaryRowMobile
-            totals={holdings.totals}
-            currency={holdings.currency}
-          />
+          <SummaryRowMobile {...portfolioSummary} />
           <table className="min-w-full bg-white">
             <SummaryHeader
               portfolio={portfolio}

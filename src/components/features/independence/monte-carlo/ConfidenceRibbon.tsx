@@ -4,7 +4,7 @@ import { deriveSurvivalCurve } from "@lib/independence/survivalCurve"
 import { INDEPENDENCE, INVEST, LOSS, WARNING } from "@lib/chartPalette"
 
 // ── FanChart alignment constants ─────────────────────────────────────────────
-// FanChart uses: margin={{ top: 30, right: 30, left: 20, bottom: 40 }}
+// FanChart uses: margin={{ top: 10, right: 30, left: 20, bottom: 20 }}
 // Recharts default YAxis width = 60px.
 // Ribbon left pad = left margin (20) + YAxis width (60) = 80px.
 // Ribbon right pad = right margin (30).
@@ -69,15 +69,6 @@ export function ConfidenceRibbon({
   const usedColors = new Set(points.map((p) => survivalColor(p.survival)))
   const presentBuckets = COLOR_BUCKETS.filter((b) => usedColors.has(b.color))
 
-  // Position of a threshold label as a percentage of the ribbon content width
-  function thresholdPositionPct(age: number): number {
-    if (points.length === 0) return 0
-    const first = points[0].age
-    const last = points[points.length - 1].age
-    if (last === first) return 0
-    return ((age - first) / (last - first)) * 100
-  }
-
   return (
     <div className="bg-white rounded-xl shadow-md px-6 pb-6 pt-4 -mt-3">
       {/* Headline pill */}
@@ -90,7 +81,7 @@ export function ConfidenceRibbon({
       </div>
 
       {/* Ribbon strip + threshold labels wrapper */}
-      <div className="relative">
+      <div>
         {/* Ribbon strip — padded left/right to align with FanChart Y-axis */}
         <div
           role="img"
@@ -115,51 +106,21 @@ export function ConfidenceRibbon({
           })}
         </div>
 
-        {/* Threshold labels rendered relative to the ribbon content area */}
         <div
-          className="relative"
+          className="mt-1 flex flex-wrap gap-x-4 text-micro text-gray-500"
           style={{
             marginLeft: RIBBON_PAD_LEFT,
             marginRight: RIBBON_PAD_RIGHT,
-            height: 20,
           }}
         >
-          {thresholds.p90 != null && (
-            <span
-              className="absolute text-micro text-gray-500 whitespace-nowrap"
-              style={{
-                left: `${thresholdPositionPct(thresholds.p90)}%`,
-                transform: "translateX(-50%)",
-                top: 3,
-              }}
-            >
-              90% → {thresholds.p90}
-            </span>
-          )}
-          {thresholds.p75 != null && (
-            <span
-              className="absolute text-micro text-gray-500 whitespace-nowrap"
-              style={{
-                left: `${thresholdPositionPct(thresholds.p75)}%`,
-                transform: "translateX(-50%)",
-                top: 3,
-              }}
-            >
-              75% → {thresholds.p75}
-            </span>
-          )}
-          {thresholds.p50 != null && (
-            <span
-              className="absolute text-micro text-gray-500 whitespace-nowrap"
-              style={{
-                left: `${thresholdPositionPct(thresholds.p50)}%`,
-                transform: "translateX(-50%)",
-                top: 3,
-              }}
-            >
-              50% → {thresholds.p50}
-            </span>
-          )}
+          {([90, 75, 50] as const)
+            .map((percent) => ({ percent, age: thresholds[`p${percent}`] }))
+            .filter(({ age }) => age != null)
+            .map(({ percent, age }) => (
+              <span key={percent} className="whitespace-nowrap">
+                {percent}% → {age}
+              </span>
+            ))}
         </div>
       </div>
 

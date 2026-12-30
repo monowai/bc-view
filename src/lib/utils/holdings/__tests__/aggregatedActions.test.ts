@@ -220,19 +220,33 @@ describe("portfolioWeights", () => {
     })
   })
 
-  it("reports zero rather than dividing by an empty view", () => {
-    expect(portfolioWeights({ flat: held(0, 1, [["A", 1]]) })[0].weight).toBe(0)
+  it("has no weight in a view worth nothing", () => {
+    expect(
+      portfolioWeights({ flat: held(0, 1, [["A", 1]]) })[0].weight,
+    ).toBeNull()
   })
 
-  it("keeps shares signed when the view nets negative", () => {
+  it("keeps the share of an overdraft below zero", () => {
+    const weights = portfolioWeights({
+      asset: held(200, 1, [["A", 1]]),
+      overdraft: held(-100, 1, [["B", 1]]),
+    })
+
+    expect(weights.map((w) => [w.portfolioCode, w.weight])).toEqual([
+      ["A", 200],
+      ["B", -100],
+    ])
+  })
+
+  it("has no weights when the view nets negative: nothing is a share of that", () => {
     const weights = portfolioWeights({
       asset: held(100, 1, [["A", 1]]),
       overdraft: held(-300, 1, [["B", 1]]),
     })
 
     expect(weights.map((w) => [w.portfolioCode, w.weight])).toEqual([
-      ["A", 50],
-      ["B", -150],
+      ["A", null],
+      ["B", null],
     ])
   })
 

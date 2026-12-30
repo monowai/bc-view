@@ -5,13 +5,33 @@
  * all need.
  */
 
-/** A failed API call, keeping the HTTP status so callers can branch on it. */
+/**
+ * A failed API call, keeping the HTTP status and the server's machine code,
+ * where it gave one, so callers can branch on them.
+ */
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  readonly code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.name = "ApiError"
     this.status = status
+    this.code = code
+  }
+}
+
+/** Reads the BFF's error envelope (see responseWriter); empty when there is none. */
+async function readFailure(
+  res: Response,
+): Promise<{ message?: string; code?: string }> {
+  const data = (await res.json().catch(() => null)) as {
+    message?: string
+    error?: string
+    code?: string
+  } | null
+  return {
+    message: data?.message || data?.error || undefined,
+    code: data?.code || undefined,
   }
 }
 
@@ -24,20 +44,20 @@ export class ApiError extends Error {
 export async function readServerMessage(
   res: Response,
 ): Promise<string | undefined> {
-  const data = (await res.json().catch(() => ({}))) as {
-    message?: string
-    error?: string
-  } | null
-  return data?.message || data?.error || undefined
+  return (await readFailure(res)).message
 }
 
-/** Throws {@link ApiError} for a failed response: the server's reason, or [fallback]. */
+/**
+ * Throws {@link ApiError} for a failed response: the server's reason, or
+ * [fallback], and its code.
+ */
 export async function throwIfFailed(
   res: Response,
   fallback: string,
 ): Promise<void> {
   if (!res.ok) {
-    throw new ApiError(res.status, (await readServerMessage(res)) || fallback)
+    const { message, code } = await readFailure(res)
+    throw new ApiError(res.status, message ?? fallback, code)
   }
 }
 

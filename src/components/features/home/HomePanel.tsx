@@ -138,7 +138,7 @@ export function PanelLoading({ label }: { label: string }): React.ReactElement {
 export function PanelUnavailable({
   message,
 }: {
-  message: string
+  message: React.ReactNode
 }): React.ReactElement {
   return <p className="mt-3 text-sm text-gray-700">{message}</p>
 }

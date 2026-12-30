@@ -1,3 +1,4 @@
+import { VALUATION_NOT_KNOWN } from "@lib/independence/compositeOutlook"
 import React from "react"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -52,48 +53,50 @@ jest.mock("@components/features/independence/useIndependencePlanData", () => ({
   },
 }))
 jest.mock(
-  "@components/features/independence/useIndependencePlanCurrency",
-  () => ({
-    useIndependencePlanCurrency: () => ({
-      displayCurrency: null,
-      setDisplayCurrency: jest.fn(),
-      effectiveCurrency: "NZD",
-      effectiveFxRate: 1,
-    }),
-  }),
-)
-jest.mock(
   "@components/features/independence/useIndependencePlanProjections",
   () => ({
     useIndependencePlanProjections: () => ({ pensionProjections: [] }),
   }),
 )
+const mockSettings = {
+  yearOfBirth: 1970,
+  targetIndependenceAge: 60,
+  retiredOn: "2024-03-01",
+}
 jest.mock("@components/features/independence/useIndependenceSettings", () => ({
-  useIndependenceSettings: () => ({
-    settings: { yearOfBirth: 1970, targetIndependenceAge: 60 },
-  }),
+  useIndependenceSettings: () => ({ settings: mockSettings }),
+}))
+let mockJourneys: Array<Record<string, unknown>> = []
+jest.mock("@hooks/useIndependencePlans", () => ({
+  useIndependencePlans: () => ({ plans: mockJourneys }),
 }))
 jest.mock("@hooks/usePrivacyMode", () => ({
   usePrivacyMode: () => ({ hideValues: false }),
-}))
-jest.mock("@hooks/useExcludedAssetIds", () => ({
-  useExcludedAssetIds: () => new Set<string>(),
 }))
 let mockAssetConfigs: unknown[] = []
 jest.mock("@utils/assets/usePrivateAssetConfigs", () => ({
   usePrivateAssetConfigs: () => ({
     configs: mockAssetConfigs,
     assetNames: {},
-    getNetRentalByCurrency: () => ({ NZD: 500 }),
   }),
 }))
 
 const mockSetScenario = jest.fn()
 const mockResetScenario = jest.fn()
 let mockScenarioDirty = false
+let mockLiquidAssets: number | null = null
 jest.mock("@components/features/independence/scenario/useScenario", () => ({
-  useScenario: () => ({
-    scenario: { monthlyExpenses: 4000, inflation: 0.02, pensionMonthly: 0 },
+  useScenario: (
+    _plan: unknown,
+    settings?: { targetIndependenceAge: number },
+  ) => ({
+    scenario: {
+      liquidAssets: mockLiquidAssets,
+      monthlyExpenses: 4000,
+      inflation: 0.02,
+      pensionMonthly: 0,
+      retirementAge: settings?.targetIndependenceAge ?? null,
+    },
     setScenario: mockSetScenario,
     reset: mockResetScenario,
     isDirty: mockScenarioDirty,
@@ -102,16 +105,15 @@ jest.mock("@components/features/independence/scenario/useScenario", () => ({
 jest.mock(
   "@components/features/independence/scenario/scenarioToPayload",
   () => ({
-    applyRealReturn: () => ({
-      cashReturnRate: 0.02,
-      equityReturnRate: 0.07,
-      housingReturnRate: 0.03,
-    }),
+    ...jest.requireActual(
+      "@components/features/independence/scenario/scenarioToPayload",
+    ),
     scenarioToPlanUpdatePayload: () => ({ name: "payload" }),
   }),
 )
 
 jest.mock("@lib/allocation/aggregateHoldings", () => ({
+  ...jest.requireActual("@lib/allocation/aggregateHoldings"),
   transformToAllocationSlices: () => [
     { key: "Cash", value: 1000, label: "Cash" },
     { key: "Property", value: 5000, label: "Property" },
@@ -124,6 +126,13 @@ jest.mock("@lib/categoryMapping", () => ({
   getReportCategory: () => "Cash",
 }))
 
+/** The figures a part of the page was given: total, liquid, non-spendable. */
+const mockAssetsLine = (
+  part: string,
+  assets: Record<string, number | null>,
+): string =>
+  `${part}:${assets.totalAssets},${assets.liquidAssets},${assets.nonSpendableAssets}`
+
 // ── Projection hook + child components, via the barrel ──────────────────────
 let mockProjectionState: Record<string, unknown>
 const mockResetProjection = jest.fn()
@@ -134,7 +143,8 @@ jest.mock("@components/features/independence/TimelineTabContent", () => {
   const R = jest.requireActual("react")
   return {
     __esModule: true,
-    default: () => R.createElement("div", null, "timeline"),
+    default: (p: { lifeExpectancy?: number }) =>
+      R.createElement("div", null, `timeline to ${p.lifeExpectancy}`),
   }
 })
 
@@ -208,7 +218,8 @@ jest.mock("@components/features/independence", () => {
         ),
         R.createElement("button", { onClick: p.onClose }, "close-edit"),
       ),
-    MonteCarloTab: () => R.createElement("div", null, "monte-carlo"),
+    MonteCarloTab: (p: { assets: Record<string, number | null> }) =>
+      R.createElement("div", null, mockAssetsLine("monte-carlo", p.assets)),
     PlanViewHeader: (p: { onExport: () => void; planName: string }) =>
       R.createElement(
         "button",
@@ -242,7 +253,11 @@ jest.mock("@components/features/independence", () => {
       R.createElement("button", { onClick: p.onEditDetails }, "edit-details"),
     AssetsTabContent: () => R.createElement("div", null, "assets-tab"),
     AssetsBreakdown: (p: {
-      categorySlices: Array<{ key: string }>
+      categorySlices: Array<{ key: string; value: number | null }>
+      totalAssets: number | null
+      liquidAssets: number | null
+      isPending: boolean
+      failure?: React.ReactNode
       onToggleCategory: (c: string) => void
       onRefreshHoldings: () => void
       spendableCategories: string[]
@@ -255,6 +270,18 @@ jest.mock("@components/features/independence", () => {
           null,
           `slices:${p.categorySlices.map((s) => s.key).join(",")}`,
         ),
+        R.createElement(
+          "span",
+          null,
+          `values:${p.categorySlices.map((s) => s.value).join(",")}`,
+        ),
+        R.createElement(
+          "span",
+          null,
+          `totals:${p.totalAssets},${p.liquidAssets}`,
+        ),
+        p.isPending && R.createElement("span", null, "working it out"),
+        R.createElement("span", { "data-testid": "failure" }, p.failure),
         R.createElement(
           "span",
           null,
@@ -277,17 +304,45 @@ jest.mock("@components/features/independence", () => {
         ),
       ),
     TimelineTabContent: () => R.createElement("div", null, "timeline"),
-    PlanFiOverviewTab: (p: { onOpenStressTest: () => void }) =>
-      R.createElement("button", { onClick: p.onOpenStressTest }, "open-stress"),
-    ScenarioBar: (p: {
-      onSave: () => void
-      onViewChange: (v: string) => void
-      view: string
+    PlanFiOverviewTab: (p: {
+      onOpenStressTest: () => void
+      assets: Record<string, number | null>
     }) =>
       R.createElement(
         "div",
         null,
+        mockAssetsLine("overview", p.assets),
+        R.createElement(
+          "button",
+          { onClick: p.onOpenStressTest },
+          "open-stress",
+        ),
+      ),
+    ScenarioBar: (p: {
+      onSave: () => void
+      onViewChange: (v: string) => void
+      view: string
+      scenario: Record<string, unknown>
+      retired?: boolean
+      liquidRange: { actual: number; least: number } | null
+      currency: string
+    }) =>
+      R.createElement(
+        "div",
+        null,
+        R.createElement(
+          "span",
+          null,
+          `retires at ${p.scenario.retirementAge}, retired: ${p.retired}`,
+        ),
         R.createElement("span", null, `view:${p.view}`),
+        R.createElement(
+          "span",
+          null,
+          p.liquidRange
+            ? `slides from ${p.liquidRange.actual}, not under ${p.liquidRange.least}`
+            : "no liquid slider",
+        ),
         R.createElement("button", { onClick: p.onSave }, "save-scenario"),
         R.createElement(
           "button",
@@ -302,7 +357,11 @@ jest.mock(
   "@components/features/independence/report/IndependenceReportContainer",
   () => ({
     __esModule: true,
-    default: () => <div data-testid="report-container" />,
+    default: (p: { assets: Record<string, number | null> }) => (
+      <div data-testid="report-container">
+        {mockAssetsLine("report", p.assets)}
+      </div>
+    ),
   }),
 )
 
@@ -335,14 +394,17 @@ const holdings = {
         effectiveReportCategory: "Cash",
         expectedReturnRate: 0.05,
       },
+      quantityValues: { total: 1 },
       moneyValues: { PORTFOLIO: { marketValue: 1000 } },
     },
     b: {
       asset: { id: "b1", name: "HOUSE", effectiveReportCategory: "Property" },
+      quantityValues: { total: 1 },
       moneyValues: { PORTFOLIO: { marketValue: 5000 } },
     },
     c: {
       asset: { id: "c1", name: "NOVAL", assetCategory: { name: "Equity" } },
+      quantityValues: { total: 1 },
       moneyValues: {},
     },
   },
@@ -362,7 +424,6 @@ function setup(
     holdingsData: holdings,
     refreshHoldings: mockRefreshHoldings,
     isRefreshingHoldings: false,
-    availableCurrencies: ["NZD"],
     mutatePlan: mockMutatePlan,
     ...data,
   }
@@ -370,7 +431,7 @@ function setup(
     adjustedProjection: {
       fiMetrics: {},
       effectiveStrategy: "FIRE",
-      planInputs: undefined,
+      planInputs: { lifeExpectancy: 92 },
     },
     baselineProjection: undefined,
     isCalculating: false,
@@ -387,12 +448,25 @@ beforeEach(() => {
   mockQuery = { id: "p1" }
   mockPlansData = { data: [{ id: "p1", systemUserId: "owner" }] }
   mockAssetConfigs = []
+  mockJourneys = []
   mockScenarioDirty = false
+  mockLiquidAssets = null
   jest.spyOn(console, "error").mockImplementation(() => {})
   setup()
 })
 
+const NO_RATE =
+  "No FX rate available for AUD->USD; cannot value ACME (Acme) in USD"
+
 describe("plan view page", () => {
+  it("says why the plan could not be projected", () => {
+    setup({}, {}, { adjustedProjection: undefined, error: new Error(NO_RATE) })
+    render(<Page />)
+    expect(
+      screen.getByText(`The projection could not be calculated: ${NO_RATE}`),
+    ).toBeInTheDocument()
+  })
+
   it("shows an error alert when the plan fails to load", () => {
     setup({}, { planError: new Error("boom") })
     render(<Page />)
@@ -403,6 +477,64 @@ describe("plan view page", () => {
     setup(null)
     render(<Page />)
     expect(screen.getByText("Loading plan...")).toBeInTheDocument()
+  })
+
+  it("warns when the plan was worked out without what is held", () => {
+    setup(
+      {},
+      {},
+      { adjustedProjection: { warnings: ["VALUATION_UNAVAILABLE"] } },
+    )
+    render(<Page />)
+    expect(screen.getByText(VALUATION_NOT_KNOWN)).toBeInTheDocument()
+  })
+
+  it("lists what could not be loaded and the sale that does not happen", () => {
+    setup(
+      {},
+      {},
+      {
+        adjustedProjection: {
+          warnings: ["PENSION_CONFIGS_UNAVAILABLE", "A_LATER_CODE"],
+          unreachedSales: [
+            {
+              planId: "p1",
+              assetId: "a1",
+              disposalAge: 97,
+              description: "Home",
+            },
+          ],
+        },
+      },
+    )
+    render(<Page />)
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveTextContent("Your pension settings could not be loaded")
+    expect(alert).toHaveTextContent("Some of what this plan needs")
+    expect(alert).toHaveTextContent("The planned sale of Home at age 97")
+  })
+
+  it("names what the plan was worked out without", () => {
+    setup(
+      {},
+      {},
+      {
+        adjustedProjection: {
+          leftOut: [
+            {
+              assetId: "a",
+              code: "ACME",
+              name: "Acme",
+              reason: "NO_PRICE",
+            },
+          ],
+        },
+      },
+    )
+    render(<Page />)
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Worked out without Acme, as its value is not known.",
+    )
   })
 
   it("shows the invalid allocation warning with an edit link", () => {
@@ -439,8 +571,8 @@ describe("plan view page", () => {
   it("opens the stress test from the FI overview", async () => {
     render(<Page />)
     await userEvent.click(screen.getByText("open-stress"))
-    expect(screen.getByText("monte-carlo")).toBeInTheDocument()
-    expect(screen.getByText("timeline")).toBeInTheDocument()
+    expect(screen.getByText(/^monte-carlo:/)).toBeInTheDocument()
+    expect(screen.getByText(/^timeline/)).toBeInTheDocument()
   })
 
   it("falls back to the standing tab on 'path' when there are no assets", async () => {
@@ -451,6 +583,16 @@ describe("plan view page", () => {
     expect(
       screen.queryByText("Independence analysis report"),
     ).not.toBeInTheDocument()
+  })
+
+  it("draws the path to an age only once it is known", async () => {
+    setup({}, {}, { adjustedProjection: undefined, isCalculating: true })
+    const { rerender } = render(<Page />)
+    await userEvent.click(screen.getByText("tab-path"))
+    expect(await screen.findByText("timeline to undefined")).toBeVisible()
+    setup()
+    rerender(<Page />)
+    expect(screen.getByText("timeline to 92")).toBeVisible()
   })
 
   it("passes the shared plan owner to the data hook for a shared plan", () => {
@@ -465,12 +607,145 @@ describe("plan view page", () => {
     )
   })
 
+  describe("the ages on the sliders", () => {
+    const share = (): void => {
+      mockPlansData = { data: [{ id: "p1" }], sharedPlanIds: ["p1"] }
+    }
+
+    it("are the reader's own on their own plan", () => {
+      render(<Page />)
+      expect(screen.getByText("retires at 60, retired: true")).toBeVisible()
+    })
+
+    it("are the owner's on a shared plan, once the answer carries them", () => {
+      share()
+      setup(
+        {},
+        {},
+        { adjustedProjection: { planInputs: { retirementAge: 67 } } },
+      )
+      render(<Page />)
+      expect(screen.getByText("retires at 67, retired: false")).toBeVisible()
+    })
+
+    it("are not set on a shared plan whose answer carries none", () => {
+      share()
+      setup({}, {}, { adjustedProjection: undefined })
+      render(<Page />)
+      expect(screen.getByText("retires at null, retired: false")).toBeVisible()
+    })
+
+    it("are not set while it is not known whose plan it is", () => {
+      mockPlansData = undefined
+      setup({}, {}, { adjustedProjection: undefined })
+      render(<Page />)
+      expect(screen.getByText("retires at null, retired: false")).toBeVisible()
+    })
+  })
+
   it("does not enable the projection until the plans list resolves", () => {
     mockPlansData = undefined
     render(<Page />)
     expect(mockUseUnifiedProjection).toHaveBeenLastCalledWith(
       expect.objectContaining({ enabled: false, isSharedPlan: false }),
     )
+  })
+
+  describe("the property choice", () => {
+    const tick = (): HTMLElement =>
+      screen.getByRole("checkbox", {
+        name: /never sell my property to cover spending/i,
+      })
+    const projectedWith = (): unknown =>
+      mockUseUnifiedProjection.mock.lastCall?.[0].property
+
+    it("is saved with a plan in no journey, and drives its projection", async () => {
+      setup({ neverSellIlliquid: false })
+      const saved = { data: { ...basePlan, neverSellIlliquid: true } }
+      mockUpdatePlan.mockResolvedValue(okJson(saved))
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-path"))
+      await userEvent.click(tick())
+
+      expect(mockUpdatePlan).toHaveBeenCalledWith(
+        "p1",
+        expect.objectContaining({ name: "My Plan", neverSellIlliquid: true }),
+      )
+      expect(mockMutatePlan).toHaveBeenCalledWith(saved, false)
+      expect(projectedWith()).toMatchObject({ neverSell: true, request: true })
+    })
+
+    it("follows the journey for one of its stages, and is changed there", async () => {
+      mockJourneys = [{ id: "j1", neverSellIlliquid: true }]
+      setup({ independencePlanId: "j1", neverSellIlliquid: false })
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-path"))
+
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+      expect(
+        screen.getByText(/Property is never sold to cover spending/),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole("link", { name: "Change it for your whole plan" }),
+      ).toHaveAttribute("href", "/independence?plan=j1")
+      expect(projectedWith()).toMatchObject({
+        neverSell: true,
+        request: undefined,
+      })
+    })
+
+    it("states the only journey's choice for an old plan with no link to it", async () => {
+      mockJourneys = [{ id: "j1", neverSellIlliquid: true }]
+      setup({ neverSellIlliquid: false })
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-path"))
+
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+      expect(projectedWith()).toMatchObject({ neverSell: true, request: true })
+    })
+
+    it("does not put a shared plan under the viewer's journey", async () => {
+      mockJourneys = [{ id: "j1", neverSellIlliquid: true }]
+      mockPlansData = {
+        data: [{ id: "p1", systemUserId: "owner" }],
+        sharedPlanIds: ["p1"],
+      }
+      setup({ neverSellIlliquid: false })
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-path"))
+
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+      expect(projectedWith()).toMatchObject({
+        neverSell: false,
+        request: undefined,
+      })
+    })
+
+    it("says nothing for a stage of a journey that cannot be seen", () => {
+      setup({ independencePlanId: "j-other" })
+      render(<Page />)
+      expect(projectedWith()).toBeUndefined()
+    })
+
+    it("says what happens to the home by the plan's verdict", () => {
+      setup(
+        { neverSellIlliquid: true },
+        {},
+        {
+          adjustedProjection: {
+            fiMetrics: {},
+            depletionAge: 74,
+            yearlyProjections: [
+              { age: 74, housingValue: 500_000, propertySales: [] },
+            ],
+          },
+        },
+      )
+      render(<Page />)
+      expect(
+        screen.getByText("Money runs out at 74. Your home is kept."),
+      ).toBeInTheDocument()
+    })
   })
 
   it("explains the owner-scoped projection for a shared plan without breakdown", async () => {
@@ -488,6 +763,153 @@ describe("plan view page", () => {
     render(<Page />)
     await userEvent.click(screen.getByText("tab-setup"))
     expect(screen.getByText(/Owner-scoped projection/)).toBeInTheDocument()
+  })
+
+  // Held here: cash 1,000 and property 5,000. The service also counts 2,000 in
+  // a pension that is in no portfolio.
+  describe("what is held", () => {
+    const answer = {
+      fiMetrics: {},
+      effectiveStrategy: "FIRE",
+      totalAssets: 8000,
+      liquidAssets: 3000,
+      planInputs: { lifeExpectancy: 92 },
+      currency: "NZD",
+      assetBreakdown: [
+        { category: "Cash", value: 1000 },
+        { category: "Property", value: 5000 },
+        { category: "Pension", value: 2000 },
+      ],
+    }
+
+    it("is the service's in every part of the page", async () => {
+      setup({}, {}, { adjustedProjection: answer })
+      render(<Page />)
+      expect(screen.getByText(/^overview:/)).toHaveTextContent(
+        "overview:8000,3000,5000",
+      )
+      await userEvent.click(screen.getByText("tab-path"))
+      expect(screen.getByText("monte-carlo:8000,3000,5000")).toBeInTheDocument()
+      await userEvent.click(screen.getByText("tab-setup"))
+      expect(screen.getByText("totals:8000,3000")).toBeInTheDocument()
+      expect(screen.getByText("values:1000,5000,2000")).toBeInTheDocument()
+    })
+
+    it("is the service's in the report", () => {
+      mockQuery = { id: "p1", view: ["report"] }
+      setup({}, {}, { adjustedProjection: answer })
+      render(<Page />)
+      expect(screen.getByText("report:8000,3000,5000")).toBeInTheDocument()
+    })
+
+    it("is sent on in the plan's currency when shown in another", () => {
+      setup(
+        {},
+        {},
+        {
+          adjustedProjection: {
+            ...answer,
+            totalAssets: 4000,
+            liquidAssets: 1500,
+            currency: "USD",
+            displayFxRate: 0.5,
+          },
+        },
+      )
+      render(<Page />)
+      expect(screen.getByText(/^overview:/)).toHaveTextContent(
+        "overview:8000,3000,5000",
+      )
+    })
+
+    it("stays what it is while another amount is asked", async () => {
+      mockLiquidAssets = 9000
+      const asked = {
+        ...answer,
+        totalAssets: 14_000,
+        liquidAssets: 9000,
+        liquidAssetsWhatIf: { actual: 3000, least: 500 },
+      }
+      setup({}, {}, { adjustedProjection: asked })
+      render(<Page />)
+      expect(screen.getByText(/^overview:/)).toHaveTextContent(
+        "overview:8000,3000,5000",
+      )
+      expect(
+        screen.getByText("slides from 3000, not under 500"),
+      ).toBeInTheDocument()
+      await userEvent.click(screen.getByText("tab-setup"))
+      expect(screen.getByText("totals:8000,3000")).toBeInTheDocument()
+    })
+
+    it("has no slider with a service that asks for no other amount", () => {
+      setup({}, {}, { adjustedProjection: answer })
+      render(<Page />)
+      expect(screen.getByText("no liquid slider")).toBeInTheDocument()
+    })
+
+    it("has a slider on a client's plan, which goes by the amount sent", () => {
+      setup(
+        { clientId: "client-1" },
+        { isClientPlan: true },
+        { adjustedProjection: answer },
+      )
+      render(<Page />)
+      expect(
+        screen.getByText("slides from 3000, not under 0"),
+      ).toBeInTheDocument()
+    })
+
+    it("is being worked out until the projection arrives", async () => {
+      setup({}, {}, { adjustedProjection: null, isCalculating: true })
+      render(<Page />)
+      expect(screen.getByText(/^overview:/)).toHaveTextContent(
+        "overview:null,null,null",
+      )
+      expect(screen.getByText("no liquid slider")).toBeInTheDocument()
+      await userEvent.click(screen.getByText("tab-setup"))
+      expect(screen.getByText("working it out")).toBeInTheDocument()
+      expect(screen.getByText("totals:null,null")).toBeInTheDocument()
+    })
+
+    it("is not known when the projection failed, and says why", async () => {
+      setup({}, {}, { adjustedProjection: null, error: new Error("offline") })
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-setup"))
+      expect(screen.queryByText("working it out")).not.toBeInTheDocument()
+      expect(screen.getByText("totals:null,null")).toBeInTheDocument()
+      expect(screen.getByTestId("failure")).toHaveTextContent("offline")
+    })
+
+    it("is not known when the service could not value it", async () => {
+      setup(
+        {},
+        {},
+        {
+          adjustedProjection: {
+            ...answer,
+            totalAssets: 0,
+            liquidAssets: 0,
+            warnings: ["VALUATION_UNAVAILABLE"],
+          },
+        },
+      )
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-setup"))
+      expect(screen.getByText("totals:null,null")).toBeInTheDocument()
+    })
+
+    it("is not the reader's own on a plan shared with them", async () => {
+      mockPlansData = { data: [{ id: "p1" }], sharedPlanIds: ["p1"] }
+      setup(
+        {},
+        {},
+        { adjustedProjection: { ...answer, assetBreakdown: undefined } },
+      )
+      render(<Page />)
+      await userEvent.click(screen.getByText("tab-setup"))
+      expect(screen.getByText(/Owner-scoped projection/)).toBeInTheDocument()
+    })
   })
 
   describe("setup tab", () => {

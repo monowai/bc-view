@@ -4,6 +4,8 @@ import Link from "next/link"
 interface SetDateOfBirthNoticeProps {
   /** Compact inline variant for embedding in a card slot. */
   compact?: boolean
+  /** What is missing without it; by default, what a plan's projection lacks. */
+  children?: React.ReactNode
 }
 
 /**
@@ -14,6 +16,7 @@ interface SetDateOfBirthNoticeProps {
  */
 export default function SetDateOfBirthNotice({
   compact = false,
+  children = "Without it we can't model your working years, so the projection assumes you're already retired and the spendable figures won't be meaningful.",
 }: SetDateOfBirthNoticeProps): React.ReactElement {
   return (
     <div
@@ -26,11 +29,7 @@ export default function SetDateOfBirthNotice({
           <p className="font-medium text-amber-800">
             Add your date of birth to project
           </p>
-          <p className="mt-1 text-sm text-amber-700">
-            Without it we can&apos;t model your working years, so the projection
-            assumes you&apos;re already retired and the spendable figures
-            won&apos;t be meaningful.
-          </p>
+          <p className="mt-1 text-sm text-amber-700">{children}</p>
           <Link
             href="/independence?view=profile"
             className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-amber-800 hover:text-amber-900"

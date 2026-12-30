@@ -11,7 +11,10 @@ import AssetAllocationCharts from "@components/features/wealth/AssetAllocationCh
 import PortfolioDetailsTable from "@components/features/wealth/PortfolioDetailsTable"
 import Alert from "@components/ui/Alert"
 import Spinner from "@components/ui/Spinner"
-import { toErrorMessage } from "@lib/formatters"
+import { formatKnown, toErrorMessage } from "@lib/formatters"
+import LeftOutNote from "@components/ui/LeftOutNote"
+import { valueLeftOut } from "@lib/leftOut"
+import { portfolioValue } from "@lib/portfolio/portfolioFigures"
 
 type SortConfig = {
   key: string | null
@@ -228,7 +231,6 @@ export default function NetWorthTab(): React.ReactElement {
     currencies,
     displayCurrency,
     setDisplayCurrency,
-    fxRates,
     isLoading: dataLoading,
   } = useNetWorthData(excludedIds)
 
@@ -457,8 +459,14 @@ export default function NetWorthTab(): React.ReactElement {
                     </div>
                     <span className="text-gray-700 font-medium text-sm dark:text-gray-300">
                       {portfolio.base?.code}{" "}
-                      {Math.round(portfolio.marketValue || 0).toLocaleString()}
+                      {formatKnown(portfolioValue(portfolio), (value) =>
+                        Math.round(value).toLocaleString(),
+                      )}
                     </span>
+                    <LeftOutNote
+                      leftOut={valueLeftOut(portfolio.leftOut)}
+                      className="text-xs text-gray-500 dark:text-gray-400"
+                    />
                     {/* Buttons carrying the radio role, not labels wrapping
                         inputs — the wrapped form double-fires. Roving
                         tabindex: Tab reaches the group once, landing on the
@@ -575,7 +583,6 @@ export default function NetWorthTab(): React.ReactElement {
       <AssetAllocationCharts
         summary={summary}
         holdings={holdingsData}
-        fxRates={fxRates}
         displayCurrency={displayCurrency}
         collapsed={collapsedSections.charts}
         onToggle={() =>

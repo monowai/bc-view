@@ -71,6 +71,7 @@ export function journeyMonteCarlo(
       journey.phases,
       displayCurrency,
       journey.workScenarioId,
+      journey.neverSellIlliquid,
       liquidAssets,
     ],
     run: (seed) =>
@@ -80,14 +81,19 @@ export function journeyMonteCarlo(
         ...(journey.workScenarioId
           ? { workScenarioId: journey.workScenarioId }
           : {}),
+        neverSellIlliquid: journey.neverSellIlliquid,
         seed,
       }),
   }
 }
 
-/** One phase, projected alone for the whole horizon. */
+/**
+ * One phase, projected alone for the whole horizon. `neverSellIlliquid` is what
+ * `unlinkedPlanChoice` says of it; left out, svc-retire uses the stored choice.
+ */
 export function phaseRetiredBasis(
   projection: RetirementProjection,
+  neverSellIlliquid?: boolean,
 ): RetiredBasis {
   const { planId, currency, liquidAssets } = projection
   const nonSpendableAssets = projection.totalAssets - liquidAssets
@@ -104,12 +110,14 @@ export function phaseRetiredBasis(
       currency,
       liquidAssets,
       nonSpendableAssets,
+      neverSellIlliquid,
     ],
     runMonteCarlo: (seed) =>
       runMonteCarlo(planId, {
         currency,
         liquidAssets,
         nonSpendableAssets,
+        neverSellIlliquid,
         seed,
       }),
   }

@@ -1,51 +1,24 @@
-import { useEffect, useState } from "react"
 import useSWR from "swr"
-import { Currency, Portfolio, FxResponse } from "types/beancounter"
+import { Currency, Portfolio } from "types/beancounter"
 import { ccyKey, simpleFetcher } from "@utils/api/fetchHelper"
 import { useHoldingState } from "@lib/holdings/holdingState"
-import { postFxRates } from "@utils/api/client/fx"
+import { convertAt } from "@lib/currency"
+import { convertTotals, type Totals } from "@lib/holdings/convertTotals"
+import { useFxRate } from "@hooks/useFxRate"
 
 const SWR_CURRENCIES_CONFIG = {
   revalidateOnFocus: false,
   dedupingInterval: 60_000,
 }
 
-// Cache for FX rates — keyed by "FROM:TO". Module-level because the same
-// rate is reused across many components within a session.
-const fxRateCache = new Map<string, { rate: number; timestamp: number }>()
-const FX_CACHE_TTL = 5 * 60 * 1000 // 5 minutes
-
-async function fetchFxRate(from: string, to: string): Promise<number> {
-  if (from === to) return 1
-
-  const cacheKey = `${from}:${to}`
-  const cached = fxRateCache.get(cacheKey)
-
-  if (cached && Date.now() - cached.timestamp < FX_CACHE_TTL) {
-    return cached.rate
-  }
-
-  try {
-    const response = await postFxRates({
-      rateDate: "today",
-      pairs: [{ from, to }],
-    })
-
-    const fxResponse: FxResponse = await response.json()
-    const rate = fxResponse.data?.rates?.[cacheKey]?.rate || 1
-
-    fxRateCache.set(cacheKey, { rate, timestamp: Date.now() })
-    return rate
-  } catch (err) {
-    console.error("Failed to fetch FX rate:", err)
-    return 1
-  }
-}
-
 export interface DisplayCurrencyConversion {
-  /** Convert a value using the current FX rate */
-  /** A figure that is not known (null) stays so. */
-  convert: <T extends number | null>(value: T) => T
+  /**
+   * Convert a value using the current FX rate. Not known (null) when the value
+   * or the rate is not.
+   */
+  convert: (value: number | null) => number | null
+  /** The amounts of a total, and its currency, as {@link convert}. */
+  convertTotals: <T extends Totals>(totals: T) => T
   /**The effective currency symbol for display */
   currencySymbol: string
   /** The effective currency code for display */
@@ -63,20 +36,10 @@ interface UseDisplayCurrencyConversionProps {
   portfolio: Portfolio
 }
 
-interface AsyncFx {
-  fromCode: string
-  toCode: string
-  rate: number
-}
-
 /**
  * Hook to handle display currency conversion.
- * Centralizes FX rate fetching and caching for consistent behavior across
- * components.
- *
- * Uses synchronous calculation for same-currency cases to prevent
- * "click behind" issues where values show stale rates during React's
- * effect cycle.
+ * An amount and its label always belong together: both change once the rate is
+ * in.
  */
 export function useDisplayCurrencyConversion({
   sourceCurrency,
@@ -105,8 +68,6 @@ export function useDisplayCurrencyConversion({
     ? currenciesData.data
     : []
 
-  const [asyncFx, setAsyncFx] = useState<AsyncFx | null>(null)
-
   const customCurrency =
     mode === "CUSTOM" && customCode && currencies
       ? (currencies.find((c) => c.code === customCode) ?? null)
@@ -126,57 +87,15 @@ export function useDisplayCurrencyConversion({
     targetCurrency = sourceCurrency || null
   }
 
-  // Sync FX path: same currency or unresolvable target → rate of 1.
-  // Different currencies → null, signalling that an async fetch is needed.
-  let syncFxRate: number | null
-  if (!sourceCurrency || !targetCurrency) {
-    syncFxRate = 1
-  } else if (sourceCurrency.code === targetCurrency.code) {
-    syncFxRate = 1
-  } else {
-    syncFxRate = null
-  }
+  const { rate, isPending: ratePending } = useFxRate(
+    sourceCurrency?.code,
+    targetCurrency?.code,
+  )
+  // Until the rate is in, amounts stay in their own currency, and say so.
+  const shownCurrency =
+    ratePending || !targetCurrency ? sourceCurrency : targetCurrency
+  const fxRate = ratePending ? 1 : rate
 
-  // Fetch FX rate only when sync path can't satisfy the request.
-  useEffect(() => {
-    if (syncFxRate !== null) return () => {}
-    if (!sourceCurrency || !targetCurrency) return () => {}
-    const fromCode = sourceCurrency.code
-    const toCode = targetCurrency.code
-    if (asyncFx?.fromCode === fromCode && asyncFx?.toCode === toCode) {
-      return () => {}
-    }
-    let cancelled = false
-    fetchFxRate(fromCode, toCode).then((rate) => {
-      if (cancelled) return
-      setAsyncFx({ fromCode, toCode, rate })
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [syncFxRate, sourceCurrency, targetCurrency, asyncFx])
-
-  // Resolved FX rate: prefer the synchronous answer; otherwise use the
-  // async result iff it matches the currently-requested pair, else 1 while
-  // the fetch is in flight (preserves existing "no flicker to wrong rate"
-  // semantics).
-  let fxRate: number
-  if (syncFxRate !== null) {
-    fxRate = syncFxRate
-  } else if (
-    sourceCurrency &&
-    targetCurrency &&
-    asyncFx?.fromCode === sourceCurrency.code &&
-    asyncFx?.toCode === targetCurrency.code
-  ) {
-    fxRate = asyncFx.rate
-  } else {
-    fxRate = 1
-  }
-
-  // Loading is derived: pending iff we expect an async result we don't yet
-  // have. No setIsLoading(true) / setIsLoading(false) inside an effect.
-  //
   // CUSTOM-mode pending tracks SWR's isLoading rather than !customCurrency
   // so an invalid customCode (one absent from the response) clears loading
   // when the fetch resolves. Otherwise the hook would stay stuck on the
@@ -184,25 +103,19 @@ export function useDisplayCurrencyConversion({
   // sourceCurrency at rate 1 — the right UX for a missing code).
   const customFetchPending =
     mode === "CUSTOM" && !!customCode && currenciesLoading
-  const fxFetchPending =
-    syncFxRate === null &&
-    !!sourceCurrency &&
-    !!targetCurrency &&
-    !(
-      asyncFx?.fromCode === sourceCurrency.code &&
-      asyncFx?.toCode === targetCurrency.code
-    )
-  const isLoading = customFetchPending || fxFetchPending
+  const isLoading = customFetchPending || ratePending
 
-  const convert = <T extends number | null>(value: T): T =>
-    (value === null ? null : value * fxRate) as T
+  const convert = (value: number | null): number | null =>
+    convertAt(value, fxRate)
 
-  const currencySymbol = targetCurrency?.symbol || sourceCurrency?.symbol || "$"
-  const currencyCode = targetCurrency?.code || sourceCurrency?.code || ""
+  const currencySymbol = shownCurrency?.symbol || "$"
+  const currencyCode = shownCurrency?.code || ""
   const isCustomCurrency = mode === "CUSTOM"
 
   return {
     convert,
+    convertTotals: (totals) =>
+      shownCurrency ? convertTotals(totals, convert, shownCurrency) : totals,
     currencySymbol,
     currencyCode,
     isCustomCurrency,

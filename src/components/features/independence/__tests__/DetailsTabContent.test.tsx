@@ -17,17 +17,6 @@ jest.mock("@hooks/useIndependencePlans", () => ({
   useIndependencePlans: () => ({ plans: mockJourneys }),
 }))
 
-jest.mock(
-  "@components/features/independence/scenario/scenarioToPayload",
-  () => ({
-    applyRealReturn: () => ({
-      equityReturnRate: 0.07,
-      cashReturnRate: 0.03,
-      housingReturnRate: 0.04,
-    }),
-  }),
-)
-
 jest.mock("@lib/independence/valueBasis", () => ({
   isStreamInflationIndexed: () => true,
 }))
@@ -115,6 +104,7 @@ const mockProjection = {
     inflationRate: 0.025,
     blendedReturnRate: 0.055,
   },
+  fiMetrics: { netMonthlyExpenses: 4800 },
   findings: [
     {
       code: "OFF_TRACK",
@@ -135,17 +125,10 @@ const defaultProps = {
   plan: mockPlan,
   scenario: mockScenario,
   projection: mockProjection,
-  rentalIncome: undefined,
   effectiveCurrency: "SGD",
-  planCurrency: "SGD",
   onEditDetails: jest.fn(),
-  liquidAssets: 500000,
-  blendedReturnRate: 0.055,
   currentAge: 42,
   retirementAge: 60,
-  effectiveFxRate: 1.0,
-  excludedPensionFV: 0,
-  includedPensionFvDifferential: 0,
 }
 
 describe("DetailsTabContent", () => {
@@ -244,6 +227,13 @@ describe("DetailsTabContent", () => {
     ).toBeInTheDocument()
   })
 
+  it("says the retirement age is not set when it is not", () => {
+    render(<DetailsTabContent {...defaultProps} retirementAge={undefined} />)
+    expect(
+      screen.getByText("at independence · age not set"),
+    ).toBeInTheDocument()
+  })
+
   it("renders all three stat tile labels", () => {
     render(<DetailsTabContent {...defaultProps} />)
     expect(
@@ -322,6 +312,74 @@ describe("DetailsTabContent", () => {
     expect(
       screen.queryByText("Projected funds at retirement"),
     ).not.toBeInTheDocument()
+  })
+
+  it("does not ask the reader of a shared plan for a date of birth", () => {
+    render(
+      <DetailsTabContent
+        {...defaultProps}
+        currentAge={undefined}
+        isSharedPlan
+      />,
+    )
+    expect(screen.queryByText(/add your date of birth/i)).toBeNull()
+    expect(screen.getByText("Net monthly need")).toBeInTheDocument()
+  })
+
+  it("dashes the projected funds while there is no projection", () => {
+    render(<DetailsTabContent {...defaultProps} projection={null} />)
+    const tile = screen.getByText("Projected funds at retirement").parentElement
+    expect(tile).toHaveTextContent("Projected funds at retirement–")
+  })
+
+  const tile = (label: string): HTMLElement | null =>
+    screen.getByText(label).parentElement
+
+  it("shows the funds, the need and the return svc-retire worked out", () => {
+    render(<DetailsTabContent {...defaultProps} />)
+    expect(tile("Projected funds at retirement")).toHaveTextContent(
+      "SGD850,000",
+    )
+    // Not 5,000 less the pension of 500, which is not paid yet.
+    expect(tile("Net monthly need")).toHaveTextContent("SGD4,800")
+    expect(screen.getByText("5.5%")).toBeInTheDocument()
+  })
+
+  it("keeps funds of 0 at retirement a 0", () => {
+    const { preRetirementAccumulation } = mockProjection
+    render(
+      <DetailsTabContent
+        {...defaultProps}
+        projection={{
+          ...mockProjection,
+          preRetirementAccumulation: {
+            ...preRetirementAccumulation!,
+            liquidAssetsAtRetirement: 0,
+          },
+        }}
+      />,
+    )
+    expect(tile("Projected funds at retirement")).toHaveTextContent("SGD0")
+  })
+
+  it("shows what is held now once there is nothing left to save up", () => {
+    render(
+      <DetailsTabContent
+        {...defaultProps}
+        projection={{ ...mockProjection, preRetirementAccumulation: undefined }}
+      />,
+    )
+    expect(tile("Projected funds at retirement")).toHaveTextContent(
+      "SGD500,000",
+    )
+  })
+
+  it("dashes the need and the return while there is no projection", () => {
+    render(<DetailsTabContent {...defaultProps} projection={null} />)
+    expect(tile("Net monthly need")).toHaveTextContent("Net monthly need–")
+    expect(
+      screen.getByText("Blended Return Rate").closest(".justify-between"),
+    ).toHaveTextContent("Blended Return Rate–")
   })
 
   it("does not show VerdictBanner when there are no findings", () => {

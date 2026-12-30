@@ -1,8 +1,9 @@
 import React from "react"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import useSwr from "swr"
 import Allocation from "@pages/allocation"
+import { forgetFxRates } from "@hooks/useFxRate"
 
 const Page = Allocation as React.ComponentType<any>
 
@@ -17,6 +18,7 @@ jest.mock("@utils/api/client/fx", () => ({
 }))
 const mockTransform = jest.fn()
 jest.mock("@lib/allocation/aggregateHoldings", () => ({
+  ...jest.requireActual("@lib/allocation/aggregateHoldings"),
   transformToAllocationSlices: (...a: unknown[]) => mockTransform(...a),
 }))
 jest.mock("@components/features/allocation/AllocationChart", () => ({
@@ -63,10 +65,16 @@ function setSwr(opts: {
   })
 }
 
-const holdings = { data: { portfolio: { currency: usd } } }
+const holdings = {
+  data: {
+    portfolio: { currency: usd },
+    totals: { PORTFOLIO: { currency: usd }, TRADE: { currency: usd } },
+  },
+}
 
 describe("Allocation page", () => {
   beforeEach(() => {
+    forgetFxRates()
     jest.clearAllMocks()
     routerState.query = {}
     mockTransform.mockReturnValue([
@@ -109,6 +117,30 @@ describe("Allocation page", () => {
     expect(mockPostFx).not.toHaveBeenCalled()
   })
 
+  it("shows svc-position's total for the same holdings, converted like the slices", async () => {
+    setSwr({
+      holdings: {
+        data: {
+          ...holdings.data,
+          totals: { PORTFOLIO: { currency: usd, marketValue: 151 } },
+        },
+      },
+    })
+    mockPostFx.mockResolvedValue({
+      json: () =>
+        Promise.resolve({ data: { rates: { "USD:SGD": { rate: 2 } } } }),
+    })
+    const user = userEvent.setup()
+    render(<Page />)
+    expect(
+      screen.getByText("chart:$:151:Equity=100,Cash=50"),
+    ).toBeInTheDocument()
+    await user.selectOptions(screen.getByTitle("Display Currency"), "SGD")
+    expect(
+      await screen.findByText("chart:S$:302:Equity=200,Cash=100"),
+    ).toBeInTheDocument()
+  })
+
   it("passes grouping and value-basis changes to the aggregation", async () => {
     const user = userEvent.setup()
     render(<Page />)
@@ -136,15 +168,68 @@ describe("Allocation page", () => {
     })
   })
 
-  it("keeps the unconverted values when the FX lookup fails", async () => {
-    mockPostFx.mockRejectedValue(new Error("fx down"))
+  it("charts nothing under the new currency until the rate is in", async () => {
+    let answer: (value: unknown) => void = () => {}
+    mockPostFx.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
     const user = userEvent.setup()
     render(<Page />)
     await user.selectOptions(screen.getByTitle("Display Currency"), "SGD")
-    await waitFor(() => expect(mockPostFx).toHaveBeenCalled())
+    expect(screen.queryByText(/chart:/)).not.toBeInTheDocument()
+    expect(screen.getByText("Loading...")).toBeInTheDocument()
+    await act(() => {
+      answer({
+        json: () =>
+          Promise.resolve({ data: { rates: { "USD:SGD": { rate: 2 } } } }),
+      })
+      return Promise.resolve()
+    })
     expect(
-      screen.getByText("chart:S$:150:Equity=100,Cash=50"),
+      screen.getByText("chart:S$:300:Equity=200,Cash=100"),
     ).toBeInTheDocument()
+  })
+
+  it("converts trade values from the currency they are in", async () => {
+    mockPostFx.mockResolvedValue({
+      json: () =>
+        Promise.resolve({ data: { rates: { "SGD:USD": { rate: 0.5 } } } }),
+    })
+    setSwr({
+      holdings: {
+        data: {
+          ...holdings.data,
+          totals: { PORTFOLIO: { currency: usd }, TRADE: { currency: sgd } },
+        },
+      },
+    })
+    const user = userEvent.setup()
+    render(<Page />)
+    await user.click(screen.getByText("value-trade"))
+    expect(
+      await screen.findByText("chart:$:75:Equity=50,Cash=25"),
+    ).toBeInTheDocument()
+  })
+
+  it("never shows unconverted values under another currency when no rate is found", async () => {
+    for (const answer of [
+      () => mockPostFx.mockRejectedValue(new Error("fx down")),
+      () =>
+        mockPostFx.mockResolvedValue({
+          json: () => Promise.resolve({ data: { rates: {} } }),
+        }),
+    ]) {
+      answer()
+      const user = userEvent.setup()
+      const { unmount } = render(<Page />)
+      await user.selectOptions(screen.getByTitle("Display Currency"), "SGD")
+      expect(
+        await screen.findByText("chart:S$:null:Equity=null,Cash=null"),
+      ).toBeInTheDocument()
+      unmount()
+    }
   })
 
   it("shows an empty chart before holdings carry a currency", () => {

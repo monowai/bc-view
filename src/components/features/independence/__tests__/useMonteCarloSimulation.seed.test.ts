@@ -1,6 +1,7 @@
 import { renderHook, act } from "@testing-library/react"
 import { useMonteCarloSimulation } from "@components/features/independence/useMonteCarloSimulation"
 import { fixtureMonteCarloResult } from "@components/features/independence/__fixtures__/monteCarloResult"
+import { DEFAULT_SCENARIO_STATE } from "@components/features/independence/scenario/types"
 import type { RetirementPlan } from "types/independence"
 
 const plan = { id: "plan-1", expensesCurrency: "SGD" } as RetirementPlan
@@ -32,6 +33,44 @@ describe("useMonteCarloSimulation seed", () => {
     expect(body.seed).toBe(4213)
     expect(body.iterations).toBe(500)
   })
+
+  it.each([true, false, undefined])(
+    "should say whether property may be sold only when told: %s",
+    async (neverSellIlliquid) => {
+      const { result } = renderHook(() =>
+        useMonteCarloSimulation({ plan, assets, neverSellIlliquid }),
+      )
+      await act(async () => {
+        await result.current.runSimulation()
+      })
+      const [, init] = (global.fetch as jest.Mock).mock.calls[0]
+      expect(JSON.parse(init.body).neverSellIlliquid).toBe(neverSellIlliquid)
+    },
+  )
+
+  it.each([
+    [false, 60, 100000],
+    [true, undefined, undefined],
+  ])(
+    "should send the reader's age and holdings only for their own plan: shared %s",
+    async (isSharedPlan, retirementAge, liquidAssets) => {
+      const { result } = renderHook(() =>
+        useMonteCarloSimulation({
+          plan,
+          assets,
+          scenario: { ...DEFAULT_SCENARIO_STATE, retirementAge: 60 },
+          isSharedPlan,
+        }),
+      )
+      await act(async () => {
+        await result.current.runSimulation()
+      })
+      const [, init] = (global.fetch as jest.Mock).mock.calls[0]
+      const body = JSON.parse(init.body)
+      expect(body.retirementAge).toBe(retirementAge)
+      expect(body.liquidAssets).toBe(liquidAssets)
+    },
+  )
 
   it("should omit seed from the request body when none is given", async () => {
     const { result } = renderHook(() =>
@@ -72,6 +111,25 @@ describe("useMonteCarloSimulation seed", () => {
       await first
     })
     expect(result.current.result?.iterations).toBe(222)
+    expect(result.current.isRunning).toBe(false)
+  })
+
+  it("should give the server's reason for refusing", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {})
+    const message =
+      "No FX rate available for AUD->USD; cannot value ACME (Acme) in USD"
+    ;(global.fetch as jest.Mock).mockResolvedValue({
+      ok: false,
+      status: 422,
+      json: () => Promise.resolve({ message }),
+    })
+    const { result } = renderHook(() =>
+      useMonteCarloSimulation({ plan, assets }),
+    )
+    await act(async () => {
+      await result.current.runSimulation()
+    })
+    expect(result.current.error?.message).toBe(message)
     expect(result.current.isRunning).toBe(false)
   })
 })

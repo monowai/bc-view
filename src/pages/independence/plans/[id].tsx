@@ -7,6 +7,8 @@ import { editPhaseHref } from "@lib/independence/editPhase"
 import { Position } from "types/beancounter"
 import {
   serverBreakdownToAllocationSlices,
+  slicesAtRate,
+  slicesTotal,
   transformToAllocationSlices,
 } from "@lib/allocation/aggregateHoldings"
 import { getReportCategory } from "@lib/categoryMapping"
@@ -16,7 +18,6 @@ import {
   DEFAULT_NON_SPENDABLE_CATEGORIES,
   INCOME_STREAM_CATEGORIES,
   useUnifiedProjection,
-  RentalIncomeData,
   SaveScenarioDialog,
   EditPlanDetailsModal,
   MonteCarloTab,
@@ -28,9 +29,13 @@ import {
   PlanFiOverviewTab,
   ScenarioBar,
 } from "@components/features/independence"
-import { useScenario } from "@components/features/independence/scenario/useScenario"
 import {
-  applyRealReturn,
+  holdsAssets,
+  projectedAssets,
+} from "@components/features/independence/useAssetBreakdown"
+import { useScenario } from "@components/features/independence/scenario/useScenario"
+import type { ScenarioState } from "@components/features/independence/scenario/types"
+import {
   scenarioToPlanUpdatePayload,
   type PendingPlanExclusions,
 } from "@components/features/independence/scenario/scenarioToPayload"
@@ -41,15 +46,24 @@ import {
 import { usePrivateAssetConfigs } from "@utils/assets/usePrivateAssetConfigs"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useIndependencePlanData } from "@components/features/independence/useIndependencePlanData"
-import { useIndependencePlanCurrency } from "@components/features/independence/useIndependencePlanCurrency"
-import { useExcludedAssetIds } from "@hooks/useExcludedAssetIds"
 import { useIndependencePlanProjections } from "@components/features/independence/useIndependencePlanProjections"
 import { useIndependenceSettings } from "@components/features/independence/useIndependenceSettings"
 import useSwr from "swr"
+import PropertySaleChoice, {
+  PlanHomeNote,
+  StagePropertyChoice,
+} from "@components/features/independence/PropertySaleChoice"
+import { usePlanPropertyChoice } from "@components/features/independence/usePlanPropertyChoice"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import type { PlansResponse } from "types/independence"
 import type { LumpSumAsset } from "@components/features/independence/useIndependencePlanProjections"
+import PlanWarnings from "@components/features/independence/PlanWarnings"
+import {
+  lacksValuation,
+  VALUATION_NOT_KNOWN,
+} from "@lib/independence/compositeOutlook"
 import Alert from "@components/ui/Alert"
+import ProjectionFailure from "@components/features/independence/ProjectionFailure"
 import Spinner from "@components/ui/Spinner"
 import {
   parseManualAssets,
@@ -58,7 +72,7 @@ import {
 } from "@lib/independence/planHelpers"
 import { buildCpfSubAccountRows } from "@lib/independence/cpfSubAccountTags"
 import {
-  DEFAULT_RETIREMENT_AGE,
+  currentAgeFromSettings,
   planRetirementAge,
   resolveDisplayAges,
 } from "@lib/independence/age"
@@ -136,6 +150,9 @@ function PlanView(): React.ReactElement {
     if (!idStr) return false
     return (plansData?.sharedPlanIds ?? []).includes(idStr)
   }, [plansData, id])
+  // The reader's settings, where they are the plan owner's too.
+  const ownSettings =
+    isSharedPlanResolved && !isSharedPlan ? independenceSettings : undefined
   // Owner's SystemUser.id from the shared plan row. Drives the owner-
   // scoped portfolio filter on the holdings SWR — when set, the
   // Assets-by-Category panel renders the plan owner's categories (via
@@ -157,7 +174,6 @@ function PlanView(): React.ReactElement {
     holdingsData,
     refreshHoldings,
     isRefreshingHoldings,
-    availableCurrencies,
     mutatePlan,
   } = useIndependencePlanData(id, sharedPlanOwnerSystemUserId)
 
@@ -168,7 +184,7 @@ function PlanView(): React.ReactElement {
     setScenario,
     reset: resetScenario,
     isDirty: scenarioIsDirty,
-  } = useScenario(plan, independenceSettings)
+  } = useScenario(plan, ownSettings)
 
   // Strategy view dropdown — seeded from the projection's effective strategy
   // once it arrives. Drives the ScenarioBar headline gauge order and the
@@ -186,12 +202,8 @@ function PlanView(): React.ReactElement {
 
   const planCurrency = plan?.expensesCurrency || "NZD"
 
-  // Fetch rental income from RE asset configs
-  const {
-    configs: assetConfigs,
-    assetNames: assetConfigNames,
-    getNetRentalByCurrency,
-  } = usePrivateAssetConfigs()
+  const { configs: assetConfigs, assetNames: assetConfigNames } =
+    usePrivateAssetConfigs()
 
   // CPF sub-account breakdown rows — empty when the user has no CPF policy,
   // so the panel hides for non-Singaporean plans.
@@ -224,63 +236,6 @@ function PlanView(): React.ReactElement {
     }
     return grouped
   }, [cpfSubAccountRows, holdingsData])
-
-  // Resolve asset IDs belonging to excluded portfolios (for rental income filtering)
-  const excludedAssetIds = useExcludedAssetIds(
-    plan?.excludedPortfolioIds,
-    portfoliosData?.data,
-  )
-
-  // Display currency conversion
-  const {
-    displayCurrency,
-    setDisplayCurrency,
-    effectiveCurrency,
-    effectiveFxRate,
-  } = useIndependencePlanCurrency(planCurrency)
-
-  // Get rental income by currency, filtering out assets from excluded portfolios
-  const monthlyNetByCurrency = useMemo(() => {
-    if (!assetConfigs || assetConfigs.length === 0) return {}
-    return getNetRentalByCurrency(excludedAssetIds)
-  }, [assetConfigs, getNetRentalByCurrency, excludedAssetIds])
-
-  // Build rental income data for projections (backend fetches and converts from svc-data)
-  // We no longer do FX conversion here - backend handles it
-  const rentalIncome = useMemo((): RentalIncomeData | undefined => {
-    if (Object.keys(monthlyNetByCurrency).length === 0) return undefined
-    // Sum values without FX conversion (backend will fetch the correct values)
-    const total = Object.values(monthlyNetByCurrency).reduce(
-      (sum, val) => sum + val,
-      0,
-    )
-    return {
-      monthlyNetByCurrency,
-      totalMonthlyInPlanCurrency: total, // Approximate - backend fetches accurate converted values
-    }
-  }, [monthlyNetByCurrency])
-
-  // Effective plan values: the slider-driven scenario takes precedence over
-  // the saved plan. Used by tabs that need a per-field view of the active
-  // scenario (e.g. DetailsTabContent reading monthlyExpenses).
-  const effectivePlanValues = useMemo(() => {
-    if (!plan) return null
-    const rates = applyRealReturn(scenario, plan)
-    return {
-      monthlyExpenses: scenario.monthlyExpenses,
-      cashReturnRate: rates.cashReturnRate,
-      equityReturnRate: rates.equityReturnRate,
-      housingReturnRate: rates.housingReturnRate,
-      inflationRate: scenario.inflation,
-      pensionMonthly: scenario.pensionMonthly,
-      socialSecurityMonthly: scenario.socialSecurityMonthly,
-      otherIncomeMonthly: scenario.otherIncomeMonthly,
-      targetBalance: plan.targetBalance,
-      cashAllocation: plan.cashAllocation,
-      equityAllocation: plan.equityAllocation,
-      housingAllocation: plan.housingAllocation,
-    }
-  }, [plan, scenario])
 
   // Check if asset allocation sums to 100% (allowing 1% tolerance for rounding)
   // Note: allocations are stored as decimals (0.20 = 20%), so we compare against 1.0
@@ -362,7 +317,7 @@ function PlanView(): React.ReactElement {
   // Calculate total assets from category slices (for local display only)
   // Note: Backend fetches from svc-position with proper FX conversion for projection
   const totalAssets = useMemo(() => {
-    return categorySlices.reduce((sum, slice) => sum + slice.value, 0)
+    return slicesTotal(categorySlices)
   }, [categorySlices])
 
   // Determine effective spendable categories for asset calculations
@@ -387,116 +342,31 @@ function PlanView(): React.ReactElement {
   // Calculate liquid (spendable) assets - only selected categories (for local display)
   // Backend fetches from svc-position with proper FX conversion for projection
   const liquidAssets = useMemo(() => {
-    return categorySlices
-      .filter((slice) => effectiveSpendableCategories.includes(slice.key))
-      .reduce((sum, slice) => sum + slice.value, 0)
+    return slicesTotal(
+      categorySlices.filter((slice) =>
+        effectiveSpendableCategories.includes(slice.key),
+      ),
+    )
   }, [categorySlices, effectiveSpendableCategories])
 
   // Calculate non-spendable assets (e.g., property) (for local display)
   // Backend fetches from svc-position with proper FX conversion for projection
   const nonSpendableAssets = useMemo(() => {
-    return categorySlices
-      .filter((slice) => !effectiveSpendableCategories.includes(slice.key))
-      .reduce((sum, slice) => sum + slice.value, 0)
+    return slicesTotal(
+      categorySlices.filter(
+        (slice) => !effectiveSpendableCategories.includes(slice.key),
+      ),
+    )
   }, [categorySlices, effectiveSpendableCategories])
 
   // Determine if assets are loaded (for enabling asset-dependent tabs)
-  const hasAssets = liquidAssets > 0 || nonSpendableAssets > 0
-  // Stable reference for the report container: an inline literal would
-  // change identity every render and re-key its Monte Carlo callback.
-  const reportAssets = useMemo(
-    () => ({
-      liquidAssets,
-      nonSpendableAssets,
-      totalAssets,
-      hasAssets,
-      isLoaded: true,
-    }),
-    [liquidAssets, nonSpendableAssets, totalAssets, hasAssets],
-  )
+  const hasAssets = holdsAssets(liquidAssets, nonSpendableAssets)
 
-  // Default expected return rate for assets without a configured rate (3%)
-  const DEFAULT_EXPECTED_RETURN = 0.03
-
-  // Calculate weighted blended return rate from per-asset expected return rates
-  const blendedReturnRate = useMemo(() => {
-    // When using manual assets, calculate weighted rate based on effective rates
-    if (usingManualAssets && effectivePlanValues) {
-      const assets = parseManualAssets(plan?.manualAssets)
-      if (assets) {
-        const rateMap: Record<string, number> = {
-          CASH: effectivePlanValues.cashReturnRate,
-          EQUITY: effectivePlanValues.equityReturnRate,
-          ETF: effectivePlanValues.equityReturnRate,
-          MUTUAL_FUND: effectivePlanValues.equityReturnRate,
-        }
-
-        let totalValue = 0
-        let weightedSum = 0
-
-        for (const [category, value] of Object.entries(assets)) {
-          if (value <= 0 || category === "RE") continue
-          const rate = rateMap[category] ?? DEFAULT_EXPECTED_RETURN
-          totalValue += value
-          weightedSum += value * rate
-        }
-
-        if (totalValue > 0) {
-          return weightedSum / totalValue
-        }
-      }
-    }
-
-    if (!holdingsData?.positions) {
-      if (!effectivePlanValues) return DEFAULT_EXPECTED_RETURN
-      return (
-        effectivePlanValues.equityReturnRate *
-          effectivePlanValues.equityAllocation +
-        effectivePlanValues.cashReturnRate *
-          effectivePlanValues.cashAllocation +
-        effectivePlanValues.housingReturnRate *
-          effectivePlanValues.housingAllocation
-      )
-    }
-
-    let totalValue = 0
-    let weightedSum = 0
-
-    for (const positionKey of Object.keys(holdingsData.positions)) {
-      const position = holdingsData.positions[positionKey]
-      const moneyValues = position.moneyValues[ValueIn.PORTFOLIO]
-      if (!moneyValues) continue
-
-      const marketValue = moneyValues.marketValue || 0
-      const reportCategory =
-        position.asset.effectiveReportCategory ||
-        position.asset.assetCategory?.name ||
-        "Equity"
-      if (DEFAULT_NON_SPENDABLE_CATEGORIES.includes(reportCategory)) continue
-
-      const rate = position.asset.expectedReturnRate ?? DEFAULT_EXPECTED_RETURN
-      totalValue += marketValue
-      weightedSum += marketValue * rate
-    }
-
-    return totalValue > 0 ? weightedSum / totalValue : DEFAULT_EXPECTED_RETURN
-  }, [holdingsData, plan?.manualAssets, effectivePlanValues, usingManualAssets])
-
-  // Derive age values from user-level independence settings
-  const currentYear = new Date().getFullYear()
-  const currentAge = independenceSettings?.yearOfBirth
-    ? currentYear - independenceSettings.yearOfBirth
-    : undefined
-
-  const lifeExpectancy = independenceSettings?.lifeExpectancy ?? 90
-
-  // Age at retiredOn for a retired user, else the target age; falling back
-  // to the plan-derived value. Only first paint — the projection echo wins.
-  const retirementAge =
-    planRetirementAge(independenceSettings) ??
-    (plan?.planningHorizonYears
-      ? lifeExpectancy - plan.planningHorizonYears
-      : DEFAULT_RETIREMENT_AGE)
+  // Shown until the projection echoes the owner's ages.
+  const currentAge = currentAgeFromSettings(ownSettings)
+  const lifeExpectancy = ownSettings?.lifeExpectancy
+  // Age at retiredOn for a retired user, else the target age.
+  const retirementAge = planRetirementAge(ownSettings)
 
   // Identify pension/policy assets with lump sum settings for FV projection
   const lumpSumAssets = useMemo((): LumpSumAsset[] => {
@@ -521,38 +391,7 @@ function PlanView(): React.ReactElement {
       .filter((item) => item.currentValue > 0)
   }, [assetConfigs, holdingsData])
 
-  // Fetch FV projections for lump sum pension/policy assets
-  const { pensionProjections } = useIndependencePlanProjections(
-    lumpSumAssets,
-    currentAge,
-    planCurrency,
-  )
-
-  // Calculate FV adjustment for pension/policy assets based on category selection
-  const excludedPensionFV = useMemo(() => {
-    return pensionProjections
-      .filter((p) => !effectiveSpendableCategories.includes(p.category))
-      .reduce((sum, p) => sum + p.projectedValue, 0)
-  }, [pensionProjections, effectiveSpendableCategories])
-
-  // Calculate the FV differential for included pension/policy assets
-  const includedPensionFvDifferential = useMemo(() => {
-    return pensionProjections
-      .filter((p) => effectiveSpendableCategories.includes(p.category))
-      .reduce((sum, p) => sum + (p.projectedValue - p.currentValue), 0)
-  }, [pensionProjections, effectiveSpendableCategories])
-
-  // Calculate pre-retirement contributions (for passing to backend)
-  const effectiveNetIncome =
-    (plan?.workingIncomeMonthly ?? 0) +
-    (plan?.bonusMonthly ?? 0) -
-    (plan?.taxesMonthly ?? 0)
-  const monthlySurplus =
-    effectiveNetIncome - (plan?.workingExpensesMonthly || 0)
-  const monthlyInvestment =
-    monthlySurplus > 0
-      ? monthlySurplus * (plan?.investmentAllocationPercent || 0.8)
-      : 0
+  const property = usePlanPropertyChoice({ plan, isSharedPlan, mutatePlan })
 
   // Use unified projection hook
   const {
@@ -571,12 +410,10 @@ function PlanView(): React.ReactElement {
       isLoaded: true,
     },
     selectedPortfolioIds,
-    monthlyInvestment,
     scenario,
     isAtBaseline: !scenarioIsDirty,
-    rentalIncome,
-    displayCurrency: displayCurrency ?? undefined,
     isSharedPlan,
+    property,
     enabled: isSharedPlanResolved,
   })
 
@@ -597,43 +434,66 @@ function PlanView(): React.ReactElement {
   const displayCurrentAge = displayAges.currentAge
   const displayRetirementAge = displayAges.retirementAge
   const displayLifeExpectancy = displayAges.lifeExpectancy
+  // On a shared plan the scenario states no age; the sliders show the owner's.
+  // Shown only: sent, they would override what svc-retire reads itself.
+  const shownScenario: ScenarioState = {
+    ...scenario,
+    currentAge: scenario.currentAge ?? displayCurrentAge ?? null,
+    retirementAge: scenario.retirementAge ?? displayRetirementAge ?? null,
+    lifeExpectancy: scenario.lifeExpectancy ?? displayLifeExpectancy ?? null,
+  }
 
-  // Display totals: prefer the server's authoritative numbers from the
-  // projection echo so composite assets (CPF sub-accounts, future ILP/
-  // generic) are reflected in the tile. Local categorySlices roll-up
-  // omits composite assets because they aren't svc-position positions —
-  // the projection (via PlanAllocationService) is the single source of
-  // truth. Fall back to the local sum until the projection lands so the
-  // tile renders something on first paint.
-  const projectionTotals = adjustedProjection as unknown as
-    { totalAssets?: number; liquidAssets?: number } | null | undefined
-  const displayTotalAssets =
-    projectionTotals?.totalAssets != null
-      ? projectionTotals.totalAssets
-      : totalAssets
-  const displayLiquidAssets =
-    projectionTotals?.liquidAssets != null
-      ? projectionTotals.liquidAssets
-      : liquidAssets
+  // Fetch FV projections for lump sum pension/policy assets, with the assumptions
+  // the projection ran on, so both show the same policy.
+  const { pensionProjections } = useIndependencePlanProjections(
+    lumpSumAssets,
+    displayCurrentAge,
+    planCurrency,
+    adjustedProjection?.planInputs?.inflationRate,
+    displayRetirementAge,
+  )
 
-  // Server-side asset breakdown (projection echo) drives the headline
-  // category chart so composite policies (CPF / ILP / generic) appear
-  // alongside Cash / ETF without bc-view re-deriving from svc-position
-  // holdings (which don't see composite balances). Falls back to the
-  // local roll-up until the projection lands so the chart renders on
-  // first paint.
-  const projectionAssetBreakdown = (
-    adjustedProjection as unknown as
-      | { assetBreakdown?: Array<{ category: string; value: number }> }
-      | null
-      | undefined
-  )?.assetBreakdown
+  // What is held is the service's to say: it also counts what is in no
+  // portfolio (CPF, pensions), which the holdings read here do not show.
+  // Nothing is shown in its place while it is worked out, or when it failed.
+  // A what-if amount is no answer to what is held.
+  const heldProjection =
+    scenario.liquidAssets == null
+      ? adjustedProjection
+      : (baselineProjection ?? adjustedProjection)
+  const valued =
+    heldProjection && !lacksValuation(heldProjection) ? heldProjection : null
+  const planAssets = useMemo(
+    () => projectedAssets(heldProjection),
+    [heldProjection],
+  )
+  // On a client's plan the amount asked is what svc-retire goes by, as it holds
+  // none. An older one asks for no other amount: it names no range.
+  const liquidRange = isClientPlan
+    ? planAssets.liquidAssets === null
+      ? null
+      : { actual: planAssets.liquidAssets, least: 0 }
+    : (heldProjection?.liquidAssetsWhatIf ?? null)
+  // The entered amounts of a plan come without a breakdown: they are its
+  // categories. On a shared plan those held here are the reader's own.
   const displayCategorySlices = useMemo(() => {
-    if (projectionAssetBreakdown && projectionAssetBreakdown.length > 0) {
-      return serverBreakdownToAllocationSlices(projectionAssetBreakdown)
+    if (!valued) return []
+    if (valued.assetBreakdown?.length) {
+      return serverBreakdownToAllocationSlices(valued.assetBreakdown)
     }
-    return categorySlices
-  }, [projectionAssetBreakdown, categorySlices])
+    return isSharedPlan
+      ? []
+      : slicesAtRate(categorySlices, valued.displayFxRate ?? 1)
+  }, [valued, isSharedPlan, categorySlices])
+
+  const failure = projectionError ? (
+    <>
+      The projection could not be calculated:{" "}
+      <ProjectionFailure error={projectionError} isSharedPlan={isSharedPlan} />
+    </>
+  ) : adjustedProjection && !valued ? (
+    VALUATION_NOT_KNOWN
+  ) : null
 
   // FIRE data is ready when backend projection has completed with valid metrics
   const fireDataReady =
@@ -896,34 +756,31 @@ function PlanView(): React.ReactElement {
           </div>
         )
       }
-      if (adjustedProjection) {
+      if (adjustedProjection && displayLifeExpectancy !== undefined) {
         return (
           <IndependenceReportContainer
             plan={plan}
             projection={adjustedProjection}
             baselineProjection={baselineProjection}
-            assets={reportAssets}
+            assets={planAssets}
             scenario={scenario}
-            monthlyInvestment={monthlyInvestment}
-            rentalIncome={rentalIncome}
-            displayCurrency={displayCurrency ?? undefined}
-            effectiveCurrency={effectiveCurrency}
-            planCurrency={planCurrency}
+            isWhatIf={scenarioIsDirty}
+            effectiveCurrency={planCurrency}
             ages={{
               currentAge: displayCurrentAge,
               retirementAge: displayRetirementAge,
               lifeExpectancy: displayLifeExpectancy,
             }}
             hideValues={hideValues}
+            property={property}
+            isSharedPlan={isSharedPlan}
           />
         )
       }
       if (!isCalculating && projectionError) {
         return (
           <div className="py-12 text-center text-gray-600">
-            <p>
-              The projection could not be calculated: {projectionError.message}
-            </p>
+            <p>{failure}</p>
             {backLink}
           </div>
         )
@@ -961,10 +818,6 @@ function PlanView(): React.ReactElement {
             planName={plan.name}
             planId={plan.id}
             planningHorizonYears={plan.planningHorizonYears}
-            planCurrency={planCurrency}
-            displayCurrency={displayCurrency}
-            availableCurrencies={availableCurrencies}
-            onCurrencyChange={setDisplayCurrency}
             onExport={handleExport}
           />
 
@@ -992,6 +845,12 @@ function PlanView(): React.ReactElement {
             </div>
           )}
 
+          {projectionError && (
+            <div className="mb-4">
+              <Alert>{failure}</Alert>
+            </div>
+          )}
+
           {/* Loading Overlay - shown during initial projection calculation */}
           {isCalculating && !adjustedProjection && (
             <div className="fixed inset-0 bg-white/80 z-40 flex items-center justify-center">
@@ -1002,6 +861,16 @@ function PlanView(): React.ReactElement {
                 </p>
               </div>
             </div>
+          )}
+
+          {adjustedProjection && (
+            <PlanWarnings projection={adjustedProjection} className="mb-4" />
+          )}
+          {adjustedProjection && !hideValues && (
+            <PlanHomeNote
+              projection={adjustedProjection}
+              neverSell={property?.neverSell ?? false}
+            />
           )}
 
           {/* Allocation Warning Banner */}
@@ -1033,12 +902,12 @@ function PlanView(): React.ReactElement {
               Wealth-tab card. Replaces the old What-If modal + summary bar. */}
           {plan && (
             <ScenarioBar
-              scenario={scenario}
+              scenario={shownScenario}
               onScenarioChange={setScenario}
               onReset={resetScenario}
               onSave={() => setShowSaveDialog(true)}
               isDirty={scenarioIsDirty}
-              currency={effectiveCurrency}
+              currency={planCurrency}
               fiMetrics={adjustedProjection?.fiMetrics}
               view={
                 strategyView ??
@@ -1050,13 +919,13 @@ function PlanView(): React.ReactElement {
                   ? adjustedProjection?.effectiveHeadlineMetric
                   : undefined
               }
-              derivedLiquidAssets={liquidAssets}
+              liquidRange={liquidRange}
               planInflation={plan.inflationRate}
               planCashRate={plan.cashReturnRate}
               planEquityRate={plan.equityReturnRate}
               planCashAlloc={plan.cashAllocation}
               pathToHorizon={adjustedProjection?.pathToHorizon}
-              retired={!!independenceSettings?.retiredOn}
+              retired={!!ownSettings?.retiredOn}
             />
           )}
 
@@ -1085,17 +954,11 @@ function PlanView(): React.ReactElement {
                 plan={plan}
                 scenario={scenario}
                 projection={adjustedProjection}
-                rentalIncome={rentalIncome}
-                effectiveCurrency={effectiveCurrency}
-                planCurrency={planCurrency}
+                effectiveCurrency={planCurrency}
                 onEditDetails={() => setShowEditDetailsModal(true)}
-                liquidAssets={displayLiquidAssets}
-                blendedReturnRate={blendedReturnRate}
                 currentAge={displayCurrentAge}
                 retirementAge={displayRetirementAge}
-                effectiveFxRate={effectiveFxRate}
-                excludedPensionFV={excludedPensionFV}
-                includedPensionFvDifferential={includedPensionFvDifferential}
+                isSharedPlan={isSharedPlan}
               />
 
               {/* The FI target used to be a tab of its own, one across from
@@ -1106,20 +969,13 @@ function PlanView(): React.ReactElement {
                   plan={plan}
                   projection={adjustedProjection}
                   scenario={scenario}
-                  assets={{
-                    liquidAssets,
-                    nonSpendableAssets,
-                    totalAssets,
-                    hasAssets,
-                    isLoaded: true,
-                  }}
-                  monthlyInvestment={monthlyInvestment}
-                  rentalIncome={rentalIncome}
-                  displayCurrency={displayCurrency ?? undefined}
-                  effectiveCurrency={effectiveCurrency}
+                  assets={planAssets}
+                  effectiveCurrency={planCurrency}
                   currentAge={displayCurrentAge}
                   isCalculating={isCalculating}
                   hideValues={hideValues}
+                  property={property}
+                  isSharedPlan={isSharedPlan}
                   onOpenStressTest={() => {
                     setActiveTab("path")
                     setStressOpen(true)
@@ -1140,11 +996,9 @@ function PlanView(): React.ReactElement {
                 <div className="border-t border-gray-100 px-4 py-4 sm:px-6">
                   <AssetsTabContent
                     projection={adjustedProjection}
-                    effectivePlanValues={effectivePlanValues}
-                    blendedReturnRate={blendedReturnRate}
                     currentAge={displayCurrentAge}
                     retirementAge={displayRetirementAge}
-                    effectiveCurrency={effectiveCurrency}
+                    effectiveCurrency={planCurrency}
                     fireDataReady={fireDataReady}
                     view={
                       strategyView ??
@@ -1166,8 +1020,18 @@ function PlanView(): React.ReactElement {
                 lifeExpectancy={displayLifeExpectancy}
                 hideValues={hideValues}
                 isCalculating={isCalculating}
-                effectiveCurrency={effectiveCurrency}
+                effectiveCurrency={planCurrency}
               />
+
+              {property &&
+                (property.own ? (
+                  <PropertySaleChoice choice={property.own} />
+                ) : (
+                  <StagePropertyChoice
+                    neverSell={property.neverSell}
+                    journeyId={property.journeyId}
+                  />
+                ))}
 
               {/* The stress test was its own tab, which made "what happens
                   normally" and "what happens when it doesn't" feel like
@@ -1190,20 +1054,13 @@ function PlanView(): React.ReactElement {
                 <div className="border-t border-gray-100 px-4 py-4 sm:px-6">
                   <MonteCarloTab
                     plan={plan}
-                    assets={{
-                      liquidAssets,
-                      nonSpendableAssets,
-                      totalAssets,
-                      hasAssets,
-                      isLoaded: true,
-                    }}
-                    monthlyInvestment={monthlyInvestment}
+                    assets={planAssets}
                     scenario={scenario}
-                    rentalIncome={rentalIncome}
-                    displayCurrency={displayCurrency ?? undefined}
                     hideValues={hideValues}
-                    currency={effectiveCurrency}
+                    currency={planCurrency}
                     displayProjection={adjustedProjection}
+                    property={property}
+                    isSharedPlan={isSharedPlan}
                   />
                 </div>
               </details>
@@ -1212,7 +1069,7 @@ function PlanView(): React.ReactElement {
 
           {/* ——— Set up: what this stage can spend ——— */}
           {effectiveTab === "setup" &&
-            (isSharedPlan && displayCategorySlices.length === 0 ? (
+            (isSharedPlan && valued && displayCategorySlices.length === 0 ? (
               <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-900">
                 <p className="font-medium mb-1">
                   <i className="fas fa-share-alt mr-2"></i>
@@ -1231,10 +1088,16 @@ function PlanView(): React.ReactElement {
                 spendableCategories={spendableCategories}
                 onToggleCategory={toggleCategory}
                 pensionProjections={pensionProjections}
-                totalAssets={displayTotalAssets}
-                liquidAssets={displayLiquidAssets}
-                effectiveCurrency={effectiveCurrency}
-                effectiveFxRate={effectiveFxRate}
+                totalAssets={planAssets.totalAssets}
+                liquidAssets={planAssets.liquidAssets}
+                leftOut={valued?.leftOut}
+                isPending={
+                  !adjustedProjection &&
+                  !projectionError &&
+                  (hasAssets || isSharedPlan)
+                }
+                failure={failure}
+                effectiveCurrency={planCurrency}
                 isCalculating={isCalculating}
                 holdingsLoaded={!!holdingsData}
                 usingManualAssets={usingManualAssets}

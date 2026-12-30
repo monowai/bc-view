@@ -59,11 +59,12 @@ describe("Portfolios page background load notice", () => {
           ),
       }),
     ) as unknown as typeof fetch
-    ;(useSWR as jest.Mock).mockReturnValue({
-      data: portfolioResult,
+    ;(useSWR as jest.Mock).mockImplementation((key: string | null) => ({
+      // No net worth: the list adds up its own.
+      data: key?.startsWith("/api/net-worth") ? undefined : portfolioResult,
       error: null,
       mutate: jest.fn(),
-    })
+    }))
   })
 
   afterEach(() => {

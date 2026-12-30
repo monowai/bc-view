@@ -1,11 +1,17 @@
 import React from "react"
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts"
-import { AllocationSlice } from "@lib/allocation/aggregateHoldings"
+import type { LeftOut } from "types/beancounter"
+import { AllocationSlice, slicesTotal } from "@lib/allocation/aggregateHoldings"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
+import { formatPercentValue } from "@lib/formatters"
+import { drawable, notDrawnNote, percentOf } from "@lib/known"
+import { leavesOutDebt, mergeLeftOut } from "@lib/leftOut"
 
 interface AllocationChartProps {
   data: AllocationSlice[]
-  totalValue: number
+  /** The service's total of all slices. */
+  totalValue: number | null
   currencySymbol?: string
   excludedCategories?: Set<string>
   onToggleCategory?: (category: string) => void
@@ -27,7 +33,8 @@ const CustomTooltip: React.FC<CustomTooltipProps> = ({ active, payload }) => {
       <div className="bg-white border border-gray-200 rounded-lg shadow-lg p-3">
         <p className="font-semibold text-gray-900">{slice.label}</p>
         <p className="text-gray-600">
-          <FormatValue value={slice.value} /> ({slice.percentage.toFixed(1)}%)
+          <FormatValue value={slice.value} /> (
+          {formatPercentValue(slice.percentage)})
         </p>
       </div>
     )
@@ -37,18 +44,24 @@ const CustomTooltip: React.FC<CustomTooltipProps> = ({ active, payload }) => {
 
 interface AllocationLegendProps {
   data: AllocationSlice[]
+  /** What the filtered total does not count. */
+  leftOut: LeftOut[]
   currencySymbol: string
-  filteredTotal: number
-  totalValue: number
+  filteredTotal: number | null
+  totalValue: number | null
+  /** A group shown is left out of the filtered total. */
+  isFiltered: boolean
   excludedCategories?: Set<string>
   onToggleCategory?: (category: string) => void
 }
 
 const AllocationLegend: React.FC<AllocationLegendProps> = ({
   data,
+  leftOut,
   currencySymbol,
   filteredTotal,
   totalValue,
+  isFiltered,
   excludedCategories = new Set(),
   onToggleCategory,
 }) => {
@@ -87,11 +100,10 @@ const AllocationLegend: React.FC<AllocationLegendProps> = ({
                 <span
                   className={`text-sm font-medium tabular-nums ${isExcluded ? "text-gray-500" : "text-gray-900"}`}
                 >
-                  {currencySymbol}
-                  <FormatValue value={slice.value} />
+                  <FormatValue symbol={currencySymbol} value={slice.value} />
                 </span>
                 <span className="text-sm w-14 text-right tabular-nums text-gray-500">
-                  {isExcluded ? "-" : `${slice.percentage.toFixed(1)}%`}
+                  {isExcluded ? "-" : formatPercentValue(slice.percentage)}
                 </span>
               </div>
             </div>
@@ -102,19 +114,20 @@ const AllocationLegend: React.FC<AllocationLegendProps> = ({
       <div className="mt-4 pt-3 border-t border-gray-200">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-gray-700">
-            {excludedCategories.size > 0 ? "Filtered Total" : "Total"}
+            {isFiltered ? "Filtered Total" : "Total"}
           </span>
           <span className="text-lg font-bold text-gray-900 tabular-nums">
-            {currencySymbol}
-            <FormatValue value={filteredTotal} />
+            <FormatValue symbol={currencySymbol} value={filteredTotal} />
           </span>
         </div>
-        {excludedCategories.size > 0 && (
+        <div className="text-right">
+          <LeftOutNote leftOut={leftOut} />
+        </div>
+        {isFiltered && (
           <div className="flex items-center justify-between mt-1">
             <span className="text-xs text-gray-500">Full Total</span>
             <span className="text-sm text-gray-500 tabular-nums">
-              {currencySymbol}
-              <FormatValue value={totalValue} />
+              <FormatValue symbol={currencySymbol} value={totalValue} />
             </span>
           </div>
         )}
@@ -144,13 +157,13 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
   )
 
   // Recalculate percentages based on filtered total
-  const filteredTotal = filteredData.reduce(
-    (sum, slice) => sum + slice.value,
-    0,
-  )
-  const chartData = filteredData.map((slice) => ({
+  const isFiltered = filteredData.length < data.length
+  const filteredTotal = isFiltered ? slicesTotal(filteredData) : totalValue
+  const leftOut = mergeLeftOut(filteredData.map((slice) => slice.leftOut))
+  const notDrawn = notDrawnNote(filteredData)
+  const chartData = drawable(filteredData).map((slice) => ({
     ...slice,
-    percentage: filteredTotal > 0 ? (slice.value / filteredTotal) * 100 : 0,
+    percentage: percentOf(slice.value, filteredTotal),
   }))
 
   return (
@@ -162,45 +175,54 @@ const AllocationChart: React.FC<AllocationChartProps> = ({
           <AllocationLegend
             data={data.map((slice) => {
               // Recalculate percentage for included items based on filtered total
-              if (!excludedCategories.has(slice.key) && filteredTotal > 0) {
+              if (!excludedCategories.has(slice.key)) {
                 return {
                   ...slice,
-                  percentage: (slice.value / filteredTotal) * 100,
+                  percentage: percentOf(slice.value, filteredTotal),
                 }
               }
               return slice
             })}
+            leftOut={leftOut}
             currencySymbol={currencySymbol}
             filteredTotal={filteredTotal}
             totalValue={totalValue}
+            isFiltered={isFiltered}
             excludedCategories={excludedCategories}
             onToggleCategory={onToggleCategory}
           />
         </div>
 
-        {/* Donut Chart */}
+        {/* Donut Chart, or why there are no shares to draw */}
         <div className="flex-shrink-0 lg:w-1/2">
-          <div className="h-64 lg:h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={chartData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={100}
-                  paddingAngle={2}
-                  dataKey="value"
-                  nameKey="label"
-                >
-                  {chartData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip content={<CustomTooltip />} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
+          {leavesOutDebt(leftOut) ? (
+            <LeftOutNote leftOut={leftOut} />
+          ) : (
+            <>
+              <div className="h-64 lg:h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={chartData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      paddingAngle={2}
+                      dataKey="value"
+                      nameKey="label"
+                    >
+                      {chartData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<CustomTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              {notDrawn && <p className="text-xs text-gray-500">{notDrawn}</p>}
+            </>
+          )}
         </div>
       </div>
     </div>

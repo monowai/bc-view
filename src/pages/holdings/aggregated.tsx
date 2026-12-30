@@ -9,6 +9,7 @@ import useSwr from "swr"
 import { simpleFetcher, portfoliosKey } from "@utils/api/fetchHelper"
 import { errorOut } from "@components/errors/ErrorOut"
 import { useHoldingState } from "@lib/holdings/holdingState"
+import { completeValue } from "@lib/leftOut"
 import { useHoldingsView } from "@lib/holdings/useHoldingsView"
 import {
   buildAggregateWeightByAssetId,
@@ -256,7 +257,7 @@ function AggregatedHoldingsPage(): React.ReactElement {
   )
   // Aggregate weight basis for the trade form (current weight + slider denominator)
   const [tradeWeight, setTradeWeight] = useState<
-    { currentWeight: number | null; marketValue: number } | undefined
+    { currentWeight: number | null; marketValue: number | null } | undefined
   >(undefined)
   // Set-balance dialog bound to the resolved portfolio
   const [cashPortfolio, setCashPortfolio] = useState<Portfolio | undefined>(
@@ -317,7 +318,7 @@ function AggregatedHoldingsPage(): React.ReactElement {
             currentWeight: data.assetId
               ? (aggregateWeightByAssetId.get(data.assetId) ?? null)
               : null,
-            marketValue: holdings?.viewTotals.marketValue ?? 0,
+            marketValue: holdings && completeValue(holdings.viewTotals),
           })
         },
       )
@@ -543,7 +544,6 @@ function AggregatedHoldingsPage(): React.ReactElement {
               portfolio={holdingResults.portfolio}
               valueIn={holdingState.valueIn.value}
               groupBy={holdingState.groupBy.value}
-              isMixedCurrencies={holdingResults.isMixedCurrencies}
               onPriceChart={handlePriceChart}
               onPortfolioBreakdown={handlePortfolioBreakdown}
               onTrade={handleTrade}
@@ -568,10 +568,10 @@ function AggregatedHoldingsPage(): React.ReactElement {
             <PerformanceHeatmap
               holdingGroups={holdings.holdingGroups}
               groupReturns={holdingResults.groupReturns}
-              valueIn={holdingState.valueIn.value}
+              totals={holdings.viewTotals}
+              valueIn={holdings.totalsIn}
               portfolio={holdingResults.portfolio}
               viewByGroup={false}
-              portfolioTotalValue={holdings.viewTotals.marketValue}
             />
           </div>
         ) : viewMode === "income" ? (
@@ -604,7 +604,7 @@ function AggregatedHoldingsPage(): React.ReactElement {
               <AllocationChart
                 data={allocationData}
                 totalValue={allocationTotalValue}
-                currencySymbol={holdingResults.portfolio.currency.symbol}
+                currencySymbol={holdings.currency.symbol}
                 excludedCategories={excludedCategories}
                 onToggleCategory={handleToggleCategory}
               />

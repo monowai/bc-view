@@ -103,6 +103,8 @@ export const wizardMessages = {
       assetAllocationDescription:
         "How your investments are split across asset classes. If you have portfolios, we've calculated this from your actual holdings.",
       useActual: "Use Actual",
+      allocationNotKnown:
+        "Your actual split is not known, as something you hold has no known value. Set it by hand.",
       loading: "Loading...",
       totalAllocation: "Total Allocation",
       allocationWarning: "Allocation should equal 100%",

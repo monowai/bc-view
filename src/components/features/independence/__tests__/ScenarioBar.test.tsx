@@ -17,6 +17,7 @@ const baseScenario = {
   lifeExpectancy: 92,
   monthlyExpenses: 4500,
   pensionMonthly: 800,
+  socialSecurityMonthly: 0,
   otherIncomeMonthly: 200,
   inflation: 0.025,
 }
@@ -30,7 +31,7 @@ const baseProps = {
   currency: "SGD",
   view: "FIRE" as const,
   onViewChange: jest.fn(),
-  derivedLiquidAssets: 250_000,
+  liquidRange: { actual: 250_000, least: 0 },
   planInflation: 0.025,
   planCashRate: 0.015,
   planEquityRate: 0.07,
@@ -42,6 +43,12 @@ beforeEach(() => {
   baseProps.onReset.mockClear()
   baseProps.onSave.mockClear()
 })
+
+const liquidSlider = (): HTMLInputElement =>
+  screen
+    .getByText("Liquid Assets")
+    .closest(".space-y-2")
+    ?.querySelector('input[type="range"]') as HTMLInputElement
 
 describe("ScenarioBar", () => {
   it("renders all slider labels when expanded", () => {
@@ -61,6 +68,13 @@ describe("ScenarioBar", () => {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
     expect(screen.queryByText("Pension / CPF")).not.toBeInTheDocument()
+  })
+
+  it("offers no liquid assets slider when they are not known", () => {
+    render(<ScenarioBar {...baseProps} liquidRange={null} />)
+    fireEvent.click(screen.getByRole("button", { name: /Show sliders/ }))
+    expect(screen.queryByText("Liquid Assets")).not.toBeInTheDocument()
+    expect(screen.getByText("Monthly Expenses")).toBeInTheDocument()
   })
 
   it("shows the Assumptions toggle label", () => {
@@ -107,34 +121,55 @@ describe("ScenarioBar", () => {
     expect(baseProps.onSave).toHaveBeenCalledTimes(1)
   })
 
-  it("writes liquidAssets=number when slider moves away from the derived value", () => {
+  it("writes liquidAssets=number when slider moves away from the real amount", () => {
     render(<ScenarioBar {...baseProps} />)
     fireEvent.click(screen.getByRole("button", { name: /Show sliders/ }))
-    const liquidSlider = screen
-      .getByText("Liquid Assets")
-      .closest(".space-y-2")
-      ?.querySelector('input[type="range"]') as HTMLInputElement
-    fireEvent.change(liquidSlider, { target: { value: "200000" } })
+    fireEvent.change(liquidSlider(), { target: { value: "200000" } })
     expect(baseProps.onScenarioChange).toHaveBeenCalledWith({
       liquidAssets: 200000,
     })
   })
 
-  it("restores liquidAssets=null when the slider returns to the derived value", () => {
+  it("restores liquidAssets=null when the slider returns to the real amount", () => {
     const props = {
       ...baseProps,
       scenario: { ...baseScenario, liquidAssets: 100_000 },
     }
     render(<ScenarioBar {...props} />)
     fireEvent.click(screen.getByRole("button", { name: /Show sliders/ }))
-    const liquidSlider = screen
-      .getByText("Liquid Assets")
-      .closest(".space-y-2")
-      ?.querySelector('input[type="range"]') as HTMLInputElement
-    fireEvent.change(liquidSlider, {
-      target: { value: String(baseProps.derivedLiquidAssets) },
+    fireEvent.change(liquidSlider(), {
+      target: { value: String(baseProps.liquidRange.actual) },
     })
     expect(props.onScenarioChange).toHaveBeenCalledWith({ liquidAssets: null })
+  })
+
+  it("starts the liquid assets at the least that can be asked", () => {
+    render(
+      <ScenarioBar
+        {...baseProps}
+        liquidRange={{ actual: 250_000, least: 40_000.5 }}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Show sliders/ }))
+    const slider = liquidSlider()
+    expect(slider.min).toBe("40000.5")
+    expect(slider.closest(".space-y-2")).toHaveTextContent("SGD40,001")
+  })
+
+  it("takes the step nearest the real amount for the real amount", () => {
+    // Steps of 5,000 from 0 pass 251,234.56 by.
+    render(
+      <ScenarioBar
+        {...baseProps}
+        scenario={{ ...baseScenario, liquidAssets: 300_000 }}
+        liquidRange={{ actual: 251_234.56, least: 0 }}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Show sliders/ }))
+    fireEvent.change(liquidSlider(), { target: { value: "251250" } })
+    expect(baseProps.onScenarioChange).toHaveBeenCalledWith({
+      liquidAssets: null,
+    })
   })
 
   describe("Retirement Age slider", () => {
@@ -169,6 +204,21 @@ describe("ScenarioBar", () => {
       render(<ScenarioBar {...props} />)
       fireEvent.click(screen.getByRole("button", { name: /Show sliders/ }))
       expect(retirementSlider().min).toBe("35")
+    })
+
+    it("shows an age never set as not set and reports it only once chosen", () => {
+      const props = {
+        ...baseProps,
+        scenario: { ...baseScenario, retirementAge: null },
+      }
+      render(<ScenarioBar {...props} />)
+      fireEvent.click(screen.getByRole("button", { name: /Show sliders/ }))
+      expect(screen.getByText("Not set")).toBeInTheDocument()
+      expect(retirementSlider()).toHaveAttribute("aria-valuetext", "Not set")
+      expect(props.onScenarioChange).not.toHaveBeenCalled()
+
+      fireEvent.change(retirementSlider(), { target: { value: "58" } })
+      expect(props.onScenarioChange).toHaveBeenCalledWith({ retirementAge: 58 })
     })
 
     it("treats the user as retired when told so", () => {

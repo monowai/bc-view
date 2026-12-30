@@ -273,7 +273,7 @@ describe("PhasesTab", () => {
   })
 
   it("shows an error alert when error is set", () => {
-    renderWithCtx({ error: "Something went wrong" })
+    renderWithCtx({ error: new Error("Something went wrong") })
     expect(screen.getByText("Something went wrong")).toBeInTheDocument()
   })
 })

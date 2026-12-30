@@ -2,7 +2,7 @@ import type {
   CompositeProjectionResult,
   MonteCarloResult,
 } from "types/independence"
-import { formatShare } from "@lib/formatters"
+import { simulatedForcedSales, simulatedPlannedSales } from "./propertySales"
 
 /** Label for the share of markets that ran out, when nothing more is known. */
 export const RAN_OUT = "Ran out"
@@ -30,42 +30,51 @@ export function stressPropertyStory(
     projection,
   }: { neverSell: boolean; projection: CompositeProjectionResult },
 ): StressPropertyStory {
+  const planned = simulatedPlannedSales(result)
+  const forced = simulatedForcedSales(result)
   // A sale proves a property even where the projection carried no value for it.
   const hasProperty =
-    result.liquidatedCount > 0 ||
+    planned.length > 0 ||
+    forced !== null ||
     projection.yearlyProjections.some((r) => (r.housingValue ?? 0) > 0)
   if (!hasProperty) {
     return { ranOutLabel: RAN_OUT, note: null }
   }
 
   const ranOut = result.depletionAgeDistribution.depletedCount > 0
+  const ranOutLabel = neverSell ? "Savings ran out" : RAN_OUT
+  if (forced) {
+    return {
+      ranOutLabel,
+      note: [
+        ...planned,
+        forced,
+        ...(ranOut
+          ? [
+              `"${RAN_OUT}" counts markets where the money ran out even after the sale.`,
+            ]
+          : []),
+      ].join(" "),
+    }
+  }
+  if (planned.length > 0) {
+    return {
+      ranOutLabel,
+      note: [...planned, "It was never sold to cover spending."].join(" "),
+    }
+  }
   if (neverSell) {
     return {
-      ranOutLabel: "Savings ran out",
+      ranOutLabel,
       note: ranOut
-        ? "Your property was kept in every market. Where savings ran out, you still own it — this test did not sell it to keep going."
-        : "Your property was kept in every market, and savings covered spending in all of them.",
+        ? "Your home was kept in every market. Where savings ran out, you still own it — this test did not sell it to keep going."
+        : "Your home was kept in every market, and savings covered spending in all of them.",
     }
   }
-
-  if (result.liquidatedCount === 0) {
-    return {
-      ranOutLabel: RAN_OUT,
-      note: ranOut
-        ? "Your property was never sold."
-        : "Your property was never sold — savings covered spending in every market.",
-    }
-  }
-
-  const when =
-    result.medianLiquidationAge != null
-      ? `, typically around age ${result.medianLiquidationAge}`
-      : ""
-  const sold = `Property sold to cover spending in ${formatShare(result.liquidatedCount, result.iterations)} of markets${when}.`
   return {
-    ranOutLabel: RAN_OUT,
+    ranOutLabel,
     note: ranOut
-      ? `${sold} "${RAN_OUT}" counts markets where the money ran out even after the sale.`
-      : sold,
+      ? "Your home was never sold."
+      : "Your home was never sold — savings covered spending in every market.",
   }
 }

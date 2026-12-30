@@ -45,6 +45,7 @@ const slice = (
   color: "#000",
   gainOnDay,
   irr,
+  leftOut: [],
 })
 
 const allocation = [
@@ -55,12 +56,14 @@ const allocation = [
 
 function renderSummary(
   groupBy: "asset" | string = "Asset Classification",
+  allocationData: AllocationSlice[] = allocation,
+  marketValue: number | null = 10000,
 ): void {
   render(
     <SummaryView
       holdings={makeHoldings({
         viewTotals: {
-          marketValue: 10000,
+          marketValue,
           gainOnDay: 70,
           totalGain: 1500,
           dividends: 40,
@@ -71,7 +74,7 @@ function renderSummary(
         },
         totals: { irr: 0.123 },
       })}
-      allocationData={allocation}
+      allocationData={allocationData}
       groupBy={groupBy as never}
     />,
   )
@@ -103,16 +106,65 @@ describe("SummaryView", () => {
 
   it("shows total gain, IRR and the detail figures", () => {
     renderSummary()
-    expect(figure("Total Gain")).toHaveTextContent("+$1,500.00")
+    expect(figure("Net Gain")).toHaveTextContent("+$1,500.00")
     expect(figure("IRR")).toHaveTextContent("+12.30%")
     const realised = figure("Realised Gain")
     expect(realised).toHaveTextContent("-$20.00")
     expect(realised).toHaveClass("text-red-600")
     expect(realised.querySelector(".fa-caret-down")).not.toBeNull()
     expect(figure("Unrealised Gain")).toHaveTextContent("+$1,520.00")
-    expect(figure("Dividends")).toHaveTextContent("$40.00")
+    expect(figure("Income")).toHaveTextContent("$40.00")
     expect(figure("Purchases")).toHaveTextContent("$8,000.00")
     expect(figure("Sales")).toHaveTextContent("$500.00")
+  })
+
+  it("says why there is no total, in place of the chart, while a debt is left out", async () => {
+    const debt = {
+      assetId: "n",
+      code: "NZD",
+      name: "NZD account",
+      reason: "NO_RATE" as const,
+      debt: true,
+    }
+    renderSummary(
+      "Asset Classification",
+      [
+        { ...slice("Cash", 0, 0, 0), value: null, leftOut: [debt] },
+        slice("Equity", 10000, 120, 0.2),
+      ],
+      null,
+    )
+    const note = "No total: overdrawn NZD account has no exchange rate"
+    const equity = rowFor("Equity")
+    expect(equity).toHaveTextContent("$10,000.00")
+    expect(within(equity).queryByText("100.0%")).toBeNull()
+    for (const view of ["Donut chart", "Bar chart"]) {
+      await userEvent.click(screen.getByRole("button", { name: view }))
+      expect(screen.getAllByText(note)).toHaveLength(2)
+      expect(
+        document.querySelector(".recharts-responsive-container"),
+      ).toBeNull()
+    }
+    // Leaving its group out leaves a total to show.
+    await userEvent.click(rowFor("Cash"))
+    expect(screen.queryByText(note)).toBeNull()
+    expect(within(equity).getByText("100.0%")).toBeVisible()
+  })
+
+  it("names an overdraft under a chart that cannot draw it, and lists its share below zero", async () => {
+    renderSummary(
+      "Asset Classification",
+      [slice("Cash", -2000, 0, 0), slice("Equity", 10000, 120, 0.2)],
+      8000,
+    )
+    expect(within(rowFor("Cash")).getByText("-25.0%")).toBeVisible()
+
+    for (const view of ["Donut chart", "Bar chart"]) {
+      await userEvent.click(screen.getByRole("button", { name: view }))
+      expect(
+        screen.getByText("Below zero, so not drawn: Cash"),
+      ).toBeInTheDocument()
+    }
   })
 
   it("lists each allocation group with weight, gain on day and IRR", () => {

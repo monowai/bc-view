@@ -19,16 +19,23 @@ export function journeyDisplayCurrency(
   return saved || landingPlan?.expensesCurrency || "USD"
 }
 
-/** The composite projection request; the work scenario is named only when set. */
+/**
+ * The composite projection request; the work scenario is named only when set.
+ * The property choice is said outright whenever it is known: the request names
+ * plans, not the journey, and svc-retire finds the journey's stored choice only
+ * through a plan linked to it.
+ */
 export function compositeRequest(
   displayCurrency: string,
   phases: CompositePhase[],
   workScenarioId: string | undefined,
+  neverSellIlliquid?: boolean,
 ): CompositeProjectionRequest {
   return {
     displayCurrency,
     phases,
     ...(workScenarioId ? { workScenarioId } : {}),
+    ...(neverSellIlliquid === undefined ? {} : { neverSellIlliquid }),
   }
 }
 
@@ -48,13 +55,19 @@ export function savedJourneyProjection(
     landingPlan,
   )
   return {
-    request: compositeRequest(displayCurrency, phases, journey.workScenarioId),
+    request: compositeRequest(
+      displayCurrency,
+      phases,
+      journey.workScenarioId,
+      journey.neverSellIlliquid,
+    ),
     key: [
       compositeProjectionUrl,
       journey.id,
       journey.phases,
       displayCurrency,
       journey.workScenarioId,
+      journey.neverSellIlliquid,
     ],
   }
 }

@@ -13,6 +13,7 @@ import CashInputForm from "@components/features/transactions/CashInputForm"
 import CopyPopup from "@components/features/holdings/CopyPopup"
 import { HoldingContract, QuickSellData } from "types/beancounter"
 import { ViewMode } from "./ViewToggle"
+import { completeValue } from "@lib/leftOut"
 import HoldingsViewControls from "./HoldingsViewControls"
 import { usePermissions } from "@hooks/usePermissions"
 import { usePortfolioReview } from "@components/features/portfolios/usePortfolioReview"
@@ -360,7 +361,10 @@ const HoldingActions: React.FC<HoldingActionsProps> = ({
           // `portfolio.marketValue` is a different valuation, so pairing the two
           // put the current and resulting weights on different denominators —
           // a target typed in came back out as something else.
-          weightBasisMarketValue={holdingResults.totals?.PORTFOLIO?.marketValue}
+          weightBasisMarketValue={
+            holdingResults.totals?.PORTFOLIO &&
+            completeValue(holdingResults.totals.PORTFOLIO)
+          }
         />
       )}
       {cashModalOpen && (

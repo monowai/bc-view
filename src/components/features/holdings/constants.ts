@@ -10,11 +10,11 @@ export const COPYABLE_HOLDING_COLUMNS = [
   "Market Value",
   "Unrealised Gain",
   "Realised Gain",
-  "Dividends",
+  "Income",
   "IRR",
   "Alpha",
   "Weight",
-  "Total Gain",
+  "Net Gain",
 ] as const
 
 // Constants for GrandTotal component structure and layout

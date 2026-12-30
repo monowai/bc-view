@@ -1,3 +1,4 @@
+import { sumKnown } from "@lib/known"
 import { act, renderHook, type RenderHookResult } from "@testing-library/react"
 import { useHoldingsView } from "../useHoldingsView"
 import { useHoldingState } from "../holdingState"
@@ -115,7 +116,7 @@ describe("useHoldingsView", () => {
     const { result } = setup(null)
     expect(result.current.view.holdings).toBeNull()
     expect(result.current.view.allocationData).toEqual([])
-    expect(result.current.view.allocationTotalValue).toBe(0)
+    expect(result.current.view.allocationTotalValue).toBeNull()
   })
 
   it("groups, hides empty positions and sorts by asset name ascending", () => {
@@ -159,9 +160,16 @@ describe("useHoldingsView", () => {
     const { allocationData, allocationTotalValue } = result.current.view
     expect(allocationData.length).toBeGreaterThan(0)
     expect(allocationTotalValue).toBe(
-      allocationData.reduce((sum, s) => sum + s.value, 0),
+      sumKnown(allocationData.map((s) => s.value)),
     )
     expect(allocationTotalValue).toBeGreaterThan(0)
+  })
+
+  it("takes the total of the allocation from svc-position", () => {
+    const sent = contract()
+    sent.totals.TRADE = { ...sent.totals.TRADE, marketValue: 12345.67 }
+    const { result } = setup(sent)
+    expect(result.current.view.allocationTotalValue).toBe(12345.67)
   })
 
   it("toggles category exclusion on and off", () => {

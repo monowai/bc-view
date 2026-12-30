@@ -62,3 +62,22 @@ describe("IncomeBreakdownTable year drill-down", () => {
     ).not.toBeInTheDocument()
   })
 })
+
+describe("IncomeBreakdownTable property sales", () => {
+  it("says in the year of a sale that the home is sold, and why", () => {
+    render(
+      <IncomeBreakdownTable
+        projections={[
+          { ...year(69), propertySales: [] },
+          {
+            ...year(70),
+            propertySales: [{ reason: "PLANNED", amount: 250_000 }],
+          },
+        ]}
+      />,
+    )
+    const [, before, sold] = screen.getAllByRole("row")
+    expect(before).not.toHaveTextContent(/sold/)
+    expect(sold).toHaveTextContent("Your home is sold at 70, as planned.")
+  })
+})

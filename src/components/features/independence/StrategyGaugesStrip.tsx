@@ -133,7 +133,7 @@ function buildGauges(
   offTrack: boolean,
   view: StrategyView,
 ): PensionGaugeProps[] {
-  const fiProgress = fi?.fiProgress ?? 0
+  const fiProgress = fi?.fiProgress ?? null
   const out: PensionGaugeProps[] = [
     {
       key: "fire",

@@ -3,7 +3,7 @@ import {
   useAggregatedPerformance,
   AggregatedDataPoint,
 } from "../useAggregatedPerformance"
-import { Portfolio, Currency } from "types/beancounter"
+import { Portfolio, Currency, LeftOut } from "types/beancounter"
 import useSwr from "swr"
 
 jest.mock("swr")
@@ -204,9 +204,12 @@ describe("useAggregatedPerformance", () => {
         cumulativeReturn: 0.1,
       },
     ]
+    const leftOut: LeftOut[] = [
+      { assetId: "p", code: "P", name: "Pension", reason: "NO_COST" },
+    ]
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ data: { series: backendSeries } }),
+      json: () => Promise.resolve({ data: { series: backendSeries, leftOut } }),
     }) as unknown as typeof global.fetch
 
     renderHook(() =>
@@ -221,7 +224,9 @@ describe("useAggregatedPerformance", () => {
     const result = (await ref.current!()) as {
       series: AggregatedDataPoint[]
       xirr: number | null
+      leftOut: LeftOut[]
     }
+    expect(result.leftOut).toEqual(leftOut)
 
     expect(result.series).toEqual(backendSeries)
     expect(result.xirr).toBeNull()

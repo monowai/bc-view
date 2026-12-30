@@ -7,7 +7,6 @@ import {
   journeyTargetBalance,
 } from "@lib/independence/planHelpers"
 import {
-  RentalIncomeData,
   SetDateOfBirthNotice,
   PlanFindingsCard,
 } from "@components/features/independence"
@@ -18,9 +17,17 @@ import { usePlanExpenses } from "./usePlanExpenses"
 import { useExpenseCategories } from "./useExpenseCategories"
 import { useLifestyleCatalog } from "./useLifestyleCatalog"
 import { buildLifestyleSummary } from "@lib/independence/lifestyleSummary"
-import { applyRealReturn } from "@components/features/independence/scenario/scenarioToPayload"
+import {
+  applyRealReturn,
+  scenarioPlanFigures,
+} from "@components/features/independence/scenario/scenarioToPayload"
 import { isStreamInflationIndexed } from "@lib/independence/valueBasis"
 import type { ScenarioState } from "@components/features/independence/scenario/types"
+import {
+  formatCurrencySymbol,
+  formatKnown,
+  formatPercent,
+} from "@lib/formatters"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import { useIndependencePlans } from "@hooks/useIndependencePlans"
 import {
@@ -28,47 +35,41 @@ import {
   withdrawalOrderLabel,
 } from "@lib/independence/withdrawalOrder"
 
+const amountIn =
+  (currency: string) =>
+  (value: number): string =>
+    formatCurrencySymbol(Math.round(value), currency)
+
 interface DetailsTabContentProps {
   plan: RetirementPlan
   /** Active slider-driven scenario. */
   scenario: ScenarioState
   projection: RetirementProjection | null
-  rentalIncome: RentalIncomeData | undefined
   effectiveCurrency: string
-  planCurrency: string
   onEditDetails: () => void
-  // Headline outcome figures (Spendable at Independence) shown on Summary.
-  liquidAssets: number
-  blendedReturnRate: number
   currentAge: number | undefined
-  retirementAge: number
-  effectiveFxRate: number
-  excludedPensionFV: number
-  includedPensionFvDifferential: number
+  /** Undefined when the owner has not set one. */
+  retirementAge: number | undefined
+  /** The plan is someone else's: its owner's settings are not the reader's to fill in. */
+  isSharedPlan?: boolean
 }
 
 export default function DetailsTabContent({
   plan,
   scenario,
   projection,
-  rentalIncome,
   effectiveCurrency,
-  planCurrency,
   onEditDetails,
-  liquidAssets,
-  blendedReturnRate,
   currentAge,
   retirementAge,
-  effectiveFxRate,
-  excludedPensionFV,
-  includedPensionFvDifferential,
+  isSharedPlan = false,
 }: DetailsTabContentProps): React.ReactElement {
   const { hideValues } = usePrivacyMode()
   const { plans: journeys } = useIndependencePlans()
   const journeyTarget = journeyTargetBalance(plan, journeys)
   const { expenses, isLoading: expensesLoading } = usePlanExpenses(plan.id)
   const { labels } = useExpenseCategories()
-  const { catalog } = useLifestyleCatalog(planCurrency)
+  const { catalog } = useLifestyleCatalog(effectiveCurrency)
   const lifestyle = useMemo(
     () =>
       buildLifestyleSummary({
@@ -83,11 +84,7 @@ export default function DetailsTabContent({
   // Pull effective values from the unified scenario state. realReturn is
   // distributed across cash + equity rates via applyRealReturn.
   const rates = applyRealReturn(scenario, plan)
-  const effectiveExpenses = Math.round(scenario.monthlyExpenses)
-  const effectivePension = scenario.pensionMonthly
-  const effectiveSocialSecurity = scenario.socialSecurityMonthly
-  const effectiveOtherIncome = scenario.otherIncomeMonthly
-  const effectiveInflation = scenario.inflation
+  const figures = scenarioPlanFigures(scenario, plan)
   const effectiveTarget = plan.targetBalance
   const effectiveEquityReturn = rates.equityReturnRate
   const effectiveCashReturn = rates.cashReturnRate
@@ -95,28 +92,16 @@ export default function DetailsTabContent({
 
   // Display values - always use backend planInputs (already FX-converted)
   const planInputs = projection?.planInputs
-  const detailsCurrency = projection?.currency || planCurrency
-  const displayExpenses = planInputs?.monthlyExpenses ?? effectiveExpenses
-  const displayPension = planInputs?.pensionMonthly ?? effectivePension
+  const amount = amountIn(effectiveCurrency)
+  const detailsAmount = amountIn(projection?.currency || effectiveCurrency)
+  const displayExpenses = planInputs?.monthlyExpenses ?? figures.monthlyExpenses
+  const displayPension = planInputs?.pensionMonthly ?? figures.pensionMonthly
   const displaySocialSecurity =
-    planInputs?.socialSecurityMonthly ?? effectiveSocialSecurity
+    planInputs?.socialSecurityMonthly ?? figures.socialSecurityMonthly
   const displayOtherIncome =
-    planInputs?.otherIncomeMonthly ?? effectiveOtherIncome
-  const displayRentalIncome =
-    planInputs?.rentalIncomeMonthly ??
-    rentalIncome?.totalMonthlyInPlanCurrency ??
-    0
+    planInputs?.otherIncomeMonthly ?? figures.otherIncomeMonthly
+  const displayRentalIncome = planInputs?.rentalIncomeMonthly ?? 0
   const displayTarget = planInputs?.targetBalance ?? effectiveTarget ?? 0
-
-  // Net monthly need: expenses minus all guaranteed income sources.
-  const displayNetMonthlyNeed = Math.max(
-    0,
-    displayExpenses -
-      displayPension -
-      displaySocialSecurity -
-      displayOtherIncome -
-      displayRentalIncome,
-  )
 
   // Backend-driven: is the pension stream inflation-indexed? When false (the
   // common case for employer pensions) we flag the figure as fixed nominal so
@@ -127,19 +112,18 @@ export default function DetailsTabContent({
   )
 
   // --- Tile 1: Projected funds at retirement ---
-  // Logic mirrors SpendableAtIndependenceCard.
-  const fundsTileValue = projection?.preRetirementAccumulation
-    ?.liquidAssetsAtRetirement
-    ? projection.preRetirementAccumulation.liquidAssetsAtRetirement -
-      excludedPensionFV * effectiveFxRate
-    : (liquidAssets + includedPensionFvDifferential) * effectiveFxRate
+  // Today's assets are no answer to what a projection would come to.
+  const fundsTileValue =
+    projection?.preRetirementAccumulation?.liquidAssetsAtRetirement ??
+    projection?.liquidAssets ??
+    null
 
-  const yearsUntilRetirement =
-    currentAge != null ? retirementAge - currentAge : 0
-  const fundsSub =
-    currentAge != null
-      ? `at independence · age ${retirementAge}${yearsUntilRetirement > 0 ? `, ${yearsUntilRetirement}yr` : ", now"}`
-      : undefined
+  const fundsSub = ((): string | undefined => {
+    if (currentAge == null) return undefined
+    if (retirementAge === undefined) return "at independence · age not set"
+    const years = retirementAge - currentAge
+    return `at independence · age ${retirementAge}, ${years > 0 ? `${years}yr` : "now"}`
+  })()
 
   // --- Tile 2: Sustainable spending ---
   const sustainableTileValue = projection?.sustainableMonthlyExpense
@@ -152,7 +136,7 @@ export default function DetailsTabContent({
       spendChip = "room to increase"
       spendChipTone = "positive"
     } else {
-      spendChip = `−${effectiveCurrency}${Math.round(Math.abs(spendAdjustment)).toLocaleString()}/mo vs plan`
+      spendChip = `−${amount(Math.abs(spendAdjustment))}/mo vs plan`
       spendChipTone = "negative"
     }
   }
@@ -164,7 +148,7 @@ export default function DetailsTabContent({
   if (!hideValues && projection?.sustainableFromToday != null) {
     spendSubParts.push(
       "from independence",
-      `or ${effectiveCurrency}${Math.round(projection.sustainableFromToday).toLocaleString()}/mo from today`,
+      `or ${amount(projection.sustainableFromToday)}/mo from today`,
     )
   }
   if (
@@ -173,7 +157,7 @@ export default function DetailsTabContent({
     projection.sustainableWithLiquidation !== sustainableTileValue
   ) {
     spendSubParts.push(
-      `or ${effectiveCurrency}${Math.round(projection.sustainableWithLiquidation).toLocaleString()}/mo with disposal`,
+      `or ${amount(projection.sustainableWithLiquidation)}/mo with disposal`,
     )
   }
   const spendSub = spendSubParts.length ? spendSubParts.join(" · ") : undefined
@@ -196,7 +180,7 @@ export default function DetailsTabContent({
         )}
 
       {/* Tile row (or DOB notice when age is unknown) */}
-      {currentAge == null ? (
+      {currentAge == null && !isSharedPlan ? (
         <SetDateOfBirthNotice />
       ) : (
         <div className="bg-white rounded-xl shadow-md p-6">
@@ -204,9 +188,7 @@ export default function DetailsTabContent({
             <KpiCard
               label="Projected funds at retirement"
               value={
-                hideValues
-                  ? HIDDEN_VALUE
-                  : `${effectiveCurrency}${Math.round(fundsTileValue).toLocaleString()}`
+                hideValues ? HIDDEN_VALUE : formatKnown(fundsTileValue, amount)
               }
               sub={fundsSub}
               tone="default"
@@ -214,11 +196,7 @@ export default function DetailsTabContent({
             {sustainableTileValue != null && (
               <KpiCard
                 label="Sustainable spending"
-                value={
-                  hideValues
-                    ? HIDDEN_VALUE
-                    : `${effectiveCurrency}${Math.round(sustainableTileValue).toLocaleString()}`
-                }
+                value={hideValues ? HIDDEN_VALUE : amount(sustainableTileValue)}
                 tone="positive"
                 chip={hideValues ? undefined : spendChip}
                 chipTone={spendChipTone}
@@ -230,10 +208,13 @@ export default function DetailsTabContent({
               value={
                 hideValues
                   ? HIDDEN_VALUE
-                  : `${detailsCurrency}${Math.round(displayNetMonthlyNeed).toLocaleString()}`
+                  : formatKnown(
+                      projection?.fiMetrics?.netMonthlyExpenses ?? null,
+                      detailsAmount,
+                    )
               }
               tone="default"
-              sub="expenses − guaranteed income"
+              sub="expenses − income paid now"
             />
           </div>
         </div>
@@ -279,9 +260,7 @@ export default function DetailsTabContent({
               <span
                 className={`font-medium ${hideValues ? "text-gray-500" : ""}`}
               >
-                {hideValues
-                  ? HIDDEN_VALUE
-                  : `${detailsCurrency}${Math.round(displayExpenses).toLocaleString()}`}
+                {hideValues ? HIDDEN_VALUE : detailsAmount(displayExpenses)}
               </span>
             </div>
             <div>
@@ -290,9 +269,7 @@ export default function DetailsTabContent({
                 <span
                   className={`font-medium ${hideValues ? "text-gray-500" : ""}`}
                 >
-                  {hideValues
-                    ? HIDDEN_VALUE
-                    : `${detailsCurrency}${Math.round(displayPension).toLocaleString()}`}
+                  {hideValues ? HIDDEN_VALUE : detailsAmount(displayPension)}
                 </span>
               </div>
               {pensionIndexed === false && displayPension > 0 && (
@@ -309,7 +286,7 @@ export default function DetailsTabContent({
               >
                 {hideValues
                   ? HIDDEN_VALUE
-                  : `${detailsCurrency}${Math.round(displaySocialSecurity).toLocaleString()}`}
+                  : detailsAmount(displaySocialSecurity)}
               </span>
             </div>
             <div className="flex justify-between">
@@ -317,9 +294,7 @@ export default function DetailsTabContent({
               <span
                 className={`font-medium ${hideValues ? "text-gray-500" : ""}`}
               >
-                {hideValues
-                  ? HIDDEN_VALUE
-                  : `${detailsCurrency}${Math.round(displayOtherIncome).toLocaleString()}`}
+                {hideValues ? HIDDEN_VALUE : detailsAmount(displayOtherIncome)}
               </span>
             </div>
             {displayRentalIncome > 0 && (
@@ -335,7 +310,7 @@ export default function DetailsTabContent({
                 >
                   {hideValues
                     ? HIDDEN_VALUE
-                    : `${detailsCurrency}${Math.round(displayRentalIncome).toLocaleString()}`}
+                    : detailsAmount(displayRentalIncome)}
                 </span>
               </div>
             )}
@@ -349,7 +324,7 @@ export default function DetailsTabContent({
                 <span className="text-gray-500">{"Inflation"}</span>
               </InfoTooltip>
               <span className="font-medium">
-                {(effectiveInflation * 100).toFixed(1)}%
+                {(figures.inflationRate * 100).toFixed(1)}%
               </span>
             </div>
             <div className="flex justify-between">
@@ -369,7 +344,9 @@ export default function DetailsTabContent({
                 <span className="text-gray-500">Blended Return Rate</span>
               </InfoTooltip>
               <span className="font-medium text-blue-600">
-                {(blendedReturnRate * 100).toFixed(1)}%
+                {formatKnown(planInputs?.blendedReturnRate ?? null, (rate) =>
+                  formatPercent(rate, 1),
+                )}
               </span>
             </div>
             {effectiveTarget && effectiveTarget > 0 && (
@@ -384,17 +361,13 @@ export default function DetailsTabContent({
                 <span
                   className={`font-medium ${hideValues ? "text-gray-500" : ""}`}
                 >
-                  {hideValues
-                    ? HIDDEN_VALUE
-                    : `${detailsCurrency}${Math.round(displayTarget).toLocaleString()}`}
+                  {hideValues ? HIDDEN_VALUE : detailsAmount(displayTarget)}
                 </span>
               </div>
             )}
             {journeyTarget != null && (
-              // journeyTarget is in the PLAN currency (svc-retire#282), not
-              // detailsCurrency (the FX-converted display currency) —
-              // labelling it with plan.expensesCurrency, not detailsCurrency,
-              // is what keeps this honest (OCR #4113948860).
+              // The journey's target is in the plan's currency (svc-retire#282),
+              // whatever currency the projection is in.
               <JourneyTargetHint
                 amount={journeyTarget}
                 currency={plan.expensesCurrency}

@@ -5,6 +5,7 @@ import type {
   RetirementPlan,
 } from "types/independence"
 import { currencySymbolFor } from "@lib/formatters"
+import { saleSentencesByAge } from "@lib/independence/propertySales"
 import { money } from "@lib/independence/report/buildReport"
 import { buildJourneyReport } from "@lib/independence/report/buildJourneyReport"
 import type { AssetBreakdown } from "../useAssetBreakdown"
@@ -41,6 +42,8 @@ export interface JourneyReportProps {
   mc: MonteCarloResult | null
   /** Seed sent with the Monte Carlo request; printed for reproducibility. */
   seed?: number
+  /** The owner's choice never to sell property for want of money. */
+  neverSell: boolean
   /** Message from a failed Monte Carlo run; distinguishes failed from not run. */
   mcError?: string | null
   hideValues: boolean
@@ -55,6 +58,7 @@ export default function JourneyReport({
   projection,
   mc,
   seed,
+  neverSell,
   mcError = null,
   hideValues,
   stagePlans,
@@ -69,16 +73,18 @@ export default function JourneyReport({
         journeyName,
         projection,
         mc,
+        neverSell,
         currencySymbol: sym,
         seed,
       }),
-    [journeyName, projection, mc, sym, seed],
+    [journeyName, projection, mc, sym, seed, neverSell],
   )
   const m = (s: string): string => maskMoney(s, sym, hideValues)
   const planById = new Map(stagePlans.map((p) => [p.id, p]))
   const stageName = new Map(
     projection.phases.map((p) => [p.planId, p.planName]),
   )
+  const homeSold = saleSentencesByAge(projection)
   // Accumulation rows carry the first stage's planId, but they are the
   // working years before any stage begins.
   const yearRows: YearTableRow[] = [
@@ -100,6 +106,7 @@ export default function JourneyReport({
     expenses: r.expenses,
     ending: r.endingBalance,
     total: r.totalWealth,
+    notes: homeSold.get(r.age),
   }))
 
   return (
@@ -193,6 +200,7 @@ export default function JourneyReport({
                 stageLabel={`Stage ${i + 1} · ${s.name} · ages ${s.ages}`}
                 assets={assets}
                 displayCurrency={currency}
+                neverSell={neverSell}
                 hideValues={hideValues}
               />
             )

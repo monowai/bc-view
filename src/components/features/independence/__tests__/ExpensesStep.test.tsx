@@ -1,3 +1,4 @@
+import { forgetFxRates } from "@hooks/useFxRate"
 import React from "react"
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom"
@@ -680,6 +681,7 @@ describe("ExpensesStep", () => {
         error: null,
         isLoading: false,
       }
+      forgetFxRates()
       mockFetch.mockReset()
       mockFetch.mockResolvedValue({
         json: () =>
@@ -813,6 +815,61 @@ describe("ExpensesStep", () => {
           "RM9,570",
         )
       })
+    })
+
+    const pickCurrency = (code: string): void => {
+      fireEvent.change(screen.getByRole("combobox", { name: /view in/i }), {
+        target: { value: code },
+      })
+    }
+
+    it("converts nothing at the rate of the currency picked before", async () => {
+      currenciesSwrReturn = {
+        data: {
+          data: [
+            ...mockCurrencies.data,
+            { code: "MYR", name: "Ringgit", symbol: "RM" },
+          ],
+        },
+        error: null,
+        isLoading: false,
+      }
+      render(
+        <TestWrapper expensesCurrency="SGD" expenses={expenses}>
+          <div />
+        </TestWrapper>,
+      )
+      goToDetailedTab()
+      pickCurrency("NZD")
+      expect(await screen.findByTestId("converted-total")).toHaveTextContent(
+        "NZ$3,770",
+      )
+
+      mockFetch.mockReturnValue(new Promise(() => {}))
+      pickCurrency("MYR")
+      expect(screen.queryByTestId("converted-total")).not.toBeInTheDocument()
+      expect(screen.queryByText(/no rate/i)).not.toBeInTheDocument()
+    })
+
+    it("says so when there is no rate, and keeps the plan's own amounts", async () => {
+      mockFetch.mockResolvedValue({
+        json: () => Promise.resolve({ data: { rates: {} } }),
+      })
+      render(
+        <TestWrapper expensesCurrency="SGD" expenses={expenses}>
+          <div />
+        </TestWrapper>,
+      )
+      goToDetailedTab()
+      pickCurrency("NZD")
+
+      expect(
+        await screen.findByText(
+          "There is no rate for NZD just now, so the amounts are in SGD.",
+        ),
+      ).toBeInTheDocument()
+      expect(screen.getByText("S$2,900")).toBeInTheDocument()
+      expect(screen.queryByTestId("converted-total")).not.toBeInTheDocument()
     })
 
     it("shows the rate it converted at so the number is auditable", async () => {

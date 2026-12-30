@@ -53,7 +53,12 @@ jest.mock("../useHomeWealth", () => ({
 }))
 
 jest.mock("../useHomeIndependence", () => ({
-  useHomeIndependence: () => ({ projection: null, failed: false, test: null }),
+  useHomeIndependence: () => ({
+    projection: null,
+    neverSell: false,
+    failed: false,
+    test: null,
+  }),
 }))
 
 const PAY_DATE = "2026-12-25"

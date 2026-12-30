@@ -97,7 +97,8 @@ const row = (
 
 function renderList(): void {
   const ctx = {
-    displayCurrency: "SGD",
+    // just chosen; the projection is still in SGD
+    displayCurrency: "NZD",
     isLoading: false,
     projection: {
       displayCurrency: "SGD",

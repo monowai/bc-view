@@ -120,12 +120,10 @@ describe("ResidencePhasePicker", () => {
       deleteConfig: jest.fn(),
       getConfigForAsset: jest.fn(),
       getTotalRentalByCurrency: jest.fn(() => ({})),
-      getNetRentalByCurrency: jest.fn(() => ({})),
       getConfigsByLiquidationOrder: jest.fn(() => []),
       isComposite: jest.fn(() => false),
       getCompositeConfigs: jest.fn(() => []),
       getCompositeTotal: jest.fn(() => 0),
-      getCompositeLiquidTotal: jest.fn(() => 0),
     })
   })
 

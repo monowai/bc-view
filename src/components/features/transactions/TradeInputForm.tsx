@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from "react"
+import { completeValue } from "@lib/leftOut"
 import { Controller, useForm } from "react-hook-form"
 import { yupResolver } from "@hookform/resolvers/yup"
 import { Portfolio, QuickSellData, BrokerWithAccounts } from "types/beancounter"
@@ -120,7 +121,8 @@ const TradeInputForm: React.FC<{
   // Aggregate context: the trade lands in `portfolio`, but weights should be
   // expressed against the whole aggregate. When set, these drive the displayed
   // current weight and the target-weight slider instead of `portfolio.marketValue`.
-  weightBasisMarketValue?: number
+  /** Null when the holdings' total is not known: nothing can be weighed. */
+  weightBasisMarketValue?: number | null
   currentWeightOverride?: number | null
   // Edit mode props - when transaction is provided, form is in edit mode
   editMode?: EditModeProps
@@ -391,7 +393,12 @@ const TradeInputForm: React.FC<{
 
   // Weight basis: aggregate market value when supplied (aggregated view),
   // otherwise the single portfolio's own market value.
-  const weightBasis = weightBasisMarketValue ?? portfolio.marketValue
+  // The sizing helpers weigh nothing against 0. A total that is not known must
+  // not fall back to the portfolio's own, which is a different valuation.
+  const weightBasis =
+    (weightBasisMarketValue === undefined
+      ? completeValue(portfolio)
+      : weightBasisMarketValue) ?? 0
   // `price` is the asset's trade currency but `weightBasis` is base currency.
   // fxRate (trade->base) reconciles them so weights/target-sizing are correct
   // for foreign-currency holdings. Defaults to 1 for same-currency positions.

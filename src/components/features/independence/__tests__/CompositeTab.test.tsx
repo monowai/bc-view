@@ -7,7 +7,9 @@ import type {
   CompositeProjectionResult,
   UserIndependenceSettings,
 } from "types/independence"
-import { makePlan } from "@test-fixtures/independence"
+import { fixtureMonteCarloResult } from "../__fixtures__/monteCarloResult"
+import { VALUATION_NOT_KNOWN } from "@lib/independence/compositeOutlook"
+import { makePlan, makePropertyChoice } from "@test-fixtures/independence"
 
 // Mock recharts: in JSDOM the real ResponsiveContainer has width/height 0
 // and logs "The width(-1) and height(-1) of chart should be greater than 0".
@@ -161,6 +163,7 @@ describe("CompositeTab", () => {
       compositeWorkScenarioId: undefined,
       setCompositeWorkScenarioId: jest.fn(),
       refreshProjection: jest.fn(),
+      property: makePropertyChoice(),
       currentAge: 58,
       projection: undefined,
       scenarios: undefined,
@@ -237,6 +240,83 @@ describe("CompositeTab", () => {
     expect(screen.getAllByRole("combobox")).toHaveLength(1)
   })
 
+  describe("the property choice", () => {
+    const tick = (): HTMLElement =>
+      screen.getByRole("checkbox", {
+        name: /never sell my property to cover spending/i,
+      })
+
+    const mockStressTest = (result: unknown): jest.Mock => {
+      const runSimulation = jest.fn()
+      jest
+        .requireMock(
+          "@components/features/independence/useCompositeMonteCarloSimulation",
+        )
+        .useCompositeMonteCarloSimulation.mockReturnValue({
+          result,
+          neverSellIlliquid: false,
+          isRunning: false,
+          error: null,
+          runSimulation,
+        })
+      return runSimulation
+    }
+    afterEach(() => mockStressTest(null))
+
+    it("is one tick, above both the projection's chart and the stress test", () => {
+      mockProjection({
+        projection: makeProjection(),
+        property: makePropertyChoice({ neverSell: true }),
+      })
+      render(<CompositeTab plans={plans} settings={settings} />)
+
+      expect(tick()).toBeChecked()
+      expect(screen.getAllByRole("checkbox")).toHaveLength(1)
+      expect(
+        tick().compareDocumentPosition(
+          screen.getByText("Your wealth over time"),
+        ),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    })
+
+    it("runs a stress test already on the page again", async () => {
+      const setNeverSell = jest.fn()
+      const runSimulation = mockStressTest(fixtureMonteCarloResult)
+      mockProjection({
+        projection: makeProjection(),
+        property: makePropertyChoice({ setNeverSell }),
+      })
+      render(<CompositeTab plans={plans} settings={settings} />)
+      await userEvent.click(tick())
+
+      expect(setNeverSell).toHaveBeenCalledWith(true)
+      expect(runSimulation).toHaveBeenCalledTimes(1)
+      expect(runSimulation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          iterations: fixtureMonteCarloResult.iterations,
+          neverSellIlliquid: true,
+        }),
+      )
+    })
+
+    it("runs no stress test nobody asked for", async () => {
+      const runSimulation = mockStressTest(null)
+      mockProjection({ projection: makeProjection() })
+      render(<CompositeTab plans={plans} settings={settings} />)
+      await userEvent.click(tick())
+      expect(runSimulation).not.toHaveBeenCalled()
+    })
+
+    it("says when it could not be saved", () => {
+      mockProjection({
+        projection: makeProjection(),
+        property: makePropertyChoice({ saveFailed: true }),
+      })
+      render(<CompositeTab plans={plans} settings={settings} />)
+      expect(screen.getByRole("alert")).toHaveTextContent(/could not be saved/)
+    })
+  })
+
   it("keeps the year-by-year ledger closed until asked for", () => {
     mockProjection({ projection: makeProjection() })
     const { container } = render(
@@ -296,8 +376,22 @@ describe("CompositeTab", () => {
     expect(screen.queryByText("Nothing to project yet")).not.toBeInTheDocument()
   })
 
+  it.each(["plan", "stages"] as const)(
+    "asks for the date of birth the stages need, in %s mode",
+    (mode) => {
+      mockProjection({ phases: [], needsBirthDate: true })
+      render(<CompositeTab plans={plans} settings={settings} mode={mode} />)
+      expect(
+        screen.getByRole("link", { name: /Set date of birth/ }),
+      ).toHaveAttribute("href", "/independence?view=profile")
+      expect(
+        screen.queryByText(/Nothing to project yet|No stages yet/),
+      ).not.toBeInTheDocument()
+    },
+  )
+
   it("surfaces a projection error", () => {
-    mockProjection({ error: "svc-retire said no" })
+    mockProjection({ error: new Error("svc-retire said no") })
     render(<CompositeTab plans={plans} settings={settings} />)
     expect(screen.getByText("svc-retire said no")).toBeInTheDocument()
   })
@@ -359,5 +453,62 @@ describe("CompositeTab", () => {
     render(<CompositeTab plans={plans} settings={settings} />)
     expect(screen.queryByText(/Plan narrative/)).not.toBeInTheDocument()
     expect(document.querySelector("textarea")).toBeNull()
+  })
+
+  it("shows no verdict or years when the plan was worked out without what is held", () => {
+    const { useCompositeProjection } = jest.requireMock(
+      "@components/features/independence/useCompositeProjection",
+    )
+    ;(useCompositeProjection as jest.Mock).mockReturnValue({
+      phases: [{ planId: "p1", fromAge: 60 }],
+      displayCurrency: "SGD",
+      excludedPlanIds: new Set(),
+      projection: {
+        ...makeProjection(),
+        isSustainable: false,
+        depletionAge: 60,
+        warnings: ["VALUATION_UNAVAILABLE"],
+      },
+      isLoading: false,
+      isSettled: true,
+      error: null,
+    })
+    render(<CompositeTab plans={[makePlan()]} settings={settings} />)
+
+    expect(screen.getByRole("alert")).toHaveTextContent(VALUATION_NOT_KNOWN)
+    expect(screen.queryByText(/runs out/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/year-by-year/)).not.toBeInTheDocument()
+  })
+
+  it("keeps the verdict and names what it was worked out without", () => {
+    const { useCompositeProjection } = jest.requireMock(
+      "@components/features/independence/useCompositeProjection",
+    )
+    ;(useCompositeProjection as jest.Mock).mockReturnValue({
+      phases: [{ planId: "p1", fromAge: 60 }],
+      displayCurrency: "SGD",
+      excludedPlanIds: new Set(),
+      projection: {
+        ...makeProjection(),
+        leftOut: [
+          { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+        ],
+        warnings: ["A_LATER_CODE"],
+        unreachedSales: [
+          { planId: "p1", assetId: "a1", disposalAge: 97, description: "Home" },
+        ],
+      },
+      isLoading: false,
+      isSettled: true,
+      error: null,
+    })
+    render(<CompositeTab plans={[makePlan()]} settings={settings} />)
+
+    expect(screen.getByRole("alert")).toHaveTextContent("without Acme")
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded")
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "sale of Home at age 97",
+    )
+    expect(screen.getByText(/year-by-year/)).toBeInTheDocument()
   })
 })

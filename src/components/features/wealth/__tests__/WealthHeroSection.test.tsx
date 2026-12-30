@@ -19,6 +19,7 @@ function makeSummary(overrides: Partial<WealthSummary> = {}): WealthSummary {
     flowsOutOnDay: 0,
     portfolioCount: 1,
     healthcareReserve: 0,
+    standaloneCompositeValue: 0,
     classificationBreakdown: [],
     portfolioBreakdown: [],
     ...overrides,
@@ -50,6 +51,62 @@ describe("WealthHeroSection — whole units", () => {
   it("shows the net worth without cents", () => {
     renderHero(makeSummary({ totalValue: 1_864_645.33 }))
     expect(screen.getByText("1,864,645")).toBeInTheDocument()
+  })
+})
+
+describe("WealthHeroSection — a holding without a price", () => {
+  it("names what the net worth leaves out, outside the link to the holdings", () => {
+    renderHero(
+      makeSummary({
+        totalValue: 96_380,
+        leftOut: [
+          { assetId: "a", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+        ],
+      }),
+    )
+    expect(screen.getByText("96,380")).toBeInTheDocument()
+    expect(screen.getByText("without Acme").closest("a")).toBeNull()
+  })
+
+  it("names a pension restated today beside the change only, as its value counts", () => {
+    renderHero(
+      makeSummary({
+        totalGainOnDay: 2_500,
+        leftOut: [
+          { assetId: "p", code: "PEN", name: "Pension", reason: "NO_COST" },
+        ],
+      }),
+    )
+    expect(
+      screen.getByText("without Pension").closest("[data-testid]"),
+    ).toHaveAttribute("data-testid", "net-worth-today")
+  })
+})
+
+describe("WealthHeroSection — accounts in no portfolio", () => {
+  const shares = [
+    { classification: "Investment", value: 60_000, percentage: 100 },
+  ]
+  const note = /Not in the bar/
+
+  it("says what the bar leaves out of the net worth above it", () => {
+    renderHero(
+      makeSummary({
+        totalValue: 90_000,
+        standaloneCompositeValue: 30_000,
+        classificationBreakdown: shares,
+      }),
+    )
+    expect(screen.getByText(note)).toHaveTextContent(
+      "Not in the bar: $30,000 in accounts outside your portfolios",
+    )
+  })
+
+  it("says nothing when the bar is of the whole net worth", () => {
+    renderHero(
+      makeSummary({ totalValue: 60_000, classificationBreakdown: shares }),
+    )
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
   })
 })
 
@@ -247,5 +304,44 @@ describe("WealthHeroSection — Healthcare Reserve", () => {
   it("hides the Healthcare Reserve line when summary.healthcareReserve is zero", () => {
     renderHero(makeSummary({ healthcareReserve: 0 }))
     expect(screen.queryByText(/Healthcare Reserve/)).not.toBeInTheDocument()
+  })
+})
+
+describe("WealthHeroSection — not known", () => {
+  it("shows dashes and draws no bar when something held has no value", () => {
+    const group = (
+      classification: string,
+      percentage: number | null,
+    ): WealthSummary["classificationBreakdown"][number] =>
+      ({
+        classification,
+        value: null,
+        percentage,
+      }) as unknown as WealthSummary["classificationBreakdown"][number]
+    const { container } = renderHero(
+      makeSummary({
+        totalValue: null,
+        healthcareReserve: null,
+        classificationBreakdown: [group("Cash", null), group("Investment", 40)],
+      }),
+    )
+    // total, healthcare reserve, the share of cash
+    expect(screen.getAllByText("–").length).toBeGreaterThanOrEqual(2)
+    expect(container.querySelector('[style*="width"]')).toBeNull()
+    expect(container).not.toHaveTextContent("0%–")
+  })
+  it("gives the shares to one place, so that together they read as 100%", () => {
+    renderHero(
+      makeSummary({
+        classificationBreakdown: [
+          { classification: "Investment", value: 505, percentage: 50.5 },
+          { classification: "Property", value: 476, percentage: 47.6 },
+          { classification: "Cash", value: 19, percentage: 1.9 },
+        ],
+      }),
+    )
+    for (const share of ["50.5%", "47.6%", "1.9%"]) {
+      expect(screen.getByText(share)).toBeInTheDocument()
+    }
   })
 })

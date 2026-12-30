@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react"
 import { Currency, FxResponse } from "types/beancounter"
-import { useDefaultDisplayCurrency } from "@hooks/useDefaultDisplayCurrency"
+import {
+  type DisplayCurrencyChoice,
+  useDisplayCurrency,
+} from "@hooks/useDisplayCurrency"
 import { postFxRates } from "@utils/api/client/fx"
 
-interface UseFxRatesResult {
-  displayCurrency: Currency | null
-  setDisplayCurrency: (currency: Currency) => void
+interface UseFxRatesResult extends DisplayCurrencyChoice {
   fxRates: Record<string, number>
   fxReady: boolean
 }
@@ -33,16 +34,10 @@ export function useFxRates(
   currencies: Currency[],
   sourceCurrencyCodes: string[],
 ): UseFxRatesResult {
-  const defaultDisplayCurrency = useDefaultDisplayCurrency(
+  const { displayCurrency, setDisplayCurrency } = useDisplayCurrency(
     currencies,
     sourceCurrencyCodes,
   )
-
-  // User can override the default; null means "follow default".
-  const [overrideCurrency, setOverrideCurrency] = useState<Currency | null>(
-    null,
-  )
-  const displayCurrency = overrideCurrency ?? defaultDisplayCurrency
 
   // Trivial fx rate computation that doesn't require a network call:
   // - no source currencies → empty map
@@ -94,7 +89,13 @@ export function useFxRates(
         setAsyncRates(rates)
         setAsyncFetchKey(expectedKey)
       })
-      .catch(console.error)
+      .catch((err) => {
+        console.error("Failed to fetch FX rates:", err)
+        if (cancelled) return
+        // Known by now: there are none but the display currency's own.
+        setAsyncRates({ [displayCurrency.code]: 1 })
+        setAsyncFetchKey(expectedKey)
+      })
 
     return () => {
       cancelled = true
@@ -119,7 +120,7 @@ export function useFxRates(
 
   return {
     displayCurrency,
-    setDisplayCurrency: setOverrideCurrency,
+    setDisplayCurrency,
     fxRates,
     fxReady,
   }

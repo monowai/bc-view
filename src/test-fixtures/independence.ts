@@ -16,7 +16,15 @@ import type {
   UserIndependenceSettings,
   WorkScenario,
 } from "types/independence"
+import type { PropertyChoice } from "@components/features/independence/usePropertyChoice"
 import type { CompositeProjectionValue } from "@components/features/independence/composite/CompositeProjectionContext"
+
+/** svc-retire's refusal of a plan with pay whose owner set no retirement age. */
+export const retirementAgeMissing = {
+  message:
+    "Set the age you plan to retire at: a plan with pay needs to know when it stops",
+  code: "RETIREMENT_AGE_MISSING",
+}
 
 /** A complete RetirementPlan (phase) as svc-retire returns it. */
 export function makePlan(
@@ -70,11 +78,13 @@ export function makeCompositeCtx(
     compositeWorkScenarioId: undefined,
     setCompositeWorkScenarioId: jest.fn(),
     refreshProjection: jest.fn(),
+    needsBirthDate: false,
     projection: undefined,
     scenarios: undefined,
     isLoading: false,
     isSettled: true,
     error: null,
+    property: makePropertyChoice(),
     mc: {
       result: null,
       neverSellIlliquid: false,
@@ -82,6 +92,19 @@ export function makeCompositeCtx(
       error: null,
       run: jest.fn(),
     },
+    ...overrides,
+  }
+}
+
+/** The owner's choice about selling property, stored as "may be sold". */
+export function makePropertyChoice(
+  overrides: Partial<PropertyChoice> = {},
+): PropertyChoice {
+  return {
+    neverSell: false,
+    isSaving: false,
+    saveFailed: false,
+    setNeverSell: jest.fn(),
     ...overrides,
   }
 }

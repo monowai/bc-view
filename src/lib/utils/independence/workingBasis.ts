@@ -1,9 +1,13 @@
 import type {
   CompositeProjectionResult,
-  RetirementPlan,
   RetirementProjection,
 } from "types/independence"
+import {
+  propertySales,
+  type PropertySaleAge,
+} from "@lib/independence/propertySales"
 import { compositeAnswers } from "@lib/independence/compositeAnswers"
+import { yearsAgreeing } from "@lib/independence/fiCalculations"
 import {
   type HeadlineGauge,
   pickHeadlineGauge,
@@ -14,11 +18,13 @@ export interface WorkingOutlook {
   headline: HeadlineGauge
   /** Liquid assets have reached the independence number. */
   independent: boolean
-  /** Whole years until independence; null when the projection never gets there. */
+  /** Whole years until independence; null when not known or never. */
   yearsToFi: number | null
   fiAge: number | null
-  /** Age at which property is sold to fund spending; undefined when it never is. */
-  liquidationAge: number | undefined
+  /** The first sale of property; undefined when it is never sold. */
+  propertySale: PropertySaleAge | undefined
+  /** Age the money runs out; undefined when it lasts. */
+  depletionAge: number | undefined
   /** Whether any non-spendable value is carried into retirement; undefined when not stated. */
   hasProperty: boolean | undefined
   /** The independence number, in the basis currency; undefined when not stated. */
@@ -42,44 +48,33 @@ export interface WorkingBasis {
   outlook: WorkingOutlook | null
 }
 
-/**
- * The plan's net contribution, by the formula svc-retire uses: the surplus
- * includes bonus and is net of taxes. Stands in only until the phase
- * projection echoes the figure.
- */
-function planContribution(plan: RetirementPlan): number {
-  const surplus =
-    (plan.workingIncomeMonthly ?? 0) +
-    (plan.bonusMonthly ?? 0) -
-    (plan.workingExpensesMonthly ?? 0) -
-    (plan.taxesMonthly ?? 0)
-  return Math.max(surplus * (plan.investmentAllocationPercent ?? 0.8), 0)
-}
-
 /** One phase, projected alone for the whole horizon. */
 export function phaseWorkingBasis(
   projection: RetirementProjection | null,
-  plan: RetirementPlan,
 ): WorkingBasis {
-  const monthlyContribution =
-    projection?.preRetirementAccumulation?.monthlyContribution ??
-    planContribution(plan)
   if (!projection) {
-    return { currency: undefined, monthlyContribution, outlook: null }
+    return {
+      currency: undefined,
+      monthlyContribution: undefined,
+      outlook: null,
+    }
   }
   const fi = projection.fiMetrics
   return {
     currency: projection.currency,
-    monthlyContribution,
+    monthlyContribution:
+      projection.preRetirementAccumulation?.monthlyContribution,
     outlook: {
       headline: pickHeadlineGauge(projection.effectiveHeadlineMetric, fi),
       independent: fi?.isFinanciallyIndependent ?? false,
-      yearsToFi:
-        fi?.realYearsToFi != null ? Math.round(fi.realYearsToFi) : null,
+      yearsToFi: yearsAgreeing(
+        fi?.realYearsToFi,
+        projection.planInputs?.currentAge,
+        projection.fiAchievementAge,
+      ),
       fiAge: projection.fiAchievementAge ?? null,
-      liquidationAge: projection.yearlyProjections?.find(
-        (year) => year.propertyLiquidated,
-      )?.age,
+      propertySale: propertySales(projection)[0],
+      depletionAge: projection.depletionAge ?? undefined,
       hasProperty: (projection.nonSpendableAtRetirement ?? 0) > 0,
       fiNumber: fi?.fiNumber,
       gapToFi: fi?.gapToFi,
@@ -109,10 +104,11 @@ export function journeyWorkingBasis(
       independent: answers?.isAchieved ?? false,
       yearsToFi: answers?.yearsToFi ?? null,
       fiAge: answers?.fiCrossingAge ?? null,
-      liquidationAge: projection.liquidationAge,
+      propertySale: propertySales(projection)[0],
+      depletionAge: projection.depletionAge ?? undefined,
       hasProperty: carried == null ? undefined : carried > 0,
-      fiNumber: projection.fiNumber ?? undefined,
-      gapToFi: projection.gapToFi ?? undefined,
+      fiNumber: answers?.fiNumber ?? undefined,
+      gapToFi: answers?.gap ?? undefined,
       savingsRate: projection.savingsRate ?? undefined,
     },
   }

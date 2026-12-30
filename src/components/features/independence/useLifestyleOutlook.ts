@@ -9,6 +9,7 @@ import {
 } from "@lib/independence/lifestyleSummary"
 import type { ProjectionResponse } from "types/independence"
 import { projectionKey } from "@utils/api/client/independence"
+import { throwIfFailed } from "@utils/api/client/request"
 
 /**
  * The lifestyle read for the end of onboarding.
@@ -37,7 +38,7 @@ export function useLifestyleOutlook(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ currency }),
       })
-      if (!res.ok) throw new Error("Failed to fetch projection")
+      await throwIfFailed(res, "Failed to fetch projection")
       return res.json()
     },
   )

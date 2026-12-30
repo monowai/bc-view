@@ -112,7 +112,6 @@ describe("useIndependencePlanData", () => {
     const { result } = renderHook(() => useIndependencePlanData("plan-1"))
 
     expect(result.current.quickScenarios).toEqual([])
-    expect(result.current.availableCurrencies).toEqual([])
   })
 
   it("skips SWR calls when id is undefined", () => {

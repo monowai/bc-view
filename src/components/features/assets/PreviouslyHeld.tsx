@@ -1,7 +1,13 @@
 import React from "react"
 import useSWR from "swr"
 import { simpleFetcher, tradeKeyMulti } from "@utils/api/fetchHelper"
-import { formatDate, formatMoney, formatPrice } from "@lib/formatters"
+import {
+  formatDate,
+  formatKnown,
+  formatPrice,
+  formatSignedMoney,
+  gainLossClass,
+} from "@lib/formatters"
 import { Portfolio, Position, Transaction } from "types/beancounter"
 
 export interface ClosedHolding {
@@ -99,14 +105,10 @@ export default function PreviouslyHeld({
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums hidden md:table-cell">
                   {trade ? (
-                    <span
-                      className={
-                        trade.realisedGain >= 0
-                          ? "text-emerald-700"
-                          : "text-red-600"
-                      }
-                    >
-                      {`${trade.realisedGain > 0 ? "+" : ""}${formatMoney(trade.realisedGain, trade.currency.code)}`}
+                    <span className={gainLossClass(trade.realisedGain)}>
+                      {formatKnown(trade.realisedGain, (gain) =>
+                        formatSignedMoney(gain, trade.currency.code),
+                      )}
                     </span>
                   ) : (
                     "-"

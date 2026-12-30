@@ -25,6 +25,10 @@ export const formatMoney = (value: number, currency: string): string =>
     maximumFractionDigits: 2,
   }).format(value)
 
+/** {@link formatMoney} of a gain, which leads with a "+". */
+export const formatSignedMoney = (value: number, currency: string): string =>
+  `${value > 0 ? "+" : ""}${formatMoney(value, currency)}`
+
 // Unit prices carry more places than money; show what was entered.
 const PRICE_DISPLAY_DECIMALS = 6
 
@@ -58,6 +62,12 @@ export const formatPercent = (value: number, fractionDigits = 2): string => {
 /** Stands for a figure that is not known. */
 export const NO_FIGURE = "–"
 
+/** A figure as `format` writes it, or [NO_FIGURE] when it is not known. */
+export const formatKnown = (
+  value: number | null,
+  format: (known: number) => string,
+): string => (value === null ? NO_FIGURE : format(value))
+
 /** The sign a signed figure leads with: "+", "-", or nothing for zero. */
 export const signOf = (value: number): string =>
   value > 0 ? "+" : value < 0 ? "-" : ""
@@ -78,14 +88,12 @@ export const formatSignedPercent = (
  * Format a number as percentage from a value that's already a percentage.
  * @param value - Numeric value already as percentage (e.g., 25 for 25%)
  * @param fractionDigits - Number of decimal places (default: 1)
- * @returns Formatted percentage string (e.g., "25.0%")
+ * @returns Formatted percentage string (e.g., "25.0%"), [NO_FIGURE] when not known
  */
 export const formatPercentValue = (
-  value: number,
+  value: number | null,
   fractionDigits = 1,
-): string => {
-  return `${value.toFixed(fractionDigits)}%`
-}
+): string => formatKnown(value, (v) => `${v.toFixed(fractionDigits)}%`)
 
 /**
  * Format an already-percent value to a whole number without rounding a
@@ -306,10 +314,24 @@ export const countOf = (n: number, noun: string): string =>
 
 /**
  * The status colour of a figure where more is better: a gain above zero, a loss below,
- * and [flat] (no status) at zero. Pass a shortfall's negation where less is better.
+ * and [flat] (no status) at zero or when not known. Pass a shortfall's negation where less is better.
  */
-export const signClass = (value: number, flat = "text-gray-900"): string =>
-  value > 0 ? "text-gain" : value < 0 ? "text-loss" : flat
+export const signClass = (
+  value: number | null,
+  flat = "text-gray-900",
+): string => {
+  if (value === null || value === 0) return flat
+  return value > 0 ? "text-gain" : "text-loss"
+}
+
+/** {@link signClass} in the emerald and red of the holdings tables. */
+export const signTone = (
+  value: number | null | undefined,
+  flat: string,
+): string => {
+  if (value == null || value === 0) return flat
+  return value > 0 ? "text-emerald-700" : "text-red-600"
+}
 
 /** An exchange rate as quoted: four decimals. */
 export const formatFxRate = (rate: number): string => rate.toFixed(4)

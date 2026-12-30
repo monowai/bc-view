@@ -41,6 +41,7 @@ const baseProps = {
   ages: { currentAge: 52, retirementAge: 60, lifeExpectancy: 90 },
   effectiveCurrency: "SGD",
   hideValues: false,
+  neverSell: false,
   lifestyle: null,
 }
 
@@ -71,6 +72,14 @@ describe("IndependenceReport", () => {
     expect(verdict).toHaveTextContent(/funds every year to age 90/)
   })
 
+  it("should say when the home is sold above that year of the table", () => {
+    render(<IndependenceReport {...baseProps} />)
+    const sale = screen.getByRole("cell", {
+      name: "Your home is sold at 72 to cover spending.",
+    })
+    expect(sale.closest("tr")?.nextElementSibling).toHaveTextContent(/^72/)
+  })
+
   it("should print the seed in the stress-test section", () => {
     render(<IndependenceReport {...baseProps} />)
     expect(screen.getByTestId("report-stress")).toHaveTextContent("4213")
@@ -99,7 +108,7 @@ describe("IndependenceReport", () => {
   it("should render the versioned footer", () => {
     render(<IndependenceReport {...baseProps} />)
     expect(screen.getByTestId("report-footer")).toHaveTextContent(
-      "Base plan · as of 2026-09-28 · report v0.3",
+      "Base plan · as of 2026-09-28 · report v0.5",
     )
   })
 

@@ -100,6 +100,9 @@ describe("ContributionsStep rental income FX", () => {
     render(<Wrapper />)
 
     expect(screen.queryByText("Property Rental")).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/^Not counted, as no exchange rate is known: /),
+    ).toBeInTheDocument()
   })
 })
 

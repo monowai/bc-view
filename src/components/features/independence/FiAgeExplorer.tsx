@@ -1,11 +1,12 @@
 import React from "react"
-import { calculateSavingsRate } from "@utils/independence/fiCalculations"
 
 export interface FiAgeExplorerProps {
   liquidAssets: number
   fiNumber: number
   currentAge: number
   monthlyInvestment: number
+  /** Percent of pay saved now, as svc-retire worked it out. */
+  currentSavingsRate: number
   workingIncomeMonthly: number
   realReturnRate: number
   currency: string
@@ -53,16 +54,13 @@ export default function FiAgeExplorer({
   fiNumber,
   currentAge,
   monthlyInvestment,
+  currentSavingsRate,
   workingIncomeMonthly,
   realReturnRate,
   currency,
 }: FiAgeExplorerProps): React.ReactElement {
   const [isExpanded, setIsExpanded] = React.useState(false)
   const [targetAge, setTargetAge] = React.useState(currentAge + 20)
-
-  // Current savings rate
-  const currentSavingsRate =
-    calculateSavingsRate(monthlyInvestment, workingIncomeMonthly) ?? 0
 
   const yearsToTarget = targetAge - currentAge
   const requiredMonthly = calculateRequiredMonthly(

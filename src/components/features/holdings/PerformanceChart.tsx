@@ -21,16 +21,23 @@ import {
   VALUE_AXIS_PROPS,
   formatFull as formatFullShared,
   formatTooltipDate,
+  percentOfCost,
   referenceLineProps,
 } from "@lib/chart/performanceConstants"
 import {
   formatCompactSymbol,
+  formatKnown,
   formatSignedPercent,
+  gainLossClass,
   NO_FIGURE,
   signClass,
 } from "@lib/formatters"
+import { namedOnly } from "@lib/leftOut"
+import { lessKnown, percentOf, timesKnown } from "@lib/known"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import Alert from "@components/ui/Alert"
+import LeftOutNote from "@components/ui/LeftOutNote"
+import NoGrowth, { hasNoGrowth } from "@components/features/holdings/NoGrowth"
 import { useUserPreferences } from "@contexts/UserPreferencesContext"
 import { marketAssetsKey } from "@utils/api/client/assets"
 import {
@@ -42,10 +49,16 @@ import { backfillPrices } from "@utils/api/client/prices"
 import GainAreaChart from "./GainAreaChart"
 import TabBar, { type TabItem } from "@components/ui/TabBar"
 
+/**
+ * What is there now less the money put in. Not the "Net Gain" of the header,
+ * which svc-position adds up from the holdings.
+ */
+const VALUE_LESS_CONTRIBUTIONS = "Value less contributions"
+
 type ChartTab = "gain" | "benchmark" | "guide"
 
 const CHART_TABS: readonly TabItem<ChartTab>[] = [
-  { id: "gain", label: "Investment Gain" },
+  { id: "gain", label: VALUE_LESS_CONTRIBUTIONS },
   { id: "benchmark", label: "vs Benchmark" },
   { id: "guide", label: "Guide" },
 ]
@@ -238,14 +251,14 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
     return { firstTradeDate, months: diffMonths }
   }, [firstTradeDate, months])
 
-  // Compute investment gain and in-window dividends for each data point
+  // Compute value less contributions and in-window dividends for each data point
   const gainSeries = useMemo(() => {
     if (series.length === 0) return []
     const baseDividends = series[0].cumulativeDividends
     return series.map((point) => ({
       ...point,
-      investmentGain: point.marketValue - point.netContributions,
-      windowDividends: point.cumulativeDividends - baseDividends,
+      investmentGain: lessKnown(point.marketValue, point.netContributions),
+      windowDividends: lessKnown(point.cumulativeDividends, baseDividends),
     }))
   }, [series])
 
@@ -256,14 +269,17 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
     return { current: last.growthOf1000, returnRate: last.cumulativeReturn }
   }, [series])
 
-  // Stats for Investment Gain and dividends
+  // Stats for value less contributions and dividends
   // Use in-window dividends (last - first) since cumulativeDividends is since inception
   const gainStats = useMemo(() => {
     if (series.length === 0) return null
     const first = series[0]
     const last = series[series.length - 1]
-    const gain = last.marketValue - last.netContributions
-    const windowDividends = last.cumulativeDividends - first.cumulativeDividends
+    const gain = lessKnown(last.marketValue, last.netContributions)
+    const windowDividends = lessKnown(
+      last.cumulativeDividends,
+      first.cumulativeDividends,
+    )
     return {
       gain,
       marketValue: last.marketValue,
@@ -272,13 +288,17 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
     }
   }, [series])
 
+  const leftOut = data?.data?.leftOut
+  const isOutside = hasNoGrowth(series, leftOut)
+  const incomeLeftOut = namedOnly(data?.data?.incomeLeftOut)
   const hasDividends = (gainStats?.windowDividends ?? 0) > 0
 
   // Annualized dividend yield: (windowDividends / marketValue) * (12 / months)
   const dividendYield = useMemo(() => {
-    if (!hasDividends || !gainStats || gainStats.marketValue === 0) return null
-    return (
-      (gainStats.windowDividends / gainStats.marketValue) * (12 / months) * 100
+    if (!hasDividends || !gainStats) return null
+    return timesKnown(
+      percentOf(gainStats.windowDividends, gainStats.marketValue),
+      12 / months,
     )
   }, [hasDividends, gainStats, months])
 
@@ -288,8 +308,8 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
 
   const formatFull = (value: number): string => formatFullShared(value, sym)
 
-  const privateCompact = (value: number): string =>
-    hideValues ? HIDDEN : formatCompact(value)
+  const privateCompact = (value: number | null): string =>
+    hideValues ? HIDDEN : formatKnown(value, formatCompact)
 
   if (error) {
     return (
@@ -405,8 +425,14 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
           </div>
         )}
 
+        {!isOutside && (
+          <p className="px-6 pt-2 empty:hidden">
+            <LeftOutNote leftOut={leftOut} />
+          </p>
+        )}
+
         {/* Key metrics row */}
-        {growthStats && gainStats && (
+        {!isOutside && growthStats && gainStats && (
           <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-gray-100 px-2 py-4">
             {/* TWR Return */}
             <div className="px-4">
@@ -414,7 +440,7 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
                 TWR Return
               </div>
               <div
-                className={`text-2xl font-mono font-bold tracking-tight ${signClass(growthStats.returnRate ?? 0)}`}
+                className={`text-2xl font-mono font-bold tracking-tight ${signClass(growthStats.returnRate)}`}
               >
                 {formatSignedPercent(growthStats.returnRate)}
               </div>
@@ -437,28 +463,31 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
                 {privateCompact(gainStats.marketValue)}
               </div>
               <div className="text-xs text-gray-500 font-mono mt-0.5">
-                {hideValues ? HIDDEN : formatCompact(gainStats.contributed)}{" "}
-                contributed
+                {privateCompact(gainStats.contributed)} contributed
               </div>
             </div>
 
-            {/* Investment Gain */}
+            {/* Value less contributions */}
             <div className="px-4">
               <div className="text-micro font-medium text-gray-500 uppercase tracking-wider mb-1">
-                Investment Gain
+                {VALUE_LESS_CONTRIBUTIONS}
               </div>
               <div
-                className={`text-2xl font-mono font-bold tracking-tight ${gainStats.gain >= 0 ? "text-gain" : "text-loss"}`}
+                className={`text-2xl font-mono font-bold tracking-tight ${gainLossClass(gainStats.gain)}`}
               >
-                {gainStats.gain >= 0 ? "+" : ""}
+                {gainStats.gain !== null && gainStats.gain >= 0 ? "+" : ""}
                 {privateCompact(gainStats.gain)}
               </div>
               <div className="text-xs text-gray-500 font-mono mt-0.5">
-                {gainStats.windowDividends > 0 && dividendYield
-                  ? `incl. ${hideValues ? HIDDEN : formatCompact(gainStats.windowDividends)} dividends (${dividendYield.toFixed(2)}% yield)`
+                {(hasDividends && dividendYield) || incomeLeftOut.length > 0
+                  ? `incl. ${privateCompact(gainStats.windowDividends)} dividends${dividendYield ? ` (${dividendYield.toFixed(2)}% yield)` : ""}`
                   : gainStats.contributed !== 0
-                    ? `${((gainStats.gain / Math.abs(gainStats.contributed)) * 100).toFixed(1)}% on cost`
+                    ? `${percentOfCost(gainStats.gain, gainStats.contributed)} of contributions`
                     : "\u00A0"}
+                <LeftOutNote
+                  leftOut={incomeLeftOut}
+                  className="block font-sans"
+                />
               </div>
             </div>
           </div>
@@ -466,183 +495,191 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
       </div>
 
       {/* Chart tab bar + chart area */}
-      <div>
-        {/* Chart tabs */}
-        <div className="px-4 py-2 border-b border-gray-100">
-          <TabBar<ChartTab>
-            label="Performance charts"
-            size="sm"
-            active={activeChart}
-            onChange={setActiveChart}
-            tabs={CHART_TABS}
-          />
-        </div>
+      {isOutside ? (
+        <NoGrowth leftOut={leftOut} />
+      ) : (
+        <div>
+          {/* Chart tabs */}
+          <div className="px-4 py-2 border-b border-gray-100">
+            <TabBar<ChartTab>
+              label="Performance charts"
+              size="sm"
+              active={activeChart}
+              onChange={setActiveChart}
+              tabs={CHART_TABS}
+            />
+          </div>
 
-        {/* Chart / Guide area */}
-        <div className="p-4">
-          {activeChart === "benchmark" ? (
-            <div>
-              <div className="flex items-center gap-3 mb-3">
-                <label
-                  htmlFor="benchmark-index"
-                  className="text-xs text-gray-500"
-                >
-                  Compare against:
-                </label>
-                <select
-                  id="benchmark-index"
-                  value={selectedIndexId}
-                  onChange={(e) => setSelectedIndexId(e.target.value)}
-                  className="text-xs border border-gray-200 rounded px-2 py-1 bg-white focus:outline-none focus:ring-2 focus:ring-wealth-500"
-                >
-                  <option value="">— Select index —</option>
-                  {indexOptions.map((idx) => (
-                    <option key={idx.id} value={idx.id}>
-                      {idx.code} — {idx.name || idx.code}
-                    </option>
-                  ))}
-                </select>
-                {selectedIndexId && benchmarkLoading && (
-                  <span className="text-micro text-gray-500">loading…</span>
+          {/* Chart / Guide area */}
+          <div className="p-4">
+            {activeChart === "benchmark" ? (
+              <div>
+                <div className="flex items-center gap-3 mb-3">
+                  <label
+                    htmlFor="benchmark-index"
+                    className="text-xs text-gray-500"
+                  >
+                    Compare against:
+                  </label>
+                  <select
+                    id="benchmark-index"
+                    value={selectedIndexId}
+                    onChange={(e) => setSelectedIndexId(e.target.value)}
+                    className="text-xs border border-gray-200 rounded px-2 py-1 bg-white focus:outline-none focus:ring-2 focus:ring-wealth-500"
+                  >
+                    <option value="">— Select index —</option>
+                    {indexOptions.map((idx) => (
+                      <option key={idx.id} value={idx.id}>
+                        {idx.code} — {idx.name || idx.code}
+                      </option>
+                    ))}
+                  </select>
+                  {selectedIndexId && benchmarkLoading && (
+                    <span className="text-micro text-gray-500">loading…</span>
+                  )}
+                </div>
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={benchmarkChartData}>
+                      <XAxis {...DATE_AXIS_PROPS} />
+                      <YAxis
+                        {...VALUE_AXIS_PROPS}
+                        tickFormatter={(v: number) => v.toFixed(0)}
+                      />
+                      <Tooltip
+                        contentStyle={TOOLTIP_STYLE}
+                        labelFormatter={(label) =>
+                          formatTooltipDate(String(label))
+                        }
+                        formatter={(value, name) => [
+                          value == null ? "—" : Number(value).toFixed(2),
+                          String(name) === "portfolio"
+                            ? "Portfolio"
+                            : selectedIndexName || "Benchmark",
+                        ]}
+                      />
+                      <ReferenceLine
+                        {...referenceLineProps(1000, "Start (1000)")}
+                      />
+                      <Legend
+                        verticalAlign="top"
+                        height={24}
+                        iconType="plainline"
+                        formatter={(value: string) =>
+                          value === "portfolio"
+                            ? "Portfolio"
+                            : selectedIndexName || "Benchmark"
+                        }
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="portfolio"
+                        stroke={CHART_COLORS.accent}
+                        strokeWidth={2}
+                        dot={false}
+                        activeDot={ACTIVE_DOT}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="benchmark"
+                        stroke={CHART_COLORS.benchmark}
+                        strokeWidth={2}
+                        strokeDasharray="4 3"
+                        dot={false}
+                        connectNulls
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+                {!selectedIndexId && (
+                  <p className="text-micro text-gray-500 mt-2">
+                    Pick an index to overlay its Growth-of-1000 against your
+                    portfolio.
+                  </p>
                 )}
               </div>
-              <div className="h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={benchmarkChartData}>
-                    <XAxis {...DATE_AXIS_PROPS} />
-                    <YAxis
-                      {...VALUE_AXIS_PROPS}
-                      tickFormatter={(v: number) => v.toFixed(0)}
-                    />
-                    <Tooltip
-                      contentStyle={TOOLTIP_STYLE}
-                      labelFormatter={(label) =>
-                        formatTooltipDate(String(label))
-                      }
-                      formatter={(value, name) => [
-                        value == null ? "—" : Number(value).toFixed(2),
-                        String(name) === "portfolio"
-                          ? "Portfolio"
-                          : selectedIndexName || "Benchmark",
-                      ]}
-                    />
-                    <ReferenceLine
-                      {...referenceLineProps(1000, "Start (1000)")}
-                    />
-                    <Legend
-                      verticalAlign="top"
-                      height={24}
-                      iconType="plainline"
-                      formatter={(value: string) =>
-                        value === "portfolio"
-                          ? "Portfolio"
-                          : selectedIndexName || "Benchmark"
-                      }
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="portfolio"
-                      stroke={CHART_COLORS.accent}
-                      strokeWidth={2}
-                      dot={false}
-                      activeDot={ACTIVE_DOT}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="benchmark"
-                      stroke={CHART_COLORS.benchmark}
-                      strokeWidth={2}
-                      strokeDasharray="4 3"
-                      dot={false}
-                      connectNulls
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
+            ) : activeChart === "gain" ? (
+              <GainAreaChart
+                label={VALUE_LESS_CONTRIBUTIONS}
+                data={gainSeries}
+                gradientId="gainFill"
+                formatTick={formatCompact}
+                formatTooltipValue={(value) =>
+                  hideValues ? HIDDEN : formatFull(value)
+                }
+              />
+            ) : (
+              <div
+                className="grid gap-4 sm:grid-cols-2 text-xs text-gray-600 leading-relaxed"
+                data-testid="performance-guide"
+              >
+                <div>
+                  <h4 className="font-semibold text-gray-800 mb-1">
+                    TWR Return (Time-Weighted Return)
+                  </h4>
+                  <p>
+                    Measures how well the portfolio&apos;s investments
+                    performed, independent of when you added or withdrew money.
+                    It eliminates the effect of cash flow timing, making it
+                    ideal for comparing your portfolio against benchmarks or
+                    other managers.
+                  </p>
+                  <p className="mt-1.5 text-gray-500">
+                    Growth of {sym}1,000 shows what a hypothetical {sym}1,000
+                    invested at the start of the period would be worth today.
+                  </p>
+                </div>
+                <div>
+                  <h4 className="font-semibold text-gray-800 mb-1">
+                    XIRR (Personal Rate of Return)
+                  </h4>
+                  <p>
+                    Shown per holding in the table as &ldquo;IRR&rdquo;, this is
+                    the return a year that accounts for every deposit,
+                    withdrawal, and dividend you actually received. Held for
+                    less than a year, it is the return so far. Unlike TWR, it
+                    reflects <em>your</em> experience&mdash;including the timing
+                    and size of your contributions.
+                  </p>
+                  <p className="mt-1.5 text-gray-500">
+                    A positive XIRR means your money grew faster than it would
+                    in a zero-interest account; a negative value means it
+                    shrank.
+                  </p>
+                </div>
+                <div>
+                  <h4 className="font-semibold text-gray-800 mb-1">
+                    {VALUE_LESS_CONTRIBUTIONS}
+                  </h4>
+                  <p>
+                    The current market value minus your net contributions (total
+                    invested minus any withdrawals). It is not the Net Gain
+                    above the holdings, which adds up the gains and income of
+                    each holding.
+                  </p>
+                  <p className="mt-1.5 text-gray-500">
+                    The chart above plots this value over time so you can see
+                    how it has trended.
+                  </p>
+                </div>
+                <div>
+                  <h4 className="font-semibold text-gray-800 mb-1">
+                    Contributions &amp; Dividends
+                  </h4>
+                  <p>
+                    <strong>Net contributions</strong> are the total you&apos;ve
+                    put in minus anything you&apos;ve taken out.{" "}
+                    <strong>Dividends</strong> are cash payments from your
+                    holdings and are included in value less contributions. The
+                    annualised yield shown is based on dividends received during
+                    the selected period.
+                  </p>
+                </div>
               </div>
-              {!selectedIndexId && (
-                <p className="text-micro text-gray-500 mt-2">
-                  Pick an index to overlay its Growth-of-1000 against your
-                  portfolio.
-                </p>
-              )}
-            </div>
-          ) : activeChart === "gain" ? (
-            <GainAreaChart
-              data={gainSeries}
-              gradientId="gainFill"
-              formatTick={formatCompact}
-              formatTooltipValue={(value) =>
-                hideValues ? HIDDEN : formatFull(value)
-              }
-            />
-          ) : (
-            <div
-              className="grid gap-4 sm:grid-cols-2 text-xs text-gray-600 leading-relaxed"
-              data-testid="performance-guide"
-            >
-              <div>
-                <h4 className="font-semibold text-gray-800 mb-1">
-                  TWR Return (Time-Weighted Return)
-                </h4>
-                <p>
-                  Measures how well the portfolio&apos;s investments performed,
-                  independent of when you added or withdrew money. It eliminates
-                  the effect of cash flow timing, making it ideal for comparing
-                  your portfolio against benchmarks or other managers.
-                </p>
-                <p className="mt-1.5 text-gray-500">
-                  Growth of {sym}1,000 shows what a hypothetical {sym}1,000
-                  invested at the start of the period would be worth today.
-                </p>
-              </div>
-              <div>
-                <h4 className="font-semibold text-gray-800 mb-1">
-                  XIRR (Personal Rate of Return)
-                </h4>
-                <p>
-                  Shown per holding in the table as &ldquo;IRR&rdquo;, this is
-                  the return a year that accounts for every deposit, withdrawal,
-                  and dividend you actually received. Held for less than a year,
-                  it is the return so far. Unlike TWR, it reflects <em>your</em>{" "}
-                  experience&mdash;including the timing and size of your
-                  contributions.
-                </p>
-                <p className="mt-1.5 text-gray-500">
-                  A positive XIRR means your money grew faster than it would in
-                  a zero-interest account; a negative value means it shrank.
-                </p>
-              </div>
-              <div>
-                <h4 className="font-semibold text-gray-800 mb-1">
-                  Investment Gain
-                </h4>
-                <p>
-                  The difference between the current market value and your net
-                  contributions (total invested minus any withdrawals). This is
-                  the simple profit or loss in dollar terms.
-                </p>
-                <p className="mt-1.5 text-gray-500">
-                  The chart above plots this value over time so you can see how
-                  your gain has trended.
-                </p>
-              </div>
-              <div>
-                <h4 className="font-semibold text-gray-800 mb-1">
-                  Contributions &amp; Dividends
-                </h4>
-                <p>
-                  <strong>Net contributions</strong> are the total you&apos;ve
-                  put in minus anything you&apos;ve taken out.{" "}
-                  <strong>Dividends</strong> are cash payments from your
-                  holdings and are included in the gain calculation. The
-                  annualised yield shown is based on dividends received during
-                  the selected period.
-                </p>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

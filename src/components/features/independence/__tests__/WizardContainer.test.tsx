@@ -42,7 +42,13 @@ jest.mock("swr", () => ({
 // Settings the wizard reads to decide whether the stage it is about to create
 // can be phased. Per-test, so one file can cover "set" and "not set".
 const mockSettings: {
-  current: { yearOfBirth?: number; targetIndependenceAge?: number } | undefined
+  current:
+    | {
+        yearOfBirth?: number
+        targetIndependenceAge?: number
+        lifeExpectancy?: number
+      }
+    | undefined
 } = { current: { yearOfBirth: 1980, targetIndependenceAge: 60 } }
 
 jest.mock("@components/features/independence/useIndependenceSettings", () => ({
@@ -277,6 +283,15 @@ describe("buildWizardPlanRequest", () => {
     expect(payload.monthlyExpenses).toBe(2000)
   })
 
+  it("keeps the stored horizon when the new one is not known", () => {
+    const payload = buildWizardPlanRequest(formData, {
+      isEditMode: true,
+      plan,
+      planningHorizonYears: undefined,
+    })
+    expect(payload.planningHorizonYears).toBe(30)
+  })
+
   it("sends no plan echo (and no clientId override key) in create mode", () => {
     const payload = buildWizardPlanRequest(formData, {
       isEditMode: false,
@@ -434,6 +449,7 @@ describe("WizardContainer — a stage that cannot be phased", () => {
 
   beforeEach(() => {
     mockSettings.current = { yearOfBirth: 1980, targetIndependenceAge: 60 }
+    ;(global.fetch as jest.Mock).mockClear()
     mockGeneratePhasedPlans.mockReset().mockResolvedValue(undefined)
     mockPush.mockReset()
     ;(global.fetch as jest.Mock).mockImplementation((input: unknown) => {
@@ -527,6 +543,29 @@ describe("WizardContainer — a stage that cannot be phased", () => {
     // Saved, so the wizard must not navigate past the one sentence that
     // explains why there is no journey.
     expect(mockPush).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["leaves out a horizon that needs an age not set", undefined, undefined],
+    ["sends the horizon from the age the owner set", 60, 32],
+  ])("%s", async (_, targetIndependenceAge, horizon) => {
+    mockSettings.current = {
+      yearOfBirth: 1980,
+      targetIndependenceAge,
+      lifeExpectancy: 92,
+    }
+    renderCreateWizard()
+    await walkToLastStep()
+    fireEvent.click(screen.getByRole("button", { name: /save plan/i }))
+
+    const createCall = (): [string, RequestInit] | undefined =>
+      (global.fetch as jest.Mock).mock.calls.find(
+        ([url, init]) =>
+          url === "/api/independence/plans" && init?.method === "POST",
+      )
+    await waitFor(() => expect(createCall()).toBeDefined())
+    const body = JSON.parse(createCall()![1].body as string)
+    expect(body.planningHorizonYears).toBe(horizon)
   })
 
   it("still phases with force:false and lands on the new stage when it succeeds", async () => {

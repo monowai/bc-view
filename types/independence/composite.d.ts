@@ -1,5 +1,6 @@
+import type { LeftOut } from "types/beancounter"
 import type { HeadlineMetric } from "./plan"
-import type { IncomeBreakdown } from "./projection"
+import type { IncomeBreakdown, PropertySale, UnreachedSale } from "./projection"
 
 // ============ Composite Projection Types ============
 export interface CompositePhase {
@@ -13,6 +14,11 @@ export interface CompositeProjectionRequest {
   phases: CompositePhase[]
   /** Optional work scenario ID — overrides persisted/current scenario */
   workScenarioId?: string
+  /**
+   * Whether property is kept from sale when money runs short, for this
+   * request only. Left out, svc-retire uses the journey's stored choice.
+   */
+  neverSellIlliquid?: boolean
 }
 
 export interface CompositeYearlyProjection {
@@ -24,6 +30,11 @@ export interface CompositeYearlyProjection {
   investmentReturns: number
   income: number
   expenses: number
+  /**
+   * What a working year saves of its {@link income}, within
+   * {@link endingBalance}. Absent from an older svc-retire.
+   */
+  contribution?: number
   endingBalance: number
   nonSpendableValue: number
   /** Real-estate / housing portion of nonSpendableValue. */
@@ -37,6 +48,8 @@ export interface CompositeYearlyProjection {
   incomeBreakdown?: IncomeBreakdown
   /** True on the year non-spendable assets were sold into the liquid balance. */
   propertyLiquidated?: boolean
+  /** The year's sales, empty without one. Absent from an older svc-retire. */
+  propertySales?: PropertySale[]
 }
 
 /**
@@ -90,6 +103,12 @@ export interface CompositeProjectionResult {
   asOfDate: string
   displayCurrency: string
   phases: CompositePhaseInfo[]
+  /**
+   * Everything owned today, the pension scheme's locked accounts included.
+   * Absent from an older svc-retire.
+   */
+  totalWealth?: number | null
+  /** {@link totalWealth} without the pension scheme's locked accounts. */
   totalAssets: number
   liquidAssets: number
   runwayYears: number
@@ -97,10 +116,26 @@ export interface CompositeProjectionResult {
   isSustainable: boolean
   yearlyProjections: CompositeYearlyProjection[]
   warnings: string[]
+  /**
+   * Holdings the figures were worked out without, as their value is not known.
+   * Absent from an older svc-retire.
+   */
+  leftOut?: LeftOut[]
+  /** Absent from an older svc-retire. */
+  unreachedSales?: UnreachedSale[]
   /** Pre-retirement accumulation rows (currentAge → firstPhaseAge-1). Empty when already retired. */
   accumulationProjections?: CompositeYearlyProjection[]
   /** Phase-weighted FI number (25× duration-weighted annual net spend), display currency. Portfolio-only (SS excluded). */
   fiNumber?: number
+  /**
+   * First age whose year opens with {@link fiNumber}, risen with prices since
+   * today; null when it is never reached. Absent from an older svc-retire.
+   */
+  fiAchievementAge?: number | null
+  /** The rate {@link fiNumber} rises by for that, as a fraction. */
+  fiInflationRate?: number | null
+  /** Years until {@link fiAchievementAge}. Absent from an older svc-retire. */
+  realYearsToFi?: number | null
   /** Progress toward fiNumber as %; unclamped (can exceed 100). */
   fiProgress?: number
   /** fiNumber less liquidAssets, display currency; negative once FI is reached. */

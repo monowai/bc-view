@@ -26,7 +26,8 @@ const basis: WorkingBasis = {
     independent: false,
     yearsToFi: 16,
     fiAge: 66,
-    liquidationAge: 82,
+    propertySale: { age: 82, reason: "OUT_OF_MONEY" },
+    depletionAge: undefined,
     hasProperty: true,
     fiNumber: 1_000_000,
     gapToFi: 600_000,
@@ -103,6 +104,29 @@ describe("WorkingMetrics — privacy mode", () => {
 const withOutlook = (
   outlook: Partial<NonNullable<WorkingBasis["outlook"]>>,
 ): WorkingBasis => ({ ...basis, outlook: { ...basis.outlook!, ...outlook } })
+
+describe("WorkingMetrics — property sale", () => {
+  it("says why the property is sold", () => {
+    renderTiles(0)
+    expect(screen.getByText("To cover spending")).toBeInTheDocument()
+  })
+
+  it("says when the sale is the owner's own plan", () => {
+    renderTiles(
+      0,
+      withOutlook({ propertySale: { age: 70, reason: "PLANNED" } }),
+    )
+    expect(screen.getByText("70")).toBeInTheDocument()
+    expect(screen.getByText("As planned")).toBeInTheDocument()
+  })
+
+  it("does not call a sale not needed when money runs out with the property kept", () => {
+    renderTiles(0, withOutlook({ propertySale: undefined, depletionAge: 74 }))
+    expect(screen.getByText("Kept")).toBeInTheDocument()
+    expect(screen.getByText("Money runs out at 74")).toBeInTheDocument()
+    expect(screen.queryByText("Not needed")).not.toBeInTheDocument()
+  })
+})
 
 describe("WorkingMetrics — progress to independence", () => {
   it("shows the FI number and the gap to it", () => {

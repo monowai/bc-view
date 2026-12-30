@@ -1,5 +1,6 @@
 import useSwr from "swr"
 import { simpleFetcher } from "@utils/api/fetchHelper"
+import { isSpendable } from "@lib/assets/subAccounts"
 import { assetConfigsKey, getAssetPositions } from "@utils/api/client/assets"
 
 /**
@@ -76,7 +77,7 @@ export function buildStandaloneConfigs(
         code: sa.code,
         displayName: sa.displayName,
         balance: sa.balance,
-        liquid: sa.liquid ?? true,
+        liquid: isSpendable(c.policyType, sa),
       }))
       const policyType = c.policyType ?? "UNKNOWN"
       return {

@@ -5,6 +5,7 @@ import {
   cpfBalanceSeriesUrl,
   cpfPolicyBalanceSeriesUrl,
 } from "@utils/api/client/independence"
+import { usePolicyAssumptions } from "@components/features/independence/usePolicyAssumptions"
 
 /**
  * Year-by-year balance projection body for a pension asset. Extracted
@@ -89,13 +90,22 @@ export default function PensionProjectionPanel({
     scenarioAnnualOverride !== undefined
       ? scenarioAnnualOverride / 12
       : (monthlyContribution ?? 0)
-  const policyKey = !isCpf
-    ? `${cpfPolicyBalanceSeriesUrl}?currentAge=${currentAge}` +
-      `&payoutAge=${payoutAge}` +
-      `&startingBalance=${subBalanceFor("BALANCE") || 0}` +
-      `&monthlyContribution=${policyMonthly}` +
-      `&expectedReturnRate=${expectedReturnRate ?? 0}`
-    : null
+  // Premiums rise and stop as in the user's plan, so the two agree.
+  const assumptions = usePolicyAssumptions()
+  const policyKey =
+    !isCpf && assumptions
+      ? `${cpfPolicyBalanceSeriesUrl}?currentAge=${currentAge}` +
+        `&payoutAge=${payoutAge}` +
+        `&startingBalance=${subBalanceFor("BALANCE") || 0}` +
+        `&monthlyContribution=${policyMonthly}` +
+        `&expectedReturnRate=${expectedReturnRate ?? 0}` +
+        (assumptions.inflationRate !== undefined
+          ? `&inflationRate=${assumptions.inflationRate}`
+          : "") +
+        (assumptions.retirementAge !== undefined
+          ? `&retirementAge=${assumptions.retirementAge}`
+          : "")
+      : null
 
   const { data: cpfData } = useSWR<
     { data: CpfYearlyBalance[] } | CpfYearlyBalance[]

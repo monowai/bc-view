@@ -37,14 +37,10 @@ jest.mock("@contexts/UserPreferencesContext", () => ({
   }),
 }))
 
-let mockFxReady = true
-
-jest.mock("@hooks/useFxRates", () => ({
-  useFxRates: () => ({
+jest.mock("@hooks/useDisplayCurrency", () => ({
+  useDisplayCurrency: () => ({
     displayCurrency: { code: "USD", symbol: "$", name: "US Dollar" },
     setDisplayCurrency: jest.fn(),
-    fxRates: { USD: 1 },
-    fxReady: mockFxReady,
   }),
 }))
 
@@ -67,13 +63,13 @@ jest.mock("@components/features/wealth/IndependenceMetrics", () => ({
     journey,
     journeyProjection,
     journeyProjectionLoading,
-    journeyProjectionFailed,
+    journeyProjectionError,
   }: {
     primaryPlan: RetirementPlan
     journey?: IndependencePlan
     journeyProjection: CompositeProjectionResult | null
     journeyProjectionLoading: boolean
-    journeyProjectionFailed: boolean
+    journeyProjectionError?: Error
   }) => (
     <div data-testid="independence-metrics">
       {primaryPlan.name}
@@ -85,7 +81,7 @@ jest.mock("@components/features/wealth/IndependenceMetrics", () => ({
         {String(journeyProjectionLoading)}
       </span>
       <span data-testid="journey-failed">
-        {String(journeyProjectionFailed)}
+        {journeyProjectionError?.message}
       </span>
     </div>
   ),
@@ -103,7 +99,20 @@ jest.mock("@components/features/wealth/WealthHeroSection", () => ({
 }))
 jest.mock("@components/features/wealth/AssetAllocationCharts", () => ({
   __esModule: true,
-  default: () => <div data-testid="charts" />,
+  default: ({
+    holdings,
+    isLoading,
+    onToggle,
+  }: {
+    holdings?: { charted?: boolean }
+    isLoading: boolean
+    onToggle: () => void
+  }) => (
+    <button data-testid="charts" onClick={onToggle}>
+      {isLoading && "loading"}
+      {holdings?.charted && "charted"}
+    </button>
+  ),
 }))
 jest.mock("@components/features/wealth/PortfolioDetailsTable", () => ({
   __esModule: true,
@@ -419,7 +428,7 @@ describe("/wealth — retired tiles are fed by the primary journey", () => {
 
     render(<WealthPage />)
 
-    expect(screen.getByTestId("journey-failed")).toHaveTextContent("true")
+    expect(screen.getByTestId("journey-failed")).toHaveTextContent("HTTP 500")
     expect(screen.getByTestId("journey-draw")).toBeEmptyDOMElement()
   })
 
@@ -545,9 +554,30 @@ describe("/wealth — net worth headline", () => {
     expect(screen.queryByTestId("hero")).not.toBeInTheDocument()
   })
 
-  it("keeps the spinner until holdings have loaded", () => {
-    // The headline lands before the holdings call; the charts must not get
-    // a chance to render "No allocation data available" in between.
+  it("asks for the charted holdings, valued as the headline is, once the charts are open", () => {
+    mockSwr([])
+    const charted = "/api/holdings/aggregated?asAt=today&currency=USD"
+    const base = (useSwr as jest.Mock).getMockImplementation() as (
+      key: string | null,
+    ) => unknown
+    ;(useSwr as jest.Mock).mockImplementation((key: string | null) =>
+      key === charted
+        ? { data: { data: { positions: {}, charted: true } }, isLoading: false }
+        : base(key),
+    )
+    const asked = (): boolean =>
+      (useSwr as jest.Mock).mock.calls.some(([key]) => key === charted)
+
+    render(<WealthPage />)
+    expect(screen.getByTestId("charts")).toBeEmptyDOMElement()
+    expect(asked()).toBe(false)
+
+    fireEvent.click(screen.getByTestId("charts"))
+    expect(screen.getByTestId("charts")).toHaveTextContent("charted")
+    expect(asked()).toBe(true)
+  })
+
+  it("shows the headline while the holdings load, and tells the charts so", () => {
     mockSwr([])
     const base = (useSwr as jest.Mock).getMockImplementation() as (
       key: string | null,
@@ -560,8 +590,9 @@ describe("/wealth — net worth headline", () => {
 
     render(<WealthPage />)
 
-    expect(screen.queryByTestId("hero")).not.toBeInTheDocument()
-    expect(screen.queryByTestId("charts")).not.toBeInTheDocument()
+    expect(screen.getByTestId("hero")).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId("charts"))
+    expect(screen.getByTestId("charts")).toHaveTextContent("loading")
   })
 
   it("shows an error state when the net-worth request fails", () => {
@@ -621,9 +652,6 @@ describe("/wealth — the spend log", () => {
     mockJourneys = []
     mockSwr([])
   })
-  afterEach(() => {
-    mockFxReady = true
-  })
 
   it("keeps what is being entered while the figures are fetched again", () => {
     const { rerender } = render(<WealthPage />)
@@ -632,13 +660,20 @@ describe("/wealth — the spend log", () => {
       target: { value: "half done" },
     })
 
-    // A portfolio made in the log in a new currency needs another rate.
-    mockFxReady = false
+    // A portfolio made in the log changes the net worth, which is asked again.
+    const answered = (useSwr as jest.Mock).getMockImplementation() as (
+      key: string | null,
+    ) => unknown
+    ;(useSwr as jest.Mock).mockImplementation((key: string | null) =>
+      key?.startsWith("/api/net-worth")
+        ? { data: undefined, error: null, isLoading: true }
+        : answered(key),
+    )
     rerender(<WealthPage />)
     expect(screen.getByTestId("loading")).toBeInTheDocument()
     expect(screen.getByLabelText("Being entered")).toHaveValue("half done")
 
-    mockFxReady = true
+    ;(useSwr as jest.Mock).mockImplementation(answered)
     rerender(<WealthPage />)
     expect(screen.getByLabelText("Being entered")).toHaveValue("half done")
   })

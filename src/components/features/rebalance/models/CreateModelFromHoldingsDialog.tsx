@@ -6,8 +6,10 @@ import HoldingWeightsEditor from "./HoldingWeightsEditor"
 import ClientSelector from "@components/features/shares/ClientSelector"
 import { weightsSumValid, toWeightDecimal } from "@lib/rebalance/weights"
 import { AssetWeightWithDetails, ModelDto } from "types/rebalance"
-import { Holdings, Position } from "types/beancounter"
+import { Holdings } from "types/beancounter"
 import { useDialogSubmit } from "@hooks/useDialogSubmit"
+import Alert from "@components/ui/Alert"
+import { sumKnown } from "@lib/known"
 import { createModel, createModelPlan } from "@utils/api/client/rebalance"
 
 interface CreateModelFromHoldingsDialogProps {
@@ -23,42 +25,44 @@ const CreateModelFromHoldingsDialog: React.FC<
 > = ({ modalOpen, onClose, holdings, portfolioCode, onSuccess }) => {
   const router = useRouter()
 
-  // Calculate initial weights from holdings
+  // Cash is not part of a model.
+  const modelled = useMemo(
+    () =>
+      Object.values(holdings.holdingGroups)
+        .flatMap((group) => group.positions)
+        .filter(
+          (p) =>
+            p.asset.assetCategory?.id !== "CASH" &&
+            p.asset.assetCategory?.id !== "ACCOUNT",
+        ),
+    [holdings],
+  )
+  const withoutValue = modelled.filter(
+    (p) => p.moneyValues.PORTFOLIO.marketValue === null,
+  )
+
+  // Calculate initial weights from holdings: none when a value is not known, or
+  // when the values add up to zero or less, as nothing is a share of that.
   const initialWeights = useMemo((): AssetWeightWithDetails[] => {
-    const positions: Position[] = []
-    Object.values(holdings.holdingGroups).forEach((group) => {
-      positions.push(...group.positions)
+    const total = sumKnown(
+      modelled.map((p) => p.moneyValues.PORTFOLIO.marketValue),
+    )
+    if (total === null || total <= 0) return []
+
+    return modelled.map((p, index) => {
+      const currentValue = p.moneyValues.PORTFOLIO.marketValue ?? undefined
+      const currentWeight = ((currentValue ?? 0) / total) * 100
+      return {
+        assetId: p.asset.id,
+        assetCode: p.asset.code,
+        assetName: p.asset.name,
+        weight: Math.round(currentWeight * 100) / 100, // Round to 2 decimal places
+        currentValue,
+        currentWeight,
+        sortOrder: index,
+      }
     })
-
-    // Filter out cash-related positions and calculate weights
-    const nonCashPositions = positions.filter(
-      (p) =>
-        p.asset.assetCategory?.id !== "CASH" &&
-        p.asset.assetCategory?.id !== "ACCOUNT",
-    )
-
-    const totalMarketValue = nonCashPositions.reduce(
-      (sum, p) => sum + (p.moneyValues?.PORTFOLIO?.marketValue || 0),
-      0,
-    )
-
-    if (totalMarketValue === 0) return []
-
-    return nonCashPositions.map((p, index) => ({
-      assetId: p.asset.id,
-      assetCode: p.asset.code,
-      assetName: p.asset.name,
-      weight:
-        Math.round(
-          ((p.moneyValues?.PORTFOLIO?.marketValue || 0) / totalMarketValue) *
-            10000,
-        ) / 100, // Round to 2 decimal places
-      currentValue: p.moneyValues?.PORTFOLIO?.marketValue || 0,
-      currentWeight:
-        ((p.moneyValues?.PORTFOLIO?.marketValue || 0) / totalMarketValue) * 100,
-      sortOrder: index,
-    }))
-  }, [holdings])
+  }, [modelled])
 
   const [name, setName] = useState(`${portfolioCode} Model`)
   const [objective, setObjective] = useState("")
@@ -214,6 +218,14 @@ const CreateModelFromHoldingsDialog: React.FC<
             </span>
           </div>
         </div>
+
+        {withoutValue.length > 0 && (
+          <Alert variant="warning">
+            {`No weights can be worked out: the value of ${withoutValue
+              .map((p) => p.asset.code)
+              .join(", ")} is not known.`}
+          </Alert>
+        )}
 
         <HoldingWeightsEditor
           weights={weights}

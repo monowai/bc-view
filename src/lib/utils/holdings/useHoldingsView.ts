@@ -32,7 +32,8 @@ interface UseHoldingsViewResult {
   // Computed data
   holdings: Holdings | null
   allocationData: ReturnType<typeof transformHoldingsToAllocationSlices>
-  allocationTotalValue: number
+  /** The known part; null when that is nothing. */
+  allocationTotalValue: number | null
 }
 
 /**
@@ -173,10 +174,6 @@ export function useHoldingsView(
     )
   }, [holdings, holdingState.valueIn.value])
 
-  const allocationTotalValue = useMemo(() => {
-    return allocationData.reduce((sum, slice) => sum + slice.value, 0)
-  }, [allocationData])
-
   return {
     viewMode: holdingState.viewMode,
     setViewMode: holdingState.setViewMode,
@@ -187,6 +184,6 @@ export function useHoldingsView(
     handleToggleCategory,
     holdings,
     allocationData,
-    allocationTotalValue,
+    allocationTotalValue: holdings?.viewTotals.marketValue ?? null,
   }
 }

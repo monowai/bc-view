@@ -8,6 +8,7 @@ import {
   makePlan,
 } from "@test-fixtures/independence"
 import { compositeProjectionUrl } from "@utils/api/client/independence"
+import { journeyWorkingBasis } from "@lib/independence/workingBasis"
 import { useJourneyProjection } from "../useJourneyProjection"
 
 const wrapper = ({
@@ -70,6 +71,24 @@ describe("useJourneyProjection", () => {
     })
   })
 
+  // Neither is a sum of the stages' own pay: 80% of 8,000 less 6,000 is 1,600.
+  it.each([
+    ["the current work scenario's saving", 2_400],
+    ["the saving left after insurance premiums", 1_200],
+  ])("shows %s, as svc-retire works it out", async (_, saving) => {
+    answer({ data: makeCompositeProjection({ monthlyContribution: saving }) })
+
+    const { result } = renderHook(() => useJourneyProjection(phased()), {
+      wrapper,
+    })
+
+    await waitFor(() => expect(result.current.projection).not.toBeNull())
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0]
+    expect(JSON.parse(init.body)).not.toHaveProperty("monthlyContribution")
+    const basis = journeyWorkingBasis(result.current.projection!)
+    expect(basis.monthlyContribution).toBe(saving)
+  })
+
   it("projects in the landing plan's currency when the journey has none saved", async () => {
     answer({ data: makeCompositeProjection({ displayCurrency: "SGD" }) })
 
@@ -96,12 +115,13 @@ describe("useJourneyProjection", () => {
     expect(result.current.projection).toBeNull()
   })
 
-  it("reports an error, and no projection, when the request fails", async () => {
+  it("reports the server's reason, and no projection, when the request fails", async () => {
     answer({ message: "boom" }, false)
     const { result } = renderHook(() => useJourneyProjection(phased()), {
       wrapper,
     })
     await waitFor(() => expect(result.current.error).toBeDefined())
+    expect(result.current.error?.message).toBe("boom")
     expect(result.current.projection).toBeNull()
     expect(result.current.isLoading).toBe(false)
   })

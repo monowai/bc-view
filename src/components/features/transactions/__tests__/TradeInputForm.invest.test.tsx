@@ -2,6 +2,7 @@ import React from "react"
 import { render, screen, fireEvent } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import TradeInputForm from "../TradeInputForm"
+import type { LeftOut } from "types/beancounter"
 import { makePortfolio, USD } from "@test-fixtures/beancounter"
 
 // The Invest tab sizes a trade three equivalent ways — cash amount, share
@@ -80,10 +81,11 @@ const heldPosition = {
 
 const renderInvestTab = (
   initialValues: Record<string, unknown> = heldPosition,
+  leftOut?: LeftOut[],
 ): void => {
   render(
     <TradeInputForm
-      portfolio={portfolio}
+      portfolio={{ ...portfolio, leftOut }}
       modalOpen={true}
       setModalOpen={jest.fn()}
       initialValues={initialValues as never}
@@ -224,6 +226,14 @@ describe("TradeInputForm — Invest tab", () => {
     expect(screen.getByTestId("trade-summary-weight")).toHaveTextContent(
       "10.00%",
     )
+  })
+
+  test("weighs nothing against the known part of the portfolio", () => {
+    renderInvestTab(heldPosition, [
+      { assetId: "acme", code: "ACME", name: "Acme", reason: "NO_PRICE" },
+    ])
+
+    expect(screen.getByTestId("invest-current-weight")).toHaveTextContent("—")
   })
 
   test("a brand-new position sizes against the post-trade portfolio", () => {

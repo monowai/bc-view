@@ -1,5 +1,6 @@
 import React from "react"
 import Link from "next/link"
+import LeftOutNote from "@components/ui/LeftOutNote"
 import { FormatValue } from "@components/ui/MoneyUtils"
 import { usePrivacyMode } from "@hooks/usePrivacyMode"
 import type { PanelItem } from "@lib/home/homeState"
@@ -13,6 +14,7 @@ import HomePanel, {
 } from "./HomePanel"
 import { useHomeWealth } from "./useHomeWealth"
 import NetWorthToday from "@components/features/wealth/NetWorthToday"
+import { valueLeftOut } from "@lib/leftOut"
 import { toTodayChange } from "@lib/wealth/wealthSummary"
 
 /** "What do I have?": the total, its moves today and over 30 days, and how it is split. */
@@ -44,10 +46,10 @@ export default function HomeWealthPanel({
               title="View all holdings contributing to your net worth"
               className={`rounded transition-colors hover:text-wealth-600 ${FOCUS}`}
             >
-              {symbol}
-              <FormatValue value={answer.total} scale={0} />
+              <FormatValue symbol={symbol} value={answer.total} scale={0} />
             </Link>
           </p>
+          <LeftOutNote leftOut={valueLeftOut(netWorth?.leftOut)} />
           {netWorth && (
             <NetWorthToday change={toTodayChange(netWorth)} symbol={symbol} />
           )}
@@ -58,8 +60,12 @@ export default function HomeWealthPanel({
                 className={`font-mono font-medium tabular-nums ${answer.change.tone}`}
               >
                 <span className="sr-only">{answer.change.word} </span>
-                <span aria-hidden="true">{answer.change.arrow}</span> {symbol}
-                <FormatValue value={answer.change.amount} scale={0} />{" "}
+                <span aria-hidden="true">{answer.change.arrow}</span>{" "}
+                <FormatValue
+                  symbol={symbol}
+                  value={answer.change.amount}
+                  scale={0}
+                />{" "}
               </span>
             )}
             {answer.spread.lead}{" "}

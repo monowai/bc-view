@@ -117,8 +117,8 @@ export const computeWeightInfo = (
  * missing or the trade value is zero.
  */
 export const deriveTradeToPortfolioFxRate = (moneyValues: {
-  TRADE?: { marketValue?: number }
-  PORTFOLIO?: { marketValue?: number }
+  TRADE?: { marketValue?: number | null }
+  PORTFOLIO?: { marketValue?: number | null }
 }): number => {
   const tradeValue = moneyValues.TRADE?.marketValue
   const portfolioValue = moneyValues.PORTFOLIO?.marketValue

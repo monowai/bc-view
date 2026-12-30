@@ -1,5 +1,6 @@
 import type { Currency, CurrencyOption } from "./asset"
 import type { Total } from "./holdings"
+import type { LeftOut } from "./leftOut"
 import type { SystemUser } from "./user"
 
 export interface Portfolio {
@@ -10,9 +11,20 @@ export interface Portfolio {
   currency: Currency
   base: Currency
   owner?: SystemUser
-  marketValue: number
+  marketValue: number | null
   irr: number | null
-  gainOnDay?: number
+  gainOnDay?: number | null
+  /**
+   * What gainOnDay is the change of: marketValue without the balances restated
+   * that day. Null or absent when stored by an older svc-position.
+   */
+  gainOnDayValue?: number | null
+  /**
+   * What the figures above do not count: marketValue is the known part of what
+   * is held. Null when the last valuation left nothing out; absent from an
+   * older svc-data.
+   */
+  leftOut?: LeftOut[] | null
   assetClassification?: Record<string, number>
   valuedAt?: string // ISO date string (YYYY-MM-DD) - market data date
   lastUpdated?: string // ISO timestamp - when system updated the values

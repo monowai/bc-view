@@ -88,7 +88,7 @@ export interface AssetEdits {
   currency: string
   category: string
   sector?: string
-  expectedReturnRate?: number // Decimal, e.g. 0.03 for 3%
+  expectedReturnRate?: number | null // Decimal, e.g. 0.03 for 3%; null clears it, absent leaves it
   institutionId?: string // An id sets it, "" clears it, absent leaves it
   status?: AssetStatus // Sent only when it changed; absent leaves it
 }

@@ -196,6 +196,14 @@ describe("Holdings page", () => {
   const fetchedKeys = (): unknown[] =>
     (useSwr as unknown as jest.Mock).mock.calls.map(([key]) => key)
 
+  it("asks for no holdings before the router knows which portfolio", () => {
+    const { code } = mockRouterQuery
+    delete mockRouterQuery.code
+    render(<HoldingsPage />)
+    expect(fetchedKeys().join()).not.toContain("/api/holdings/")
+    mockRouterQuery.code = code
+  })
+
   describe("editing an asset", () => {
     it("fetches reference data only once the owner dialog is open", async () => {
       render(<HoldingsPage />)

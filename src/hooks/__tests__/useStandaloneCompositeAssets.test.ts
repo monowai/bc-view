@@ -32,6 +32,20 @@ describe("buildStandaloneConfigs", () => {
     expect(oa?.liquid).toBe(true)
   })
 
+  it("shows a CPF Retirement Account as locked, whatever flag it was saved with", () => {
+    const [cpf] = buildStandaloneConfigs(
+      ["asset-cpf"],
+      [
+        {
+          ...cpfConfig,
+          subAccounts: [{ code: "RA", balance: 200000, liquid: true }],
+        },
+      ],
+      {},
+    )
+    expect(cpf.subAccounts[0].liquid).toBe(false)
+  })
+
   it("skips ids not in composites map", () => {
     const result = buildStandaloneConfigs(["asset-missing"], [cpfConfig], {})
 

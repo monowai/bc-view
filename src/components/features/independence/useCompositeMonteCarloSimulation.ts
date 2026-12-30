@@ -5,12 +5,14 @@ import type {
   MonteCarloResult,
 } from "types/independence"
 import { runCompositeMonteCarlo } from "@utils/api/client/independence"
+import { throwIfFailed } from "@utils/api/client/request"
 
 export interface CompositeMonteCarloRunArgs {
   iterations: number
   phases: CompositePhase[]
   displayCurrency: string
   seed?: number
+  /** True keeps property from being sold for want of money, false lets it be sold. */
   neverSellIlliquid?: boolean
 }
 
@@ -62,26 +64,21 @@ export function useCompositeMonteCarloSimulation(): UseCompositeMonteCarloSimula
         if (seed !== undefined) {
           requestBody.seed = seed
         }
-        if (neverSellIlliquid) {
-          requestBody.neverSellIlliquid = true
+        if (neverSellIlliquid !== undefined) {
+          requestBody.neverSellIlliquid = neverSellIlliquid
         }
 
         const response = await runCompositeMonteCarlo(requestBody)
 
-        if (run !== latestRun.current) return
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}))
-          const message =
-            errData.message ||
-            `Composite Monte Carlo simulation failed (${response.status})`
-          setError(new Error(message))
-          return
-        }
+        await throwIfFailed(
+          response,
+          `Composite Monte Carlo simulation failed (${response.status})`,
+        )
 
         const data: MonteCarloResponse = await response.json()
         if (run !== latestRun.current) return
         setResult(data.data)
-        setRanNeverSell(Boolean(neverSellIlliquid))
+        setRanNeverSell(neverSellIlliquid ?? false)
       } catch (err) {
         if (run !== latestRun.current) return
         setError(err instanceof Error ? err : new Error(String(err)))

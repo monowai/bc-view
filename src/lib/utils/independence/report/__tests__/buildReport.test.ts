@@ -17,6 +17,7 @@ describe("buildReport", () => {
       projection: makeReportProjection(),
       mc: fixtureMonteCarloResult,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     const b = buildReport({
@@ -24,9 +25,52 @@ describe("buildReport", () => {
       projection: makeReportProjection(),
       mc: fixtureMonteCarloResult,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
+  })
+
+  it("should say a retirement age is not set, never name one", () => {
+    const report = buildReport({
+      plan,
+      projection: makeReportProjection(),
+      mc: null,
+      ages: { ...ages, retirementAge: undefined },
+      neverSell: false,
+      currencySymbol: "S$",
+    })
+    expect(report.cover.ageLine).toContain("independence target age not set")
+    expect(report.assumptions).toContainEqual({
+      label: "Independence age",
+      value: "not set",
+    })
+    expect(report.verdict.kpis[0].caption).toBe("")
+    expect(JSON.stringify(report)).not.toContain("undefined")
+  })
+
+  it("should say when the figures are those of a what-if", () => {
+    const scenario = (
+      liquidAssets: number | null,
+    ): { cover: string | null; row: string | undefined } => {
+      const report = buildReport({
+        plan,
+        projection: makeReportProjection({
+          liquidAssetsWhatIf: { actual: 250_000, least: 0 },
+        }),
+        mc: null,
+        ages,
+        neverSell: false,
+        whatIf: { liquidAssets },
+        currencySymbol: "S$",
+      })
+      const row = report.assumptions.find((r) => r.label === "Scenario")
+      return { cover: report.cover.whatIf, row: row?.value }
+    }
+    const asked =
+      "What-if, not the saved plan. Liquid assets of S$400,000 instead of the S$250,000 held."
+    expect(scenario(400_000)).toEqual({ cover: asked, row: asked })
+    expect(scenario(null).cover).toBe("What-if, not the saved plan.")
   })
 
   it("should take the headline from the first finding", () => {
@@ -35,6 +79,7 @@ describe("buildReport", () => {
       projection: makeReportProjection(),
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(report.verdict.headline).toBe("On track for independence at 60")
@@ -46,6 +91,7 @@ describe("buildReport", () => {
       projection: makeReportProjection({ depletionAge: undefined }),
       mc: fixtureMonteCarloResult,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(report.verdict.sentence).toContain("funds every year to age 90")
@@ -61,10 +107,56 @@ describe("buildReport", () => {
       }),
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(report.verdict.sentence).toBe(
-      "Your plan runs short at age 84, 6 years before age 90. Sustainable spending is S$7,900 a month, 6% below plan.",
+      "Your plan runs short at age 84, 6 years before age 90. Sustainable spending is S$7,900 a month, 6% below plan. Your home is sold at 72 to cover spending.",
+    )
+  })
+
+  it("should say in the verdict and the milestones when a planned sale happens", () => {
+    const projection = makeReportProjection()
+    const report = buildReport({
+      plan,
+      projection: {
+        ...projection,
+        yearlyProjections: projection.yearlyProjections.map((year) => ({
+          ...year,
+          propertySales:
+            year.age === 72 ? [{ reason: "PLANNED", amount: 250_000 }] : [],
+        })),
+      },
+      mc: null,
+      ages,
+      neverSell: false,
+      currencySymbol: "S$",
+    })
+    const sale = "Your home is sold at 72, as planned."
+    expect(report.verdict.sentence).toBe(
+      `Your plan funds every year to age 90. ${sale}`,
+    )
+    expect(report.journey.milestones).toContain(sale)
+  })
+
+  it("should say in the verdict that the home is kept when it is never sold", () => {
+    const projection = makeReportProjection({ depletionAge: 71 })
+    const report = buildReport({
+      plan,
+      projection: {
+        ...projection,
+        liquidationAge: undefined,
+        yearlyProjections: projection.yearlyProjections
+          .filter((year) => (year.age ?? 0) < 72)
+          .map((year) => ({ ...year, propertySales: [] })),
+      },
+      mc: null,
+      ages,
+      neverSell: true,
+      currencySymbol: "S$",
+    })
+    expect(report.verdict.sentence).toMatch(
+      /^Your plan runs short at age 71.*Your home is kept\.$/,
     )
   })
 
@@ -74,6 +166,7 @@ describe("buildReport", () => {
       projection: makeReportProjection(),
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(report.stress).toBeNull()
@@ -86,9 +179,13 @@ describe("buildReport", () => {
         fiAchievementAge: 60,
         cpfLifeAge: 65,
         liquidationAge: undefined,
+        yearlyProjections: makeReportProjection().yearlyProjections.map(
+          (year) => ({ ...year, propertyLiquidated: false }),
+        ),
       }),
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(report.journey.milestones).toEqual([
@@ -104,6 +201,7 @@ describe("buildReport", () => {
       projection: makeReportProjection(),
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     const fire = report.insights.findings.find(
@@ -123,6 +221,7 @@ describe("buildReport", () => {
       projection,
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(report.insights.findings.some((f) => f.tag)).toBe(false)
@@ -134,6 +233,7 @@ describe("buildReport", () => {
       projection: makeReportProjection(),
       mc: fixtureMonteCarloResult,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
       seed: 4213,
     })
@@ -155,6 +255,7 @@ describe("buildReport with JSON nulls from svc-retire", () => {
       projection: nulled,
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(model.standing.sentence).not.toContain("null")
@@ -167,6 +268,7 @@ describe("buildReport with JSON nulls from svc-retire", () => {
       projection: nulled,
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(model.journey.milestones.join(" ")).not.toContain("null")
@@ -183,6 +285,7 @@ describe("buildReport shortfall guard", () => {
       projection: makeReportProjection({ depletionAge: 95 }),
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(model.verdict.sentence).toContain("runs short at age 95, 0 years")
@@ -199,6 +302,7 @@ describe("buildReport sign handling", () => {
       projection,
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(model.standing.sentence).toContain("You have 0% of")
@@ -214,6 +318,7 @@ describe("buildReport sign handling", () => {
       }),
       mc: null,
       ages,
+      neverSell: false,
       currencySymbol: "S$",
     })
     expect(model.verdict.sentence).toContain("5% above plan")

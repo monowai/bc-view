@@ -47,7 +47,13 @@ export function useScenario(
     setPatch({})
   }, [])
 
-  const isDirty = useMemo(() => Object.keys(patch).length > 0, [patch])
+  const isDirty = useMemo(
+    () =>
+      (Object.keys(patch) as Array<keyof ScenarioState>).some(
+        (field) => patch[field] !== seed[field],
+      ),
+    [patch, seed],
+  )
 
   return { scenario, setScenario, reset, isDirty }
 }

@@ -46,6 +46,20 @@ describe("compositeAnswers", () => {
     expect(rich.isAchieved).toBe(true)
   })
 
+  it("gives the service's gap where the difference here is another", () => {
+    const a = compositeAnswers(projection({ gapToFi: 480_000 }), 60)!
+    expect(a.gap).toBe(480_000)
+  })
+
+  it("is achieved when income pays for everything and nothing is needed", () => {
+    const a = compositeAnswers(
+      projection({ fiNumber: 0, fiProgress: 100, gapToFi: -500_000 }),
+      60,
+    )!
+    expect(a.fiNumber).toBe(0)
+    expect(a.isAchieved).toBe(true)
+  })
+
   it("flags a trajectory that falls back under the FI line", () => {
     // "FI at 63" on its own would be a half-truth if the money dips back
     // below the target later — the page has to be able to say so.
@@ -102,7 +116,8 @@ describe("compositeAnswers", () => {
     // Older svc-retire responses omit fiNumber. Deriving a crossing against
     // zero would mark age 61 as "FI achieved" on every plan.
     const a = compositeAnswers(projection({ fiNumber: undefined }), 60)!
-    expect(a.fiNumber).toBe(0)
+    expect(a.fiNumber).toBeNull()
+    expect(a.gap).toBeNull()
     expect(a.fiCrossingAge).toBeNull()
     expect(a.isAchieved).toBe(false)
   })
@@ -133,5 +148,71 @@ describe("compositeAnswers retired", () => {
 
   it("is not retired when the projection carries no retirement age", () => {
     expect(compositeAnswers(projection(), 60)!.retired).toBe(false)
+  })
+})
+
+describe("compositeAnswers with svc-retire's own age", () => {
+  const year = (age: number, startingBalance: number): never =>
+    ({ age, year: 1966 + age, startingBalance, endingBalance: 0 }) as never
+
+  // Today's number is passed at 61, the number risen with prices at 62.
+  const answered = (
+    overrides: Partial<CompositeProjectionResult> = {},
+  ): CompositeProjectionResult =>
+    projection({
+      currentAge: 60,
+      fiAchievementAge: 62,
+      realYearsToFi: 2,
+      phases: [{ assumptions: { inflationRate: 0.1 } }] as never,
+      accumulationProjections: [year(60, 500_000), year(61, 1_050_000)],
+      yearlyProjections: [
+        year(62, 1_300_000),
+        year(63, 1_300_000),
+        year(64, 1_500_000),
+      ],
+      ...overrides,
+    })
+
+  it("takes the age and the years from svc-retire", () => {
+    const a = compositeAnswers(answered(), 60)!
+    expect(a.fiCrossingAge).toBe(62)
+    expect(a.yearsToFi).toBe(2)
+  })
+
+  it("draws from today, and the lines cross at that age", () => {
+    const { points } = compositeAnswers(answered(), 60)!
+    expect(points.map(({ age }) => age)).toEqual([60, 61, 62, 63, 64])
+    const crossed = points.find((p) => p.balance >= p.target!)
+    expect(crossed?.age).toBe(62)
+  })
+
+  it("raises the number by the rate svc-retire names", () => {
+    const { points } = compositeAnswers(
+      answered({ fiInflationRate: 0.05 }),
+      60,
+    )!
+    expect(points[1].target).toBeCloseTo(1_050_000)
+  })
+
+  it("finds the dip against the number risen with prices", () => {
+    const a = compositeAnswers(answered(), 60)!
+    expect(a.dipBelowAge).toBe(63)
+    expect(a.recoveryAge).toBe(64)
+  })
+
+  it("names no age when svc-retire finds none", () => {
+    const a = compositeAnswers(
+      answered({ fiAchievementAge: null, realYearsToFi: null }),
+      60,
+    )!
+    expect(a.fiCrossingAge).toBeNull()
+    expect(a.yearsToFi).toBeNull()
+    expect(a.dipBelowAge).toBeNull()
+  })
+
+  it("does not know the years when they contradict the age", () => {
+    const a = compositeAnswers(answered({ realYearsToFi: 9 }), 60)!
+    expect(a.fiCrossingAge).toBe(62)
+    expect(a.yearsToFi).toBeNull()
   })
 })

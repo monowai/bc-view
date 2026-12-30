@@ -37,9 +37,6 @@ export function currentAgeFromSettings(
   return age
 }
 
-/** Retirement age assumed when the user has set neither a target age nor a retired date. */
-export const DEFAULT_RETIREMENT_AGE = 65
-
 /** Settings fields that decide the plan's retirement age. */
 export interface RetirementDemographics extends ProfileDemographics {
   targetIndependenceAge?: number
@@ -50,7 +47,8 @@ export interface RetirementDemographics extends ProfileDemographics {
 /**
  * The age the plan treats as the retirement age. A retired user's plan
  * retires at the age they were on `retiredOn` (same birth-month rule as
- * `currentAgeFromSettings`); everyone else's at `targetIndependenceAge`.
+ * `currentAgeFromSettings`); everyone else's at `targetIndependenceAge`,
+ * and one who has set neither at an age that is not known, never a guess.
  * Mirrors svc-retire's `UserIndependenceSettings.retirementAge()` so first
  * paint agrees with the projection echo. Reads no clock: svc-retire rejects
  * a future `retiredOn` on save, so a stored one is never in the future.
@@ -62,7 +60,18 @@ export function planRetirementAge(
   if (retiredOn && settings?.yearOfBirth) {
     return currentAgeFromSettings(settings, retiredOn)
   }
-  return settings?.targetIndependenceAge
+  // svc-retire sends null for a target never set.
+  return settings?.targetIndependenceAge ?? undefined
+}
+
+/** Years from retirement to life expectancy: not known until both are set. */
+export function planningHorizon(
+  settings:
+    (RetirementDemographics & { lifeExpectancy?: number }) | undefined | null,
+): number | undefined {
+  const from = planRetirementAge(settings)
+  const to = settings?.lifeExpectancy
+  return from && to ? to - from : undefined
 }
 
 /**
@@ -96,18 +105,8 @@ export interface ProjectionEchoedAges {
   lifeExpectancy?: number
 }
 
-/** The locally (client-)derived ages, used only until a projection lands. */
-export interface LocalAges {
-  currentAge: number | undefined
-  retirementAge: number
-  lifeExpectancy: number
-}
-
-export interface DisplayAges {
-  currentAge: number | undefined
-  retirementAge: number
-  lifeExpectancy: number
-}
+/** Ages to show; one that is not known is absent, never a guess. */
+export type DisplayAges = ProjectionEchoedAges
 
 /**
  * Resolve the ages to show on the plan detail page.
@@ -124,7 +123,7 @@ export interface DisplayAges {
  */
 export function resolveDisplayAges(
   echoed: ProjectionEchoedAges | undefined,
-  local: LocalAges,
+  local: DisplayAges,
 ): DisplayAges {
   return {
     currentAge: echoed?.currentAge ?? local.currentAge,
