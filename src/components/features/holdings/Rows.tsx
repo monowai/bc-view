@@ -398,20 +398,14 @@ export default function Rows({
                             timesKnown(moneyValues[valueIn].weight, 100) ??
                             undefined
                           }
-                          onTrade={asset.cashLike ? undefined : onTrade}
-                          onQuickSell={asset.cashLike ? undefined : onQuickSell}
-                          onCorporateActions={
-                            asset.cashLike ? undefined : onCorporateActions
-                          }
+                          onTrade={onTrade}
+                          onQuickSell={onQuickSell}
+                          onCorporateActions={onCorporateActions}
                           onSetPrice={onSetPrice}
                           onSetBalance={onSetBalance}
                           onSectorWeightings={onSectorWeightings}
-                          onCostAdjust={
-                            asset.cashLike ? undefined : onCostAdjust
-                          }
-                          onMovePosition={
-                            asset.cashLike ? undefined : onMovePosition
-                          }
+                          onCostAdjust={onCostAdjust}
+                          onMovePosition={onMovePosition}
                           onRecordIncome={onRecordIncome}
                           onRecordExpense={onRecordExpense}
                           onEditAsset={onEditAsset}

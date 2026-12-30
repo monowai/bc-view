@@ -297,7 +297,7 @@ export default function TimelineTabContent({
               <button
                 onClick={() => setTimelineViewMode("traditional")}
                 className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                  timelineViewMode === "traditional"
+                  isTraditional
                     ? "bg-white text-blue-600 shadow-sm"
                     : "text-gray-600 hover:text-gray-900"
                 }`}
@@ -307,7 +307,7 @@ export default function TimelineTabContent({
               <button
                 onClick={() => setTimelineViewMode("fire")}
                 className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                  timelineViewMode === "fire"
+                  !isTraditional
                     ? "bg-white text-green-700 shadow-sm"
                     : "text-gray-600 hover:text-gray-900"
                 }`}
@@ -363,18 +363,16 @@ export default function TimelineTabContent({
             />
             <ReferenceLine y={0} stroke={CHART_PALETTE.loss} strokeWidth={2} />
             {/* Independence years shaded area - show in traditional view */}
-            {timelineViewMode === "traditional" &&
-              retirementAge &&
-              lifeExpectancy && (
-                <ReferenceArea
-                  x1={retirementAge}
-                  x2={lifeExpectancy}
-                  fill="#f97316"
-                  fillOpacity={0.15}
-                  stroke="#f97316"
-                  strokeOpacity={0.3}
-                />
-              )}
+            {isTraditional && retirementAge && lifeExpectancy && (
+              <ReferenceArea
+                x1={retirementAge}
+                x2={lifeExpectancy}
+                fill="#f97316"
+                fillOpacity={0.15}
+                stroke="#f97316"
+                strokeOpacity={0.3}
+              />
+            )}
             <AgeMarkers markers={markers} domain={ageAxis.domain} />
             {/* Life event amounts, at the foot: the ages are named at the top. */}
             {lifeEventAges.map((event) => (
@@ -404,18 +402,16 @@ export default function TimelineTabContent({
                   from liquid alone. Amber shade for the self-funded gap.
                   Traditional view only (ages are the independence journey,
                   hidden in FIRE view). */}
-            {timelineViewMode === "traditional" &&
-              showBridgeWindow &&
-              bridgeToAge != null && (
-                <ReferenceArea
-                  x1={retirementAge}
-                  x2={bridgeToAge}
-                  fill={CHART_PALETTE.warning}
-                  fillOpacity={0.12}
-                  stroke={CHART_PALETTE.warning}
-                  strokeOpacity={0.25}
-                />
-              )}
+            {isTraditional && showBridgeWindow && bridgeToAge != null && (
+              <ReferenceArea
+                x1={retirementAge}
+                x2={bridgeToAge}
+                fill={CHART_PALETTE.warning}
+                fillOpacity={0.12}
+                stroke={CHART_PALETTE.warning}
+                strokeOpacity={0.25}
+              />
+            )}
             {/* Stacked wealth journey — bottom-up: Liquid (spendable),
                   Housing, CPF LIFE principal. Top of the stack equals
                   drawdownable + locked principal at each age. CPF MA is
@@ -428,7 +424,7 @@ export default function TimelineTabContent({
                   reads brightness as 'spendable' at a glance. Green is
                   deliberately avoided on locked layers — it carries a
                   'wealth growing' connotation that undoes the message. */}
-            {timelineViewMode === "traditional" && (
+            {isTraditional && (
               <>
                 <Area
                   type="monotone"
@@ -467,7 +463,7 @@ export default function TimelineTabContent({
               </>
             )}
             {/* FIRE path */}
-            {timelineViewMode === "fire" &&
+            {!isTraditional &&
               fiAchievementAge &&
               projection?.firePathProjections && (
                 <Line
@@ -493,7 +489,7 @@ export default function TimelineTabContent({
             )}
           </ComposedChart>
         </ChartFrame>
-        {timelineViewMode === "traditional" && (
+        {isTraditional && (
           <JourneyRibbon
             data={deriveJourneyRibbon(
               fromSinglePlan(
@@ -507,25 +503,23 @@ export default function TimelineTabContent({
             )}
           />
         )}
-        {timelineViewMode === "traditional" &&
-          hasAnnuitizedLayer &&
-          cpfLockAge != null && (
-            <p
-              data-testid="cpf-lock-note"
-              className="mt-2 text-xs text-gray-500 flex items-start gap-1.5"
-            >
-              <i className="fas fa-lock text-slate-400 mt-0.5"></i>
-              <span>
-                At age {cpfLockAge}, CPF savings move from spendable into the{" "}
-                <span className="text-slate-600 font-medium">
-                  CPF LIFE principal
-                </span>{" "}
-                (grey band). The Liquid line dips because that money is now
-                locked — not spent — and returns as guaranteed lifelong income
-                from your payout age.
-              </span>
-            </p>
-          )}
+        {isTraditional && hasAnnuitizedLayer && cpfLockAge != null && (
+          <p
+            data-testid="cpf-lock-note"
+            className="mt-2 text-xs text-gray-500 flex items-start gap-1.5"
+          >
+            <i className="fas fa-lock text-slate-400 mt-0.5"></i>
+            <span>
+              At age {cpfLockAge}, CPF savings move from spendable into the{" "}
+              <span className="text-slate-600 font-medium">
+                CPF LIFE principal
+              </span>{" "}
+              (grey band). The Liquid line dips because that money is now locked
+              — not spent — and returns as guaranteed lifelong income from your
+              payout age.
+            </span>
+          </p>
+        )}
       </CollapsibleSection>
 
       <CollapsibleSection
