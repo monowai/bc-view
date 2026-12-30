@@ -64,6 +64,24 @@ describe("SelectPortfoliosStep — mixed-currency guard (#1156)", () => {
     expect(screen.getByText("without Acme")).toBeInTheDocument()
   })
 
+  it("shows the value in the base currency it is stored in", () => {
+    mockPortfolios([
+      {
+        ...usdPortfolio,
+        base: { code: "NZD", name: "New Zealand Dollar", symbol: "NZ$" },
+        marketValue: 1200,
+      },
+      usdPortfolio2,
+    ])
+    render(
+      <SelectPortfoliosStep selectedPortfolioIds={[]} onChange={onChange} />,
+    )
+
+    expect(screen.getByRole("row", { name: /USD1/ })).toHaveTextContent(
+      "NZ$1,200.00",
+    )
+  })
+
   it("shows no currency warning when only one portfolio is selected", () => {
     mockPortfolios([nzdPortfolio, usdPortfolio])
     render(

@@ -167,7 +167,7 @@ const SelectPortfoliosStep: React.FC<SelectPortfoliosStepProps> = ({
                 <td className="px-4 py-3 text-gray-900">{portfolio.name}</td>
                 <td className="px-4 py-3 text-right">
                   <FormatValue
-                    symbol={portfolio.currency.symbol}
+                    symbol={portfolio.base.symbol}
                     value={portfolioValue(portfolio)}
                   />
                   <LeftOutNote
