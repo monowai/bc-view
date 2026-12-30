@@ -38,30 +38,3 @@ export function seedFromPlan(
     cashToInvestPercent: 0,
   }
 }
-
-/**
- * Whether the scenario differs from the seeded baseline. Used to surface a
- * "dirty" badge on the Reset / Save buttons and to decide whether to capture
- * a `baselineProjection` in the projection hook.
- */
-export function isScenarioDirty(
-  scenario: ScenarioState,
-  plan: RetirementPlan | undefined,
-  settings: UserIndependenceSettings | undefined,
-  currentYear: number = new Date().getFullYear(),
-): boolean {
-  const seed = seedFromPlan(plan, settings, currentYear)
-  return (
-    scenario.currentAge !== seed.currentAge ||
-    scenario.retirementAge !== seed.retirementAge ||
-    scenario.lifeExpectancy !== seed.lifeExpectancy ||
-    scenario.liquidAssets !== null ||
-    scenario.monthlyExpenses !== seed.monthlyExpenses ||
-    scenario.pensionMonthly !== seed.pensionMonthly ||
-    scenario.socialSecurityMonthly !== seed.socialSecurityMonthly ||
-    scenario.otherIncomeMonthly !== seed.otherIncomeMonthly ||
-    scenario.realReturn !== null ||
-    scenario.inflation !== seed.inflation ||
-    scenario.cashToInvestPercent !== seed.cashToInvestPercent
-  )
-}

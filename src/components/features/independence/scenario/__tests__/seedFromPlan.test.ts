@@ -2,7 +2,7 @@ import type {
   RetirementPlan,
   UserIndependenceSettings,
 } from "types/independence"
-import { isScenarioDirty, seedFromPlan } from "../seedFromPlan"
+import { seedFromPlan } from "../seedFromPlan"
 import { DEFAULT_SCENARIO_STATE } from "../types"
 
 const plan: RetirementPlan = {
@@ -112,46 +112,5 @@ describe("seedFromPlan", () => {
     const seed = seedFromPlan(plan, settings, 2026)
     expect(seed.monthlyExpenses).toBe(5000)
     expect(seed.inflation).toBe(0.025)
-  })
-})
-
-describe("isScenarioDirty", () => {
-  it("returns false for an unmodified seeded scenario", () => {
-    const seed = seedFromPlan(plan, settings, 2026)
-    expect(isScenarioDirty(seed, plan, settings, 2026)).toBe(false)
-  })
-
-  it("returns true when retirementAge changes", () => {
-    const seed = seedFromPlan(plan, settings, 2026)
-    expect(
-      isScenarioDirty({ ...seed, retirementAge: 55 }, plan, settings, 2026),
-    ).toBe(true)
-  })
-
-  it("returns true when liquidAssets overridden (non-null)", () => {
-    const seed = seedFromPlan(plan, settings, 2026)
-    expect(
-      isScenarioDirty({ ...seed, liquidAssets: 100000 }, plan, settings, 2026),
-    ).toBe(true)
-  })
-
-  it("returns true when realReturn overridden (non-null)", () => {
-    const seed = seedFromPlan(plan, settings, 2026)
-    expect(
-      isScenarioDirty({ ...seed, realReturn: 0.05 }, plan, settings, 2026),
-    ).toBe(true)
-  })
-
-  it("returns true when monthlyExpenses, pensionMonthly, or inflation change", () => {
-    const seed = seedFromPlan(plan, settings, 2026)
-    expect(
-      isScenarioDirty({ ...seed, monthlyExpenses: 6000 }, plan, settings, 2026),
-    ).toBe(true)
-    expect(
-      isScenarioDirty({ ...seed, pensionMonthly: 1000 }, plan, settings, 2026),
-    ).toBe(true)
-    expect(
-      isScenarioDirty({ ...seed, inflation: 0.03 }, plan, settings, 2026),
-    ).toBe(true)
   })
 })

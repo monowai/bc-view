@@ -176,12 +176,10 @@ export interface KnownPart {
   value: number | null
   /**
    * `figure` of each holding that counts, added up. A total and its gain are
-   * so of the same holdings. Null when one of those is not known, or none
-   * counts.
+   * so of the same holdings. Null when one of those is not known, none counts,
+   * or all that is still held is left out.
    */
-  sum: (figure: (position: Position) => number | null) => number | null
-  /** {@link sum} of a figure only what is held has: null when that is all left out. */
-  sumOfHeld: KnownPart["sum"]
+  sumOfHeld: (figure: (position: Position) => number | null) => number | null
 }
 
 /**
@@ -197,16 +195,14 @@ export function knownPart(
   const counted = positions.filter((p) => valueOf(p) !== null)
   const leftOut = positions.filter((p) => valueOf(p) === null).map(leftOutOf)
   const isComplete = leftOut.length === 0
-  const sum: KnownPart["sum"] = (figure) =>
-    isComplete || counted.length > 0 ? sumKnown(counted.map(figure)) : null
   // What was sold is worth 0, which says nothing of what is still held.
   const holdsKnown = counted.some(
     (p) => p.quantityValues.total !== 0 || valueOf(p) !== 0,
   )
-  const sumOfHeld: KnownPart["sum"] = (figure) =>
-    isComplete || holdsKnown ? sum(figure) : null
+  const sumOfHeld: KnownPart["sumOfHeld"] = (figure) =>
+    isComplete || holdsKnown ? sumKnown(counted.map(figure)) : null
   const value = leavesOutDebt(leftOut) ? null : sumOfHeld(valueOf)
-  return { counted, leftOut, value, sum, sumOfHeld }
+  return { counted, leftOut, value, sumOfHeld }
 }
 
 /**

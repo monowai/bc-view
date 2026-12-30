@@ -51,7 +51,7 @@ describe("the known part of what is held", () => {
     expect(part.value).toBe(100)
     expect(part.leftOut).toEqual([acme])
     // A gain is that of what the value counts, so its cost is too.
-    expect(part.sum(costOf)).toBe(80)
+    expect(part.sumOfHeld(costOf)).toBe(80)
   })
 
   it("is complete when everything has a value", () => {
@@ -64,18 +64,20 @@ describe("the known part of what is held", () => {
     expect(partOf().value).toBe(0)
   })
 
-  it("has no value when all that is held is left out, and still the gain of what was sold", () => {
+  it("has no value when all that is still held is left out, nor has what was sold a figure", () => {
     const part = partOf(
       position("SOLD", { marketValue: 0, realisedGain: 30, total: 0 }),
       position("ACME", { marketValue: null }),
     )
     expect(part.value).toBeNull()
-    expect(part.sum((p) => p.moneyValues.PORTFOLIO.realisedGain)).toBe(30)
+    expect(
+      part.sumOfHeld((p) => p.moneyValues.PORTFOLIO.realisedGain),
+    ).toBeNull()
   })
 
   it("has no figure at all when nothing counts", () => {
     expect(
-      partOf(position("ACME", { marketValue: null, costValue: 50 })).sum(
+      partOf(position("ACME", { marketValue: null, costValue: 50 })).sumOfHeld(
         costOf,
       ),
     ).toBeNull()
@@ -87,7 +89,7 @@ describe("the known part of what is held", () => {
       position("GAMMA", { marketValue: 50, costValue: 40 }),
     )
     expect(part.value).toBe(150)
-    expect(part.sum(costOf)).toBeNull()
+    expect(part.sumOfHeld(costOf)).toBeNull()
   })
 })
 
@@ -212,7 +214,7 @@ describe("a debt that is left out", () => {
   it("leaves no total, and the gain of the others", () => {
     const part = partOf(beta, withoutRate)
     expect(part.value).toBeNull()
-    expect(part.sum((p) => p.moneyValues.PORTFOLIO.gainOnDay)).toBe(5)
+    expect(part.sumOfHeld((p) => p.moneyValues.PORTFOLIO.gainOnDay)).toBe(5)
     expect(dayChangeOf([beta, withoutRate], ValueIn.PORTFOLIO)).toMatchObject({
       gainOnDay: 5,
       changePercent: null,
