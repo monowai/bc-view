@@ -334,9 +334,9 @@ yarn check-imports
 
 ## Standards
 
-General rules are in the harness plugin: [ways of working](../harness/plugins/harness/standards/ways-of-working.md),
-[TypeScript, React and Next.js](../harness/plugins/harness/standards/typescript.md), [client calls](../harness/plugins/harness/standards/client-calls.md)
-and the [standards index](../harness/plugins/harness/standards/README.md). This app is the model for the TypeScript
+General rules are in the harness plugin: [ways of working](../monowai-harness/plugins/mh/standards/ways-of-working.md),
+[TypeScript, React and Next.js](../monowai-harness/plugins/mh/standards/typescript.md), [client calls](../monowai-harness/plugins/mh/standards/client-calls.md)
+and the [standards index](../monowai-harness/plugins/mh/standards/README.md). This app is the model for the TypeScript
 standard. What follows is specific to this app.
 
 ## Styling and dev-server notes
