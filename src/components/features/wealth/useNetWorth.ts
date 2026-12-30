@@ -17,6 +17,13 @@ export interface UseNetWorthResult {
   error: Error | undefined
 }
 
+/** What {@link wealthQuery} asks for is read again after a minute at the soonest. */
+export const WEALTH_SWR_OPTIONS = {
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+  dedupingInterval: 60000,
+}
+
 /**
  * The query that asks svc-position for today's wealth in the display currency,
  * without the portfolios that are excluded; the same for every figure of a
@@ -68,11 +75,7 @@ export function useNetWorth(
   const { data, isLoading, isValidating, error } = useSwr<
     NetWorthResponse,
     Error
-  >(key, key ? simpleFetcher(key) : null, {
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    dedupingInterval: 60000,
-  })
+  >(key, key ? simpleFetcher(key) : null, WEALTH_SWR_OPTIONS)
 
   return { netWorth: data?.data, isLoading, isValidating, error }
 }

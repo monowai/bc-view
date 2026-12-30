@@ -2,7 +2,10 @@ import useSwr from "swr"
 import type { Currency, HoldingContract, Portfolio } from "types/beancounter"
 import { simpleFetcher } from "@utils/api/fetchHelper"
 import { aggregatedHoldingsQueryUrl } from "@utils/api/client/holdings"
-import { wealthQuery } from "@components/features/wealth/useNetWorth"
+import {
+  WEALTH_SWR_OPTIONS,
+  wealthQuery,
+} from "@components/features/wealth/useNetWorth"
 
 /**
  * The holdings behind {@link useNetWorth}, asked for with the same query:
@@ -19,11 +22,7 @@ export function useWealthHoldings(
   const { data, isLoading } = useSwr<{ data: HoldingContract }>(
     key,
     key ? simpleFetcher(key) : null,
-    {
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-      dedupingInterval: 60000,
-    },
+    WEALTH_SWR_OPTIONS,
   )
   return { holdings: data?.data, isLoading }
 }
