@@ -2,7 +2,10 @@ import type {
   RetirementPlan,
   UserIndependenceSettings,
 } from "types/independence"
-import { planRetirementAge } from "@lib/independence/age"
+import {
+  currentAgeFromSettings,
+  planRetirementAge,
+} from "@lib/independence/age"
 import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./types"
 
 /**
@@ -14,18 +17,14 @@ import { DEFAULT_SCENARIO_STATE, type ScenarioState } from "./types"
 export function seedFromPlan(
   plan: RetirementPlan | undefined,
   settings: UserIndependenceSettings | undefined,
-  currentYear: number = new Date().getFullYear(),
+  now: Date = new Date(),
 ): ScenarioState {
   if (!plan) {
     return { ...DEFAULT_SCENARIO_STATE }
   }
 
-  const yearOfBirth = settings?.yearOfBirth
-  const currentAge =
-    yearOfBirth != null ? Math.max(0, currentYear - yearOfBirth) : null
-
   return {
-    currentAge,
+    currentAge: currentAgeFromSettings(settings, now) ?? null,
     retirementAge: planRetirementAge(settings) ?? null,
     lifeExpectancy: settings?.lifeExpectancy ?? plan.lifeExpectancy ?? null,
     liquidAssets: null,

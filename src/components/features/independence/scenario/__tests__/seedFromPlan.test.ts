@@ -43,13 +43,23 @@ const settings: UserIndependenceSettings = {
   updatedDate: "2026-01-01",
 }
 
+const IN_2026 = new Date(2026, 5, 15)
+
 describe("seedFromPlan", () => {
   it("returns DEFAULT_SCENARIO_STATE when plan is undefined", () => {
     expect(seedFromPlan(undefined, settings)).toEqual(DEFAULT_SCENARIO_STATE)
   })
 
-  it("seeds ages from settings + currentYear", () => {
-    const seed = seedFromPlan(plan, settings, 2026)
+  it("is a year younger before the birthday month, as svc-retire counts", () => {
+    const bornInOctober = { ...settings, monthOfBirth: 10 }
+    const ageIn = (month: number): number | null =>
+      seedFromPlan(plan, bornInOctober, new Date(2026, month - 1, 1)).currentAge
+    expect(ageIn(9)).toBe(45)
+    expect(ageIn(10)).toBe(46)
+  })
+
+  it("seeds ages from settings and today", () => {
+    const seed = seedFromPlan(plan, settings, IN_2026)
     expect(seed.currentAge).toBe(46) // 2026 - 1980
     expect(seed.retirementAge).toBe(60)
     expect(seed.lifeExpectancy).toBe(92)
@@ -59,7 +69,7 @@ describe("seedFromPlan", () => {
     const seed = seedFromPlan(
       plan,
       { ...settings, targetIndependenceAge: undefined },
-      2026,
+      IN_2026,
     )
     expect(seed.retirementAge).toBeNull()
   })
@@ -72,7 +82,7 @@ describe("seedFromPlan", () => {
       targetIndependenceAge: 70,
       retiredOn: "2024-03-01",
     }
-    const seed = seedFromPlan(plan, retired, 2026)
+    const seed = seedFromPlan(plan, retired, IN_2026)
     expect(seed.currentAge).toBe(66)
     expect(seed.retirementAge).toBe(63)
   })
@@ -96,20 +106,20 @@ describe("seedFromPlan", () => {
   })
 
   it("seeds pension, social security and other income as separate fields", () => {
-    const seed = seedFromPlan(plan, settings, 2026)
+    const seed = seedFromPlan(plan, settings, IN_2026)
     expect(seed.pensionMonthly).toBe(800)
     expect(seed.socialSecurityMonthly).toBe(200)
     expect(seed.otherIncomeMonthly).toBe(100)
   })
 
   it("leaves liquidAssets and realReturn null to signal 'derive from plan'", () => {
-    const seed = seedFromPlan(plan, settings, 2026)
+    const seed = seedFromPlan(plan, settings, IN_2026)
     expect(seed.liquidAssets).toBeNull()
     expect(seed.realReturn).toBeNull()
   })
 
   it("seeds monthlyExpenses + inflation from plan", () => {
-    const seed = seedFromPlan(plan, settings, 2026)
+    const seed = seedFromPlan(plan, settings, IN_2026)
     expect(seed.monthlyExpenses).toBe(5000)
     expect(seed.inflation).toBe(0.025)
   })

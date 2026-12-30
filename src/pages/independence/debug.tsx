@@ -19,14 +19,17 @@ import ProjectionFailure from "@components/features/independence/ProjectionFailu
 import { restingSlider } from "@components/features/independence/restingSlider"
 import { plansKey, projectionKey } from "@utils/api/client/independence"
 import { throwIfFailed } from "@utils/api/client/request"
-import { planRetirementAge } from "@lib/independence/age"
+import {
+  currentAgeFromSettings,
+  planRetirementAge,
+} from "@lib/independence/age"
 import { lessKnown } from "@lib/known"
 
 const PROJECTION_DEBOUNCE_MS = 300
 
 /** Whose ages the sliders start from. An age never set is not guessed. */
 interface OwnerAges {
-  yearOfBirth?: number
+  currentAge?: number
   retirementAge?: number
   lifeExpectancy?: number
 }
@@ -50,11 +53,8 @@ function planToSliders(
   liquidFromAssets: number,
   owner: OwnerAges,
 ): Sliders {
-  // RetirementPlan entity doesn't persist yearOfBirth/lifeExpectancy —
-  // those live on UserIndependenceSettings.
-  const yearOfBirth = plan.yearOfBirth ?? owner.yearOfBirth
   return {
-    currentAge: yearOfBirth ? new Date().getFullYear() - yearOfBirth : null,
+    currentAge: owner.currentAge ?? null,
     retirementAge: owner.retirementAge ?? null,
     lifeExpectancy: plan.lifeExpectancy ?? owner.lifeExpectancy ?? null,
     liquidAssets: Math.round(liquidFromAssets),
@@ -373,14 +373,14 @@ function IndependenceDebug(): React.ReactElement {
   const ownerAges: OwnerAges = isSharedPlan
     ? (projection?.planInputs ?? {})
     : {
-        yearOfBirth: settings?.yearOfBirth,
+        currentAge: currentAgeFromSettings(settings),
         retirementAge: planRetirementAge(settings),
         lifeExpectancy: settings?.lifeExpectancy,
       }
   const seedSignature = [
     assets.hasAssets,
     assets.liquidAssets,
-    ownerAges.yearOfBirth,
+    ownerAges.currentAge,
     ownerAges.retirementAge,
     ownerAges.lifeExpectancy,
     isSharedPlan,

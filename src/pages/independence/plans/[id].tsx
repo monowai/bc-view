@@ -71,7 +71,11 @@ import {
   manualAssetsToSlices,
 } from "@lib/independence/planHelpers"
 import { buildCpfSubAccountRows } from "@lib/independence/cpfSubAccountTags"
-import { planRetirementAge, resolveDisplayAges } from "@lib/independence/age"
+import {
+  currentAgeFromSettings,
+  planRetirementAge,
+  resolveDisplayAges,
+} from "@lib/independence/age"
 import {
   copyPlan,
   exportPlan,
@@ -359,10 +363,7 @@ function PlanView(): React.ReactElement {
   const hasAssets = holdsAssets(liquidAssets, nonSpendableAssets)
 
   // Shown until the projection echoes the owner's ages.
-  const currentYear = new Date().getFullYear()
-  const currentAge = ownSettings?.yearOfBirth
-    ? currentYear - ownSettings.yearOfBirth
-    : undefined
+  const currentAge = currentAgeFromSettings(ownSettings)
   const lifeExpectancy = ownSettings?.lifeExpectancy
   // Age at retiredOn for a retired user, else the target age.
   const retirementAge = planRetirementAge(ownSettings)
