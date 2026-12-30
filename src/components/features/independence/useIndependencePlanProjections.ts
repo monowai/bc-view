@@ -42,86 +42,75 @@ export function useIndependencePlanProjections(
   >([])
 
   useEffect(() => {
-    const fetchPensionProjections = async (): Promise<void> => {
+    const project = async ({
+      config,
+      assetName,
+      currentValue,
+      category,
+    }: LumpSumAsset): Promise<PensionProjection[]> => {
+      const { payoutAge, expectedReturnRate } = config
       if (
-        !lumpSumAssets.length ||
         currentAge === undefined ||
-        inflationRate === undefined
+        inflationRate === undefined ||
+        payoutAge == null ||
+        expectedReturnRate == null
       ) {
-        setPensionProjections([])
-        return
+        return []
       }
 
-      const projections: PensionProjection[] = []
+      const policy = {
+        assetId: config.assetId,
+        assetName,
+        currentValue,
+        payoutAge,
+        currency: config.rentalCurrency || planCurrency,
+        category,
+      }
+      if (currentAge >= payoutAge) {
+        return [{ ...policy, projectedValue: currentValue }]
+      }
 
-      for (const asset of lumpSumAssets) {
-        const { config, assetName, currentValue, category } = asset
-
-        if (config.payoutAge == null || config.expectedReturnRate == null) {
-          continue
-        }
-
-        if (currentAge >= config.payoutAge) {
-          projections.push({
-            assetId: config.assetId,
-            assetName,
-            currentValue,
-            projectedValue: currentValue,
-            payoutAge: config.payoutAge,
-            currency: config.rentalCurrency || planCurrency,
-            category,
-          })
-          continue
-        }
-
-        try {
-          const payout = await projectLumpSum({
-            monthlyContribution: monthlyPremium(
-              config.monthlyContribution,
-              config.contributionFrequency,
-            ),
-            expectedReturnRate: config.expectedReturnRate,
-            currentAge,
-            payoutAge: config.payoutAge,
-            inflationRate,
-            retirementAge,
-            startingBalance: currentValue,
-          })
-
-          const grownCurrentValue = countsBalance(payout, currentValue)
-            ? 0
-            : currentValue *
-              Math.pow(
-                1 + config.expectedReturnRate,
-                config.payoutAge - currentAge,
-              )
-          projections.push({
-            assetId: config.assetId,
-            assetName,
-            currentValue,
+      try {
+        const payout = await projectLumpSum({
+          monthlyContribution: monthlyPremium(
+            config.monthlyContribution,
+            config.contributionFrequency,
+          ),
+          expectedReturnRate,
+          currentAge,
+          payoutAge,
+          inflationRate,
+          retirementAge,
+          startingBalance: currentValue,
+        })
+        const grownCurrentValue = countsBalance(payout, currentValue)
+          ? 0
+          : currentValue *
+            Math.pow(1 + expectedReturnRate, payoutAge - currentAge)
+        return [
+          {
+            ...policy,
             projectedValue: grownCurrentValue + payout.projectedPayout,
-            payoutAge: config.payoutAge,
-            currency: config.rentalCurrency || planCurrency,
-            category,
-          })
-        } catch (err) {
-          projections.push({
-            assetId: config.assetId,
-            assetName,
-            currentValue,
+          },
+        ]
+      } catch (err) {
+        return [
+          {
+            ...policy,
             projectedValue: null,
             notProjected: toErrorMessage(err),
-            payoutAge: config.payoutAge,
-            currency: config.rentalCurrency || planCurrency,
-            category,
-          })
-        }
+          },
+        ]
       }
-
-      setPensionProjections(projections)
     }
 
-    fetchPensionProjections()
+    let isCurrent = true
+    void Promise.all(lumpSumAssets.map(project)).then((projections) => {
+      if (isCurrent) setPensionProjections(projections.flat())
+    })
+    return () => {
+      isCurrent = false
+    }
   }, [lumpSumAssets, currentAge, planCurrency, inflationRate, retirementAge])
 
   return { pensionProjections }

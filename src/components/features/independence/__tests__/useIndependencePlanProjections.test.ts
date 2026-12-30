@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react"
+import { act, renderHook, waitFor } from "@testing-library/react"
 import { useIndependencePlanProjections } from "../useIndependencePlanProjections"
 
 // Stable empty array reference to avoid infinite re-render loop in useEffect
@@ -257,5 +257,68 @@ describe("useIndependencePlanProjections", () => {
     )
     expect(result.current.pensionProjections).toEqual([])
     expect(global.fetch).not.toHaveBeenCalled()
+  })
+
+  describe("several policies", () => {
+    const policy = (
+      assetId: string,
+      payoutAge: number,
+    ): Parameters<typeof useIndependencePlanProjections>[0][number] => ({
+      config: { assetId, payoutAge, expectedReturnRate: 0 },
+      assetName: assetId,
+      currentValue: 0,
+      category: "Policy",
+    })
+    let answers: ((projectedPayout: number) => Promise<void>)[]
+
+    beforeEach(() => {
+      answers = []
+      ;(global.fetch as jest.Mock).mockImplementation(
+        () =>
+          new Promise((resolve) =>
+            answers.push((projectedPayout) =>
+              act(async () => {
+                resolve({
+                  ok: true,
+                  json: () => Promise.resolve({ data: { projectedPayout } }),
+                })
+                await Promise.resolve()
+              }),
+            ),
+          ),
+      )
+    })
+
+    it("asks for all at once and keeps their order", async () => {
+      const policies = [policy("first", 65), policy("second", 70)]
+      const { result } = renderHook(() =>
+        useIndependencePlanProjections(policies, 40, "NZD", 0.03, 60),
+      )
+      expect(answers).toHaveLength(2)
+      await answers[1](200)
+      await answers[0](100)
+      expect(
+        result.current.pensionProjections.map((p) => [
+          p.assetId,
+          p.projectedValue,
+        ]),
+      ).toEqual([
+        ["first", 100],
+        ["second", 200],
+      ])
+    })
+
+    it("ignores the answer to an older question", async () => {
+      const policies = [policy("first", 65)]
+      const { result, rerender } = renderHook(
+        ({ inflation }) =>
+          useIndependencePlanProjections(policies, 40, "NZD", inflation, 60),
+        { initialProps: { inflation: 0.03 } },
+      )
+      rerender({ inflation: 0.05 })
+      await answers[1](500)
+      await answers[0](300)
+      expect(result.current.pensionProjections[0].projectedValue).toBe(500)
+    })
   })
 })
