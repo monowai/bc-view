@@ -12,6 +12,7 @@ const columns = [
   "Asset Name",
   "Quantity",
   "Market Value",
+  "Change %",
   "Bogus",
 ]
 
@@ -20,7 +21,7 @@ function data(): React.ComponentProps<typeof CopyPopup>["data"] {
     held: makePosition({
       asset: makeAsset({ code: "AAPL", name: "Apple Inc." }),
       quantityValues: { total: 10 },
-      moneyValues: { marketValue: 1500 },
+      moneyValues: { marketValue: 1500, changeOnDayPercent: 0 },
     }),
     sold: makePosition({
       asset: makeAsset({ code: "MSFT", name: "Microsoft" }),
@@ -72,6 +73,7 @@ describe("CopyPopup", () => {
     await user.click(screen.getByLabelText("Asset Code"))
     await user.click(screen.getByLabelText("Quantity"))
     await user.click(screen.getByLabelText("Market Value"))
+    await user.click(screen.getByLabelText("Change %"))
     await user.click(screen.getByLabelText("Bogus"))
     // toggling off removes it again
     await user.click(screen.getByLabelText("Bogus"))
@@ -79,7 +81,7 @@ describe("CopyPopup", () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(writeText).toHaveBeenCalledWith(
-      "Asset Code\tQuantity\tMarket Value\nAAPL\t10\t1500",
+      "Asset Code\tQuantity\tMarket Value\tChange %\nAAPL\t10\t1500\t0",
     )
   })
 

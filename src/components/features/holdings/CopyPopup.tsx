@@ -45,7 +45,7 @@ const CopyPopup: React.FC<CopyPopupProps> = ({
               case "price":
                 return row.moneyValues[valueIn].priceData?.close || ""
               case "change %":
-                return row.moneyValues[valueIn].changeOnDayPercent || ""
+                return row.moneyValues[valueIn].changeOnDayPercent ?? ""
               case "change on day":
                 return row.moneyValues[valueIn].gainOnDay
               case "quantity":

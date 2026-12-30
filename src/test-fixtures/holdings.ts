@@ -267,10 +267,11 @@ export function makeTotal(figures: Partial<Total> = {}): Total {
   }
 }
 
-const inEveryView = (figures: Partial<Total>): Record<ValueIn, Total> => {
-  const total = makeTotal(figures)
-  return { TRADE: total, PORTFOLIO: total, BASE: total }
-}
+const inEveryView = (figures: Partial<Total>): Record<ValueIn, Total> => ({
+  TRADE: makeTotal(figures),
+  PORTFOLIO: makeTotal(figures),
+  BASE: makeTotal(figures),
+})
 
 /** What svc-position sends of one group; `held` and `traded` where they differ. */
 export function makeGroupTotal(

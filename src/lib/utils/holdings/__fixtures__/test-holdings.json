@@ -1117,7 +1117,74 @@
             }
           },
           "held": null,
-          "traded": {}
+          "traded": {
+            "TRADE": {
+              "marketValue": 0,
+              "purchases": 0,
+              "sales": 0,
+              "cash": 0,
+              "income": 0,
+              "gain": 0,
+              "gainOnDay": 0,
+              "gainOnDayValue": 0,
+              "costValue": 0,
+              "realisedGain": 0,
+              "unrealisedGain": 0,
+              "weight": 0,
+              "gainOnDayPercent": null,
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "irr": null,
+              "leftOut": []
+            },
+            "PORTFOLIO": {
+              "marketValue": 0,
+              "purchases": 0,
+              "sales": 0,
+              "cash": 0,
+              "income": 0,
+              "gain": 0,
+              "gainOnDay": 0,
+              "gainOnDayValue": 0,
+              "costValue": 0,
+              "realisedGain": 0,
+              "unrealisedGain": 0,
+              "weight": 0,
+              "gainOnDayPercent": null,
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "irr": null,
+              "leftOut": []
+            },
+            "BASE": {
+              "marketValue": 0,
+              "purchases": 0,
+              "sales": 0,
+              "cash": 0,
+              "income": 0,
+              "gain": 0,
+              "gainOnDay": 0,
+              "gainOnDayValue": 0,
+              "costValue": 0,
+              "realisedGain": 0,
+              "unrealisedGain": 0,
+              "weight": 0,
+              "gainOnDayPercent": null,
+              "currency": {
+                "code": "USD",
+                "name": "Dollar",
+                "symbol": "$"
+              },
+              "irr": null,
+              "leftOut": []
+            }
+          }
         }
       }
     }
