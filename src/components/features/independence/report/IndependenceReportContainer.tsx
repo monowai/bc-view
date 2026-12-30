@@ -28,7 +28,6 @@ export interface IndependenceReportContainerProps {
   /** The scenario is not the saved plan. */
   isWhatIf?: boolean
   effectiveCurrency: string
-  planCurrency: string
   ages: ReportAges
   hideValues: boolean
   /** Whether property may be sold for want of money. */
@@ -45,7 +44,6 @@ export default function IndependenceReportContainer({
   scenario,
   isWhatIf = false,
   effectiveCurrency,
-  planCurrency,
   ages,
   hideValues,
   property,
@@ -81,7 +79,7 @@ export default function IndependenceReportContainer({
 
   const { expenses } = usePlanExpenses(plan.id)
   const { labels } = useExpenseCategories()
-  const { catalog } = useLifestyleCatalog(planCurrency)
+  const { catalog } = useLifestyleCatalog(effectiveCurrency)
   const lifestyle = useMemo(
     () => buildLifestyleSummary({ expenses, projection, labels, catalog }),
     [expenses, projection, labels, catalog],

@@ -66,8 +66,7 @@ const props = {
     isLoaded: true,
   },
   scenario: DEFAULT_SCENARIO_STATE,
-  effectiveCurrency: "S$",
-  planCurrency: "SGD",
+  effectiveCurrency: "SGD",
   ages: { currentAge: 52, retirementAge: 60, lifeExpectancy: 90 },
   hideValues: false,
 }

@@ -766,7 +766,6 @@ function PlanView(): React.ReactElement {
             scenario={scenario}
             isWhatIf={scenarioIsDirty}
             effectiveCurrency={planCurrency}
-            planCurrency={planCurrency}
             ages={{
               currentAge: displayCurrentAge,
               retirementAge: displayRetirementAge,
@@ -956,7 +955,6 @@ function PlanView(): React.ReactElement {
                 scenario={scenario}
                 projection={adjustedProjection}
                 effectiveCurrency={planCurrency}
-                planCurrency={planCurrency}
                 onEditDetails={() => setShowEditDetailsModal(true)}
                 currentAge={displayCurrentAge}
                 retirementAge={displayRetirementAge}

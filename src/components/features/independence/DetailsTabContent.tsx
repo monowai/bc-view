@@ -46,7 +46,6 @@ interface DetailsTabContentProps {
   scenario: ScenarioState
   projection: RetirementProjection | null
   effectiveCurrency: string
-  planCurrency: string
   onEditDetails: () => void
   currentAge: number | undefined
   /** Undefined when the owner has not set one. */
@@ -60,7 +59,6 @@ export default function DetailsTabContent({
   scenario,
   projection,
   effectiveCurrency,
-  planCurrency,
   onEditDetails,
   currentAge,
   retirementAge,
@@ -71,7 +69,7 @@ export default function DetailsTabContent({
   const journeyTarget = journeyTargetBalance(plan, journeys)
   const { expenses, isLoading: expensesLoading } = usePlanExpenses(plan.id)
   const { labels } = useExpenseCategories()
-  const { catalog } = useLifestyleCatalog(planCurrency)
+  const { catalog } = useLifestyleCatalog(effectiveCurrency)
   const lifestyle = useMemo(
     () =>
       buildLifestyleSummary({
@@ -95,7 +93,7 @@ export default function DetailsTabContent({
   // Display values - always use backend planInputs (already FX-converted)
   const planInputs = projection?.planInputs
   const amount = amountIn(effectiveCurrency)
-  const detailsAmount = amountIn(projection?.currency || planCurrency)
+  const detailsAmount = amountIn(projection?.currency || effectiveCurrency)
   const displayExpenses = planInputs?.monthlyExpenses ?? figures.monthlyExpenses
   const displayPension = planInputs?.pensionMonthly ?? figures.pensionMonthly
   const displaySocialSecurity =
@@ -368,10 +366,8 @@ export default function DetailsTabContent({
               </div>
             )}
             {journeyTarget != null && (
-              // journeyTarget is in the PLAN currency (svc-retire#282), not
-              // detailsCurrency (the FX-converted display currency) —
-              // labelling it with plan.expensesCurrency, not detailsCurrency,
-              // is what keeps this honest (OCR #4113948860).
+              // The journey's target is in the plan's currency (svc-retire#282),
+              // whatever currency the projection is in.
               <JourneyTargetHint
                 amount={journeyTarget}
                 currency={plan.expensesCurrency}

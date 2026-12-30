@@ -126,7 +126,6 @@ const defaultProps = {
   scenario: mockScenario,
   projection: mockProjection,
   effectiveCurrency: "SGD",
-  planCurrency: "SGD",
   onEditDetails: jest.fn(),
   currentAge: 42,
   retirementAge: 60,
