@@ -18,6 +18,7 @@ export default function StatementImport(): React.ReactElement {
       <DoneStep
         recorded={flow.result.recorded}
         warnings={flow.result.warnings}
+        estimated={flow.result.estimated}
         brokerId={flow.result.brokerId}
         portfolio={flow.result.portfolio}
         loadFrom={flow.result.loadFrom}

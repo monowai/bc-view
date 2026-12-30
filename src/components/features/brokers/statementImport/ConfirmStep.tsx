@@ -17,7 +17,12 @@ import {
 import HoldingsTable, { rowStatus } from "./HoldingsTable"
 import NotShownList from "./NotShownList"
 import ReadSummary, { totalGap } from "./ReadSummary"
-import { describeWarnings, isRecorded, rowName } from "./statementRows"
+import {
+  describeWarnings,
+  estimatedNote,
+  isRecorded,
+  rowName,
+} from "./statementRows"
 import type { ReconcilePreviewRow } from "types/beancounter"
 import type { StatementImportFlow } from "./useStatementImport"
 
@@ -155,6 +160,7 @@ export default function ConfirmStep({
     (row) => row.recorded && row.warnings.length > 0,
   )
   const changes = flow.readyRows.length
+  const estimated = flow.readyRows.filter((row) => row.costEstimated).length
   // Rows with an issue first (those Record leaves behind, then those whose
   // figures do not add up), then rows Record acts on, then rows that match
   // what is held; or the order the image shows them in. Ordered by the last
@@ -169,7 +175,7 @@ export default function ConfirmStep({
             issueRank(session.previewByKey[a.key]) -
             issueRank(session.previewByKey[b.key]),
         )
-  const notShown = session.preview?.notShown ?? []
+  const { notShown } = flow
   const findingIndex = session.rows.findIndex((row) => row.key === findingKey)
   const finding =
     findingIndex >= 0
@@ -217,6 +223,9 @@ export default function ConfirmStep({
         </p>
       )}
       {flow.recordError && <Alert>{flow.recordError}</Alert>}
+      {estimated > 0 && (
+        <Alert variant="info">{estimatedNote(estimated)}</Alert>
+      )}
 
       {/* One label row, one control row, one hint row: every control lines up. */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 grid gap-x-8 gap-y-4 sm:grid-cols-[minmax(0,16rem)_minmax(0,20rem)_1fr] sm:items-start">
@@ -409,7 +418,12 @@ export default function ConfirmStep({
                 </ul>
               </section>
             )}
-            <NotShownList notShown={notShown} />
+            <NotShownList
+              notShown={notShown}
+              sold={session.sold}
+              disabled={busy}
+              onSold={flow.markSold}
+            />
           </div>
         </details>
       )}
