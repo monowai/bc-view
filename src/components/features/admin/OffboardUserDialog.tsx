@@ -2,6 +2,8 @@ import React, { useState } from "react"
 import useSWR from "swr"
 import Dialog from "@components/ui/Dialog"
 import Spinner from "@components/ui/Spinner"
+import { useDialogSubmit } from "@hooks/useDialogSubmit"
+import { countOf } from "@lib/formatters"
 import { adminUserUrl } from "@utils/api/client/adminUsers"
 import { dataOrThrow, throwIfFailed } from "@utils/api/client/request"
 import { AdminUser, UserOffboarding } from "types/admin"
@@ -10,10 +12,6 @@ interface OffboardUserDialogProps {
   user: AdminUser
   onClose: () => void
   onOffboarded: () => void
-}
-
-function counted(count: number, one: string): string {
-  return `${count} ${one}${count === 1 ? "" : "s"}`
 }
 
 /** Says what closing [user]'s account deletes, and does it once their email is typed. */
@@ -31,27 +29,22 @@ export default function OffboardUserDialog({
     { revalidateOnFocus: false, shouldRetryOnError: false },
   )
   const [typed, setTyped] = useState("")
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { isSubmitting, submitError, handleSubmit } = useDialogSubmit({
+    onSuccess: onOffboarded,
+    autoCloseDelay: 0,
+  })
 
   const summary = preview.data?.summary
   const confirmed =
     typed.trim().toLowerCase() === user.email.toLowerCase() && !!summary
 
-  const handleOffboard = async (): Promise<void> => {
-    setIsSubmitting(true)
-    setError(null)
-    try {
-      const response = await fetch(userUrl, { method: "DELETE" })
-      await throwIfFailed(response, "The account could not be closed")
-      onOffboarded()
-    } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "The account could not be closed",
-      )
-      setIsSubmitting(false)
-    }
-  }
+  const handleOffboard = (): Promise<void> =>
+    handleSubmit(async () =>
+      throwIfFailed(
+        await fetch(userUrl, { method: "DELETE" }),
+        "The account could not be closed",
+      ),
+    )
 
   return (
     <Dialog
@@ -79,7 +72,7 @@ export default function OffboardUserDialog({
       ) : (
         <>
           <p className="text-gray-600">
-            {`Deletes ${counted(summary.portfolioCount, "portfolio")} with their transactions, ${counted(summary.assetCount, "private asset")}, ${counted(summary.brokerCount, "broker")}, and all their plans, models and AI chats. This cannot be undone.`}
+            {`Deletes ${countOf(summary.portfolioCount, "portfolio")} with their transactions, ${countOf(summary.assetCount, "private asset")}, ${countOf(summary.brokerCount, "broker")}, and all their plans, monthly spend, models and AI chats. This cannot be undone.`}
           </p>
           <p className="text-gray-600">
             {
@@ -98,7 +91,7 @@ export default function OffboardUserDialog({
           </label>
         </>
       )}
-      <Dialog.ErrorAlert message={error} />
+      <Dialog.ErrorAlert message={submitError} />
     </Dialog>
   )
 }

@@ -6,9 +6,14 @@ import Spinner from "@components/ui/Spinner"
 import { rootLoader } from "@components/ui/PageLoader"
 import AdminAccessDenied from "@components/features/admin/AdminAccessDenied"
 import OffboardUserDialog from "@components/features/admin/OffboardUserDialog"
+import { useDialogSubmit } from "@hooks/useDialogSubmit"
 import { usePermissions } from "@hooks/usePermissions"
 import { simpleFetcher } from "@utils/api/fetchHelper"
-import { readServerMessage, throwIfFailed } from "@utils/api/client/request"
+import {
+  jsonInit,
+  readServerMessage,
+  throwIfFailed,
+} from "@utils/api/client/request"
 import { adminUsersUrl, adminUserUrl } from "@utils/api/client/adminUsers"
 import { formatDate } from "@lib/formatters"
 import { AdminUser } from "types/admin"
@@ -83,11 +88,7 @@ function saveRequest(mode: AllowanceMode, limit: number | null): RequestInit {
     mode === "unlimited"
       ? { unlimited: true }
       : { weeklyLimit: mode === "disabled" ? 0 : limit }
-  return {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }
+  return jsonInit("PUT", body)
 }
 
 async function errorText(response: Response): Promise<string> {
@@ -133,30 +134,20 @@ function UserActions({
   onChanged,
   onOffboard,
 }: UserActionsProps): React.ReactElement {
-  const [isSaving, setIsSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { isSubmitting, submitError, handleSubmit } = useDialogSubmit()
   const role = user.admin ? "Remove admin" : "Make admin"
   const needsEmail = !user.admin && user.emailConfirmed !== true
 
-  const handleRole = async (): Promise<void> => {
-    setIsSaving(true)
-    setError(null)
-    try {
-      const response = await fetch(`${adminUserUrl(user.id)}/admin`, {
-        method: user.admin ? "DELETE" : "PUT",
-      })
-      await throwIfFailed(response, "Failed to change the administrator role")
-      await onChanged()
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Failed to change the administrator role",
+  const handleRole = (): Promise<void> =>
+    handleSubmit(async () => {
+      await throwIfFailed(
+        await fetch(`${adminUserUrl(user.id)}/admin`, {
+          method: user.admin ? "DELETE" : "PUT",
+        }),
+        "Failed to change the administrator role",
       )
-    } finally {
-      setIsSaving(false)
-    }
-  }
+      await onChanged()
+    })
 
   return (
     <>
@@ -164,7 +155,7 @@ function UserActions({
         <button
           type="button"
           onClick={handleRole}
-          disabled={isSaving || needsEmail}
+          disabled={isSubmitting || needsEmail}
           title={needsEmail ? "Needs a confirmed email address" : undefined}
           aria-label={`${role}: ${user.email}`}
           className="text-blue-600 hover:underline disabled:text-gray-400 disabled:no-underline disabled:cursor-not-allowed"
@@ -182,9 +173,9 @@ function UserActions({
           {"Offboard"}
         </button>
       </div>
-      {error && (
+      {submitError && (
         <p role="alert" className="text-xs text-red-600 mt-1">
-          {error}
+          {submitError}
         </p>
       )}
     </>

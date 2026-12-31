@@ -1,5 +1,4 @@
 import { NextApiRequest, NextApiResponse } from "next"
-import { auth0 } from "@lib/auth0"
 import { BcApiError } from "@components/errors/bcApiError"
 import { sanitizePathParam } from "@utils/api/createApiHandler"
 import {
@@ -8,6 +7,7 @@ import {
   getRebalanceUrl,
   getRetireUrl,
 } from "@utils/api/bcConfig"
+import { requireAdmin } from "@utils/api/requireAdmin"
 import { requestInit } from "@utils/api/fetchHelper"
 import handleResponse, {
   fetchError,
@@ -27,18 +27,14 @@ export default async function offboardUserHandler(
   res: NextApiResponse,
 ): Promise<void> {
   try {
-    const session = await auth0.getSession(req)
-    if (!session) {
-      res.status(401).json({ error: "Not authenticated" })
-      return
-    }
+    const { ok, token } = await requireAdmin(req, res)
+    if (!ok) return
     if (req.method !== "DELETE") {
       res.setHeader("Allow", ["DELETE"])
       res.status(405).end(`Method ${req.method} Not Allowed`)
       return
     }
     const id = encodeURIComponent(sanitizePathParam(req.query.id, "user id"))
-    const { token } = await auth0.getAccessToken(req, res)
     const remove = (url: string): Promise<Response> =>
       fetch(url, requestInit(token, "DELETE", req))
 

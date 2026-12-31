@@ -7,7 +7,7 @@ import { NextApiHandler } from "next"
 jest.mock("@lib/auth0", () => ({
   auth0: {
     getSession: jest.fn(),
-    getAccessToken: jest.fn().mockResolvedValue({ token: "t" }),
+    getAccessToken: jest.fn(),
   },
 }))
 
@@ -25,6 +25,10 @@ const OWNERS = "ownerId=u1&ownerId=auth0%7Cone"
 const PLANS = `DELETE http://retire.test/admin/plans?${OWNERS}`
 const MODELS = `DELETE http://rebalance.test/admin/models?${OWNERS}`
 
+const tokenWith = (scope: string): { token: string } => ({
+  token: `h.${Buffer.from(JSON.stringify({ scope })).toString("base64")}.s`,
+})
+
 const requests: string[] = []
 let failing: Record<string, number> = {}
 
@@ -32,6 +36,9 @@ beforeEach(() => {
   requests.length = 0
   failing = {}
   ;(auth0.getSession as jest.Mock).mockResolvedValue({ user: { sub: "a" } })
+  ;(auth0.getAccessToken as jest.Mock).mockResolvedValue(
+    tokenWith("beancounter:admin"),
+  )
   jest.spyOn(console, "error").mockImplementation(() => {})
   global.fetch = jest.fn((url: string, init: RequestInit) => {
     const request = `${init.method} ${url}`
@@ -98,10 +105,16 @@ describe("DELETE /api/admin/users/[id]", () => {
     expect(res.json.mock.calls[0][0].message).toContain("retirement plans")
   })
 
-  it("refuses a signed-out caller, another method and a path in the id", async () => {
+  it("refuses a caller who is signed out or not an admin, another method and a path in the id", async () => {
     ;(auth0.getSession as jest.Mock).mockResolvedValueOnce(null)
     expect((await call(offboardHandler, "DELETE")).status).toHaveBeenCalledWith(
       401,
+    )
+    ;(auth0.getAccessToken as jest.Mock).mockResolvedValueOnce(
+      tokenWith("beancounter:user"),
+    )
+    expect((await call(offboardHandler, "DELETE")).status).toHaveBeenCalledWith(
+      403,
     )
     expect((await call(offboardHandler, "GET")).status).toHaveBeenCalledWith(
       405,
