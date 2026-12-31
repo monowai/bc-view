@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import { SWRConfig } from "swr"
-import AiQuotaPageDefault from "@pages/admin/ai-quota"
+import UsersPageDefault from "@pages/admin/users"
 import {
   makeAdminUser,
   makeAgentQuota,
@@ -21,7 +21,7 @@ jest.mock("@hooks/usePermissions", () => ({
   usePermissions: () => ({ admin: mockAdmin, isLoading: false }),
 }))
 
-const AiQuotaPage = AiQuotaPageDefault as React.ComponentType
+const UsersPage = UsersPageDefault as React.ComponentType
 
 const users = [
   makeAdminUser({
@@ -99,13 +99,13 @@ beforeEach(() => {
 function renderPage(): void {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <AiQuotaPage />
+      <UsersPage />
     </SWRConfig>,
   )
 }
 
 async function row(id: string): Promise<ReturnType<typeof within>> {
-  return within(await screen.findByTestId(`quota-row-${id}`))
+  return within(await screen.findByTestId(`user-row-${id}`))
 }
 
 function saveCalls(): [string, RequestInit][] {
@@ -114,7 +114,7 @@ function saveCalls(): [string, RequestInit][] {
   )
 }
 
-describe("admin Reviews and Briefings page", () => {
+describe("admin Users page", () => {
   it("denies a non-admin", () => {
     mockAdmin = false
     renderPage()
@@ -152,13 +152,6 @@ describe("admin Reviews and Briefings page", () => {
     const disabled = await row("u-disabled")
     expect(disabled.getByTestId("quota-use")).toHaveTextContent("Disabled")
     expect(disabled.getByRole("combobox")).toHaveValue("disabled")
-  })
-
-  it("notes that Unlimited still needs a confirmed email", async () => {
-    renderPage()
-    await row("u-default")
-
-    expect(screen.getByText(/confirmed email/i)).toBeInTheDocument()
   })
 
   it("disables Save until the allowance changes", async () => {
@@ -327,7 +320,182 @@ describe("admin Reviews and Briefings page", () => {
       target: { value: "CUSTOM" },
     })
 
-    expect(screen.getByTestId("quota-row-u-custom")).toBeInTheDocument()
-    expect(screen.queryByTestId("quota-row-u-default")).not.toBeInTheDocument()
+    expect(screen.getByTestId("user-row-u-custom")).toBeInTheDocument()
+    expect(screen.queryByTestId("user-row-u-default")).not.toBeInTheDocument()
+  })
+
+  function use(replacement: ReturnType<typeof makeAdminUser>[]): void {
+    const base = mockFetch.getMockImplementation()
+    mockFetch.mockImplementation((url: string, init?: RequestInit) =>
+      url === "/api/admin/users"
+        ? Promise.resolve(jsonResponse(200, { data: replacement }))
+        : base!(url, init),
+    )
+  }
+
+  function respond(
+    method: string,
+    path: string,
+    status: number,
+    body: unknown,
+  ): void {
+    const base = mockFetch.getMockImplementation()
+    mockFetch.mockImplementation((url: string, init?: RequestInit) =>
+      url === path && (init?.method ?? "GET") === method
+        ? Promise.resolve(jsonResponse(status, body))
+        : base!(url, init),
+    )
+  }
+
+  const calls = (method: string, path: string): unknown[] =>
+    mockFetch.mock.calls.filter(
+      ([url, init]) => url === path && (init?.method ?? "GET") === method,
+    )
+
+  it("says whose email is confirmed, and that no one else gets reviews", async () => {
+    use([
+      makeAdminUser({ id: "yes", emailConfirmed: true }),
+      makeAdminUser({ id: "no", emailConfirmed: false }),
+      makeAdminUser({ id: "unknown", emailConfirmed: null }),
+    ])
+    renderPage()
+
+    const yes = await row("yes")
+    expect(yes.getByTestId("email-state")).toHaveTextContent(
+      /^Email confirmed$/,
+    )
+    expect(yes.getByTestId("quota-use")).toHaveTextContent("0 of 10 used")
+    const no = await row("no")
+    expect(no.getByTestId("email-state")).toHaveTextContent(
+      "Email not confirmed",
+    )
+    expect(no.getByTestId("quota-use")).toHaveTextContent(
+      "None until email confirmed",
+    )
+    const unknown = await row("unknown")
+    expect(unknown.getByTestId("email-state")).toHaveTextContent(
+      "Email status unknown",
+    )
+  })
+
+  it("stores and removes the administrator role", async () => {
+    use([
+      makeAdminUser({ id: "plain", emailConfirmed: true, admin: false }),
+      makeAdminUser({ id: "boss", emailConfirmed: true, admin: true }),
+    ])
+    respond("PUT", "/api/admin/users/plain/admin", 204, null)
+    respond("DELETE", "/api/admin/users/boss/admin", 400, {
+      message: "The last administrator cannot be removed",
+    })
+    renderPage()
+
+    const plain = await row("plain")
+    fireEvent.click(plain.getByRole("button", { name: /^Make admin/ }))
+    await waitFor(() =>
+      expect(calls("GET", "/api/admin/users").length).toBeGreaterThan(1),
+    )
+    expect(calls("PUT", "/api/admin/users/plain/admin")).toHaveLength(1)
+
+    const boss = await row("boss")
+    expect(boss.getByText("Admin")).toBeInTheDocument()
+    expect(boss.getByRole("button", { name: /^Offboard/ })).toBeDisabled()
+    fireEvent.click(boss.getByRole("button", { name: /^Remove admin/ }))
+    expect(await boss.findByRole("alert")).toHaveTextContent(
+      "The last administrator cannot be removed",
+    )
+  })
+
+  it("offers admin only to a confirmed user, and nothing for an inactive one", async () => {
+    use([
+      makeAdminUser({ id: "no", emailConfirmed: false }),
+      makeAdminUser({ id: "unknown", emailConfirmed: null }),
+      makeAdminUser({ id: "gone", active: false }),
+    ])
+    renderPage()
+
+    const no = await row("no")
+    expect(no.getByRole("button", { name: /^Make admin/ })).toBeDisabled()
+    const unknown = await row("unknown")
+    expect(unknown.getByRole("button", { name: /^Make admin/ })).toBeDisabled()
+    const gone = await row("gone")
+    expect(gone.queryByRole("button", { name: /^Offboard/ })).toBeNull()
+  })
+
+  const offboardable = makeAdminUser({ id: "leaver", email: "leaver@b.com" })
+  const preview = {
+    data: {
+      ownerIds: ["leaver"],
+      summary: {
+        portfolioCount: 1,
+        assetCount: 2,
+        taxRateCount: 0,
+        brokerCount: 0,
+      },
+    },
+  }
+
+  it("offboards a user only once their email is typed", async () => {
+    use([offboardable])
+    respond("GET", "/api/admin/users/leaver/offboarding", 200, preview)
+    respond("DELETE", "/api/admin/users/leaver", 200, { success: true })
+    renderPage()
+    const leaver = await row("leaver")
+    fireEvent.click(leaver.getByRole("button", { name: /^Offboard/ }))
+
+    const dialog = within(await screen.findByRole("dialog"))
+    expect(
+      await dialog.findByText(/1 portfolio with .* 2 private assets/),
+    ).toBeInTheDocument()
+    const confirm = dialog.getByRole("button", { name: /^Delete data/ })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(dialog.getByRole("textbox"), {
+      target: { value: "someone@b.com" },
+    })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(dialog.getByRole("textbox"), {
+      target: { value: "leaver@b.com" },
+    })
+    fireEvent.click(confirm)
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(calls("DELETE", "/api/admin/users/leaver")).toHaveLength(1)
+    expect(calls("GET", "/api/admin/users").length).toBeGreaterThan(1)
+  })
+
+  it("keeps the dialog open with the reason when offboarding fails", async () => {
+    use([offboardable])
+    respond("GET", "/api/admin/users/leaver/offboarding", 200, preview)
+    respond("DELETE", "/api/admin/users/leaver", 502, {
+      message: "Could not delete the user's retirement plans.",
+    })
+    renderPage()
+    const leaver = await row("leaver")
+    fireEvent.click(leaver.getByRole("button", { name: /^Offboard/ }))
+    const dialog = within(await screen.findByRole("dialog"))
+    fireEvent.change(await dialog.findByRole("textbox"), {
+      target: { value: "leaver@b.com" },
+    })
+    fireEvent.click(dialog.getByRole("button", { name: /^Delete data/ }))
+
+    expect(
+      await dialog.findByText("Could not delete the user's retirement plans."),
+    ).toBeInTheDocument()
+  })
+
+  it("shows why a user cannot be offboarded and offers no way to do it", async () => {
+    use([offboardable])
+    respond("GET", "/api/admin/users/leaver/offboarding", 400, {
+      message: "Close your own account from Settings",
+    })
+    renderPage()
+    const leaver = await row("leaver")
+    fireEvent.click(leaver.getByRole("button", { name: /^Offboard/ }))
+    const dialog = within(await screen.findByRole("dialog"))
+
+    expect(
+      await dialog.findByText("Close your own account from Settings"),
+    ).toBeInTheDocument()
+    expect(dialog.queryByRole("textbox")).toBeNull()
+    expect(dialog.getByRole("button", { name: /^Delete data/ })).toBeDisabled()
   })
 })

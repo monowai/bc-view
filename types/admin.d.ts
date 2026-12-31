@@ -1,3 +1,5 @@
+import { OffboardingSummary } from "./beancounter"
+
 // Admin Service Status payload shared by /api/admin/services and the page.
 
 export interface DiskSpaceDetails {
@@ -63,4 +65,15 @@ export interface AdminUser {
   since: string
   /** ISO instant of the last sign-in; null when never seen since tracking began. */
   lastSeen: string | null
+  /** Whether a sign-in has shown the email address to be confirmed; null until one has said. */
+  emailConfirmed: boolean | null
+  /** Holds the stored administrator role. Access is still decided by the sign-in's scopes. */
+  admin: boolean
+}
+
+/** What offboarding a user deletes, as svc-data's `GET /admin/users/{id}/offboarding` answers. */
+export interface UserOffboarding {
+  /** Every id other services may hold the user's data under. */
+  ownerIds: string[]
+  summary: OffboardingSummary
 }

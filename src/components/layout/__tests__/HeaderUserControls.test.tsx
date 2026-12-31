@@ -99,7 +99,7 @@ describe("HeaderUserControls", () => {
       "Overview /admin",
       "Services /admin/services",
       "Tasks /admin/tasks",
-      "Reviews and Briefings /admin/ai-quota",
+      "Users /admin/users",
       "Metrics /admin/metrics",
       "Loggers /admin/loggers",
       "Assets /admin/assets",

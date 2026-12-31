@@ -204,9 +204,9 @@ export const ACCOUNT_SECTIONS: NavSection<NavLink>[] = [
         adminOnly: true,
       },
       {
-        href: "/admin/ai-quota",
-        label: "Reviews and Briefings",
-        icon: "fa-robot",
+        href: "/admin/users",
+        label: "Users",
+        icon: "fa-users",
         adminOnly: true,
       },
       {

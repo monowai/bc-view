@@ -21,6 +21,12 @@ describe("quotaRemainingText", () => {
     )
   })
 
+  it("asks an unconfirmed unlimited user to confirm it too", () => {
+    expect(
+      quotaRemainingText(makeAgentQuota({ unlimited: true, verified: false })),
+    ).toBe("Confirm your email address to ask the AI")
+  })
+
   it("says nothing for an unlimited user", () => {
     expect(quotaRemainingText(makeAgentQuota({ unlimited: true }))).toBeNull()
   })

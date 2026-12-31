@@ -4,7 +4,7 @@ import "@testing-library/jest-dom"
 import { SWRConfig } from "swr"
 import AdminPage from "@pages/admin/index"
 import AccountingTypesPage from "@pages/admin/accounting-types"
-import AiQuotaPage from "@pages/admin/ai-quota"
+import UsersPage from "@pages/admin/users"
 import AssetsPage from "@pages/admin/assets"
 import LoggersPage from "@pages/admin/loggers"
 import MetricsPage from "@pages/admin/metrics"
@@ -44,7 +44,7 @@ const toAdmin = full("/admin", "Return to Admin")
 const pages: [string, unknown, string][] = [
   ["index", AdminPage, toPortfolios],
   ["accounting-types", AccountingTypesPage, toPortfolios],
-  ["ai-quota", AiQuotaPage, toPortfolios],
+  ["users", UsersPage, toPortfolios],
   ["assets", AssetsPage, toAdmin],
   ["loggers", LoggersPage, bare],
   ["metrics", MetricsPage, bare],

@@ -10,7 +10,7 @@ interface Permissions {
 interface PermissionsResult extends Permissions {
   /**
    * May use the AI agent surfaces (chat, analyses, reviews, news): `ai` or
-   * `preview`. svc-agent meters preview-only users with a weekly quota, so
+   * `preview`. svc-agent meters every user against a weekly quota, so
    * the UI gates on this one flag and leaves the allowance to the server.
    */
   canUseAi: boolean
@@ -43,7 +43,7 @@ async function fetchPermissions(url: string): Promise<Permissions> {
 
 /**
  * Reports the Beancounter permissions held by the current user.
- *  - `ai`      — unlimited use of the AI agent.
+ *  - `ai`      — every AI agent surface, metered as `preview` is.
  *  - `preview` — the default role: every AI agent surface, metered by
  *                svc-agent's weekly quota (see `useAgentQuota`).
  *  - `canUseAi` — derived `ai || preview`; gate AI features on this.

@@ -487,8 +487,8 @@ describe("HeaderBrand", () => {
       const drawer = openDrawer()
       expect(groups(drawer).at(-1)).toBe("Admin")
       expect(
-        within(drawer).getByRole("link", { name: "Reviews and Briefings" }),
-      ).toHaveAttribute("href", "/admin/ai-quota")
+        within(drawer).getByRole("link", { name: "Users" }),
+      ).toHaveAttribute("href", "/admin/users")
     })
 
     it("starts with Home", () => {
