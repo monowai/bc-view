@@ -44,7 +44,7 @@ const CODES = [
   "not-held",
   // The caller's weekly AI allowance is used up (svc-agent TurnQuota).
   "ai-quota",
-  // The caller's email is unconfirmed: svc-agent serves cached Asset Reviews only.
+  // The caller's email is unconfirmed: svc-agent answers them nothing.
   "email-unverified",
   // An admin has set the caller's weekly AI limit to zero.
   "ai-disabled",
@@ -139,7 +139,7 @@ const COPY: Record<
     title: "Confirm your email to ask the AI",
     message:
       "Confirm your email address using the link we sent you, then sign in " +
-      "again. Until then, only Asset Reviews already prepared today are available.",
+      "again. Until then, no AI reviews are available.",
     retryable: false,
   },
   "ai-disabled": {

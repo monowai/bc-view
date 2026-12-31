@@ -66,6 +66,15 @@ const nextConfig = {
   // Enable compression
   compress: true,
   // Security headers
+  async redirects() {
+    return [
+      {
+        source: "/admin/ai-quota",
+        destination: "/admin/users",
+        permanent: true,
+      },
+    ]
+  },
   async headers() {
     return [
       {

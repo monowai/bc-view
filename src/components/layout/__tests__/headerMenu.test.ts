@@ -71,7 +71,7 @@ const ROUTES_FOR_ADMIN = [
   "/admin",
   "/admin/services",
   "/admin/tasks",
-  "/admin/ai-quota",
+  "/admin/users",
   "/admin/metrics",
   "/admin/loggers",
   "/admin/assets",

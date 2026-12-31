@@ -22,6 +22,8 @@ export function makeAdminUser(overrides: Partial<AdminUser> = {}): AdminUser {
     active: true,
     since: "2026-01-02",
     lastSeen: "2026-10-20T03:04:05Z",
+    emailConfirmed: true,
+    admin: false,
     ...overrides,
   }
 }

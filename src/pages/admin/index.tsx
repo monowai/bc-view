@@ -66,11 +66,11 @@ export default withPageAuthRequired(function AdminPage(): React.ReactElement {
       icon: "fa-gauge-high",
     },
     {
-      title: "Reviews and Briefings",
+      title: "Users",
       description:
-        "See each user's AI use this week and set their weekly allowance.",
-      href: "/admin/ai-quota",
-      icon: "fa-robot",
+        "See who is confirmed and active, set AI allowances, choose administrators and offboard accounts.",
+      href: "/admin/users",
+      icon: "fa-users",
     },
     {
       title: "Loggers",

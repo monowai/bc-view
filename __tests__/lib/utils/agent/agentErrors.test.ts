@@ -185,7 +185,7 @@ describe("describeAgentError: ai-quota", () => {
 })
 
 describe("describeAgentError: email-unverified", () => {
-  it("asks the reader to confirm their email and points at cached reviews", () => {
+  it("asks the reader to confirm their email and says they get no reviews until then", () => {
     const copy = describeAgentError(
       {
         error: "email-unverified",
@@ -200,7 +200,7 @@ describe("describeAgentError: email-unverified", () => {
     expect(copy.tone).toBe("service")
     expect(copy.retryable).toBe(false)
     expect(copy.title).toMatch(/confirm your email/i)
-    expect(copy.message).toMatch(/Asset Reviews/)
+    expect(copy.message).toMatch(/no AI reviews/)
   })
 })
 
